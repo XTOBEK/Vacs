@@ -128,29 +128,36 @@ export default function App() {
         setIs2faVerified(isVerifiedInSession || isBeingImpersonated);
 
         // Fetch user profile from Firestore
+        const normEmail = firebaseUser.email?.toLowerCase().trim() || "";
         try {
           const userRef = doc(db, "users", firebaseUser.uid);
           const userDoc = await getDoc(userRef);
           
           if (userDoc.exists()) {
             const data = userDoc.data();
-            const normEmail = firebaseUser.email?.toLowerCase().trim();
             if (normEmail === 'princewill.iwuoha@gmail.com') {
               const needsUpdate = data.role !== 'ADMIN' || data.isSuper !== true;
               if (needsUpdate) {
-                const { updateDoc } = await import("firebase/firestore");
-                await updateDoc(userRef, { role: 'ADMIN', isSuper: true });
+                try {
+                  const { updateDoc } = await import("firebase/firestore");
+                  await updateDoc(userRef, { role: 'ADMIN', isSuper: true });
+                } catch (updateErr) {
+                  console.warn("Could not auto-sync superadmin role in Firestore:", updateErr);
+                }
               }
               setUser({ ...firebaseUser, ...data, role: 'ADMIN', isSuper: true });
             } else if (normEmail === 'coordinator@vacs.test' && data.role !== 'ADMIN') {
-              const { updateDoc } = await import("firebase/firestore");
-              await updateDoc(userRef, { role: 'ADMIN' });
+              try {
+                const { updateDoc } = await import("firebase/firestore");
+                await updateDoc(userRef, { role: 'ADMIN' });
+              } catch (updateErr) {
+                console.warn("Could not auto-sync coordinator role in Firestore:", updateErr);
+              }
               setUser({ ...firebaseUser, ...data, role: 'ADMIN' });
             } else {
               setUser({ ...firebaseUser, ...data });
             }
           } else {
-            const normEmail = firebaseUser.email?.toLowerCase().trim();
             if (normEmail && AUTO_USERS[normEmail]) {
               const seedData = {
                 uid: firebaseUser.uid,
@@ -159,7 +166,11 @@ export default function App() {
                 isSuper: normEmail === 'princewill.iwuoha@gmail.com',
                 createdAt: new Date().toISOString()
               };
-              await setDoc(userRef, seedData);
+              try {
+                await setDoc(userRef, seedData);
+              } catch (seedErr) {
+                console.warn("Could not auto-seed user profile in Firestore:", seedErr);
+              }
               setUser({ ...firebaseUser, ...seedData });
             } else {
               // User exists in Auth but not in Firestore - might be registering
@@ -167,14 +178,22 @@ export default function App() {
             }
           }
         } catch (error) {
-          handleFirestoreError(error, OperationType.GET, "users/" + firebaseUser.uid);
-          setUser(firebaseUser);
+          console.error("Failed to fetch user profile in onAuthStateChanged:", error);
+          if (normEmail === 'princewill.iwuoha@gmail.com') {
+            setUser({ ...firebaseUser, ...(AUTO_USERS[normEmail] || {}), role: 'ADMIN', isSuper: true });
+          } else if (normEmail && AUTO_USERS[normEmail]) {
+            setUser({ ...firebaseUser, ...AUTO_USERS[normEmail], isSuper: false });
+          } else {
+            setUser({ ...firebaseUser, needsProfile: true });
+          }
+        } finally {
+          setLoading(false);
         }
       } else {
         setUser(null);
         setIs2faVerified(false);
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => unsubscribe();
@@ -319,8 +338,8 @@ export default function App() {
         <Route path="/privacy" element={<LegalPage mode="privacy" />} />
         <Route path="/terms" element={<LegalPage mode="terms" />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/staff-login" element={<LoginPage allowedRole="RN" />} />
-        <Route path="/client-login" element={<LoginPage allowedRole="CLIENT" />} />
+        <Route path="/staff-login" element={<LoginPage allowedRole={["RN", "CAREGIVER", "ADMIN"]} />} />
+        <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} />} />
         <Route path="/register/:role" element={<RegistrationPage />} />
         
         {/* Sovereign Super Admin Gateways */}
