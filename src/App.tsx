@@ -28,6 +28,7 @@ import RNDashboard from "./pages/rn/RNDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
 import LegalPage from "./pages/public/LegalPage";
+import StaffPortalPage from "./pages/staff/StaffPortalPage";
 import AiNavWidget from "./components/AiNavWidget";
 
 import { AUTO_USERS } from "./lib/autoUsers";
@@ -339,6 +340,8 @@ export default function App() {
         <Route path="/terms" element={<LegalPage mode="terms" />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/staff-login" element={<LoginPage allowedRole={["RN", "CAREGIVER", "ADMIN"]} />} />
+        <Route path="/staff-portal" element={<StaffPortalPage />} />
+        <Route path="/staff-interface" element={<StaffPortalPage />} />
         <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} />} />
         <Route path="/register/:role" element={<RegistrationPage />} />
         

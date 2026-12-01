@@ -114,6 +114,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   </Link>
                 ))}
                 <div className="h-px bg-slate-100 w-full"></div>
+                <Link to="/staff-portal" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-[#0F3D4C]">Staff Care Interface</Link>
                 <Link to="/staff-login" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-slate-900">Staff Login</Link>
                 <Link to="/client-login" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-slate-900">Client Login</Link>
                 {user?.email === "princewill.iwuoha@gmail.com" && (
@@ -170,6 +171,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
           <div>
             <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-8 leading-none">Intelligence</h4>
             <div className="flex flex-col gap-4">
+               <Link to="/staff-portal" className="text-xs font-black uppercase tracking-widest text-white bg-[#0F3D4C] px-6 py-3 rounded-full text-center hover:bg-[#0B2E3C] transition-colors">Staff Portal (Caregiver / RN)</Link>
                <Link to="/login" className="text-xs font-black uppercase tracking-widest text-slate-100 bg-slate-800 px-6 py-3 rounded-full text-center hover:bg-slate-700 transition-colors">System Login</Link>
                <Link to="/admin" className="text-[9px] font-black uppercase tracking-[0.3em] text-[#C5A069] bg-[#C5A069]/5 border border-[#C5A069]/20 px-6 py-3 rounded-full text-center hover:bg-[#C5A069]/10 transition-colors">Coordinator Portal</Link>
                <Link to="/contact" className="text-[9px] font-black uppercase tracking-[0.3em] text-slate-700 hover:text-blue-500 text-center transition-colors">Support Center</Link>
