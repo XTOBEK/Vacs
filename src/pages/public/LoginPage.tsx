@@ -10,6 +10,7 @@ import {
   sendPasswordResetEmail
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
+import { AUTO_USERS } from "../../lib/autoUsers";
 
 import Logo from "../../components/ui/Logo";
 
@@ -24,6 +25,11 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: any
   const [resetLoading, setResetLoading] = useState(false);
   const navigate = useNavigate();
 
+  const normalizeLoginId = (val: string) => {
+    const clean = val.toLowerCase().trim();
+    return clean === "princewill.iwuoha" ? "princewill.iwuoha@gmail.com" : clean;
+  };
+
   const handlePasswordReset = async () => {
     if (!email) {
       setError("Please key in your Email address first to request a password reset.");
@@ -33,7 +39,7 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: any
     setResetSent(false);
     setError("");
     try {
-      await sendPasswordResetEmail(auth, email.toLowerCase().trim());
+      await sendPasswordResetEmail(auth, normalizeLoginId(email));
       setResetSent(true);
     } catch (err: any) {
       console.error(err);
@@ -44,32 +50,47 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: any
   };
 
   const handleAuthResult = async (user: any, isNewUser = false) => {
-      // Fetch user profile from Firestore
-      const userDoc = await getDoc(doc(db, "users", user.uid));
-      
-      if (userDoc.exists()) {
-        const profile = userDoc.data();
-        
+      const userRef = doc(db, "users", user.uid);
+      const userDoc = await getDoc(userRef);
+      const normEmail = user.email?.toLowerCase().trim();
+      let profile: any = userDoc.exists() ? userDoc.data() : null;
+
+      if (!profile && normEmail && AUTO_USERS[normEmail]) {
+        profile = {
+          uid: user.uid,
+          email: normEmail,
+          ...AUTO_USERS[normEmail],
+          isSuper: normEmail === 'princewill.iwuoha@gmail.com',
+          createdAt: new Date().toISOString()
+        };
+        await setDoc(userRef, profile);
+      }
+
+      if (profile) {
         if (profile.status === 'locked_pending_review' || profile.status === 'permanently_terminated' || profile.verificationStatus === 'BLOCKED') {
-           throw new Error("ACCESS REVOKED: This account has been locked due to clinical protocol violations or deactivation.");
+          await auth.signOut();
+          throw new Error("ACCESS REVOKED: This account has been locked due to clinical protocol violations or deactivation.");
         }
 
+        const isSuper = profile.email?.toLowerCase().trim() === 'princewill.iwuoha@gmail.com' || profile.isSuper === true;
+
         if (adminOnly && profile.role !== 'ADMIN') {
+          await auth.signOut();
           throw new Error("This access point is restricted to Super Admins only.");
         }
-        if (allowedRole && profile.role !== allowedRole) {
-           throw new Error(`This access point is restricted to ${allowedRole}s only.`);
+        if (allowedRole && profile.role !== allowedRole && !isSuper) {
+          await auth.signOut();
+          throw new Error(`This access point is restricted to ${allowedRole}s only.`);
         }
         
         // Redirect based on role
         if (profile.role === 'ADMIN') {
-          const isSuper = profile.email?.toLowerCase().trim() === 'princewill.iwuoha@gmail.com' || profile.isSuper === true;
           navigate(isSuper ? "/superadmin" : "/admin");
         }
-        else if (profile.role === 'RN') navigate("/RN");
+        else if (profile.role === 'RN') navigate("/rn");
         else if (profile.role === 'CAREGIVER') navigate("/caregiver");
         else if (profile.role === 'CLIENT') navigate("/client");
-      } else if (user.email === 'princewill.iwuoha@gmail.com') {
+      } else if (normEmail === 'princewill.iwuoha@gmail.com') {
         // Owner is auto-admin
         navigate("/superadmin");
       } else {
@@ -89,7 +110,7 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: any
       setLoading(true);
       setError("");
 
-      const cleanEmail = email.toLowerCase().trim();
+      const cleanEmail = normalizeLoginId(email);
 
       try {
           if (isSignUp) {
@@ -189,8 +210,9 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: any
                   />
                 )}
                 <input 
-                    type="email"
-                    placeholder="Email (Hotmail, Yahoo, etc.)"
+                    type="text"
+                    autoComplete="username"
+                    placeholder="Email or username (e.g. princewill.iwuoha)"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full p-4 bg-white/10 rounded-2xl border border-white/20 focus:ring-2 focus:ring-[#C5A069] text-white text-sm font-bold placeholder:text-slate-500"

@@ -34,6 +34,7 @@ import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
 import { db, auth, handleFirestoreError, OperationType } from "../../lib/firebase";
 import { doc, getDoc, onSnapshot, updateDoc } from "firebase/firestore";
+import SecuritySettings from "../../components/dashboard/SecuritySettings";
 
 // --- Sub-components ---
 
@@ -673,6 +674,7 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
     { path: "/client/billing", label: "Financial Ledger", icon: Wallet },
     { path: "/client/schedule", label: "Service Calendar", icon: Calendar },
     { path: "/client/support", label: "Protocol Support", icon: MessageSquare },
+    { path: "/client/security", label: "Security Desk", icon: ShieldCheck },
   ];
 
   const notifications = [
@@ -701,6 +703,7 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
           <Route path="billing" element={<ClientBilling wallet={wallet} />} />
           <Route path="schedule" element={<div className="p-12 text-center text-slate-400">Service Calendar Under Construction</div>} />
           <Route path="support" element={<ClientSupport />} />
+          <Route path="security" element={<div className="p-6 md:p-10 max-w-4xl mx-auto"><SecuritySettings currentUserProfile={user} /></div>} />
           <Route path="*" element={<div className="p-12 text-center text-slate-400 font-black uppercase tracking-[0.3em] italic mt-20 opacity-40">Connecting to care updates...</div>} />
         </Routes>
       </DashboardLayout>

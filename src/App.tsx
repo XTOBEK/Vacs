@@ -8,6 +8,8 @@ import React, { useState, useEffect } from "react";
 import { auth, db, handleFirestoreError, OperationType } from "./lib/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
+import { ShieldAlert } from "lucide-react";
+import { Button } from "./components/ui/Button";
 import LandingPage from "./pages/public/LandingPage";
 import LoginPage from "./pages/public/LoginPage";
 import RegistrationPage from "./pages/public/RegistrationPage";
@@ -27,53 +29,7 @@ import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
 import AiNavWidget from "./components/AiNavWidget";
 
-const AUTO_USERS: Record<string, any> = {
-  "princewill.iwuoha@gmail.com": {
-    role: "ADMIN",
-    fullName: "Princewill Iwuoha (Super Admin)",
-    status: "active",
-    verificationStatus: "VERIFIED",
-    branchId: "global"
-  },
-  "coordinator@vacs.test": {
-    role: "ADMIN",
-    fullName: "Admin Coordinator (Test)",
-    status: "active",
-    verificationStatus: "VERIFIED",
-    branchId: "owerri"
-  },
-  "caregiver@vacs.test": {
-    role: "CAREGIVER",
-    fullName: "Standard Caregiver (Test)",
-    status: "active",
-    shiftStatus: "IDLE",
-    verificationStatus: "VERIFIED",
-    compliance_strikes: 0,
-    branchId: "owerri"
-  },
-  "rn@vacs.test": {
-    role: "RN",
-    fullName: "Specialized RN (Test)",
-    status: "active",
-    licenseNumber: "RN-TEST-2026",
-    verificationStatus: "VERIFIED",
-    branchId: "owerri"
-  },
-  "client@vacs.test": {
-    role: "CLIENT",
-    fullName: "Patient Olumide (Test)",
-    status: "active",
-    verificationStatus: "VERIFIED",
-    branchId: "owerri"
-  },
-  "family@vacs.test": {
-    role: "CLIENT",
-    fullName: "Family Member (Test)",
-    status: "active",
-    patientId: "VAC-CL-101",
-    branchId: "owerri"
-  }
-};
+import { AUTO_USERS } from "./lib/autoUsers";
 
 function ProtectedRoute({ user, role, children, isSuperReq = false }: { user: any; role: string; children: React.ReactNode; isSuperReq?: boolean }) {
   // If Firebase has authenticated the login session, but our custom firestore user profile 
@@ -87,14 +43,18 @@ function ProtectedRoute({ user, role, children, isSuperReq = false }: { user: an
     );
   }
 
-  // If no session exists at all, redirect to correct login page
+  // If no session exists at all, redirect to the matching login page
   if (!auth.currentUser) {
-    return <Navigate to={isSuperReq ? "/superadmin" : "/admin"} replace />;
+    if (role === "ADMIN") return <Navigate to={isSuperReq ? "/superadmin" : "/admin"} replace />;
+    if (role === "RN") return <Navigate to="/staff-login" replace />;
+    if (role === "CLIENT") return <Navigate to="/client-login" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   // If user is loaded but role mismatch
   if (user && user.role !== role) {
-    return <Navigate to={isSuperReq ? "/superadmin" : "/admin"} replace />;
+    if (role === "ADMIN") return <Navigate to={isSuperReq ? "/superadmin" : "/admin"} replace />;
+    return <Navigate to="/login" replace />;
   }
 
   // If superadmin role is required but user email/flag does not verify Sovereign privilege
@@ -106,13 +66,66 @@ function ProtectedRoute({ user, role, children, isSuperReq = false }: { user: an
   return <>{children}</>;
 }
 
+function AdminGateRoute({ user, isSuperReq = false, children }: { user: any; isSuperReq?: boolean; children: React.ReactNode }) {
+  if (auth.currentUser && (!user || user.uid !== auth.currentUser.uid)) {
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white">
+        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Verifying Clinical Clearance...</p>
+      </div>
+    );
+  }
+
+  const isUserSuper = user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" || user?.isSuper === true;
+  const isAuthorized = Boolean(
+    auth.currentUser &&
+    user?.role === "ADMIN" &&
+    (!isSuperReq || isUserSuper)
+  );
+
+  if (!isAuthorized) {
+    return <AdminLoginPage isSuper={isSuperReq} />;
+  }
+
+  return <>{children}</>;
+}
+
 export default function App() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
+  // Administrative session impersonation rollback storage indicators
+  const [impersonatorUid, setImpersonatorUid] = useState<string | null>(null);
+  const [impersonatorEmail, setImpersonatorEmail] = useState<string | null>(null);
+  const [impersonatorName, setImpersonatorName] = useState<string | null>(null);
+
+  // Two-Factor validation state
+  const [is2faVerified, setIs2faVerified] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [twoFactorError, setTwoFactorError] = useState("");
+  const [verifying2fa, setVerifying2fa] = useState(false);
+
+  useEffect(() => {
+    const checkImpersonation = () => {
+      setImpersonatorUid(localStorage.getItem("vacs_original_admin_uid"));
+      setImpersonatorEmail(localStorage.getItem("vacs_original_admin_email"));
+      setImpersonatorName(localStorage.getItem("vacs_original_admin_name"));
+    };
+    checkImpersonation();
+    
+    // Check when user signs in or out, and on storage events
+    window.addEventListener("storage", checkImpersonation);
+    return () => window.removeEventListener("storage", checkImpersonation);
+  }, [user]);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
+        // Evaluate session 2FA verified flag instantly
+        const isVerifiedInSession = sessionStorage.getItem("vacs_2fa_verified_" + firebaseUser.uid) === "true";
+        const isBeingImpersonated = !!localStorage.getItem("vacs_original_admin_uid");
+        setIs2faVerified(isVerifiedInSession || isBeingImpersonated);
+
         // Fetch user profile from Firestore
         try {
           const userRef = doc(db, "users", firebaseUser.uid);
@@ -158,6 +171,7 @@ export default function App() {
         }
       } else {
         setUser(null);
+        setIs2faVerified(false);
       }
       setLoading(false);
     });
@@ -166,15 +180,111 @@ export default function App() {
   }, []);
 
   const handleLogout = async () => {
+    // Clear dynamic session verified flag
+    if (auth.currentUser) {
+      sessionStorage.removeItem("vacs_2fa_verified_" + auth.currentUser.uid);
+    }
     await signOut(auth);
     setUser(null);
+    setIs2faVerified(false);
+  };
+
+  const handleVerify2faLogin = async () => {
+    if (!twoFactorCode) {
+      setTwoFactorError("Please key in your 6-digit confirmation or recovery code.");
+      return;
+    }
+    setVerifying2fa(true);
+    setTwoFactorError("");
+    try {
+      const response = await fetch("/api/auth/2fa/verify-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: auth.currentUser?.uid,
+          code: twoFactorCode.toUpperCase().trim()
+        })
+      });
+      const data = await response.json();
+      if (data.error) throw new Error(data.error);
+
+      // Successfully verified! Save verification flag to session storage
+      sessionStorage.setItem("vacs_2fa_verified_" + auth.currentUser?.uid, "true");
+      setIs2faVerified(true);
+      setTwoFactorCode("");
+    } catch (err: any) {
+      setTwoFactorError(err.message || "Incorrect code. Please make sure code is currently active.");
+    } finally {
+      setVerifying2fa(false);
+    }
   };
 
   if (loading) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white">
-        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <div className="w-12 h-12 border-4 border-[#C5A069] border-t-transparent rounded-full animate-spin mb-4"></div>
         <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Connecting to VACS Node...</p>
+      </div>
+    );
+  }
+
+  // Intercept if account requires 2FA and has not completed verification
+  if (user && user.twoFactorEnabled && !is2faVerified) {
+    return (
+      <div className="min-h-screen bg-[#0B1D45]/40 flex items-center justify-center p-6 selection:bg-[#C5A069] font-sans text-slate-800">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-[2.5rem] p-8 md:p-10 shadow-2xl space-y-8 relative overflow-hidden">
+          <div className="text-center space-y-4">
+            <div className="w-16 h-16 rounded-3xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 mx-auto animate-pulse">
+              <ShieldAlert size={32} />
+            </div>
+            <div>
+              <h2 className="text-2xl font-black uppercase tracking-tight italic text-[#0B1D45]">Port Entry Verification</h2>
+              <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1">Cryptographic Two-Factor Verification</p>
+            </div>
+          </div>
+
+          {twoFactorError && (
+            <div className="p-4 bg-red-50 border border-red-200 text-red-600 text-xs font-semibold rounded-2xl">
+              {twoFactorError}
+            </div>
+          )}
+
+          <div className="space-y-4">
+            <p className="text-xs text-slate-500 text-center leading-relaxed font-semibold">
+              Your VACS profile is shielded by standard two-factor challenge rules. Provide your 6-digit authenticator passcode, or an unused emergency recovery backup key.
+            </p>
+
+            <div className="space-y-2">
+              <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Verification Passcode</label>
+              <input
+                type="text"
+                maxLength={20}
+                placeholder="000000 or VACS-XXXX-XXXX"
+                value={twoFactorCode}
+                onChange={(e) => setTwoFactorCode(e.target.value)}
+                className="w-full h-14 bg-slate-50 border border-slate-200 rounded-2xl text-center text-sm font-black tracking-widest uppercase outline-none focus:border-[#C5A069] transition-all text-slate-800 placeholder:text-slate-300"
+              />
+            </div>
+
+            <Button
+              onClick={handleVerify2faLogin}
+              disabled={verifying2fa}
+              className="w-full h-14 text-xs font-black uppercase tracking-[0.2em] rounded-full bg-[#0B1D45] text-white hover:bg-slate-850 border-none"
+            >
+              {verifying2fa ? "Locking Connection..." : "Verify Identity"}
+            </Button>
+          </div>
+
+          <div className="border-t border-slate-200/60 pt-6 flex justify-between items-center text-[10px]">
+            <span className="text-slate-400 font-bold truncate max-w-[200px]">{user.email}</span>
+            <button
+              onClick={handleLogout}
+              className="font-black uppercase tracking-widest text-[#C5A069] hover:underline"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -199,23 +309,21 @@ export default function App() {
         <Route 
           path="/superadmin/*" 
           element={
-            <ProtectedRoute user={user} role="ADMIN" isSuperReq={true}>
+            <AdminGateRoute user={user} isSuperReq={true}>
               <SuperAdminDashboard user={user} onLogout={handleLogout} />
-            </ProtectedRoute>
+            </AdminGateRoute>
           } 
         />
-        <Route path="/superadmin" element={<AdminLoginPage isSuper={true} />} />
 
         {/* Normal Admin (Coordinator) Gateways */}
         <Route 
           path="/admin/*" 
           element={
-            <ProtectedRoute user={user} role="ADMIN" isSuperReq={false}>
+            <AdminGateRoute user={user} isSuperReq={false}>
               <AdminDashboard user={user} onLogout={handleLogout} />
-            </ProtectedRoute>
+            </AdminGateRoute>
           } 
         />
-        <Route path="/admin" element={<AdminLoginPage isSuper={false} />} />
 
         {/* Decommissioned / Legacy Admin Gateway Redirects */}
         <Route path="/branch-gate/*" element={<Navigate to="/admin" replace />} />
@@ -250,8 +358,14 @@ export default function App() {
             </ProtectedRoute>
           } 
         />
-        <Route path="/dashboard/*" element={<Navigate to="/caregiver" replace />} />
-        <Route path="/dashboard" element={<Navigate to="/caregiver" replace />} />
+        <Route 
+          path="/dashboard/*" 
+          element={
+            <ProtectedRoute user={user} role="CAREGIVER">
+              <CaregiverDashboard user={user} onLogout={handleLogout} />
+            </ProtectedRoute>
+          } 
+        />
 
         {/* Clients & Families */}
         <Route 
@@ -272,6 +386,58 @@ export default function App() {
         )}
       </Routes>
       <AiNavWidget />
+      
+      {/* Sovereign Veto Return Action Toolbar */}
+      {impersonatorUid && (
+        <div className="fixed bottom-6 right-6 z-[999999] animate-[bounce_2s_infinite]">
+          <div className="bg-slate-900 border border-[#C5A069] rounded-[2rem] p-6 shadow-2xl flex flex-col sm:flex-row sm:items-center gap-4 max-w-md">
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-amber-400 opacity-75 animate-ping"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
+              </div>
+              <div className="text-left font-sans">
+                <p className="text-[10px] font-black uppercase tracking-widest text-[#C5A069]">Impersonation Session Active</p>
+                <p className="text-xs font-bold text-white mt-1 uppercase max-w-[200px] truncate">
+                  Role: {user?.role || "MEM"} | Email: {user?.email}
+                </p>
+              </div>
+            </div>
+            
+            <button
+              onClick={async () => {
+                if (!window.confirm(`Warp back to administrative credentials? You will log out from this user environment and return to Super Admin profile ${impersonatorEmail || 'princewill.iwuoha@gmail.com'}.`)) return;
+                try {
+                  const response = await fetch("/api/impersonate/reversal", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ originalUid: impersonatorUid })
+                  });
+                  const result = await response.json();
+                  if (result.error) throw new Error(result.error);
+
+                  // Clear sessionStorage/localStorage tracks of original credentials
+                  localStorage.removeItem("vacs_original_admin_uid");
+                  localStorage.removeItem("vacs_original_admin_email");
+                  localStorage.removeItem("vacs_original_admin_name");
+
+                  // Use signInWithCustomToken to rollback session gracefully
+                  const { signInWithCustomToken } = await import("firebase/auth");
+                  await signInWithCustomToken(auth, result.token);
+
+                  // Redirect back to main page context
+                  window.location.href = "/";
+                } catch (err: any) {
+                  alert("Warp reversal back to Super Admin context failed: " + err.message);
+                }
+              }}
+              className="px-5 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] transition-all whitespace-nowrap"
+            >
+              Return to Admin
+            </button>
+          </div>
+        </div>
+      )}
     </BrowserRouter>
   );
 }

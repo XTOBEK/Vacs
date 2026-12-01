@@ -36,6 +36,7 @@ import { cn } from "../../lib/utils";
 import Logo from "../../components/ui/Logo";
 import { DigitalRecordBook } from "../../components/dashboard/DigitalRecordBook";
 import AcademyPage from "./AcademyPage";
+import SecuritySettings from "../../components/dashboard/SecuritySettings";
 
 export default function CaregiverDashboard({ user: initialUser, onLogout }: any) {
   const [user, setUser] = useState(initialUser);
@@ -56,9 +57,10 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
   }, []);
 
   const navItems = [
-    { icon: Home, path: "/dashboard", label: "Overview" },
-    { icon: Calendar, path: "/dashboard/schedule", label: "My Schedule" },
-    { icon: GraduationCap, path: "/dashboard/academy", label: "Academy" },
+    { icon: Home, path: "/caregiver", label: "Overview" },
+    { icon: Calendar, path: "/caregiver/care-log", label: "Care Log" },
+    { icon: GraduationCap, path: "/caregiver/academy", label: "Academy" },
+    { icon: ShieldCheck, path: "/caregiver/security", label: "Security Desk" },
   ];
 
   return (
@@ -125,6 +127,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
           <Route path="kit-verification" element={<MedicalKitVerification user={user} />} />
           <Route path="care-log" element={<DailyCareLog />} />
           <Route path="academy" element={<AcademyPage />} />
+          <Route path="security" element={<div className="p-6 md:p-10 max-w-4xl mx-auto"><SecuritySettings currentUserProfile={user} /></div>} />
           <Route path="emergency" element={<div className="p-12 text-center text-slate-400 font-black uppercase tracking-widest text-xs mt-20 opacity-40">Emergency Assistance Required. Alerting Supervisor...</div>} />
           <Route path="*" element={<div className="p-12 text-center text-slate-400 font-black uppercase tracking-widest text-xs mt-20 opacity-40">Feature coming soon...</div>} />
         </Routes>
@@ -149,7 +152,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
 
       {/* Red Button (Critical Incident) */}
       <Link 
-        to="/dashboard/emergency"
+        to="/caregiver/emergency"
         className="fixed bottom-24 right-4 h-14 w-14 bg-red-600 rounded-2xl shadow-[0_15px_35px_-8px_rgba(220,38,38,0.4)] flex items-center justify-center text-white md:bottom-12 md:right-12 group transition-transform active:scale-90 z-50 border-2 border-red-500"
       >
         <ShieldAlert size={28} className="animate-[pulse_1s_infinite]" />
@@ -552,7 +555,7 @@ function DailyCareLog() {
     if (showSuccess) {
       const timer = setTimeout(() => {
         setShowSuccess(false);
-        navigate("/dashboard");
+        navigate("/caregiver");
       }, 3000);
       return () => clearTimeout(timer);
     }
@@ -598,7 +601,7 @@ function DailyCareLog() {
        </AnimatePresence>
 
        <div className="flex items-center gap-5">
-          <Link to="/dashboard" className="w-12 h-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all shadow-sm"><Home size={20} /></Link>
+          <Link to="/caregiver" className="w-12 h-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all shadow-sm"><Home size={20} /></Link>
           <div className="flex-1 min-w-0">
              <h2 className="text-2xl font-black text-slate-900 tracking-tighter uppercase italic">Daily Care Update</h2>
              <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">Record of Care Provided Today</p>
@@ -741,7 +744,7 @@ function MedicalKitVerification({ user }: any) {
       setTimeout(() => {
          setVerifying(false);
          setDone(true);
-         setTimeout(() => navigate("/dashboard"), 2000);
+         setTimeout(() => navigate("/caregiver"), 2000);
       }, 2000);
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `users/${userId}`);
@@ -800,7 +803,7 @@ function MedicalKitVerification({ user }: any) {
                  <h3 className="text-2xl font-black text-slate-900 tracking-tight uppercase italic">Photo Received</h3>
                  <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">Sharing with our lead nurse for final check.</p>
                </div>
-               <Link to="/dashboard">
+               <Link to="/caregiver">
                   <Button variant="ghost" className="h-14 px-10 rounded-full text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 border border-slate-200">Return to Node</Button>
                </Link>
             </motion.div>

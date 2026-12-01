@@ -4,5 +4,5 @@ export default [
   {
     ignores: ['dist/**/*']
   },
-  ...firebaseRulesPlugin.configs.recommended
+  firebaseRulesPlugin.configs['flat/recommended']
 ];

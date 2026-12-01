@@ -2,17 +2,18 @@
 ## Role-Based Access Control (RBAC) Validation
 
 This ledger provides standardized credentials for testing the VACS clinical oversight dashboards. 
-**Password for all accounts:** `Vacstest2026!`
+**Password for all accounts:** `Mastersafe@2027`
 
 ### Test Accounts Cluster (v0.3.0)
 
 | Role | Test Email | Assigned Dashboard Route | Oversight Level |
 | :--- | :--- | :--- | :--- |
-| **Caregiver** | `caregiver@vacs.test` | `/dashboard` | Field Staff Protocol |
+| **Super Admin (Sovereign Gate)** | `princewill.iwuoha@gmail.com` (`princewill.iwuoha`) | `/superadmin` | Sovereign Root Administrator |
+| **Caregiver** | `caregiver@vacs.test` | `/caregiver` | Field Staff Protocol |
 | **Specialized RN** | `rn@vacs.test` | `/rn` | Clinical Supervisor |
 | **Patient / Client** | `client@vacs.test` | `/client` | Consumer Guarantee |
 | **Family Member** | `family@vacs.test` | `/client` | Linked Care Tracking |
-| **Admin Coordinator**| `coordinator@vacs.test` | `/vacs-control-gate` | Standard Admin |
+| **Admin Coordinator**| `coordinator@vacs.test` | `/admin` | Standard Admin |
 
 ---
 ### QA Testing Instructions (v0.3.0)

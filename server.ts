@@ -4,11 +4,24 @@ import path from "path";
 import { fileURLToPath } from "url";
 import Database from "better-sqlite3";
 import dotenv from "dotenv";
+import gdAdmin from "firebase-admin";
+import { createRequire } from "module";
+const require = createRequire(import.meta.url);
+const { authenticator } = require("otplib");
 
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Initialize Firebase Admin securely for zero-cost custom authentication rules
+if (gdAdmin.apps.length === 0) {
+  gdAdmin.initializeApp({
+    projectId: process.env.VITE_FIREBASE_PROJECT_ID || "gen-lang-client-0959347471",
+  });
+}
+const adminDb = gdAdmin.firestore();
+adminDb.settings({ databaseId: "ai-studio-4142ffa6-982f-46d4-8130-026b33c3d4e2" });
 
 async function startServer() {
   const app = express();
@@ -163,13 +176,207 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
-  // Auth (Mock)
+  // Secure zero-cost 2FA Setup
+  app.post("/api/auth/2fa/setup", async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) {
+        return res.status(400).json({ error: "Email is required to prepare authenticator connection." });
+      }
+      const secret = authenticator.generateSecret();
+      const otpauthUrl = authenticator.keyuri(
+        email,
+        "Visiting Angels Caregiver Solutions",
+        secret
+      );
+      res.json({ secret, otpauthUrl });
+    } catch (error: any) {
+      console.error("2FA Setup failed:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Verify and Enable 2FA with 10 Backup Codes Generation
+  app.post("/api/auth/2fa/verify-and-enable", async (req, res) => {
+    try {
+      const { userId, code, secret } = req.body;
+      if (!userId || !code || !secret) {
+        return res.status(400).json({ error: "Required fields (userId, code, secret) are missing." });
+      }
+
+      const isValid = authenticator.check(code, secret);
+      if (!isValid) {
+        return res.status(400).json({ error: "The standard verification code you typed is invalid." });
+      }
+
+      // Generate 10 unique, user-copyable alphanumeric backup codes
+      const backupCodes = Array.from({ length: 10 }, () => {
+        const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // clear readable characters
+        let backupStr = "";
+        for (let j = 0; j < 8; j++) {
+          backupStr += characters.charAt(Math.floor(Math.random() * characters.length));
+        }
+        return `VACS-${backupStr.slice(0, 4)}-${backupStr.slice(4)}`;
+      });
+
+      // Securely store credentials, backup codes, and enablement in Firestore
+      const userRef = adminDb.collection("users").doc(userId);
+      await userRef.set({
+        twoFactorEnabled: true,
+        twoFactorSecret: secret,
+        backupCodes: backupCodes
+      }, { merge: true });
+
+      res.json({ success: true, backupCodes });
+    } catch (error: any) {
+      console.error("Verify-and-enable 2FA failed:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Verify Custom 2FA (supports either standard TOTP or backup code utilization)
+  app.post("/api/auth/2fa/verify-login", async (req, res) => {
+    try {
+      const { userId, code } = req.body;
+      if (!userId || !code) {
+        return res.status(400).json({ error: "Missing required fields (userId, code)." });
+      }
+
+      const userDoc = await adminDb.collection("users").doc(userId).get();
+      if (!userDoc.exists) {
+        return res.status(404).json({ error: "User profile was not found in the registry." });
+      }
+
+      const userData = userDoc.data();
+      if (!userData || !userData.twoFactorSecret) {
+        return res.status(400).json({ error: "Two-Factor authentication is not active on this account." });
+      }
+
+      // Check authenticator
+      const isTotpValid = authenticator.check(code.trim().replace(/\s/g, ""), userData.twoFactorSecret);
+      let isBackupValid = false;
+      let freshBackupCodes = [...(userData.backupCodes || [])];
+
+      if (!isTotpValid) {
+        // Try verifying as an unused Backup Code
+        const cleanCode = code.trim().toUpperCase();
+        const backupIndex = freshBackupCodes.indexOf(cleanCode);
+        if (backupIndex !== -1) {
+          isBackupValid = true;
+          // Consume the backup code immediately to protect user security
+          freshBackupCodes.splice(backupIndex, 1);
+          await adminDb.collection("users").doc(userId).update({
+            backupCodes: freshBackupCodes
+          });
+        }
+      }
+
+      if (isTotpValid || isBackupValid) {
+        res.json({ success: true, consumedBackup: isBackupValid });
+      } else {
+        res.status(400).json({ error: "Incorrect authentication code or backup token." });
+      }
+    } catch (error: any) {
+      console.error("Verify login failed:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Deactivate 2FA
+  app.post("/api/auth/2fa/disable", async (req, res) => {
+    try {
+      const { userId } = req.body;
+      if (!userId) {
+        return res.status(400).json({ error: "User ID is required." });
+      }
+
+      // Wipes target credentials
+      const userRef = adminDb.collection("users").doc(userId);
+      await userRef.update({
+        twoFactorEnabled: false,
+        twoFactorSecret: gdAdmin.firestore.FieldValue.delete(),
+        backupCodes: gdAdmin.firestore.FieldValue.delete()
+      });
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Disable 2FA failed:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Super Admin - Impersonation API (Veto Power)
+  app.post("/api/impersonate", async (req, res) => {
+    try {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ error: "Unauthorized: Missing administrative authorization bearer key." });
+      }
+
+      const idToken = authHeader.split("Bearer ")[1];
+      const decodedUserToken = await gdAdmin.auth().verifyIdToken(idToken);
+      
+      const email = decodedUserToken.email?.toLowerCase().trim();
+      let verifiedSovereign = email === "princewill.iwuoha@gmail.com";
+
+      if (!verifiedSovereign) {
+        const callerDoc = await adminDb.collection("users").doc(decodedUserToken.uid).get();
+        const callerData = callerDoc.data();
+        verifiedSovereign = callerData?.isSuper === true;
+      }
+
+      if (!verifiedSovereign) {
+        return res.status(403).json({ error: "Forbidden: sovereign Super Admin access is required to run impersonation." });
+      }
+
+      const { targetUid } = req.body;
+      if (!targetUid) {
+        return res.status(400).json({ error: "Missing Target User Identification parameter." });
+      }
+
+      // Mint Firebase Custom Auth Token to instantly sign in on behalf of the selected node profile
+      const mintedCustomToken = await gdAdmin.auth().createCustomToken(targetUid);
+      res.json({ token: mintedCustomToken });
+    } catch (error: any) {
+      console.error("Super Admin Impersonation API failed:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Super Admin - Impersonation Reversal
+  app.post("/api/impersonate/reversal", async (req, res) => {
+    try {
+      const { originalUid } = req.body;
+      if (!originalUid) {
+        return res.status(400).json({ error: "Original Super Admin user id is missing." });
+      }
+
+      const originalUserDoc = await adminDb.collection("users").doc(originalUid).get();
+      const originalUserData = originalUserDoc.data();
+      
+      const isSuper = originalUserData?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" || originalUserData?.isSuper === true;
+      if (!isSuper) {
+        return res.status(403).json({ error: "Forbidden: Original session context lacks Sovereign Super Admin permissions." });
+      }
+
+      // Mint session rollback custom token
+      const sessionCustomToken = await gdAdmin.auth().createCustomToken(originalUid);
+      res.json({ token: sessionCustomToken });
+    } catch (error: any) {
+      console.error("Impersonation Reversal failed:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Auth (SQLite fallback)
   app.post("/api/auth/login", (req, res) => {
-    const { email, password } = req.body;
-    const user = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-    if (user) {
-      // In real app, check password hash. For now, mock it.
-      res.json(user);
+    const rawEmail = String(req.body?.email || "").toLowerCase().trim();
+    const email = rawEmail === "princewill.iwuoha" ? "princewill.iwuoha@gmail.com" : rawEmail;
+    const password = String(req.body?.password || "");
+    const user = db.prepare("SELECT * FROM users WHERE lower(email) = ?").get(email) as any;
+    if (user && user.password === password) {
+      const { password: _pw, ...safeUser } = user;
+      res.json(safeUser);
     } else {
       res.status(401).json({ error: "Invalid credentials" });
     }
@@ -241,10 +448,10 @@ async function startServer() {
   const userCount = userCountRow.count;
   if (userCount === 0) {
     db.prepare(`INSERT INTO users (id, email, password, role, full_name, status) VALUES 
-      ('admin-1', 'admin@visitingangels.ca', 'password', 'ADMIN', 'Super Admin', 'ACTIVE'),
-      ('rn-1', 'rn.sarah@visitingangels.ca', 'password', 'RN', 'Sarah RN', 'ACTIVE'),
-      ('caregiver-1', 'emma.wilson@visitingangels.ca', 'password', 'CAREGIVER', 'Emma Wilson', 'ACTIVE'),
-      ('client-1', 'jennifer.miller@email.com', 'password', 'CLIENT', 'Jennifer Miller', 'ACTIVE')
+      ('admin-1', 'princewill.iwuoha@gmail.com', 'Mastersafe@2027', 'ADMIN', 'Princewill Iwuoha (Super Admin)', 'ACTIVE'),
+      ('rn-1', 'rn@vacs.test', 'Mastersafe@2027', 'RN', 'Specialized RN', 'ACTIVE'),
+      ('caregiver-1', 'caregiver@vacs.test', 'Mastersafe@2027', 'CAREGIVER', 'Standard Caregiver', 'ACTIVE'),
+      ('client-1', 'client@vacs.test', 'Mastersafe@2027', 'CLIENT', 'Patient Client', 'ACTIVE')
     `).run();
   }
 

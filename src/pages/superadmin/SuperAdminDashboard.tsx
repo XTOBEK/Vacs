@@ -515,6 +515,113 @@ function AccessControlManager({ user: superAdminUser }: any) {
                 >
                   {isSaving ? "Locking Privilege Changes..." : "Rebuild Auth Profile"}
                 </Button>
+
+                <div className="border-t border-slate-200/60 pt-6 mt-6 space-y-4">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-[#0B1D45]">Sovereign Administration Overrides</p>
+                  
+                  {/* Remote 2FA Disable */}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 bg-slate-50 px-4 py-3 rounded-xl border border-slate-150">
+                      <span>Two-Factor Shield State:</span>
+                      {selectedUser.twoFactorEnabled ? (
+                        <span className="text-emerald-600 uppercase tracking-widest text-[9px] font-black">Active</span>
+                      ) : (
+                        <span className="text-slate-400 uppercase tracking-widest text-[9px] font-black">Inactive</span>
+                      )}
+                    </div>
+                    {selectedUser.twoFactorEnabled && (
+                      <Button
+                        onClick={async () => {
+                          if (!window.confirm(`Are you absolutely sure you want to REMOTE DISABLE 2FA for ${selectedUser.fullName || selectedUser.email}? This will wipe their secrets and allow them to log in using password only.`)) return;
+                          try {
+                            setIsSaving(true);
+                            const response = await fetch("/api/auth/2fa/disable", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ userId: selectedUser.id })
+                            });
+                            const result = await response.json();
+                            if (result.error) throw new Error(result.error);
+                            
+                            // Audit log for security trace
+                            await logAudit(
+                              superAdminUser?.email || "princewill.iwuoha@gmail.com",
+                              "REMOTE_MEMBER_2FA_DISABLE",
+                              `Super Admin remotely disabled 2FA for user ID: ${selectedUser.id} (${selectedUser.email || selectedUser.fullName})`,
+                              selectedUser.branchId || "lagos"
+                            );
+
+                            setSuccessMessage("Member's Two-Factor shield successfully disabled and secrets decommissioned.");
+                            setSelectedUser({ ...selectedUser, twoFactorEnabled: false });
+                          } catch (err: any) {
+                            alert("Failed to disable member 2FA: " + err.message);
+                          } finally {
+                            setIsSaving(false);
+                          }
+                        }}
+                        disabled={isSaving}
+                        className="w-full h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200"
+                      >
+                        Remotely Deactivate 2FA State
+                      </Button>
+                    )}
+                  </div>
+
+                  {/* Impersonation ("Veto Power") */}
+                  <Button
+                    onClick={async () => {
+                      if (!window.confirm(`SOVEREIGN VETO IMMERSION: Are you completely certain you wish to safely impersonate ${selectedUser.fullName || selectedUser.email}? 
+
+You will be entered into their session environment immediately. You can return back to your own session profile at any point with the persistent toolbar.`)) return;
+                      try {
+                        setIsSaving(true);
+                        
+                        // Get current Super Admin Token
+                        const idToken = await auth.currentUser?.getIdToken();
+                        if (!idToken) throw new Error("Unable to retrieve Super Admin Session ID Token.");
+
+                        const response = await fetch("/api/impersonate", {
+                          method: "POST",
+                          headers: { 
+                            "Content-Type": "application/json",
+                            "Authorization": `Bearer ${idToken}`
+                          },
+                          body: JSON.stringify({ targetUid: selectedUser.id })
+                        });
+                        const result = await response.json();
+                        if (result.error) throw new Error(result.error);
+                        
+                        // Save original Admin UID and Name to localStorage before swapping sessions!
+                        localStorage.setItem("vacs_original_admin_uid", auth.currentUser?.uid || "");
+                        localStorage.setItem("vacs_original_admin_email", auth.currentUser?.email || "princewill.iwuoha@gmail.com");
+                        localStorage.setItem("vacs_original_admin_name", superAdminUser?.fullName || superAdminUser?.full_name || "Super Admin");
+                        
+                        // Audit log for transparency trace
+                        await logAudit(
+                          superAdminUser?.email || "princewill.iwuoha@gmail.com",
+                          "SUPER_ADMIN_IMPERSONATION_START",
+                          `Super admin initiated session impersonation on member user ID: ${selectedUser.id} (${selectedUser.email})`,
+                          selectedUser.branchId || "lagos"
+                        );
+
+                        // Use custom token to login to target account
+                        const { signInWithCustomToken } = await import("firebase/auth");
+                        await signInWithCustomToken(auth, result.token);
+                        
+                        // Redirect to root so appropriate dashboard layout loads automatically according to target's role!
+                        window.location.href = "/";
+                      } catch (err: any) {
+                        alert("Impersonation failed: " + err.message);
+                      } finally {
+                        setIsSaving(false);
+                      }
+                    }}
+                    disabled={isSaving}
+                    className="w-full h-12 text-[9px] font-black uppercase tracking-[0.15em] rounded-full bg-amber-500 text-[#0B1D45] hover:bg-amber-400 border-none transition-all"
+                  >
+                    Veto Impersonate Selected Node
+                  </Button>
+                </div>
               </div>
             </div>
           ) : (

@@ -21,6 +21,7 @@ import { collection, query, where, onSnapshot } from "firebase/firestore";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
+import SecuritySettings from "../../components/dashboard/SecuritySettings";
 
 export default function RNDashboard({ user, onLogout }: any) {
   const menuItems = [
@@ -29,6 +30,7 @@ export default function RNDashboard({ user, onLogout }: any) {
     { path: "/rn/alerts", label: "Clinical Alerts", icon: Bell },
     { path: "/rn/audit", label: "Protocol Audit", icon: ClipboardCheck },
     { path: "/rn/staff", label: "Staff Performance", icon: Activity },
+    { path: "/rn/security", label: "Security Desk", icon: ShieldCheck },
   ];
 
   return (
@@ -39,6 +41,7 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route path="alerts" element={<AlertTracker />} />
         <Route path="audit" element={<ClinicalAudit />} />
         <Route path="staff" element={<StaffPerformance />} />
+        <Route path="security" element={<div className="p-6 md:p-10 max-w-4xl mx-auto"><SecuritySettings currentUserProfile={user} /></div>} />
         <Route path="*" element={<div className="p-12 text-center text-slate-400 font-black uppercase tracking-widest text-[10px]">Clinical Navigation</div>} />
       </Routes>
     </DashboardLayout>

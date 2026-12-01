@@ -8,8 +8,9 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail
 } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import Logo from "../../components/ui/Logo";
+import { AUTO_USERS } from "../../lib/autoUsers";
 
 interface AdminLoginPageProps {
   isSuper?: boolean;
@@ -24,6 +25,11 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
   const [resetLoading, setResetLoading] = useState(false);
   const navigate = useNavigate();
 
+  const normalizeLoginId = (val: string) => {
+    const clean = val.toLowerCase().trim();
+    return clean === "princewill.iwuoha" ? "princewill.iwuoha@gmail.com" : clean;
+  };
+
   const handlePasswordReset = async () => {
     if (!email) {
       setError("Please key in your Credential Node (Email) first to receive a security reset signal.");
@@ -33,7 +39,7 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
     setResetSent(false);
     setError("");
     try {
-      await sendPasswordResetEmail(auth, email.toLowerCase().trim());
+      await sendPasswordResetEmail(auth, normalizeLoginId(email));
       setResetSent(true);
     } catch (err: any) {
       console.error(err);
@@ -48,7 +54,7 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
     setLoading(true);
     setError("");
 
-    const cleanEmail = email.toLowerCase().trim();
+    const cleanEmail = normalizeLoginId(email);
 
     try {
         let user;
@@ -76,8 +82,19 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
         // Fetch Admin profile in Firestore
         const userRef = doc(db, "users", user.uid);
         const userDoc = await getDoc(userRef);
-        const userData = userDoc.exists() ? userDoc.data() : null;
+        let userData = userDoc.exists() ? userDoc.data() : null;
         const userEmail = user.email?.toLowerCase().trim();
+
+        if (!userData && userEmail && AUTO_USERS[userEmail]) {
+          userData = {
+            uid: user.uid,
+            email: userEmail,
+            ...AUTO_USERS[userEmail],
+            isSuper: userEmail === 'princewill.iwuoha@gmail.com',
+            createdAt: new Date().toISOString()
+          };
+          await setDoc(userRef, userData);
+        }
         
         if (isSuper) {
           const checkSuper = userEmail === 'princewill.iwuoha@gmail.com' || userData?.isSuper === true;
@@ -89,13 +106,9 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
               throw new Error("Access Denied: Sovereign credentials required for Super Gate.");
           }
         } else {
-          // Normal Admin (Coordinator) and test coordinators
+          // Normal Admin (Coordinator) and test coordinators (Super Admin can also enter)
           const isSuperCheck = userEmail === 'princewill.iwuoha@gmail.com' || userData?.isSuper === true;
-          if (isSuperCheck) {
-              await auth.signOut();
-              throw new Error("Super Admin cannot sign in here. Please use the hidden Super Gate.");
-          } else if (userData?.role === 'ADMIN' || userEmail === 'coordinator@vacs.test') {
-              // Approved Normal Admin
+          if (isSuperCheck || userData?.role === 'ADMIN' || userEmail === 'coordinator@vacs.test') {
               navigate("/admin");
           } else {
               await auth.signOut();
@@ -165,13 +178,14 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
 
             <form onSubmit={handleLogin} className="space-y-6">
                 <div className="space-y-1">
-                    <label className="text-[9px] font-black text-slate-500 uppercase tracking-widest ml-4">Credential Node (Email)</label>
+                    <label className="text-[9px] font-black text-slate-500 uppercase tracking-widest ml-4">Credential Node (Email / Username)</label>
                     <input 
-                        type="email"
+                        type="text"
+                        autoComplete="username"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         className="w-full h-14 bg-white/5 border border-white/10 rounded-2xl px-6 text-white text-sm font-bold focus:ring-2 focus:ring-[#C5A069] outline-none transition-all placeholder:text-slate-700 font-mono"
-                        placeholder={isSuper ? "sovereign@visitingangels.com" : "coordinator@vacs.test"}
+                        placeholder={isSuper ? "princewill.iwuoha@gmail.com" : "princewill.iwuoha or coordinator@vacs.test"}
                         required
                     />
                 </div>

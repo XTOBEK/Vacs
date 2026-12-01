@@ -15,6 +15,9 @@
         "region": { "type": "string" },
         "assignedCaregiverId": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "twoFactorSecret": { "type": "string" },
+        "backupCodes": { "type": "array", "items": { "type": "string" } },
         "lastLocation": { 
           "type": "object",
           "properties": {

@@ -10,16 +10,24 @@ service cloud.firestore {
     function isAdmin() { 
       return isSignedIn() && (
         request.auth.token.email == "princewill.iwuoha@gmail.com" || 
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        request.auth.token.email == "coordinator@vacs.test" ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN')
       ); 
+    }
+    function isRN() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'RN';
     }
     
     // Schema validation helpers
     function isValidUser(data) {
         return data.keys().hasAll(['uid', 'fullName', 'email', 'role']) 
-            && data.uid is string && (data.uid == request.auth.uid || isAdmin())
+            && data.uid is string && data.uid.size() <= 128 && (data.uid == request.auth.uid || isAdmin())
             && data.fullName is string && data.fullName.size() <= 100
-            && data.email is string && data.email.matches('^[^@]+@[^@]+\\.[^@]+$')
+            && data.email is string && data.email.size() <= 200 && data.email.matches('^[^@]+@[^@]+\\.[^@]+$')
             && data.role in ['ADMIN', 'RN', 'CAREGIVER', 'CLIENT'];
     }
 
@@ -29,100 +37,129 @@ service cloud.firestore {
     }
 
     match /test/connection {
-      allow read: if true;
+      allow get: if true;
     }
 
     // --- Collections ---
     
     match /users/{userId} {
-        // Least Privilege: Users see themselves. Caregivers see assigned clients. Admins see all.
-        allow read: if isSignedIn() && (
+        allow get: if isSignedIn() && isValidId(userId) && (
             request.auth.uid == userId || 
             isAdmin() || 
-            (get(/databases/$(database)/documents/users/$(userId)).data.role == 'CLIENT' && 
-             get(/databases/$(database)/documents/users/$(userId)).data.assignedCaregiverId == request.auth.uid)
+            (resource.data.role == 'CLIENT' && resource.data.assignedCaregiverId == request.auth.uid)
+        );
+
+        allow list: if isSignedIn() && (
+            isAdmin() ||
+            (resource.data.role == 'CLIENT' && resource.data.assignedCaregiverId == request.auth.uid) ||
+            (isRN() && resource.data.role == 'CAREGIVER')
         );
         
-        allow create: if isSignedIn() && (request.auth.uid == userId || isAdmin()) && isValidUser(incoming());
+        allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
+            isAdmin() ||
+            (request.auth.uid == userId && incoming().role in ['RN', 'CAREGIVER', 'CLIENT'])
+        );
         
-        allow update: if isSignedIn() && (request.auth.uid == userId || isAdmin())
+        allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (request.auth.uid == userId || isAdmin())
             && (
                 isAdmin() || 
-                (incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'lastLocation', 'status', 'assignedCaregiverId', 'verificationStatus', 'kitStatus', 'supervisorId', 'clinicalData', 'shiftStatus', 'lastClockIn'])
-                 && (incoming().status == existing().status))
+                (incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'lastLocation', 'status', 'assignedCaregiverId', 'verificationStatus', 'kitStatus', 'kitVerifiedAt', 'supervisorId', 'clinicalData', 'shiftStatus', 'lastClockIn'])
+                 && incoming().role == existing().role
+                 && incoming().uid == existing().uid)
             );
 
-        allow delete: if isAdmin();
+        allow delete: if isAdmin() && isValidId(userId);
             
         match /wallet/main {
-            allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-            allow write: if isAdmin(); // Only admins/system can update wallets
+            allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+            allow write: if isAdmin() && isValidId(userId);
+        }
+
+        match /logs/{logId} {
+            allow read: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin() || isRN());
+            allow create: if isSignedIn() && isValidId(userId) && isValidId(logId) && request.auth.uid == userId;
         }
     }
     
     match /shifts/{shiftId} {
-        allow read: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin());
-        
-        // Only Admins or assigned Caregivers can create shifts (usually admins schedule them)
-        allow create: if isAdmin(); 
-        
-        allow update: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || isAdmin());
+        allow get: if isSignedIn() && isValidId(shiftId) && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin());
+        allow create: if isAdmin() && isValidId(shiftId); 
+        allow update: if isSignedIn() && isValidId(shiftId) && (resource.data.caregiverId == request.auth.uid || isAdmin());
         
         match /logs/{logId} {
-             allow read: if isSignedIn() && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid || get(/databases/$(database)/documents/shifts/$(shiftId)).data.clientId == request.auth.uid || isAdmin());
-             allow create: if isSignedIn() && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid);
+             allow read: if isSignedIn() && isValidId(shiftId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid || get(/databases/$(database)/documents/shifts/$(shiftId)).data.clientId == request.auth.uid || isAdmin());
+             allow create: if isSignedIn() && isValidId(shiftId) && isValidId(logId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid);
         }
     }
     
     match /invoices/{invoiceId} {
-        allow read: if isSignedIn() && (resource.data.clientId == request.auth.uid || isAdmin());
-        allow write: if isAdmin();
+        allow get: if isSignedIn() && isValidId(invoiceId) && (resource.data.clientId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (resource.data.clientId == request.auth.uid || isAdmin());
+        allow write: if isAdmin() && isValidId(invoiceId);
     }
 
     match /payouts/{payoutId} {
-        allow read: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || isAdmin());
-        allow write: if isAdmin();
+        allow get: if isSignedIn() && isValidId(payoutId) && (resource.data.caregiverId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || isAdmin());
+        allow write: if isAdmin() && isValidId(payoutId);
     }
     
     match /exams/{examId} {
         allow read: if isSignedIn();
-        allow write: if isAdmin();
+        allow write: if isAdmin() && isValidId(examId);
         
         match /assessments/{assessmentId} {
-            allow read: if isSignedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
-            allow create: if isSignedIn() && incoming().studentId == request.auth.uid && incoming().status == 'PENDING';
-            allow update: if isAdmin(); 
+            allow get: if isSignedIn() && isValidId(examId) && isValidId(assessmentId) && (resource.data.studentId == request.auth.uid || isAdmin());
+            allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+            allow create: if isSignedIn() && isValidId(examId) && isValidId(assessmentId) && incoming().studentId == request.auth.uid;
+            allow update: if isAdmin() && isValidId(examId) && isValidId(assessmentId);
         }
     }
 
+    match /assessments/{assessmentId} {
+        allow get: if isSignedIn() && isValidId(assessmentId) && (resource.data.studentId == request.auth.uid || isAdmin());
+        allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+        allow create: if isSignedIn() && isValidId(assessmentId) && incoming().studentId == request.auth.uid;
+        allow update, delete: if isAdmin() && isValidId(assessmentId);
+    }
+
     match /clients/{clientId} {
-        allow read, write: if isAdmin();
+        allow read: if isAdmin() || isRN();
+        allow write: if isAdmin() && isValidId(clientId);
     }
 
     match /settings/global {
-        allow read: if isSignedIn();
+        allow get: if isSignedIn();
         allow write: if isAdmin();
     }
 
     match /templates/{templateId} {
-        allow read, write: if isAdmin();
+        allow read: if isAdmin();
+        allow write: if isAdmin() && isValidId(templateId);
     }
 
     match /cms/{contentId} {
         allow read: if true;
-        allow write: if isAdmin();
+        allow write: if isAdmin() && isValidId(contentId);
     }
 
     match /applications/{appId} {
-        allow read: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
-        allow create: if true; 
-        allow update, delete: if isAdmin();
+        allow get: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
+        allow list: if isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email);
+        allow create: if isValidId(appId); 
+        allow update, delete: if isAdmin() && isValidId(appId);
     }
 
     match /notifications/{notificationId} {
         allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
-        allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
-        allow write: if isAdmin();
+        allow get: if isSignedIn() && isValidId(notificationId) && (resource.data.userId == request.auth.uid || isAdmin());
+        allow write: if isAdmin() && isValidId(notificationId);
+    }
+
+    match /audit_logs/{logId} {
+        allow read: if isAdmin();
+        allow create: if isAdmin() && isValidId(logId);
     }
   }
 }
