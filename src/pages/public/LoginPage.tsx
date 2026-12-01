@@ -10,7 +10,7 @@ import {
   sendPasswordResetEmail
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { AUTO_USERS } from "../../lib/autoUsers";
+import { AUTO_USERS, normalizeLoginIdentifier, isValidEmailFormat } from "../../lib/autoUsers";
 import Logo from "../../components/ui/Logo";
 
 interface LoginPageProps {
@@ -36,24 +36,19 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: Log
     ? [allowedRole]
     : null;
 
-  const normalizeLoginId = (val: string) => {
-    const clean = val.toLowerCase().replace(/\s+/g, "");
-    return clean === "princewill.iwuoha" ? "princewill.iwuoha@gmail.com" : clean;
-  };
-
   const handlePasswordReset = async () => {
-    if (!email) {
-      setError("Please enter your Email address first to request a password reset.");
+    const cleanEmail = normalizeLoginIdentifier(email);
+    if (!cleanEmail || !isValidEmailFormat(cleanEmail)) {
+      setError("Please enter a valid Email address (or username like princewill.iwuoha) to request a password reset.");
       return;
     }
     setResetLoading(true);
     setResetSent(false);
     setError("");
     try {
-      await sendPasswordResetEmail(auth, normalizeLoginId(email));
+      await sendPasswordResetEmail(auth, cleanEmail);
       setResetSent(true);
     } catch (err: any) {
-      console.error(err);
       setError(err.message || "Failed to send password-reset email.");
     } finally {
       setResetLoading(false);
@@ -132,10 +127,15 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: Log
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError("");
 
-    const cleanEmail = normalizeLoginId(email);
+    const cleanEmail = normalizeLoginIdentifier(email);
+    if (!isValidEmailFormat(cleanEmail)) {
+      setError("Please enter a valid email address (or username like princewill.iwuoha, amaka.okafor, or rn.chidinma).");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       if (isSignUp) {

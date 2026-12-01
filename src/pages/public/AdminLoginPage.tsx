@@ -10,7 +10,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import Logo from "../../components/ui/Logo";
-import { AUTO_USERS } from "../../lib/autoUsers";
+import { AUTO_USERS, normalizeLoginIdentifier, isValidEmailFormat } from "../../lib/autoUsers";
 
 interface AdminLoginPageProps {
   isSuper?: boolean;
@@ -26,24 +26,19 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
   const [resetLoading, setResetLoading] = useState(false);
   const navigate = useNavigate();
 
-  const normalizeLoginId = (val: string) => {
-    const clean = val.toLowerCase().replace(/\s+/g, "");
-    return clean === "princewill.iwuoha" ? "princewill.iwuoha@gmail.com" : clean;
-  };
-
   const handlePasswordReset = async () => {
-    if (!email) {
-      setError("Please enter your Credential Node (Email) first to receive a security reset signal.");
+    const cleanEmail = normalizeLoginIdentifier(email);
+    if (!cleanEmail || !isValidEmailFormat(cleanEmail)) {
+      setError("Please enter a valid Email address (or username like princewill.iwuoha) to receive a reset link.");
       return;
     }
     setResetLoading(true);
     setResetSent(false);
     setError("");
     try {
-      await sendPasswordResetEmail(auth, normalizeLoginId(email));
+      await sendPasswordResetEmail(auth, cleanEmail);
       setResetSent(true);
     } catch (err: any) {
-      console.error(err);
       setError(err.message || "Failed to transmit password reset signal.");
     } finally {
       setResetLoading(false);
@@ -52,10 +47,15 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError("");
 
-    const cleanEmail = normalizeLoginId(email);
+    const cleanEmail = normalizeLoginIdentifier(email);
+    if (!isValidEmailFormat(cleanEmail)) {
+      setError("Please enter a valid email address or username (e.g. princewill.iwuoha or coordinator).");
+      return;
+    }
+
+    setLoading(true);
 
     try {
       let user;

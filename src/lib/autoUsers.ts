@@ -45,3 +45,24 @@ export const AUTO_USERS: Record<string, any> = {
     branchId: "owerri"
   }
 };
+
+export const USERNAME_ALIASES: Record<string, string> = {
+  "princewill.iwuoha": "princewill.iwuoha@gmail.com",
+  "amaka.okafor": "caregiver@vacs.test",
+  "caregiver": "caregiver@vacs.test",
+  "rn.chidinma": "rn@vacs.test",
+  "rn": "rn@vacs.test",
+  "coordinator": "coordinator@vacs.test",
+  "client": "client@vacs.test",
+  "family": "family@vacs.test"
+};
+
+export function normalizeLoginIdentifier(raw: string): string {
+  const clean = raw.toLowerCase().replace(/\s+/g, "");
+  return USERNAME_ALIASES[clean] || clean;
+}
+
+export function isValidEmailFormat(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
