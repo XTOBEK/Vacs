@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Routes, Route, Link, useNavigate, useLocation } from "react-router-dom";
+import { Routes, Route, Link, Navigate, useNavigate, useLocation } from "react-router-dom";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
@@ -18,6 +18,7 @@ import {
   setDoc,
   getDocs,
   deleteDoc,
+  deleteField,
   serverTimestamp,
 } from "firebase/firestore";
 import {
@@ -98,14 +99,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="cms" element={<SuperAdminCMSManager user={user} />} />
         <Route path="audit" element={<SuperAdminAuditLogsViewer />} />
         <Route path="downloads" element={<AppDownloadCenter role="admin" />} />
-        <Route
-          path="*"
-          element={
-            <div className="p-12 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
-              Sovereign Module Under Construction
-            </div>
-          }
-        />
+        <Route path="*" element={<Navigate to="/superadmin" replace />} />
       </Routes>
     </DashboardLayout>
   );
@@ -212,8 +206,22 @@ function SuperAdminOverview() {
           </div>
         </div>
         <p className="text-sm font-medium text-slate-600 leading-relaxed max-w-3xl">
-          Welcome to the elevated VACS Sovereign Admin Dashboard. Here you hold complete command over User Privilege Escalations and website content management. This system utilizes military-grade clinical audits; all promotions, updates, and adjustments are permanently recorded to ensure complete structural compliance and medical transparency.
+          Welcome to the elevated VACS Sovereign Admin Dashboard. Here you hold complete command over User Privilege Escalations and website content management. This system utilizes clinical audits; all promotions, updates, and adjustments are permanently recorded to ensure structural compliance and medical transparency.
         </p>
+        <div className="flex flex-wrap gap-3 pt-2">
+          <Link to="/admin" className="px-5 py-2.5 rounded-full bg-[#0B1D45] text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-colors">
+            Operations Dispatch
+          </Link>
+          <Link to="/admin/staff" className="px-5 py-2.5 rounded-full bg-slate-100 text-[#0B1D45] text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-colors">
+            Staff Directory
+          </Link>
+          <Link to="/admin/scheduling" className="px-5 py-2.5 rounded-full bg-slate-100 text-[#0B1D45] text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-colors">
+            Visit Scheduling
+          </Link>
+          <Link to="/admin/supervisors" className="px-5 py-2.5 rounded-full bg-slate-100 text-[#0B1D45] text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-colors">
+            RN Supervisors
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -532,18 +540,14 @@ function AccessControlManager({ user: superAdminUser }: any) {
                     {selectedUser.twoFactorEnabled && (
                       <Button
                         onClick={async () => {
-                          if (!window.confirm(`Are you absolutely sure you want to REMOTE DISABLE 2FA for ${selectedUser.fullName || selectedUser.email}? This will wipe their secrets and allow them to log in using password only.`)) return;
                           try {
                             setIsSaving(true);
-                            const response = await fetch("/api/auth/2fa/disable", {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ userId: selectedUser.id })
+                            await updateDoc(doc(db, "users", selectedUser.id), {
+                              twoFactorEnabled: false,
+                              twoFactorSecret: deleteField(),
+                              backupCodes: deleteField()
                             });
-                            const result = await response.json();
-                            if (result.error) throw new Error(result.error);
-                            
-                            // Audit log for security trace
+
                             await logAudit(
                               superAdminUser?.email || "princewill.iwuoha@gmail.com",
                               "REMOTE_MEMBER_2FA_DISABLE",
@@ -551,10 +555,10 @@ function AccessControlManager({ user: superAdminUser }: any) {
                               selectedUser.branchId || "lagos"
                             );
 
-                            setSuccessMessage("Member's Two-Factor shield successfully disabled and secrets decommissioned.");
+                            setSuccessMessage("Two-Factor Authentication disabled for this user.");
                             setSelectedUser({ ...selectedUser, twoFactorEnabled: false });
                           } catch (err: any) {
-                            alert("Failed to disable member 2FA: " + err.message);
+                            setSuccessMessage("Failed to disable 2FA: " + err.message);
                           } finally {
                             setIsSaving(false);
                           }
@@ -570,13 +574,8 @@ function AccessControlManager({ user: superAdminUser }: any) {
                   {/* Impersonation ("Veto Power") */}
                   <Button
                     onClick={async () => {
-                      if (!window.confirm(`SOVEREIGN VETO IMMERSION: Are you completely certain you wish to safely impersonate ${selectedUser.fullName || selectedUser.email}? 
-
-You will be entered into their session environment immediately. You can return back to your own session profile at any point with the persistent toolbar.`)) return;
                       try {
                         setIsSaving(true);
-                        
-                        // Get current Super Admin Token
                         const idToken = await auth.currentUser?.getIdToken();
                         if (!idToken) throw new Error("Unable to retrieve Super Admin Session ID Token.");
 
@@ -591,12 +590,10 @@ You will be entered into their session environment immediately. You can return b
                         const result = await response.json();
                         if (result.error) throw new Error(result.error);
                         
-                        // Save original Admin UID and Name to localStorage before swapping sessions!
                         localStorage.setItem("vacs_original_admin_uid", auth.currentUser?.uid || "");
                         localStorage.setItem("vacs_original_admin_email", auth.currentUser?.email || "princewill.iwuoha@gmail.com");
                         localStorage.setItem("vacs_original_admin_name", superAdminUser?.fullName || superAdminUser?.full_name || "Super Admin");
                         
-                        // Audit log for transparency trace
                         await logAudit(
                           superAdminUser?.email || "princewill.iwuoha@gmail.com",
                           "SUPER_ADMIN_IMPERSONATION_START",
@@ -604,14 +601,11 @@ You will be entered into their session environment immediately. You can return b
                           selectedUser.branchId || "lagos"
                         );
 
-                        // Use custom token to login to target account
                         const { signInWithCustomToken } = await import("firebase/auth");
                         await signInWithCustomToken(auth, result.token);
-                        
-                        // Redirect to root so appropriate dashboard layout loads automatically according to target's role!
                         window.location.href = "/";
                       } catch (err: any) {
-                        alert("Impersonation failed: " + err.message);
+                        setSuccessMessage("Impersonation unavailable: " + err.message);
                       } finally {
                         setIsSaving(false);
                       }
@@ -648,8 +642,23 @@ function SuperAdminCMSManager({ user }: any) {
   const [cmsData, setCmsData] = useState<any>({});
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [cmsFeedback, setCmsFeedback] = useState<string | null>(null);
 
-  // Forms / state objects
+  const [brandingForm, setBrandingForm] = useState({
+    name: "Visiting Angels Caregivers Solutions",
+    tagline: "Safe, Dignified & Accountable Home Care.",
+    logoUrl: ""
+  });
+
+  const [landingForm, setLandingForm] = useState({
+    heroBadge: "Registered Nurse Oversight",
+    heroTitle: "Safe, Dignified Accountable",
+    heroDescription: "VACS provides clinical-grade non-medical home care, ensuring quality through rigorous RN auditing and tiered caregiver expertise.",
+    stat1Value: "LGA",
+    stat1Label: "Verified Area",
+    heroImage: ""
+  });
+
   const [aboutForm, setAboutForm] = useState({
     hero_title: "",
     hero_subtitle: "",
@@ -667,17 +676,14 @@ function SuperAdminCMSManager({ user }: any) {
     mapsUrl: ""
   });
 
-  // Dynamic Lists Sub-states (CRUD lists)
   const [currentList, setCurrentList] = useState<any[]>([]);
   const [isEditingList, setIsEditingList] = useState<boolean>(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
-  // Form schemas for list items
   const [serviceItem, setServiceItem] = useState({ title: "", desc: "", icon: "Users", features: "" });
   const [faqItem, setFaqItem] = useState({ question: "", answer: "", category: "General", sort_order: 1 });
   const [planItem, setPlanItem] = useState({ name: "", price: "", period: "", desc: "", features: "", popular: false });
 
-  // Load from collection "cms" in Firestore
   useEffect(() => {
     const q = query(collection(db, "cms"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -686,24 +692,42 @@ function SuperAdminCMSManager({ user }: any) {
         data[d.id] = d.data();
       });
       setCmsData(data);
-      
-      // Seed default forms based on activeTab
+
+      if (data.branding) {
+        setBrandingForm({
+          name: data.branding.name || "Visiting Angels Caregivers Solutions",
+          tagline: data.branding.tagline || "Safe, Dignified & Accountable Home Care.",
+          logoUrl: data.branding.logoUrl || ""
+        });
+      }
+
+      if (data.landing) {
+        setLandingForm({
+          heroBadge: data.landing.heroBadge || "Registered Nurse Oversight",
+          heroTitle: data.landing.heroTitle || "Safe, Dignified Accountable",
+          heroDescription: data.landing.heroDescription || "VACS provides clinical-grade non-medical home care, ensuring quality through rigorous RN auditing and tiered caregiver expertise.",
+          stat1Value: data.landing.stat1Value || "LGA",
+          stat1Label: data.landing.stat1Label || "Verified Area",
+          heroImage: data.landing.heroImage || ""
+        });
+      }
+
       if (data.about) {
         setAboutForm({
           hero_title: data.about.hero_title || data.about.title || "Pioneering Accountable Clinical Care.",
           hero_subtitle: data.about.hero_subtitle || data.about.tagline || "The VACS Protocol",
-          mission_statement: data.about.mission_statement || data.about.description || "We bridge the gap between medical expertise and compassionate home support.",
-          tagline: data.about.tagline || "",
-          description: data.about.description || "",
-          integrityText: data.about.integrityText || ""
+          mission_statement: data.about.mission_statement || data.about.missionText || data.about.description || "We bridge the gap between medical expertise and compassionate home support.",
+          tagline: data.about.tagline || data.about.hero_subtitle || "The VACS Protocol",
+          description: data.about.description || data.about.mission_statement || "",
+          integrityText: data.about.integrityText || "Every care log is digitally signed and audited by a Registered Nurse."
         });
       }
       if (data.contact) {
         setContactForm({
-          phone: data.contact.phone || "+234 (0) 803 123 4567",
-          email: data.contact.email || "admissions@vacs-registry.io",
-          address: data.contact.address || "Lekki Phase 1, Lagos, Nigeria",
-          emergency: data.contact.emergency || "+234 (0) 900 VACS EMERGENCY",
+          phone: data.contact.phone || "+234 806 214 6613",
+          email: data.contact.email || "admissions@visitingangels.com.ng",
+          address: data.contact.address || "HQ: Owerri, Imo State, Nigeria",
+          emergency: data.contact.emergency || "+234 806 214 6613",
           mapsUrl: data.contact.mapsUrl || ""
         });
       }
@@ -713,11 +737,10 @@ function SuperAdminCMSManager({ user }: any) {
     return () => unsubscribe();
   }, []);
 
-  // Sync list state with active Tab
   useEffect(() => {
     if (activeTab === "services") {
       setCurrentList(cmsData.services?.list || [
-        { title: "Senior Companion Care", desc: "Clinical-grade companion care", icon: "Users", features: "Meal Preparation" }
+        { title: "Senior Companion Care", desc: "Clinical-grade companion care", icon: "Users", features: ["Meal Preparation", "Medication Reminders"] }
       ]);
     } else if (activeTab === "faq") {
       setCurrentList(cmsData.faq?.list || [
@@ -725,45 +748,57 @@ function SuperAdminCMSManager({ user }: any) {
       ]);
     } else if (activeTab === "plans") {
       setCurrentList(cmsData.plans?.list || [
-        { name: "Tier I: Essential", price: "₦1,600/hr", period: "hourly", desc: "Essential Companionship Plan", features: "ADL Care", popular: false }
+        { name: "Tier I: Essential", price: "₦1,600/hr", period: "hourly", desc: "Essential Companionship Plan", features: ["LGA Verified Caregiver", "Weekly RN Log Review"], popular: false }
       ]);
     }
     setIsEditingList(false);
     setEditingIndex(null);
   }, [activeTab, cmsData]);
 
-  // General Settings save
   const handleSaveAboutOrContact = async (destDoc: string, payload: any) => {
     setIsSaving(true);
+    setCmsFeedback(null);
     try {
-      await setDoc(doc(db, "cms", destDoc), payload, { merge: true });
+      const normalizedPayload = destDoc === "about"
+        ? {
+            ...payload,
+            title: payload.hero_title,
+            tagline: payload.hero_subtitle || payload.tagline,
+            description: payload.description || payload.mission_statement,
+            missionText: payload.mission_statement,
+          }
+        : payload;
+      await setDoc(doc(db, "cms", destDoc), normalizedPayload, { merge: true });
       await logAudit(
         user?.email || "princewill.iwuoha@gmail.com",
         "CMS_UPDATE",
-        `Rearranged website dynamic partition: ${destDoc.toUpperCase()}`,
+        `Updated website section: ${destDoc.toUpperCase()}`,
         "global"
       );
-      alert("Website system settings update transmitted securely.");
+      setCmsFeedback(`Saved changes to ${destDoc.toUpperCase()} page.`);
+      setTimeout(() => setCmsFeedback(null), 4000);
     } catch (err: any) {
-      alert("Save failed: " + err.message);
+      setCmsFeedback("Save failed: " + err.message);
     } finally {
       setIsSaving(false);
     }
   };
 
-  // List updates
   const handleSaveListToFirestore = async (updatedList: any[]) => {
     setIsSaving(true);
+    setCmsFeedback(null);
     try {
       await setDoc(doc(db, "cms", activeTab), { list: updatedList }, { merge: true });
       await logAudit(
         user?.email || "princewill.iwuoha@gmail.com",
         "CMS_UPDATE",
-        `Altered website lists for dynamic partition: ${activeTab.toUpperCase()}`,
+        `Updated list items in ${activeTab.toUpperCase()}`,
         "global"
       );
+      setCmsFeedback(`Saved ${activeTab.toUpperCase()} list updates.`);
+      setTimeout(() => setCmsFeedback(null), 4000);
     } catch (err: any) {
-      alert("Failed to commit list array snapshot: " + err.message);
+      setCmsFeedback("Failed to save list updates: " + err.message);
     } finally {
       setIsSaving(false);
       setIsEditingList(false);
@@ -771,10 +806,17 @@ function SuperAdminCMSManager({ user }: any) {
     }
   };
 
+  const toFeatureStr = (val: any) => Array.isArray(val) ? val.join(", ") : (val || "");
+  const toFeatureArr = (val: any) => Array.isArray(val)
+    ? val
+    : typeof val === "string"
+      ? val.split(",").map((s: string) => s.trim()).filter(Boolean)
+      : [];
+
   const handleTriggerAddListItem = () => {
     setEditingIndex(null);
     setServiceItem({ title: "", desc: "", icon: "Users", features: "" });
-    setFaqItem({ question: "", answer: "", category: "General", sort_order: 1 });
+    setFaqItem({ question: "", answer: "", category: "General", sort_order: currentList.length + 1 });
     setPlanItem({ name: "", price: "", period: "", desc: "", features: "", popular: false });
     setIsEditingList(true);
   };
@@ -782,17 +824,21 @@ function SuperAdminCMSManager({ user }: any) {
   const handleTriggerEditListItem = (index: number) => {
     const item = currentList[index];
     setEditingIndex(index);
-    if (activeTab === "services") setServiceItem({ ...item });
+    if (activeTab === "services") setServiceItem({ ...item, features: toFeatureStr(item.features) });
     if (activeTab === "faq") setFaqItem({ ...item });
-    if (activeTab === "plans") setPlanItem({ ...item });
+    if (activeTab === "plans") setPlanItem({ ...item, features: toFeatureStr(item.features) });
     setIsEditingList(true);
   };
 
   const handleCommitFormToList = () => {
     let targetPayload: any;
-    if (activeTab === "services") targetPayload = { ...serviceItem };
-    if (activeTab === "faq") targetPayload = { ...faqItem };
-    if (activeTab === "plans") targetPayload = { ...planItem };
+    if (activeTab === "services") {
+      targetPayload = { ...serviceItem, features: toFeatureArr(serviceItem.features), status: true };
+    } else if (activeTab === "faq") {
+      targetPayload = { ...faqItem, status: true };
+    } else if (activeTab === "plans") {
+      targetPayload = { ...planItem, features: toFeatureArr(planItem.features), status: true };
+    }
 
     const newList = [...currentList];
     if (editingIndex !== null) {
@@ -805,11 +851,9 @@ function SuperAdminCMSManager({ user }: any) {
   };
 
   const handleDeleteListItem = (index: number) => {
-    if (window.confirm("Confirm deletion of this clinical module list node?")) {
-      const newList = currentList.filter((_, idx) => idx !== index);
-      setCurrentList(newList);
-      handleSaveListToFirestore(newList);
-    }
+    const newList = currentList.filter((_, idx) => idx !== index);
+    setCurrentList(newList);
+    handleSaveListToFirestore(newList);
   };
 
   if (loading) {
@@ -828,18 +872,17 @@ function SuperAdminCMSManager({ user }: any) {
             Dynamic CMS Station
           </h2>
           <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-1">
-            Rebuild Web Copy and Care Profiles Without Technical Access
+            Update website branding, pages, services, and care plans live
           </p>
         </div>
 
-        {/* Dynamic CMS Tabs */}
         <div className="flex flex-wrap gap-2">
-          {["about", "services", "faq", "plans", "contact"].map((t) => (
+          {["branding", "landing", "about", "services", "faq", "plans", "contact"].map((t) => (
             <button
               key={t}
               onClick={() => setActiveTab(t)}
               className={cn(
-                "px-6 py-2.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all",
+                "px-5 py-2.5 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all",
                 activeTab === t
                   ? "bg-[#C5A069] border-[#C5A069] text-[#0B1D45] shadow-lg shadow-[#C5A069]/10"
                   : "bg-white text-slate-400 hover:text-[#0B1D45] border-slate-200"
@@ -851,7 +894,78 @@ function SuperAdminCMSManager({ user }: any) {
         </div>
       </div>
 
+      {cmsFeedback && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+          {cmsFeedback}
+        </div>
+      )}
+
       <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 md:p-10 shadow-sm">
+        {activeTab === "branding" && (
+          <div className="space-y-6 max-w-2xl">
+            <div>
+              <h3 className="text-base font-black text-[#0B1D45] uppercase tracking-tight">Site Branding</h3>
+              <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">Header Name, Tagline, and Logo</p>
+            </div>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Organization Name</label>
+                <input type="text" value={brandingForm.name} onChange={(e) => setBrandingForm({ ...brandingForm, name: e.target.value })} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold" />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Brand Tagline</label>
+                <input type="text" value={brandingForm.tagline} onChange={(e) => setBrandingForm({ ...brandingForm, tagline: e.target.value })} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold" />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Logo Image URL (Optional)</label>
+                <input type="text" value={brandingForm.logoUrl} onChange={(e) => setBrandingForm({ ...brandingForm, logoUrl: e.target.value })} placeholder="https://..." className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs" />
+              </div>
+              <Button disabled={isSaving} onClick={() => handleSaveAboutOrContact("branding", brandingForm)} className="rounded-full bg-[#0B1D45] text-white font-black uppercase tracking-widest text-[10px] h-12 px-8 border-none">
+                {isSaving ? "Saving..." : "Save Branding"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "landing" && (
+          <div className="space-y-6 max-w-2xl">
+            <div>
+              <h3 className="text-base font-black text-[#0B1D45] uppercase tracking-tight">Home Landing Hero</h3>
+              <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">Main Homepage Headline & Photo</p>
+            </div>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Top Badge Text</label>
+                <input type="text" value={landingForm.heroBadge} onChange={(e) => setLandingForm({ ...landingForm, heroBadge: e.target.value })} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold" />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Hero Title</label>
+                <input type="text" value={landingForm.heroTitle} onChange={(e) => setLandingForm({ ...landingForm, heroTitle: e.target.value })} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold" />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Hero Description</label>
+                <textarea rows={3} value={landingForm.heroDescription} onChange={(e) => setLandingForm({ ...landingForm, heroDescription: e.target.value })} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Stat Value</label>
+                  <input type="text" value={landingForm.stat1Value} onChange={(e) => setLandingForm({ ...landingForm, stat1Value: e.target.value })} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold" />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Stat Label</label>
+                  <input type="text" value={landingForm.stat1Label} onChange={(e) => setLandingForm({ ...landingForm, stat1Label: e.target.value })} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Hero Photo URL</label>
+                <input type="text" value={landingForm.heroImage} onChange={(e) => setLandingForm({ ...landingForm, heroImage: e.target.value })} placeholder="https://..." className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs" />
+              </div>
+              <Button disabled={isSaving} onClick={() => handleSaveAboutOrContact("landing", landingForm)} className="rounded-full bg-[#0B1D45] text-white font-black uppercase tracking-widest text-[10px] h-12 px-8 border-none">
+                {isSaving ? "Saving..." : "Save Home Hero"}
+              </Button>
+            </div>
+          </div>
+        )}
         {activeTab === "about" && (
           <div className="space-y-6 max-w-2xl">
             <div>
@@ -1102,6 +1216,16 @@ function SuperAdminCMSManager({ user }: any) {
                         value={planItem.desc}
                         onChange={(e) => setPlanItem({ ...planItem, desc: e.target.value })}
                         className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Included Features (comma separated)</label>
+                      <input
+                        type="text"
+                        placeholder="LGA Verified Caregiver, Daily RN Log Review, Emergency Support"
+                        value={planItem.features}
+                        onChange={(e) => setPlanItem({ ...planItem, features: e.target.value })}
+                        className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs font-bold outline-none"
                       />
                     </div>
                   </div>

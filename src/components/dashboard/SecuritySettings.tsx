@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, updateDoc, deleteField } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { QRCodeSVG } from "qrcode.react";
@@ -65,9 +65,16 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
     }
   };
 
+  const [confirmDisable, setConfirmDisable] = useState(false);
+
   const handleVerifyAndEnable = async () => {
     if (!verificationCode) {
       setError("Please key in your 6-digit confirmation code first.");
+      return;
+    }
+    const uid = auth.currentUser?.uid;
+    if (!uid) {
+      setError("You must be signed in to enable Two-Factor Authentication.");
       return;
     }
     setLoading(true);
@@ -77,13 +84,25 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId: auth.currentUser?.uid,
+          userId: uid,
           code: verificationCode.trim().replace(/\s/g, ""),
           secret
         })
       });
       const data = await response.json();
       if (data.error) throw new Error(data.error);
+
+      if (!data.serverPersisted) {
+        await updateDoc(doc(db, "users", uid), {
+          uid,
+          fullName: currentUserProfile?.fullName || currentUserProfile?.full_name || auth.currentUser?.email || "User",
+          email: currentUserProfile?.email || auth.currentUser?.email,
+          role: currentUserProfile?.role || "CAREGIVER",
+          twoFactorEnabled: true,
+          twoFactorSecret: secret,
+          backupCodes: data.backupCodes
+        });
+      }
 
       setBackupCodes(data.backupCodes);
       setTwoFactorEnabled(true);
@@ -106,24 +125,32 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
   };
 
   const handleDisable2FA = async () => {
-    if (!window.confirm("CRITICAL WARNING: Disabling Two-Factor Authentication will reduce your account security level. Are you sure you wish to process deactivation?")) {
-      return;
-    }
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/2fa/disable", {
+      await fetch("/api/auth/2fa/disable", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: auth.currentUser?.uid })
+        body: JSON.stringify({ userId: uid })
       });
-      const data = await response.json();
-      if (data.error) throw new Error(data.error);
+
+      await updateDoc(doc(db, "users", uid), {
+        uid,
+        fullName: currentUserProfile?.fullName || currentUserProfile?.full_name || auth.currentUser?.email || "User",
+        email: currentUserProfile?.email || auth.currentUser?.email,
+        role: currentUserProfile?.role || "CAREGIVER",
+        twoFactorEnabled: false,
+        twoFactorSecret: deleteField(),
+        backupCodes: deleteField()
+      });
 
       setTwoFactorEnabled(false);
       setBackupCodes([]);
       setStep("initial");
       setShowSetup(false);
+      setConfirmDisable(false);
       if (onProfileUpdate) onProfileUpdate();
     } catch (err: any) {
       setError(err.message || "Failed to deactivate Two-Factor state.");
@@ -348,13 +375,33 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
               {showBackupGrid ? <EyeOff size={12} /> : <Eye size={12} />}
               {showBackupGrid ? "Hide Recovery Keys" : "Audit Access Backup Codes"}
             </Button>
-            <Button
-              onClick={handleDisable2FA}
-              disabled={loading}
-              className="px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-250 ml-auto"
-            >
-              {loading ? "Deactivating..." : "Disable Two-Factor Shield"}
-            </Button>
+            {!confirmDisable ? (
+              <Button
+                onClick={() => setConfirmDisable(true)}
+                disabled={loading}
+                className="px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-250 ml-auto"
+              >
+                Disable Two-Factor Shield
+              </Button>
+            ) : (
+              <div className="flex items-center gap-2 ml-auto">
+                <Button
+                  onClick={handleDisable2FA}
+                  disabled={loading}
+                  className="px-5 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-600 text-white hover:bg-rose-700 border-none"
+                >
+                  {loading ? "Deactivating..." : "Confirm Disable"}
+                </Button>
+                <Button
+                  onClick={() => setConfirmDisable(false)}
+                  disabled={loading}
+                  variant="ghost"
+                  className="px-4 h-11 text-[9px] font-black uppercase tracking-widest rounded-full border border-slate-200"
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
           </div>
 
           {showBackupGrid && backupCodes.length > 0 && (

@@ -187,6 +187,51 @@
         "address": { "type": "string" },
         "emergency": { "type": "string" }
       }
+    },
+    "Client": {
+      "title": "Client Profile",
+      "description": "Care recipient profile and care tier.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "tier": { "type": "string" },
+        "status": { "type": "string" },
+        "health": { "type": "number" },
+        "branchId": { "type": "string" },
+        "assignedCaregiverId": { "type": "string" }
+      }
+    },
+    "Asset": {
+      "title": "Clinical Asset & Kit",
+      "description": "Medical kit or clinical inventory record.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "items": { "type": "array", "items": { "type": "string" } },
+        "assignedTo": { "type": "string" },
+        "managedBy": { "type": "string" },
+        "visibility": { "type": "string" },
+        "status": { "type": "string" },
+        "unitsDeployed": { "type": "number" }
+      }
+    },
+    "Notification": {
+      "title": "System Notification",
+      "description": "Operational, shift, or emergency notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "text": { "type": "string" },
+        "message": { "type": "string" },
+        "severity": { "type": "string" },
+        "read": { "type": "boolean" },
+        "branchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
     }
   },
   "firestore": {
@@ -237,6 +282,18 @@
     "/payouts/{payoutId}": {
       "schema": "Payout",
       "description": "Caregiver payout registry"
+    },
+    "/clients/{clientId}": {
+      "schema": "Client",
+      "description": "Managed client care profiles"
+    },
+    "/assets/{assetId}": {
+      "schema": "Asset",
+      "description": "Clinical equipment and care kit inventory"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Real-time clinical and scheduling alerts"
     }
   }
 }

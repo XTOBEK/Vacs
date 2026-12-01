@@ -23,15 +23,27 @@ import {
   Info
 } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
-import { collection, query, where, onSnapshot, orderBy, limit } from "firebase/firestore";
+import { auth, db } from "../../lib/firebase";
+import { collection, query, where, onSnapshot, addDoc, updateDoc, doc } from "firebase/firestore";
 
 import Logo from "../ui/Logo";
+
+const toMs = (val: any): number => {
+  if (!val) return 0;
+  if (typeof val === "number") return val;
+  if (typeof val === "string") {
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  if (typeof val?.seconds === "number") return val.seconds * 1000;
+  return 0;
+};
 
 export default function DashboardLayout({ user, onLogout, children, menuItems }: any) {
   const location = useLocation();
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [emergencyBanner, setEmergencyBanner] = useState<string | null>(null);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isFullscreenMode, setIsFullscreenMode] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -48,34 +60,77 @@ export default function DashboardLayout({ user, onLogout, children, menuItems }:
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!auth.currentUser) return;
+    const uid = auth.currentUser?.uid || user?.uid;
+    if (!uid) return;
 
-    // Simulate or fetch notifications
     const q = query(
       collection(db, "notifications"),
-      where("userId", "==", auth.currentUser.uid),
-      orderBy("createdAt", "desc"),
-      limit(10)
+      where("userId", "==", uid)
     );
 
-    // Using dummy data if collection doesn't exist yet to show the UI
-    const dummyNotifs = [
-      { id: "1", type: "PROTOCOL", title: "Vital Protocol Update", text: "New afternoon vitals required for Margaret Stewart.", time: "10m ago", icon: ShieldCheck, color: "text-blue-500" },
-      { id: "2", type: "SYSTEM", title: "Account Verified", text: "Your professional ledger is now synchronized.", time: "2h ago", icon: Zap, color: "text-emerald-500" },
-      { id: "3", type: "ALERT", title: "Schedule Shift", text: "New shift added for Wednesday, March 15.", time: "5h ago", icon: Clock, color: "text-amber-500" }
-    ];
-    setNotifications(dummyNotifs);
-
-    // Real listener
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      if (!snapshot.empty) {
-        const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setNotifications(list);
-      }
-    }, (err) => handleFirestoreError(err, OperationType.LIST, "notifications"));
+      const list = snapshot.docs
+        .map(d => {
+          const data: any = d.data();
+          return {
+            id: d.id,
+            ...data,
+            text: data.text || data.message || "",
+            title: data.title || data.type || "Clinical Update",
+            time: data.time || (data.createdAt ? new Date(toMs(data.createdAt)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Now"),
+          };
+        })
+        .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
+        .slice(0, 15);
+      setNotifications(list);
+    }, (err) => {
+      console.warn("Notifications listener:", err.message);
+    });
 
     return () => unsubscribe();
-  }, []);
+  }, [user?.uid]);
+
+  const handleTriggerEmergency = async () => {
+    const uid = auth.currentUser?.uid || user?.uid || "system";
+    try {
+      await addDoc(collection(db, "notifications"), {
+        userId: uid,
+        branchId: user?.branchId || "owerri",
+        type: "EMERGENCY",
+        title: "Urgent Emergency Alert",
+        message: `Emergency signal triggered by ${user?.fullName || user?.email || "Staff"} from ${location.pathname}.`,
+        text: `Emergency signal triggered by ${user?.fullName || user?.email || "Staff"} from ${location.pathname}.`,
+        priority: "CRITICAL",
+        read: false,
+        createdAt: new Date().toISOString()
+      });
+      setEmergencyBanner("Emergency alert sent to clinical supervisors and branch coordinators.");
+      setTimeout(() => setEmergencyBanner(null), 5000);
+    } catch (err) {
+      console.warn("Emergency alert error:", err);
+      setEmergencyBanner("Emergency team alerted locally. Please call HQ if urgent.");
+      setTimeout(() => setEmergencyBanner(null), 5000);
+    }
+  };
+
+  const handleMarkAllSynchronized = async () => {
+    const unread = notifications.filter((n: any) => !n.read);
+    try {
+      await Promise.all(
+        unread.map((n: any) =>
+          updateDoc(doc(db, "notifications", n.id), {
+            read: true,
+            synchronizedAt: new Date().toISOString()
+          })
+        )
+      );
+      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    } catch (err) {
+      console.warn("Mark synchronized error:", err);
+    }
+  };
+
+  const unreadCount = notifications.filter((n: any) => !n.read).length;
 
   const displayUser = user;
   const isSuper = displayUser?.email === "princewill.iwuoha@gmail.com";
@@ -174,20 +229,28 @@ export default function DashboardLayout({ user, onLogout, children, menuItems }:
               className="relative p-2 text-slate-500 bg-slate-100 rounded-full hover:bg-slate-200 transition-colors"
             >
               <Bell size={18} />
-              {notifications.length > 0 && (
+              {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[10px] flex items-center justify-center rounded-full border-2 border-white font-black animate-bounce">
-                  {notifications.length}
+                  {unreadCount}
                 </span>
               )}
             </button>
             <div className="h-8 w-px bg-slate-200 mx-2"></div>
-            <Button variant="danger" className="font-bold text-xs uppercase tracking-widest shadow-lg shadow-red-100 h-9">
+            <Button onClick={handleTriggerEmergency} variant="danger" className="font-bold text-xs uppercase tracking-widest shadow-lg shadow-red-100 h-9">
               🚨 EMERGENCY
             </Button>
           </div>
         </header>
 
         <div className="flex-1 overflow-y-auto p-8 pb-32 md:pb-8">
+           {emergencyBanner && (
+             <div className="mb-6 p-4 rounded-2xl bg-rose-600 text-white text-xs font-bold flex items-center justify-between shadow-lg">
+               <span>{emergencyBanner}</span>
+               <button onClick={() => setEmergencyBanner(null)} className="p-1 hover:bg-white/20 rounded-lg">
+                 <X size={14} />
+               </button>
+             </div>
+           )}
            {children}
         </div>
 
@@ -267,7 +330,7 @@ export default function DashboardLayout({ user, onLogout, children, menuItems }:
                        <Button 
                           onClick={() => {
                              const audio = new Audio("https://actions.google.com/sounds/v1/alarms/alarm_clock_ringing_long.ogg");
-                             audio.play();
+                             audio.play().catch(() => {});
                           }}
                           className="h-10 text-[8px] font-black uppercase bg-white/10 text-white hover:bg-white/20 border-none px-2"
                        >
@@ -276,7 +339,7 @@ export default function DashboardLayout({ user, onLogout, children, menuItems }:
                        <Button 
                           onClick={() => {
                              const audio = new Audio("https://actions.google.com/sounds/v1/alarms/beep_short.ogg");
-                             audio.play();
+                             audio.play().catch(() => {});
                           }}
                           className="h-10 text-[8px] font-black uppercase bg-white/10 text-white hover:bg-white/20 border-none px-2"
                        >
@@ -285,7 +348,7 @@ export default function DashboardLayout({ user, onLogout, children, menuItems }:
                        <Button 
                           onClick={() => {
                              const audio = new Audio("https://actions.google.com/sounds/v1/alarms/os2_warning_beep.ogg");
-                             audio.play();
+                             audio.play().catch(() => {});
                           }}
                           className="h-10 text-[8px] font-black uppercase bg-white/10 text-white hover:bg-white/20 border-none px-2"
                        >
@@ -294,7 +357,7 @@ export default function DashboardLayout({ user, onLogout, children, menuItems }:
                        <Button 
                           onClick={() => {
                              const audio = new Audio("https://actions.google.com/sounds/v1/alarms/digital_watch_alarm_long.ogg");
-                             audio.play();
+                             audio.play().catch(() => {});
                           }}
                           className="h-10 text-[8px] font-black uppercase bg-white/10 text-white hover:bg-white/20 border-none px-2"
                        >
@@ -304,7 +367,7 @@ export default function DashboardLayout({ user, onLogout, children, menuItems }:
                   </div>
 
                   {notifications.map((n: any) => (
-                    <div key={n.id} className="p-6 bg-white rounded-3xl border border-slate-100 shadow-sm hover:border-blue-200 transition-all group relative overflow-hidden">
+                    <div key={n.id} className={cn("p-6 bg-white rounded-3xl border shadow-sm hover:border-blue-200 transition-all group relative overflow-hidden", n.read ? "border-slate-100 opacity-70" : "border-blue-100")}>
                       <div className="absolute top-0 left-0 w-1 h-full bg-blue-500 opacity-0 group-hover:opacity-100 transition-all"></div>
                       <div className="flex gap-4">
                         <div className={cn("shrink-0 w-10 h-10 rounded-2xl bg-slate-50 flex items-center justify-center transition-colors group-hover:bg-blue-50", n.color || "text-blue-500")}>
@@ -332,7 +395,7 @@ export default function DashboardLayout({ user, onLogout, children, menuItems }:
 
                 <div className="p-6 bg-white border-t border-slate-100">
                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest italic text-center mb-4">Certified Clinical Sync Registry</p>
-                   <Button className="w-full rounded-2xl h-14 text-[10px] font-black uppercase tracking-[0.2em] shadow-xl shadow-blue-500/10">Mark All as Synchronized</Button>
+                   <Button onClick={handleMarkAllSynchronized} className="w-full rounded-2xl h-14 text-[10px] font-black uppercase tracking-[0.2em] shadow-xl shadow-blue-500/10">Mark All as Synchronized</Button>
                 </div>
               </motion.div>
             </>

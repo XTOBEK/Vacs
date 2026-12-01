@@ -29,20 +29,25 @@ export default function AcademyPage() {
     const unsubCourses = onSnapshot(collection(db, "exams"), (snapshot) => {
       setCourses(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any)).filter(c => c.isPublished));
       setLoading(false);
+    }, (err) => {
+      console.warn("Academy exams error:", err.message);
+      setLoading(false);
     });
 
     if (auth.currentUser) {
-      const q = query(collection(db, "exams"), where("isPublished", "==", true));
-      // We'll fetch results for this user separately or use onSnapshot for their assessments
-      const unsubAssessments = onSnapshot(collection(db, "assessments"), (snapshot) => {
-          const userAssessments = snapshot.docs
-            .map(d => ({ id: d.id, ...d.data() }))
-            .filter((a: any) => a.studentId === auth.currentUser?.uid);
-          setProgress(userAssessments);
+      const qAssessments = query(
+        collection(db, "assessments"),
+        where("studentId", "==", auth.currentUser.uid)
+      );
+      const unsubAssessments = onSnapshot(qAssessments, (snapshot) => {
+        const userAssessments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        setProgress(userAssessments);
+      }, (err) => {
+        console.warn("Academy assessments error:", err.message);
       });
       return () => {
-          unsubCourses();
-          unsubAssessments();
+        unsubCourses();
+        unsubAssessments();
       };
     }
 

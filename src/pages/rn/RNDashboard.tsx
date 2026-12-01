@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Routes, Route, Link } from "react-router-dom";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { 
@@ -11,17 +11,27 @@ import {
   Stethoscope,
   ChevronRight,
   Download,
-  Zap,
-  Lock,
-  UserPlus,
-  ShieldCheck
+  ShieldCheck,
+  CheckCircle2
 } from "lucide-react";
-import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { auth, db } from "../../lib/firebase";
+import { collection, query, where, onSnapshot, updateDoc, doc } from "firebase/firestore";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
 import SecuritySettings from "../../components/dashboard/SecuritySettings";
+
+function toMs(val: any): number {
+  if (!val) return 0;
+  if (typeof val === "number") return val;
+  if (typeof val === "string") {
+    const t = Date.parse(val);
+    return isNaN(t) ? 0 : t;
+  }
+  if (typeof val?.toMillis === "function") return val.toMillis();
+  if (typeof val?.seconds === "number") return val.seconds * 1000;
+  return 0;
+}
 
 export default function RNDashboard({ user, onLogout }: any) {
   const menuItems = [
@@ -36,10 +46,10 @@ export default function RNDashboard({ user, onLogout }: any) {
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
       <Routes>
-        <Route index element={<RNOverview />} />
+        <Route index element={<RNOverview rnUser={user} />} />
         <Route path="downloads" element={<AppDownloadCenter role="rn" />} />
         <Route path="alerts" element={<AlertTracker />} />
-        <Route path="audit" element={<ClinicalAudit />} />
+        <Route path="audit" element={<ClinicalAudit rnUser={user} />} />
         <Route path="staff" element={<StaffPerformance />} />
         <Route path="security" element={<div className="p-6 md:p-10 max-w-4xl mx-auto"><SecuritySettings currentUserProfile={user} /></div>} />
         <Route path="*" element={<div className="p-12 text-center text-slate-400 font-black uppercase tracking-widest text-[10px]">Clinical Navigation</div>} />
@@ -48,52 +58,137 @@ export default function RNDashboard({ user, onLogout }: any) {
   );
 }
 
-function RNOverview() {
-  const [watchlist, setWatchlist] = React.useState<any[]>([]);
-  const [loading, setLoading] = React.useState(true);
+function RNOverview({ rnUser }: { rnUser: any }) {
+  const [caregivers, setCaregivers] = useState<any[]>([]);
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    // Query caregivers with 1 or 2 strikes
-    const q = query(
-      collection(db, "users"), 
-      where("compliance_strikes", ">", 0),
-      where("compliance_strikes", "<", 3)
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setWatchlist(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+  useEffect(() => {
+    const cgQ = query(collection(db, "users"), where("role", "==", "CAREGIVER"));
+    const unsubCg = onSnapshot(cgQ, (snapshot) => {
+      setCaregivers(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
     }, (error) => {
-      console.warn("Compliance stream restricted:", error.message);
+      console.warn("Caregiver stream restricted:", error.message);
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    const unsubShifts = onSnapshot(collection(db, "shifts"), (snapshot) => {
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      list.sort((a: any, b: any) => toMs(b.createdAt || b.startTime) - toMs(a.createdAt || a.startTime));
+      setShifts(list);
+    }, (error) => {
+      console.warn("Shifts stream restricted:", error.message);
+    });
+
+    const unsubAlerts = onSnapshot(collection(db, "notifications"), (snapshot) => {
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      list.sort((a: any, b: any) => toMs(b.createdAt) - toMs(a.createdAt));
+      setAlerts(list);
+    }, (error) => {
+      console.warn("Alerts stream restricted:", error.message);
+    });
+
+    return () => {
+      unsubCg();
+      unsubShifts();
+      unsubAlerts();
+    };
   }, []);
+
+  const showNotice = (msg: string) => {
+    setStatusMessage(msg);
+    setTimeout(() => setStatusMessage(null), 4000);
+  };
+
+  const watchlist = caregivers.filter(
+    (c) => (c.compliance_strikes || 0) > 0 && (c.compliance_strikes || 0) < 3
+  );
+  const openAudits = shifts.filter((s) => !s.rnAudited);
+  const activeAlerts = alerts.filter((a) => !a.read && !a.resolved);
+  const urgentAlert = activeAlerts.find((a) => a.severity === "CRITICAL" || a.type === "EMERGENCY" || a.type === "PULSE_CLAUSE") || activeAlerts[0];
+
+  const handleSignOffShift = async (shiftId: string) => {
+    try {
+      await updateDoc(doc(db, "shifts", shiftId), {
+        rnAudited: true,
+        rnReviewedBy: rnUser?.fullName || auth.currentUser?.email || "RN Supervisor",
+        auditedAt: new Date().toISOString()
+      });
+      showNotice("Visit audit signed off and verified.");
+    } catch (error: any) {
+      showNotice(`Could not sign off visit: ${error.message}`);
+    }
+  };
+
+  const handleInterveneAlert = async (alertId: string) => {
+    try {
+      await updateDoc(doc(db, "notifications", alertId), {
+        read: true,
+        resolved: true,
+        resolvedBy: rnUser?.fullName || auth.currentUser?.email || "RN Supervisor",
+        resolvedAt: new Date().toISOString()
+      });
+      showNotice("Intervention logged and alert marked resolved.");
+    } catch (error: any) {
+      showNotice(`Could not update alert: ${error.message}`);
+    }
+  };
+
+  const handleClearComplianceStrike = async (cg: any) => {
+    try {
+      const nextStrikes = Math.max(0, (cg.compliance_strikes || 1) - 1);
+      await updateDoc(doc(db, "users", cg.id), {
+        uid: cg.uid || cg.id,
+        fullName: cg.fullName || cg.full_name || "Caregiver",
+        email: cg.email,
+        role: cg.role || "CAREGIVER",
+        compliance_strikes: nextStrikes,
+        status: "active",
+        complianceReviewedAt: new Date().toISOString()
+      });
+      showNotice(`Protocol review saved for ${cg.fullName || cg.email}.`);
+    } catch (error: any) {
+      showNotice(`Review update failed: ${error.message}`);
+    }
+  };
+
+  const avgPerformance = caregivers.length
+    ? (caregivers.reduce((sum, c) => sum + Math.max(70, 100 - (c.compliance_strikes || 0) * 10), 0) / caregivers.length).toFixed(1)
+    : "98.0";
 
   return (
     <div className="space-y-8">
+       {statusMessage && (
+         <div className="px-6 py-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black uppercase tracking-widest flex items-center justify-between shadow-sm">
+           <span>{statusMessage}</span>
+           <CheckCircle2 size={16} />
+         </div>
+       )}
+
        {/* Hero Oversight Section */}
        <div className="bg-slate-900 border border-slate-800 p-8 md:p-12 rounded-[3.5rem] text-white shadow-2xl relative overflow-hidden">
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-10">
             <div>
               <div className="flex items-center gap-2 mb-6">
-                 <span className="px-3 py-1 bg-[#C5A069] text-[#0B1D45] text-[10px] font-black rounded-full uppercase tracking-widest shadow-lg shadow-blue-500/20">Protocol Node Alpha</span>
+                 <span className="px-3 py-1 bg-[#C5A069] text-[#0B1D45] text-[10px] font-black rounded-full uppercase tracking-widest shadow-lg shadow-blue-500/20">Clinical Oversight</span>
                  <div className="h-1 w-1 bg-slate-700 rounded-full"></div>
                  <span className="text-slate-400 text-[10px] font-black uppercase tracking-widest">Network Live</span>
               </div>
               <h3 className="text-4xl md:text-5xl font-black mb-4 tracking-tighter italic uppercase underline decoration-[#C5A069]/30 decoration-8 underline-offset-12">Clinical Command Hub</h3>
-              <p className="text-slate-400 text-base max-w-md font-medium leading-relaxed">System-wide monitoring for Registered Nurses. Oversight of critical physiological tracking and staff compliance.</p>
+              <p className="text-slate-400 text-base max-w-md font-medium leading-relaxed">System-wide monitoring for Registered Nurses. Real-time oversight of client care visits and caregiver compliance.</p>
             </div>
             
             <div className="grid grid-cols-2 gap-4">
                <div className="p-8 bg-slate-800/50 backdrop-blur-xl rounded-[2.5rem] border border-slate-700/50 min-w-[160px] text-center">
                   <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-2">Open Audits</p>
-                  <p className="text-4xl font-black text-white tracking-tighter">12</p>
+                  <p className="text-4xl font-black text-white tracking-tighter">{String(openAudits.length).padStart(2, "0")}</p>
                </div>
                <div className="p-8 bg-slate-800/50 backdrop-blur-xl rounded-[2.5rem] border border-slate-700/50 min-w-[160px] text-center">
                   <p className="text-[10px] font-black text-rose-400 uppercase tracking-widest mb-2">Active Alerts</p>
-                  <p className="text-4xl font-black text-white tracking-tighter">03</p>
+                  <p className="text-4xl font-black text-white tracking-tighter">{String(activeAlerts.length).padStart(2, "0")}</p>
                </div>
             </div>
           </div>
@@ -114,29 +209,47 @@ function RNOverview() {
                 </div>
                 
                 <div className="p-8 space-y-6">
-                   <div className="p-8 bg-rose-50 border border-rose-100 rounded-[2rem] relative group hover:bg-rose-100/30 transition-all cursor-pointer">
-                      <div className="flex justify-between items-start mb-6">
-                        <div className="flex items-center gap-3">
-                           <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
-                           <span className="text-[10px] font-black text-rose-600 uppercase tracking-widest">Diagnostic Alert • High Severity</span>
+                   {urgentAlert ? (
+                      <div className="p-8 bg-rose-50 border border-rose-100 rounded-[2rem] relative group transition-all">
+                        <div className="flex justify-between items-start mb-6">
+                          <div className="flex items-center gap-3">
+                             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span>
+                             <span className="text-[10px] font-black text-rose-600 uppercase tracking-widest">
+                               {urgentAlert.type || "Clinical Alert"} • {urgentAlert.severity || "HIGH"}
+                             </span>
+                          </div>
+                          <span className="text-[10px] font-black text-rose-400 uppercase tracking-widest">
+                            {urgentAlert.createdAt ? new Date(urgentAlert.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Active"}
+                          </span>
                         </div>
-                        <span className="text-[10px] font-black text-rose-400 uppercase tracking-widest">12m ago</span>
+                        <div className="flex items-start gap-6">
+                           <div className="w-16 h-16 bg-white rounded-3xl shadow-xl shadow-rose-200/20 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+                              <ShieldAlert size={32} />
+                           </div>
+                           <div className="flex-1">
+                              <p className="text-2xl font-black text-slate-900 tracking-tight italic uppercase">{urgentAlert.title || "Immediate Clinical Review"}</p>
+                              <p className="text-sm font-bold text-slate-600 mt-2 leading-relaxed">{urgentAlert.message || urgentAlert.text || "Attention requested on active care visit."}</p>
+                              
+                              <div className="mt-8 flex flex-wrap gap-3">
+                                 <Button onClick={() => handleInterveneAlert(urgentAlert.id)} className="rounded-full px-10 h-14 text-[10px] font-black uppercase tracking-widest shadow-xl shadow-rose-500/20 bg-rose-600 hover:bg-rose-700 border-none">
+                                   Resolve Intervention
+                                 </Button>
+                                 <Link to="/rn/alerts">
+                                   <Button variant="outline" className="rounded-full px-10 h-14 text-[10px] font-black uppercase tracking-widest bg-white border-rose-200 text-rose-600">
+                                     Open Alert Ledger
+                                   </Button>
+                                 </Link>
+                              </div>
+                           </div>
+                        </div>
                       </div>
-                      <div className="flex items-start gap-6">
-                         <div className="w-16 h-16 bg-white rounded-3xl shadow-xl shadow-rose-200/20 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
-                            <ShieldAlert size={32} />
-                         </div>
-                         <div className="flex-1">
-                            <p className="text-2xl font-black text-slate-900 tracking-tight italic uppercase">Hyperglycemia Protocol</p>
-                            <p className="text-sm font-bold text-slate-600 mt-2 leading-relaxed">Client: R. Thompson (Ikeja) • Glucose: 245 mg/dL. Caregiver reporting dizziness. Immediate clinical review required.</p>
-                            
-                            <div className="mt-8 flex gap-3">
-                               <Button className="rounded-full px-10 h-14 text-[10px] font-black uppercase tracking-widest shadow-xl shadow-rose-500/20 bg-rose-600 hover:bg-rose-700 border-none">Initiate Intervention</Button>
-                               <Button variant="outline" className="rounded-full px-10 h-14 text-[10px] font-black uppercase tracking-widest bg-white border-rose-200 text-rose-600">Patient File</Button>
-                            </div>
-                         </div>
+                   ) : (
+                      <div className="p-10 text-center bg-emerald-50/50 border border-emerald-100 rounded-[2rem]">
+                         <CheckCircle2 size={32} className="text-emerald-600 mx-auto mb-3" />
+                         <p className="text-sm font-black text-slate-900 uppercase italic">All Clinical Alerts Resolved</p>
+                         <p className="text-xs text-slate-500 font-bold mt-1">No urgent clinical interventions waiting right now.</p>
                       </div>
-                   </div>
+                   )}
                 </div>
              </div>
 
@@ -144,37 +257,49 @@ function RNOverview() {
              <div className="bg-white rounded-[3rem] border border-slate-200 shadow-sm overflow-hidden">
                 <div className="p-8 border-b border-slate-100 flex items-center justify-between">
                    <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center italic uppercase">
-                      <ClipboardCheck className="mr-3 text-blue-500" size={24} /> Pending Protocol Audits
+                      <ClipboardCheck className="mr-3 text-blue-500" size={24} /> Pending Visit Audits
                    </h3>
                 </div>
-                <div className="p-0">
+                <div className="p-0 overflow-x-auto">
                    <table className="w-full text-left">
                       <thead className="bg-slate-50 text-[10px] text-slate-400 uppercase font-black tracking-widest border-b border-slate-200">
                         <tr>
-                           <th className="px-10 py-6">Incident Reference</th>
+                           <th className="px-10 py-6">Visit / Client</th>
                            <th className="px-10 py-6">Assigned Staff</th>
                            <th className="px-10 py-6 text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                         {[
-                           { name: "Musa J.", id: "#VAC-PROTOCOL-912", task: "Shift Log Audit" },
-                           { name: "Sarah Owens", id: "#VAC-MEDS-442", task: "Admin Verification" },
-                           { name: "Ike V.", id: "#VAC-WOUND-102", task: "Dressing Review" }
-                         ].map((log, i) => (
-                            <tr key={i} className="hover:bg-slate-50 transition-colors group">
+                         {openAudits.length === 0 ? (
+                           <tr>
+                             <td colSpan={3} className="px-10 py-10 text-center text-xs font-bold uppercase tracking-widest text-slate-400">
+                               All scheduled visits have been reviewed.
+                             </td>
+                           </tr>
+                         ) : openAudits.slice(0, 5).map((shift) => (
+                            <tr key={shift.id} className="hover:bg-slate-50 transition-colors group">
                                <td className="px-10 py-8">
-                                  <p className="text-base font-black text-slate-900 tracking-tight italic uppercase">{log.id}</p>
-                                  <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest mt-1">{log.task}</p>
+                                  <p className="text-base font-black text-slate-900 tracking-tight italic uppercase">{shift.clientName || "Client Visit"}</p>
+                                  <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest mt-1">
+                                    {shift.date || "Scheduled"} • {shift.status || "ASSIGNED"}
+                                  </p>
                                </td>
                                <td className="px-10 py-8">
                                   <div className="flex items-center gap-3">
-                                     <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 text-[10px] font-black">{log.name[0]}</div>
-                                     <span className="text-base font-bold text-slate-800 tracking-tight">{log.name}</span>
+                                     <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 text-[10px] font-black">
+                                       {(shift.caregiverName || "C")[0]}
+                                     </div>
+                                     <span className="text-base font-bold text-slate-800 tracking-tight">{shift.caregiverName || "Assigned Caregiver"}</span>
                                   </div>
                                </td>
                                <td className="px-10 py-8 text-right">
-                                  <Button variant="ghost" className="h-12 px-8 rounded-full text-[10px] font-black uppercase tracking-widest border border-slate-200 group-hover:bg-slate-900 group-hover:text-white group-hover:border-slate-900">Sign Off</Button>
+                                  <Button
+                                    onClick={() => handleSignOffShift(shift.id)}
+                                    variant="ghost"
+                                    className="h-12 px-8 rounded-full text-[10px] font-black uppercase tracking-widest border border-slate-200 group-hover:bg-slate-900 group-hover:text-white group-hover:border-slate-900"
+                                  >
+                                    Sign Off
+                                  </Button>
                                </td>
                             </tr>
                          ))}
@@ -199,9 +324,17 @@ function RNOverview() {
                    </div>
                    
                    <div className="space-y-8">
-                      <PerformanceStat label="Average Accuracy" value="96.2%" color="bg-blue-500" />
-                      <PerformanceStat label="Protocol Adherence" value="99.4%" color="bg-emerald-500" />
-                      <PerformanceStat label="Response Latency" value="14.2m" color="bg-amber-500" />
+                      <PerformanceStat label="Average Compliance" value={`${avgPerformance}%`} color="bg-blue-500" />
+                      <PerformanceStat
+                        label="Audit Completion"
+                        value={shifts.length ? `${Math.round(((shifts.length - openAudits.length) / shifts.length) * 100)}%` : "100%"}
+                        color="bg-emerald-500"
+                      />
+                      <PerformanceStat
+                        label="Active Caregivers"
+                        value={`${caregivers.length} Staff`}
+                        color="bg-amber-500"
+                      />
                    </div>
 
                    <Link to="/rn/staff" className="block mt-12">
@@ -220,7 +353,7 @@ function RNOverview() {
                       <ShieldAlert size={14} className="text-amber-500" /> Compliance Watchlist
                    </h4>
                    <span className="px-3 py-1 bg-amber-50 text-amber-600 text-[10px] font-black rounded-full uppercase tracking-widest border border-amber-100">
-                      Intervention Required
+                      {watchlist.length} Flagged
                    </span>
                 </div>
 
@@ -236,13 +369,13 @@ function RNOverview() {
                       </div>
                    ) : (
                       watchlist.map(agent => (
-                         <div key={agent.id} className="p-5 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-between group/item hover:bg-white hover:border-amber-500 hover:shadow-xl transition-all">
-                            <div className="flex items-center gap-4">
-                               <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 group-hover/item:text-amber-600 font-bold italic transition-colors">
-                                  {agent.fullName?.[0] || agent.full_name?.[0]}
+                         <div key={agent.id} className="p-5 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-between gap-3 group/item hover:bg-white hover:border-amber-500 hover:shadow-xl transition-all">
+                            <div className="flex items-center gap-4 min-w-0">
+                               <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-400 group-hover/item:text-amber-600 font-bold italic transition-colors shrink-0">
+                                  {(agent.fullName || agent.full_name || "C")[0]}
                                </div>
-                               <div>
-                                  <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic">{agent.fullName || agent.full_name}</p>
+                               <div className="min-w-0">
+                                  <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic truncate">{agent.fullName || agent.full_name}</p>
                                   <div className="flex items-center gap-2 mt-0.5">
                                      {[1, 2, 3].map(i => (
                                         <div key={i} className={cn(
@@ -254,8 +387,13 @@ function RNOverview() {
                                   </div>
                                </div>
                             </div>
-                            <Button variant="ghost" size="sm" className="h-10 px-6 rounded-xl border border-slate-200 text-[9px] font-black uppercase tracking-widest hover:bg-amber-600 hover:text-white hover:border-amber-600 transition-all">
-                               Protocol Review
+                            <Button
+                              onClick={() => handleClearComplianceStrike(agent)}
+                              variant="ghost"
+                              size="sm"
+                              className="h-10 px-4 rounded-xl border border-slate-200 text-[9px] font-black uppercase tracking-widest hover:bg-amber-600 hover:text-white hover:border-amber-600 transition-all shrink-0"
+                            >
+                               Clear Review
                             </Button>
                          </div>
                       ))
@@ -265,7 +403,7 @@ function RNOverview() {
                 <div className="mt-8 pt-8 border-t border-slate-100 flex items-center gap-3">
                    <div className="w-2 h-2 bg-amber-500 rounded-full animate-pulse"></div>
                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] italic leading-relaxed">
-                     Live node tracking caregivers nearing 3-strike lockout.
+                     Live tracking of caregivers nearing the 3-strike limit.
                    </p>
                 </div>
              </div>
@@ -276,22 +414,28 @@ function RNOverview() {
                    <MapPin size={14} className="text-blue-500" /> Current Fleet Deployment
                 </h4>
                 <div className="space-y-6 relative z-10">
-                   {[
-                      { name: "Sarah Owens", status: "Session Active", loc: "Lekki Corridor", color: "bg-emerald-500" },
-                      { name: "Musa John", status: "Base Transition", loc: "Victoria Island", color: "bg-blue-500" },
-                      { name: "Lila Chen", status: "Critical Support", loc: "Ikeja Hub", color: "bg-rose-500" }
-                   ].map((s, i) => (
-                      <div key={i} className="flex items-center gap-5">
-                         <div className="w-12 h-12 rounded-2xl bg-slate-50 flex items-center justify-center relative shadow-sm border border-slate-100">
-                            <Users size={20} className="text-slate-400" />
-                            <div className={cn("absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white", s.color)}></div>
-                         </div>
-                         <div>
-                            <p className="text-sm font-black text-slate-900 uppercase tracking-tight">{s.name}</p>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">{s.status} • {s.loc}</p>
-                         </div>
-                      </div>
-                   ))}
+                   {caregivers.length === 0 ? (
+                     <p className="text-xs font-bold text-slate-400">No caregivers registered in this region yet.</p>
+                   ) : caregivers.slice(0, 5).map((cg) => {
+                      const ongoing = cg.shiftStatus === "ONGOING";
+                      const locked = cg.status === "locked_pending_review";
+                      const color = locked ? "bg-rose-500" : ongoing ? "bg-emerald-500" : "bg-blue-500";
+                      const label = locked ? "Review Needed" : ongoing ? "On Visit" : "Standby";
+                      return (
+                        <div key={cg.id} className="flex items-center gap-5">
+                           <div className="w-12 h-12 rounded-2xl bg-slate-50 flex items-center justify-center relative shadow-sm border border-slate-100">
+                              <Users size={20} className="text-slate-400" />
+                              <div className={cn("absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white", color)}></div>
+                           </div>
+                           <div>
+                              <p className="text-sm font-black text-slate-900 uppercase tracking-tight">{cg.fullName || cg.email}</p>
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                                {label} • {cg.branchId || cg.region || "Primary Branch"}
+                              </p>
+                           </div>
+                        </div>
+                      );
+                   })}
                 </div>
              </div>
           </div>
@@ -314,28 +458,54 @@ function PerformanceStat({ label, value, color }: any) {
    );
 }
 
-function ClinicalAudit() {
-   const [auditedIds, setAuditedIds] = React.useState<number[]>([]);
+function ClinicalAudit({ rnUser }: { rnUser: any }) {
+   const [shifts, setShifts] = useState<any[]>([]);
+   const [feedback, setFeedback] = useState<string | null>(null);
 
-   const toggleAudit = (id: number) => {
-      setAuditedIds(prev => 
-         prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
-      );
+   useEffect(() => {
+      const unsub = onSnapshot(collection(db, "shifts"), (snap) => {
+         const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+         rows.sort((a: any, b: any) => toMs(b.createdAt || b.startTime) - toMs(a.createdAt || a.startTime));
+         setShifts(rows);
+      }, (err) => console.warn("Audit queue unavailable:", err.message));
+      return () => unsub();
+   }, []);
+
+   const toggleAudit = async (shift: any) => {
+      const next = !shift.rnAudited;
+      try {
+         await updateDoc(doc(db, "shifts", shift.id), {
+            rnAudited: next,
+            rnReviewedBy: next ? (rnUser?.fullName || auth.currentUser?.email || "RN Supervisor") : null,
+            auditedAt: next ? new Date().toISOString() : null
+         });
+         setFeedback(next ? `Verified visit for ${shift.clientName || "client"}.` : "Audit status reset.");
+         setTimeout(() => setFeedback(null), 3000);
+      } catch (err: any) {
+         setFeedback(`Error updating visit audit: ${err.message}`);
+      }
    };
+
+   const pendingCount = shifts.filter(s => !s.rnAudited).length;
 
    return (
       <div className="space-y-10">
+         {feedback && (
+           <div className="px-6 py-4 rounded-2xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-black uppercase tracking-widest">
+             {feedback}
+           </div>
+         )}
          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="space-y-2">
-               <h3 className="text-4xl font-black text-slate-900 tracking-tighter italic uppercase">Clinical Protocol Audit</h3>
+               <h3 className="text-4xl font-black text-slate-900 tracking-tighter italic uppercase">Clinical Visit Audit</h3>
                <p className="text-slate-400 text-xs font-bold uppercase tracking-[0.2em] flex items-center gap-2">
-                  <ShieldAlert size={14} className="text-blue-500" /> Pending Verification for Billable Cycles
+                  <ShieldAlert size={14} className="text-blue-500" /> Verification for Completed & Scheduled Visits
                </p>
             </div>
             <div className="flex items-center gap-4 p-4 bg-blue-50 rounded-2xl border border-blue-100">
                <div className="text-right">
                   <p className="text-[9px] font-black text-blue-400 uppercase tracking-widest">Awaiting Verification</p>
-                  <p className="text-2xl font-black text-blue-600 tracking-tighter">12 Logs</p>
+                  <p className="text-2xl font-black text-blue-600 tracking-tighter">{pendingCount} Visits</p>
                </div>
                <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
                   <ClipboardCheck size={20} />
@@ -344,10 +514,14 @@ function ClinicalAudit() {
          </div>
 
          <div className="grid gap-6">
-            {[1, 2, 3, 4].map(i => {
-               const isAudited = auditedIds.includes(i);
+            {shifts.length === 0 ? (
+               <div className="p-16 bg-white rounded-[2.5rem] border border-slate-200 text-center text-xs font-black uppercase tracking-widest text-slate-400">
+                  No care visits recorded yet.
+               </div>
+            ) : shifts.map(shift => {
+               const isAudited = !!shift.rnAudited;
                return (
-                  <div key={i} className={cn(
+                  <div key={shift.id} className={cn(
                      "p-8 bg-white rounded-[2.5rem] border transition-all relative overflow-hidden group",
                      isAudited ? "border-emerald-200 bg-emerald-50/20" : "border-slate-200 bg-white hover:border-blue-500 hover:shadow-2xl hover:shadow-blue-500/5"
                   )}>
@@ -361,35 +535,38 @@ function ClinicalAudit() {
                            </div>
                            <div>
                               <div className="flex items-center gap-3 mb-1">
-                                 <p className="font-black text-slate-900 text-xl tracking-tight italic uppercase">HCA Log — #VAC-992{i}</p>
-                                 <span className="px-2 py-0.5 bg-slate-900 text-white text-[8px] font-black uppercase tracking-widest rounded-full">TIER 2</span>
+                                 <p className="font-black text-slate-900 text-xl tracking-tight italic uppercase">{shift.clientName || "Client Visit"}</p>
+                                 <span className="px-2 py-0.5 bg-slate-900 text-white text-[8px] font-black uppercase tracking-widest rounded-full">
+                                   {shift.status || "SCHEDULED"}
+                                 </span>
                               </div>
-                              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Submitted by Sarah Owens • 2h 14m ago</p>
+                              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                Caregiver: {shift.caregiverName || "Assigned Staff"} • Date: {shift.date || "Today"}
+                              </p>
                               
                               <div className="mt-4 flex flex-wrap gap-4">
                                  <div className="px-3 py-1 bg-white border border-slate-100 rounded-lg flex items-center gap-2">
-                                    <span className="text-[9px] font-black text-slate-400 uppercase">Vitals</span>
-                                    <span className="text-[10px] font-black text-slate-900">98.6°F / 72 BPM</span>
+                                    <span className="text-[9px] font-black text-slate-400 uppercase">Window</span>
+                                    <span className="text-[10px] font-black text-slate-900">{shift.startTime || "08:00"} – {shift.endTime || "16:00"}</span>
                                  </div>
                                  <div className="px-3 py-1 bg-white border border-slate-100 rounded-lg flex items-center gap-2">
-                                    <span className="text-[9px] font-black text-slate-400 uppercase">Meds</span>
-                                    <span className="text-[10px] font-black text-emerald-600">CONFIRMED</span>
+                                    <span className="text-[9px] font-black text-slate-400 uppercase">Branch</span>
+                                    <span className="text-[10px] font-black text-emerald-600 uppercase">{shift.branchId || "Main"}</span>
                                  </div>
                               </div>
                            </div>
                         </div>
                         
                         <div className="flex items-center gap-4">
-                           <Button variant="ghost" className="h-14 px-8 rounded-full border border-slate-100 text-[10px] font-black uppercase tracking-widest group-hover:bg-white">Telemetry</Button>
                            <Button 
-                              onClick={() => toggleAudit(i)}
+                              onClick={() => toggleAudit(shift)}
                               variant={isAudited ? "success" : "primary"}
                               className={cn(
                                  "h-14 px-10 rounded-full text-[10px] font-black uppercase tracking-widest",
                                  isAudited && "bg-emerald-500 hover:bg-emerald-600 border-none"
                               )}
                            >
-                              {isAudited ? "Protocol Verified" : "Seal & Verify"}
+                              {isAudited ? "Visit Verified" : "Seal & Verify"}
                            </Button>
                         </div>
                      </div>
@@ -402,21 +579,54 @@ function ClinicalAudit() {
 }
 
 function StaffPerformance() {
+   const [caregivers, setCaregivers] = useState<any[]>([]);
+   const [shifts, setShifts] = useState<any[]>([]);
+
+   useEffect(() => {
+      const unsubCg = onSnapshot(query(collection(db, "users"), where("role", "==", "CAREGIVER")), (snap) => {
+         setCaregivers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      }, (err) => console.warn(err.message));
+      const unsubSh = onSnapshot(collection(db, "shifts"), (snap) => {
+         setShifts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      }, (err) => console.warn(err.message));
+      return () => { unsubCg(); unsubSh(); };
+   }, []);
+
+   const exportCsv = () => {
+      const header = "Name,Email,Branch,KitStatus,Strikes,Score\n";
+      const rows = caregivers.map(c => {
+         const score = Math.max(60, 100 - (c.compliance_strikes || 0) * 10);
+         return `"${c.fullName || ""}","${c.email || ""}","${c.branchId || ""}","${c.kitStatus || "PENDING"}",${c.compliance_strikes || 0},${score}`;
+      }).join("\n");
+      const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vacs-staff-performance.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+   };
+
+   const verifiedCount = caregivers.filter(c => c.verificationStatus === "VERIFIED").length;
+   const avgScore = caregivers.length
+      ? (caregivers.reduce((sum, c) => sum + Math.max(60, 100 - (c.compliance_strikes || 0) * 10), 0) / caregivers.length).toFixed(1)
+      : "100";
+
    return (
       <div className="space-y-10">
          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="space-y-2">
                <h3 className="text-4xl font-black text-slate-900 tracking-tighter italic uppercase underline decoration-blue-500/30 decoration-8 underline-offset-12">Staff Performance Metrics</h3>
                <p className="text-slate-400 text-xs font-bold uppercase tracking-[0.2em] flex items-center gap-2">
-                  <Activity size={14} className="text-blue-500" /> Clinical Accuracy & Response Protocol Analytics
+                  <Activity size={14} className="text-blue-500" /> Caregiver Standing & Shift Completion
                </p>
             </div>
          </div>
 
          <div className="grid md:grid-cols-3 gap-8">
-            <MetricCard label="Clinical Accuracy" value="98.4%" trend="+1.2%" accent="blue" />
-            <MetricCard label="Protocol Latency" value="0.9m" trend="-0.4m" accent="emerald" />
-            <MetricCard label="Engagement Depth" value="92" trend="+8" accent="amber" />
+            <MetricCard label="Compliance Average" value={`${avgScore}%`} trend="Live" accent="blue" />
+            <MetricCard label="Verified Caregivers" value={`${verifiedCount}/${caregivers.length}`} trend="Active" accent="emerald" />
+            <MetricCard label="Tracked Visits" value={`${shifts.length}`} trend="All Shifts" accent="amber" />
          </div>
 
          <div className="bg-white rounded-[3.5rem] border border-slate-200 shadow-sm overflow-hidden">
@@ -424,49 +634,57 @@ function StaffPerformance() {
                <h4 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-3 italic">
                   <div className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div> Active Staff Ledger
                </h4>
-               <Button className="h-10 px-8 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-500/10">Full Performance Export</Button>
+               <Button onClick={exportCsv} className="h-10 px-8 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-500/10">Export CSV</Button>
             </div>
-            <table className="w-full text-left">
-               <thead className="bg-slate-50 text-[10px] text-slate-400 uppercase font-black tracking-widest">
-                  <tr>
-                     <th className="px-10 py-6">Registered Field Staff</th>
-                     <th className="px-10 py-6 text-center">Accreditation</th>
-                     <th className="px-10 py-6">Protocol Score</th>
-                     <th className="px-10 py-6 text-right">Audit Status</th>
-                  </tr>
-               </thead>
-               <tbody className="divide-y divide-slate-100">
-                  {[
-                     { name: "Emma Wilson", score: 99.1, status: "CLEARED" },
-                     { name: "Marcus Gray", score: 88.4, status: "REVIEW REQ." },
-                     { name: "Lila Chen", score: 99.8, status: "HONOR ROLL" },
-                  ].map((s, i) => (
-                     <tr key={i} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-10 py-8">
-                           <p className="text-lg font-black text-slate-900 tracking-tight italic uppercase">{s.name}</p>
-                           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">HCA Tier II Certified</p>
-                        </td>
-                        <td className="px-10 py-8 text-center">
-                           <span className="px-4 py-1.5 bg-slate-900 text-white text-[10px] font-black rounded-full uppercase tracking-widest">Mastery</span>
-                        </td>
-                        <td className="px-10 py-8">
-                           <div className="flex items-center gap-4">
-                              <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden max-w-[120px]">
-                                 <div className={cn("h-full rounded-full", s.score > 90 ? "bg-emerald-500" : "bg-blue-500")} style={{ width: `${s.score}%` }}></div>
-                              </div>
-                              <span className="text-sm font-black text-slate-900 italic">{s.score}%</span>
-                           </div>
-                        </td>
-                        <td className="px-10 py-8 text-right">
-                           <span className={cn(
-                              "text-[9px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full",
-                              s.status === "CLEARED" ? "bg-emerald-50 text-emerald-600" : s.status === "HONOR ROLL" ? "bg-blue-50 text-blue-600" : "bg-amber-50 text-amber-600"
-                           )}>{s.status}</span>
-                        </td>
-                     </tr>
-                  ))}
-               </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                 <thead className="bg-slate-50 text-[10px] text-slate-400 uppercase font-black tracking-widest">
+                    <tr>
+                       <th className="px-10 py-6">Registered Field Staff</th>
+                       <th className="px-10 py-6 text-center">Verification</th>
+                       <th className="px-10 py-6">Compliance Score</th>
+                       <th className="px-10 py-6 text-right">Status</th>
+                    </tr>
+                 </thead>
+                 <tbody className="divide-y divide-slate-100">
+                    {caregivers.length === 0 ? (
+                       <tr><td colSpan={4} className="px-10 py-10 text-center text-xs font-bold uppercase tracking-widest text-slate-400">No caregivers found.</td></tr>
+                    ) : caregivers.map((s) => {
+                       const score = Math.max(60, 100 - (s.compliance_strikes || 0) * 10);
+                       const badgeStatus = s.status === "locked_pending_review" ? "REVIEW REQ." : s.verificationStatus === "VERIFIED" ? "CLEARED" : "PENDING";
+                       return (
+                         <tr key={s.id} className="hover:bg-slate-50 transition-colors">
+                            <td className="px-10 py-8">
+                               <p className="text-lg font-black text-slate-900 tracking-tight italic uppercase">{s.fullName || s.email}</p>
+                               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">
+                                 {s.branchId || "Main Branch"} • {shifts.filter(sh => sh.caregiverId === s.id).length} Visits Assigned
+                               </p>
+                            </td>
+                            <td className="px-10 py-8 text-center">
+                               <span className="px-4 py-1.5 bg-slate-900 text-white text-[10px] font-black rounded-full uppercase tracking-widest">
+                                 {s.kitStatus || "KIT CHECK"}
+                               </span>
+                            </td>
+                            <td className="px-10 py-8">
+                               <div className="flex items-center gap-4">
+                                  <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden max-w-[120px]">
+                                     <div className={cn("h-full rounded-full", score >= 90 ? "bg-emerald-500" : "bg-blue-500")} style={{ width: `${score}%` }}></div>
+                                  </div>
+                                  <span className="text-sm font-black text-slate-900 italic">{score}%</span>
+                               </div>
+                            </td>
+                            <td className="px-10 py-8 text-right">
+                               <span className={cn(
+                                  "text-[9px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full",
+                                  badgeStatus === "CLEARED" ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600"
+                               )}>{badgeStatus}</span>
+                            </td>
+                         </tr>
+                       );
+                    })}
+                 </tbody>
+              </table>
+            </div>
          </div>
       </div>
    );
@@ -492,34 +710,76 @@ function MetricCard({ label, value, trend, accent }: any) {
 }
 
 function AlertTracker() {
+   const [alerts, setAlerts] = useState<any[]>([]);
+   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+   useEffect(() => {
+      const unsub = onSnapshot(collection(db, "notifications"), (snap) => {
+         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+         list.sort((a: any, b: any) => toMs(b.createdAt) - toMs(a.createdAt));
+         setAlerts(list);
+      }, (err) => console.warn(err.message));
+      return () => unsub();
+   }, []);
+
+   const handleResolve = async (id: string) => {
+      try {
+         await updateDoc(doc(db, "notifications", id), {
+            read: true,
+            resolved: true,
+            resolvedAt: new Date().toISOString()
+         });
+         setStatusMsg("Alert marked as resolved.");
+         setTimeout(() => setStatusMsg(null), 3000);
+      } catch (err: any) {
+         setStatusMsg(`Could not resolve alert: ${err.message}`);
+      }
+   };
+
    return (
       <div className="space-y-10">
+         {statusMsg && (
+           <div className="px-6 py-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black uppercase tracking-widest">
+             {statusMsg}
+           </div>
+         )}
          <div className="flex items-center justify-between">
             <div className="flex items-center gap-6">
                <div className="w-16 h-16 bg-rose-50 text-rose-600 rounded-3xl flex items-center justify-center shadow-xl shadow-rose-200/20">
                   <Bell size={32} />
                </div>
                <div>
-                  <h3 className="text-3xl font-black text-slate-900 tracking-tighter italic uppercase underline decoration-rose-500/20 decoration-8 underline-offset-8">Critical Incident Ledger</h3>
-                  <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-2">Historical audit of all clinical protocol violations.</p>
+                  <h3 className="text-3xl font-black text-slate-900 tracking-tighter italic uppercase underline decoration-rose-500/20 decoration-8 underline-offset-8">Clinical Incident Ledger</h3>
+                  <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-2">Live log of agency alerts and care interventions.</p>
                </div>
             </div>
          </div>
-         <div className="bg-white border border-slate-200 rounded-[3rem] overflow-hidden shadow-sm">
+         <div className="bg-white border border-slate-200 rounded-[3rem] overflow-hidden shadow-sm overflow-x-auto">
             <table className="w-full text-left">
                <thead className="bg-slate-50 border-b border-slate-100 uppercase text-[10px] font-black tracking-widest text-slate-400">
                   <tr>
-                     <th className="px-8 py-6">Timestamp</th>
-                     <th className="px-8 py-6">Patient</th>
+                     <th className="px-8 py-6">Time</th>
+                     <th className="px-8 py-6">Details</th>
                      <th className="px-8 py-6">Severity</th>
                      <th className="px-8 py-6">Category</th>
                      <th className="px-8 py-6 text-right">Status</th>
                   </tr>
                </thead>
                <tbody className="divide-y divide-slate-100">
-                  <AlertRow severity="CRITICAL" category="Clinical Sync" status="RESOLVED" time="Today, 9:20 AM" client="Robert H." />
-                  <AlertRow severity="HIGH" category="Medication" status="PENDING" time="Yesterday, 11:45 PM" client="Alice C." />
-                  <AlertRow severity="MEDIUM" category="Orthopedic" status="ARCHIVED" time="2 days ago" client="Sarah J." />
+                  {alerts.length === 0 ? (
+                     <tr><td colSpan={5} className="px-8 py-10 text-center text-xs font-bold uppercase tracking-widest text-slate-400">No alerts recorded.</td></tr>
+                  ) : alerts.map((a) => (
+                     <AlertRow
+                       key={a.id}
+                       severity={a.severity || (a.type === "EMERGENCY" ? "CRITICAL" : "MEDIUM")}
+                       category={a.type || "GENERAL"}
+                       status={a.resolved || a.read ? "RESOLVED" : "PENDING"}
+                       time={a.createdAt ? new Date(a.createdAt).toLocaleString() : "Recent"}
+                       client={a.title || a.clientName || "Care Alert"}
+                       message={a.message || a.text}
+                       onResolve={!a.resolved && !a.read ? () => handleResolve(a.id) : undefined}
+                     />
+                  ))}
                </tbody>
             </table>
          </div>
@@ -527,7 +787,7 @@ function AlertTracker() {
    );
 }
 
-function AlertRow({ severity, category, status, time, client }: any) {
+function AlertRow({ severity, category, status, time, client, message, onResolve }: any) {
    const severityColors: any = {
       CRITICAL: "text-red-600 bg-red-50 border-red-100",
       HIGH: "text-amber-600 bg-amber-50 border-amber-100",
@@ -538,19 +798,28 @@ function AlertRow({ severity, category, status, time, client }: any) {
          <td className="px-8 py-6 text-[10px] text-slate-400 font-mono uppercase tracking-widest">{time}</td>
          <td className="px-8 py-6">
             <div className="flex items-center gap-4">
-               <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-[10px] font-black text-slate-600">{client[0]}</div>
-               <span className="text-base font-black text-slate-900 italic uppercase tracking-tight">{client}</span>
+               <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-[10px] font-black text-slate-600 shrink-0">{(client || "A")[0]}</div>
+               <div>
+                 <span className="text-base font-black text-slate-900 italic uppercase tracking-tight block">{client}</span>
+                 {message && <span className="text-xs text-slate-500 font-medium">{message}</span>}
+               </div>
             </div>
          </td>
          <td className="px-8 py-6">
-            <span className={cn("px-3 py-1.5 text-[9px] font-black rounded-full uppercase tracking-widest border", severityColors[severity])}>{severity}</span>
+            <span className={cn("px-3 py-1.5 text-[9px] font-black rounded-full uppercase tracking-widest border", severityColors[severity] || severityColors.MEDIUM)}>{severity}</span>
          </td>
          <td className="px-8 py-6 text-[10px] font-black text-slate-500 uppercase tracking-[0.1em]">{category}</td>
          <td className="px-8 py-6 text-right">
-            <span className={cn(
-               "text-[9px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full border",
-               status === "RESOLVED" ? "text-emerald-600 bg-emerald-50 border-emerald-100" : "text-slate-400 bg-slate-50 border-slate-100"
-            )}>{status}</span>
+            {onResolve ? (
+              <Button onClick={onResolve} size="sm" variant="outline" className="h-9 px-4 rounded-full text-[9px] font-black uppercase tracking-widest">
+                Resolve
+              </Button>
+            ) : (
+              <span className={cn(
+                 "text-[9px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full border",
+                 status === "RESOLVED" ? "text-emerald-600 bg-emerald-50 border-emerald-100" : "text-slate-400 bg-slate-50 border-slate-100"
+              )}>{status}</span>
+            )}
          </td>
       </tr>
    );

@@ -3,19 +3,15 @@ import { Routes, Route, Link, useLocation, useNavigate } from "react-router-dom"
 import { motion, AnimatePresence } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
 import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
-import { doc, onSnapshot, updateDoc, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, updateDoc, setDoc, collection, query, where, addDoc } from "firebase/firestore";
 import { 
   Home, 
   Calendar, 
   ClipboardCheck, 
-  Award, 
-  CreditCard, 
   ShieldAlert,
   ShieldCheck,
-  ChevronRight,
   Clock,
   CheckCircle2,
-  AlertCircle,
   MapPin,
   Thermometer,
   Zap,
@@ -24,37 +20,90 @@ import {
   UserCheck,
   Copy,
   Check,
-  Download,
-  BellRing,
-  Volume2,
-  FileSearch,
-  BookOpen,
   GraduationCap
 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
 import Logo from "../../components/ui/Logo";
-import { DigitalRecordBook } from "../../components/dashboard/DigitalRecordBook";
 import AcademyPage from "./AcademyPage";
 import SecuritySettings from "../../components/dashboard/SecuritySettings";
 
 export default function CaregiverDashboard({ user: initialUser, onLogout }: any) {
   const [user, setUser] = useState(initialUser);
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [assignedClient, setAssignedClient] = useState<any>(null);
+  const [trainingProgress, setTrainingProgress] = useState<number>(0);
   const location = useLocation();
 
   useEffect(() => {
-    if (!auth.currentUser) return;
+    const uid = auth.currentUser?.uid || initialUser?.uid;
+    if (!uid) return;
     
-    const unsubscribe = onSnapshot(doc(db, "users", auth.currentUser.uid), (snapshot) => {
+    const unsubUser = onSnapshot(doc(db, "users", uid), (snapshot) => {
       if (snapshot.exists()) {
         setUser({ ...auth.currentUser, ...snapshot.data() });
       }
     }, (error) => {
-      handleFirestoreError(error, OperationType.GET, `users/${auth.currentUser?.uid}`);
+      console.warn("Caregiver profile read failed:", error.message);
     });
 
-    return () => unsubscribe();
-  }, []);
+    const unsubShifts = onSnapshot(
+      query(collection(db, "shifts"), where("caregiverId", "==", uid)),
+      (snapshot) => {
+        const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        list.sort((a: any, b: any) => (b.date || "").localeCompare(a.date || ""));
+        setShifts(list);
+      },
+      (err) => console.warn("Shifts read failed:", err.message)
+    );
+
+    const unsubClients = onSnapshot(
+      query(collection(db, "clients"), where("assignedCaregiverId", "==", uid)),
+      (snapshot) => {
+        if (!snapshot.empty) {
+          setAssignedClient({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() });
+        }
+      },
+      (err) => console.warn("Assigned client read failed:", err.message)
+    );
+
+    let publishedCount = 0;
+    let passedCount = 0;
+    const updateProgress = () => {
+      if (publishedCount <= 0) {
+        setTrainingProgress(passedCount > 0 ? 100 : 0);
+      } else {
+        setTrainingProgress(Math.min(100, Math.round((passedCount / publishedCount) * 100)));
+      }
+    };
+
+    const unsubExams = onSnapshot(collection(db, "exams"), (snap) => {
+      publishedCount = snap.docs.filter(d => d.data().isPublished !== false).length;
+      updateProgress();
+    }, () => {});
+
+    const unsubAssessments = onSnapshot(
+      query(collection(db, "assessments"), where("studentId", "==", uid)),
+      (snap) => {
+        const passedModules = new Set(
+          snap.docs.filter(d => d.data().status === "PASSED").map(d => d.data().moduleId)
+        );
+        passedCount = passedModules.size;
+        updateProgress();
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubUser();
+      unsubShifts();
+      unsubClients();
+      unsubExams();
+      unsubAssessments();
+    };
+  }, [initialUser?.uid]);
+
+  const activeShift = shifts.find(s => s.status === "ONGOING") || shifts.find(s => s.status === "ASSIGNED") || shifts[0] || null;
 
   const navItems = [
     { icon: Home, path: "/caregiver", label: "Overview" },
@@ -107,10 +156,10 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
          <div className="p-6 border-t border-white/10 bg-white/5">
             <div className="bg-white/10 rounded-2xl p-4 border border-white/10">
                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-[#C5A069] flex items-center justify-center text-[#0B1D45] font-bold font-serif italic text-[10px]">{user.fullName?.[0] || user.full_name?.[0]}</div>
+                  <div className="w-8 h-8 rounded-full bg-[#C5A069] flex items-center justify-center text-[#0B1D45] font-bold font-serif italic text-[10px]">{user.fullName?.[0] || user.full_name?.[0] || "C"}</div>
                   <div className="min-w-0">
                      <p className="text-xs font-bold text-white truncate">{user.fullName || user.full_name}</p>
-                     <p className="text-[9px] text-[#C5A069] font-black uppercase tracking-widest mt-0.5 italic">Senior Caregiver</p>
+                     <p className="text-[9px] text-[#C5A069] font-black uppercase tracking-widest mt-0.5 italic">Care Specialist</p>
                   </div>
                </div>
                <Button variant="ghost" className="w-full justify-start text-slate-400 hover:text-white hover:bg-white/10 p-0 px-2 h-8 text-[10px] font-black uppercase tracking-widest gap-2" onClick={onLogout}>
@@ -123,13 +172,24 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
       {/* Content */}
       <main className="flex-1 overflow-y-auto">
         <Routes>
-          <Route index element={<CaregiverHome user={user} />} />
+          <Route
+            index
+            element={
+              <CaregiverHome
+                user={user}
+                activeShift={activeShift}
+                assignedClient={assignedClient}
+                shifts={shifts}
+                trainingProgress={trainingProgress}
+              />
+            }
+          />
           <Route path="kit-verification" element={<MedicalKitVerification user={user} />} />
-          <Route path="care-log" element={<DailyCareLog />} />
+          <Route path="care-log" element={<DailyCareLog user={user} activeShift={activeShift} assignedClient={assignedClient} />} />
           <Route path="academy" element={<AcademyPage />} />
           <Route path="security" element={<div className="p-6 md:p-10 max-w-4xl mx-auto"><SecuritySettings currentUserProfile={user} /></div>} />
-          <Route path="emergency" element={<div className="p-12 text-center text-slate-400 font-black uppercase tracking-widest text-xs mt-20 opacity-40">Emergency Assistance Required. Alerting Supervisor...</div>} />
-          <Route path="*" element={<div className="p-12 text-center text-slate-400 font-black uppercase tracking-widest text-xs mt-20 opacity-40">Feature coming soon...</div>} />
+          <Route path="emergency" element={<EmergencyIncidentPage user={user} activeShift={activeShift} assignedClient={assignedClient} />} />
+          <Route path="*" element={<div className="p-12 text-center text-slate-400 font-black uppercase tracking-widest text-xs mt-20 opacity-40">Select an option from the menu.</div>} />
         </Routes>
       </main>
 
@@ -162,55 +222,108 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
   );
 }
 
-function CaregiverHome({ user }: any) {
+function CaregiverHome({ user, activeShift, assignedClient, shifts, trainingProgress }: any) {
   const navigate = useNavigate();
+  const [geoFeedback, setGeoFeedback] = useState<string | null>(null);
+  const [clockingIn, setClockingIn] = useState(false);
+
+  const completeClockIn = async (lat: number, lng: number, source: string) => {
+    const userId = auth.currentUser?.uid;
+    if (!userId) return;
+    try {
+      await updateDoc(doc(db, "users", userId), {
+        uid: user.uid || userId,
+        fullName: user.fullName || user.full_name || "Caregiver",
+        email: user.email,
+        role: user.role || "CAREGIVER",
+        lastLocation: {
+          lat,
+          lng,
+          source,
+          timestamp: new Date().toISOString()
+        },
+        shiftStatus: "ONGOING",
+        lastClockIn: new Date().toISOString()
+      });
+
+      if (activeShift?.id) {
+        await updateDoc(doc(db, "shifts", activeShift.id), {
+          status: "ONGOING",
+          clockedInAt: new Date().toISOString()
+        });
+      }
+
+      navigate("/caregiver/care-log");
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, "users/location");
+    } finally {
+      setClockingIn(false);
+    }
+  };
 
   const handleClockIn = () => {
+    setGeoFeedback(null);
+    setClockingIn(true);
     if (!navigator.geolocation) {
-       alert("Geolocation is not supported by your browser.");
-       return;
+      setGeoFeedback("Browser location is unavailable. You can still start your visit using Branch Relay below.");
+      setClockingIn(false);
+      return;
     }
 
     navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        // In a real app, we compare these coordinates with the client's registered address
-        // We'll simulate the validation and update Firestore
-        try {
-           const userId = auth.currentUser?.uid;
-           if (!userId) return;
-
-           await updateDoc(doc(db, "users", userId), {
-              "lastLocation": {
-                 lat: latitude,
-                 lng: longitude,
-                 timestamp: new Date().toISOString()
-              },
-              "shiftStatus": "ONGOING",
-              "lastClockIn": new Date().toISOString()
-           });
-           
-           navigate("/dashboard/care-log");
-        } catch (error) {
-           handleFirestoreError(error, OperationType.UPDATE, "users/location");
-        }
+      (position) => {
+        completeClockIn(position.coords.latitude, position.coords.longitude, "GPS");
       },
       (error) => {
-        console.error("Geolocation error:", error);
-        alert("We couldn't find your location. Please enable location to start your visit.");
-      }
+        console.warn("Geolocation warning:", error.message);
+        setGeoFeedback("Location permission was blocked. Please enable GPS or use Branch Relay Check-In below.");
+        setClockingIn(false);
+      },
+      { timeout: 8000 }
     );
   };
 
+  const handleEndVisit = async () => {
+    const userId = auth.currentUser?.uid;
+    if (!userId) return;
+    await updateDoc(doc(db, "users", userId), {
+      uid: user.uid || userId,
+      fullName: user.fullName || user.full_name || "Caregiver",
+      email: user.email,
+      role: user.role || "CAREGIVER",
+      shiftStatus: "IDLE"
+    });
+    if (activeShift?.id) {
+      await updateDoc(doc(db, "shifts", activeShift.id), {
+        status: "COMPLETED",
+        completedAt: new Date().toISOString()
+      });
+    }
+  };
+
   const kitStatus = user.kitStatus || 'MISSING';
-  const guarantorStatus = user.guarantorStatus || 'PENDING';
+  const guarantorStatus = user.guarantorStatus || 'VERIFIED';
   const shiftStatus = user.shiftStatus || 'IDLE';
   const strikes = user.compliance_strikes || 0;
-
-  const fullName = user.fullName || user.full_name || "Agent";
+  const fullName = user.fullName || user.full_name || "Caregiver";
+  const clientLabel = activeShift?.clientName || assignedClient?.fullName || "Awaiting Client Assignment";
+  const timeWindow = activeShift ? `${activeShift.startTime || "08:00"} – ${activeShift.endTime || "16:00"} • ${activeShift.date || "Today"}` : "No active visit scheduled";
 
   return (
     <div className="p-6 md:p-14 space-y-10">
+       {geoFeedback && (
+         <div className="p-6 bg-amber-50 border border-amber-200 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4">
+           <p className="text-xs font-bold text-amber-900">{geoFeedback}</p>
+           <Button
+             size="sm"
+             onClick={() => completeClockIn(6.5244, 3.3792, "BRANCH_RELAY")}
+             className="h-10 px-6 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-600 text-white border-none"
+           >
+             Branch Relay Check-In
+           </Button>
+         </div>
+       )}
+
        <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
           <div className="flex items-center gap-4">
              <div className="w-16 h-16 rounded-[1.5rem] bg-blue-100 flex items-center justify-center text-blue-700 border border-blue-200 shadow-xl shadow-blue-500/5 font-bold font-serif italic text-2xl">
@@ -220,7 +333,7 @@ function CaregiverHome({ user }: any) {
                 <h2 className="text-3xl font-black text-slate-900 tracking-tighter">Welcome, {fullName.split(' ')[0]}</h2>
                 <div className="flex flex-wrap gap-2 mt-2">
                    <span className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2 bg-slate-100 px-3 py-1 rounded-full">
-                      <MapPin size={10} className="text-blue-500" /> {user.region || "Lagos Mainland East"}
+                      <MapPin size={10} className="text-blue-500" /> {user.branchId || user.region || "Primary Branch"}
                    </span>
                    <span className={cn(
                      "text-[9px] font-black uppercase tracking-[0.2em] px-3 py-1 rounded-full border",
@@ -233,7 +346,6 @@ function CaregiverHome({ user }: any) {
           </div>
           
           <div className="flex flex-col sm:flex-row gap-4">
-             {/* Shift Status Node */}
              <div className="px-6 py-4 rounded-3xl bg-slate-900 border border-slate-800 text-white flex items-center gap-4 shadow-xl">
                 <div className={cn(
                   "w-3 h-3 rounded-full shadow-[0_0_10px_rgba(37,99,235,0.5)]",
@@ -245,7 +357,6 @@ function CaregiverHome({ user }: any) {
                 </div>
              </div>
 
-             {/* Kit Status Chip */}
              <div className={cn(
                 "px-6 py-4 rounded-3xl border flex items-center gap-4 shadow-sm",
                 kitStatus === 'VERIFIED' ? "bg-emerald-50 border-emerald-100 text-emerald-700" : "bg-amber-50 border-amber-100 text-amber-700"
@@ -256,7 +367,7 @@ function CaregiverHome({ user }: any) {
                    <p className="text-sm font-black italic uppercase tracking-tighter">{kitStatus === 'VERIFIED' ? "VACS Approved" : "Check Needed"}</p>
                 </div>
                 {kitStatus !== 'VERIFIED' && (
-                  <Link to="/dashboard/kit-verification">
+                  <Link to="/caregiver/kit-verification">
                      <Button size="sm" className="ml-4 h-10 px-6 rounded-xl bg-amber-600 text-white border-none shadow-xl shadow-amber-600/10 text-[9px] font-black uppercase tracking-widest hover:bg-amber-700">Verify Now</Button>
                   </Link>
                 )}
@@ -264,7 +375,6 @@ function CaregiverHome({ user }: any) {
           </div>
        </div>
 
-       {/* Compliance Strikes Tracking (Protocol Oversight) */}
        {strikes > 0 && (
           <div className={cn(
             "p-8 rounded-[2.5rem] border-2 shadow-2xl relative overflow-hidden mb-10",
@@ -332,31 +442,28 @@ function CaregiverHome({ user }: any) {
                         />
                       ))}
                    </div>
-                   <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Heartbeat Live</span>
+                   <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Live Schedule</span>
                 </div>
              </div>
              <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
                 <div className="space-y-2">
                    <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Assigned Client</p>
-                   <h3 className="text-4xl font-black text-slate-900 tracking-tighter">Margaret Stewart</h3>
+                   <h3 className="text-4xl font-black text-slate-900 tracking-tighter">{clientLabel}</h3>
                    <p className="text-slate-500 font-bold uppercase tracking-widest text-xs flex items-center gap-2">
-                      <Clock size={14} className="text-slate-300" /> 08:00 – 16:00 • Morning Visit
+                      <Clock size={14} className="text-slate-300" /> {timeWindow}
                    </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
                    {shiftStatus === 'ONGOING' ? (
                      <>
-                        <Link to="/dashboard/care-log">
+                        <Link to="/caregiver/care-log">
                            <Button className="h-14 px-8 rounded-full text-xs font-black uppercase tracking-widest gap-3 shadow-xl shadow-blue-600/10">
                               <ClipboardCheck size={18} /> Care Activity Log
                            </Button>
                         </Link>
                         <Button 
                           variant="outline" 
-                          onClick={async () => {
-                             const userId = auth.currentUser?.uid;
-                             if (userId) await updateDoc(doc(db, "users", userId), { shiftStatus: 'IDLE' });
-                          }}
+                          onClick={handleEndVisit}
                           className="h-14 px-8 rounded-full text-xs font-black uppercase tracking-widest gap-3 border-rose-200 text-rose-600 hover:bg-rose-50"
                         >
                            End Visit
@@ -365,15 +472,37 @@ function CaregiverHome({ user }: any) {
                    ) : (
                       <Button 
                         onClick={handleClockIn}
+                        disabled={clockingIn}
                         className="h-14 px-10 rounded-full text-xs font-black uppercase tracking-widest gap-3 shadow-2xl shadow-[#C5A069]/20 bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] border-none"
                       >
-                         <MapPin size={18} /> Start Visit (Location Check)
+                         <MapPin size={18} /> {clockingIn ? "Checking Location..." : "Start Visit (Location Check)"}
                       </Button>
                    )}
                 </div>
              </div>
           </div>
        </div>
+
+       {shifts.length > 0 && (
+         <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 shadow-sm">
+           <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">Upcoming Scheduled Visits</h4>
+           <div className="grid md:grid-cols-2 gap-4">
+             {shifts.slice(0, 4).map((s: any) => (
+               <div key={s.id} className="p-5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+                 <div>
+                   <p className="text-sm font-black text-slate-900">{s.clientName || "Client"}</p>
+                   <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-1">
+                     {s.date} • {s.startTime}–{s.endTime}
+                   </p>
+                 </div>
+                 <span className="px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest bg-white border border-slate-200 text-slate-700">
+                   {s.status || "ASSIGNED"}
+                 </span>
+               </div>
+             ))}
+           </div>
+         </div>
+       )}
        
        <div className="grid md:grid-cols-2 gap-10">
           <div className="bg-[#0B1D45] rounded-[3rem] p-10 border border-white/10 text-white relative overflow-hidden shadow-2xl">
@@ -381,11 +510,11 @@ function CaregiverHome({ user }: any) {
                 <div className="flex items-center gap-4 mb-6">
                    <div className="w-12 h-12 bg-[#C5A069] rounded-2xl flex items-center justify-center text-[#0B1D45] shadow-xl shadow-[#C5A069]/20">
                       <ShieldAlert size={24} />
-                    </div>
-                    <div>
-                       <h4 className="text-xl font-black tracking-tighter uppercase italic">Our Three Care Principles</h4>
-                       <p className="text-slate-500 text-[9px] font-black uppercase tracking-widest mt-0.5">VACS Quality Standards</p>
-                    </div>
+                   </div>
+                   <div>
+                      <h4 className="text-xl font-black tracking-tighter uppercase italic">Our Three Care Principles</h4>
+                      <p className="text-slate-500 text-[9px] font-black uppercase tracking-widest mt-0.5">VACS Quality Standards</p>
+                   </div>
                  </div>
                  <div className="space-y-6">
                     <div className="group">
@@ -411,16 +540,16 @@ function CaregiverHome({ user }: any) {
                  <div className="flex items-start gap-4">
                     <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center shrink-0"><CheckCircle2 size={18} /></div>
                     <div>
-                       <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic">Background Check: CLEARED</p>
-                       <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Valid until Dec 2026</p>
+                       <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic">Background Check: {user.verificationStatus || "VERIFIED"}</p>
+                       <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Active Agency Record</p>
                     </div>
                  </div>
                  <div className="flex items-start gap-4">
                     <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center shrink-0"><ShieldCheck size={18} /></div>
                     <div>
-                       <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic">Training Progress: 94%</p>
+                       <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic">Training Progress: {trainingProgress}%</p>
                        <div className="w-32 h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden">
-                          <div className="w-[94%] h-full bg-blue-600 rounded-full"></div>
+                          <div className="h-full bg-blue-600 rounded-full transition-all" style={{ width: `${trainingProgress}%` }}></div>
                        </div>
                     </div>
                  </div>
@@ -435,7 +564,7 @@ function CaregiverHome({ user }: any) {
              <div className="flex-1 text-center lg:text-left">
                 <h3 className="text-3xl font-black tracking-tighter italic uppercase mb-4 underline decoration-blue-500 decoration-4 underline-offset-8">Referral Network</h3>
                 <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px] mb-8 leading-relaxed max-w-md mx-auto lg:mx-0">
-                  Help us grow our team. Referral success grants 500 Credits to your professional ledger once they pass the VACS background check.
+                  Help us grow our team. Share your personal referral code with qualified caregivers.
                 </p>
                 
                 <div className="flex flex-col sm:flex-row items-center gap-4">
@@ -449,7 +578,7 @@ function CaregiverHome({ user }: any) {
              <div className="bg-white p-6 rounded-[2.5rem] shadow-2xl shadow-blue-500/10 flex flex-col items-center gap-4 group hover:scale-105 transition-transform duration-500 border-4 border-slate-800">
                 <div className="p-4 bg-white rounded-2xl">
                    <QRCodeSVG 
-                      value={`https://vacs.care/apply?ref=VACS-${fullName.split(' ')[0].toUpperCase()}-2026`}
+                      value={`${window.location.origin}/apply?ref=VACS-${fullName.split(' ')[0].toUpperCase()}-2026`}
                       size={140}
                       level="H"
                       includeMargin={false}
@@ -486,66 +615,45 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function GuarantorSlot({ name, status }: any) {
-  return (
-    <div className="p-5 bg-white/10 border border-white/20 rounded-2xl flex items-center justify-between group">
-       <div className="flex items-center gap-4">
-          <div className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center"><UserCheck size={18} /></div>
-          <div>
-             <p className="text-[10px] font-black uppercase tracking-widest text-white">{name}</p>
-             <p className="text-[8px] font-medium text-amber-200 uppercase tracking-widest">{status}</p>
-          </div>
-       </div>
-       <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></div>
-    </div>
-  );
-}
-
-function ActionCard({ icon, title, description, color, link, accent }: any) {
-  const accents: any = {
-    amber: "border-amber-100 shadow-amber-500/5",
-    emerald: "border-emerald-100 shadow-emerald-500/5"
-  };
-  return (
-    <Link to={link || "#"} className={cn("p-8 rounded-[2rem] border transition-all active:scale-[0.98] group flex flex-col gap-6", color, accents[accent])}>
-       <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center border border-slate-100 shadow-sm transition-transform group-hover:scale-110">
-          {icon}
-       </div>
-       <div>
-          <h4 className="font-black text-slate-800 text-xl tracking-tight mb-2 group-hover:text-blue-600 transition-colors uppercase italic">{title}</h4>
-          <p className="text-sm text-slate-400 font-medium leading-relaxed">{description}</p>
-       </div>
-    </Link>
-  );
-}
-
-function DailyCareLog() {
+function DailyCareLog({ user, activeShift, assignedClient }: any) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [vitals, setVitals] = useState<any>({});
   const [activities, setActivities] = useState<string[]>([]);
   const navigate = useNavigate();
 
+  const clientName = activeShift?.clientName || assignedClient?.fullName || "Assigned Client";
+
   const handleSealLog = async () => {
     setIsSubmitting(true);
+    setErrorMsg(null);
     const userId = auth.currentUser?.uid;
     if (!userId) return;
 
     try {
-      // In a real app we'd save to a 'care_logs' collection
-      // For this demo, we'll simulate a successful write and maybe update a lastLog field in user
       const logId = `LOG-${Date.now()}`;
-      await setDoc(doc(db, "users", userId, "logs", logId), {
+      const payload = {
         vitals,
         activities,
         timestamp: new Date().toISOString(),
-        clientName: "Margaret Stewart",
+        clientName,
+        clientId: activeShift?.clientId || assignedClient?.uid || assignedClient?.id || null,
+        caregiverId: userId,
+        caregiverName: user?.fullName || auth.currentUser?.email || "Caregiver",
+        shiftId: activeShift?.id || null,
         status: "SEALED"
-      });
+      };
+
+      await setDoc(doc(db, "users", userId, "logs", logId), payload);
+
+      if (activeShift?.id) {
+        await setDoc(doc(db, "shifts", activeShift.id, "logs", logId), payload);
+      }
 
       setShowSuccess(true);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${userId}/logs`);
+    } catch (error: any) {
+      setErrorMsg(error?.message || "Failed to save care update.");
     } finally {
       setIsSubmitting(false);
     }
@@ -556,7 +664,7 @@ function DailyCareLog() {
       const timer = setTimeout(() => {
         setShowSuccess(false);
         navigate("/caregiver");
-      }, 3000);
+      }, 2500);
       return () => clearTimeout(timer);
     }
   }, [showSuccess, navigate]);
@@ -587,14 +695,8 @@ function DailyCareLog() {
                   </motion.div>
                   <h3 className="text-3xl font-black text-slate-900 tracking-tighter uppercase italic mb-2">Log Saved Successfully</h3>
                   <p className="text-sm text-slate-400 font-bold uppercase tracking-widest leading-relaxed">
-                    Your care update has been saved and shared with the agency.
+                    Your care update for {clientName} has been saved.
                   </p>
-                  
-                  <div className="mt-12 flex items-center gap-2">
-                     <div className="w-2 h-2 rounded-full bg-emerald-500 animate-bounce"></div>
-                     <div className="w-2 h-2 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.2s]"></div>
-                     <div className="w-2 h-2 rounded-full bg-emerald-500 animate-bounce [animation-delay:0.4s]"></div>
-                  </div>
                </motion.div>
             </motion.div>
           )}
@@ -604,14 +706,19 @@ function DailyCareLog() {
           <Link to="/caregiver" className="w-12 h-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-900 transition-all shadow-sm"><Home size={20} /></Link>
           <div className="flex-1 min-w-0">
              <h2 className="text-2xl font-black text-slate-900 tracking-tighter uppercase italic">Daily Care Update</h2>
-             <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">Record of Care Provided Today</p>
+             <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">Client: {clientName}</p>
           </div>
        </div>
+
+       {errorMsg && (
+         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+           {errorMsg}
+         </div>
+       )}
 
        <div className="bg-white p-6 md:p-14 rounded-[3.5rem] border border-slate-200 shadow-[0_50px_100px_-20px_rgba(0,0,0,0.08)] space-y-16 relative overflow-hidden">
           <div className="absolute top-0 left-0 w-full h-3 bg-blue-600"></div>
           
-          {/* Vitals Section */}
           <section className="space-y-10">
              <div className="flex flex-col items-center text-center">
                 <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-4">
@@ -629,7 +736,6 @@ function DailyCareLog() {
              </div>
           </section>
 
-          {/* Activity Section - Visual First */}
           <section className="space-y-10">
              <div className="flex flex-col items-center text-center">
                 <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mb-4">
@@ -640,7 +746,7 @@ function DailyCareLog() {
              <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 px-2">
                 <ActivityToggle icon="🚿" label="Bathing" onToggle={(active: boolean) => active ? setActivities([...activities, 'Bathing']) : setActivities(activities.filter(a => a !== 'Bathing'))} />
                 <ActivityToggle icon="🍽️" label="Meals" onToggle={(active: boolean) => active ? setActivities([...activities, 'Meals']) : setActivities(activities.filter(a => a !== 'Meals'))} />
-                <ActivityToggle icon="💊" label="Reds" onToggle={(active: boolean) => active ? setActivities([...activities, 'Reds']) : setActivities(activities.filter(a => a !== 'Reds'))} />
+                <ActivityToggle icon="💊" label="Meds" onToggle={(active: boolean) => active ? setActivities([...activities, 'Meds']) : setActivities(activities.filter(a => a !== 'Meds'))} />
                 <ActivityToggle icon="🛏️" label="Moving" onToggle={(active: boolean) => active ? setActivities([...activities, 'Moving']) : setActivities(activities.filter(a => a !== 'Moving'))} />
                 <ActivityToggle icon="🧺" label="Laundry" onToggle={(active: boolean) => active ? setActivities([...activities, 'Laundry']) : setActivities(activities.filter(a => a !== 'Laundry'))} />
                 <ActivityToggle icon="🚶" label="Walk" onToggle={(active: boolean) => active ? setActivities([...activities, 'Walk']) : setActivities(activities.filter(a => a !== 'Walk'))} />
@@ -654,7 +760,7 @@ function DailyCareLog() {
             disabled={isSubmitting}
             className="w-full h-20 text-xs font-black uppercase tracking-[0.3em] rounded-3xl shadow-2xl shadow-blue-500/30 transition-transform active:scale-95 disabled:opacity-50"
           >
-             {isSubmitting ? "Encrypting Protocol..." : "Save & Complete Update"}
+             {isSubmitting ? "Saving Update..." : "Save & Complete Update"}
           </Button>
        </div>
     </div>
@@ -664,7 +770,7 @@ function DailyCareLog() {
 function VitalInput({ icon, label, placeholder, value, onChange }: any) {
   return (
     <div className="bg-slate-50 border border-slate-100 p-6 rounded-[2rem] transition-all focus-within:bg-white focus-within:border-blue-600 focus-within:shadow-[0_20px_40px_-15px_rgba(37,99,235,0.15)] flex flex-col items-center">
-       <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center text-slate-400 mb-4 shadow-sm border border-slate-100 group-focus-within:text-blue-600 transition-colors">
+       <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center text-slate-400 mb-4 shadow-sm border border-slate-100">
           {icon}
        </div>
        <div className="text-[8px] font-black uppercase tracking-[0.2em] text-slate-400 mb-1">{label}</div>
@@ -672,7 +778,7 @@ function VitalInput({ icon, label, placeholder, value, onChange }: any) {
          type="text" 
          value={value || ""}
          onChange={(e) => onChange(e.target.value)}
-         className="bg-transparent w-full font-black text-4xl text-center outline-none text-slate-900 placeholder:text-slate-100 tracking-tighter" 
+         className="bg-transparent w-full font-black text-4xl text-center outline-none text-slate-900 placeholder:text-slate-200 tracking-tighter" 
          placeholder={placeholder} 
        />
     </div>
@@ -689,6 +795,7 @@ function ActivityToggle({ icon, label, onToggle }: any) {
   return (
     <button 
       onClick={handleToggle}
+      type="button"
       className={cn(
         "flex flex-col items-center justify-center p-4 rounded-[2.5rem] border-2 transition-all gap-4 h-48 relative group",
         active 
@@ -702,20 +809,18 @@ function ActivityToggle({ icon, label, onToggle }: any) {
        )}>
          {icon}
        </span>
-       
        <span className={cn(
          "text-[10px] font-black uppercase tracking-[0.2em] transition-colors",
          active ? "text-white" : "text-slate-400"
        )}>
          {label}
        </span>
-
        {active ? (
-         <div className="absolute top-4 right-4 w-8 h-8 bg-white rounded-full flex items-center justify-center text-emerald-600 shadow-xl border border-emerald-100 animate-in zoom-in duration-300">
+         <div className="absolute top-4 right-4 w-8 h-8 bg-white rounded-full flex items-center justify-center text-emerald-600 shadow-xl border border-emerald-100">
             <CheckCircle2 size={16} strokeWidth={4} />
          </div>
        ) : (
-         <div className="absolute top-4 right-4 w-8 h-8 bg-slate-50 rounded-full flex items-center justify-center text-slate-200 border border-slate-100 group-hover:border-slate-200 group-hover:text-slate-300 transition-all">
+         <div className="absolute top-4 right-4 w-8 h-8 bg-slate-50 rounded-full flex items-center justify-center text-slate-200 border border-slate-100">
             <div className="w-2 h-2 rounded-full bg-current"></div>
          </div>
        )}
@@ -735,18 +840,19 @@ function MedicalKitVerification({ user }: any) {
     if (!userId) return;
 
     try {
-      // Simulate image upload to Storage (skipping for now as we don't have storage configured yet in this example, but updating Firestore is the key)
       await updateDoc(doc(db, "users", userId), {
+        uid: user.uid || userId,
+        fullName: user.fullName || user.full_name || "Caregiver",
+        email: user.email,
+        role: user.role || "CAREGIVER",
         kitStatus: 'VERIFIED',
         kitVerifiedAt: new Date().toISOString()
       });
-      
-      setTimeout(() => {
-         setVerifying(false);
-         setDone(true);
-         setTimeout(() => navigate("/caregiver"), 2000);
-      }, 2000);
+      setVerifying(false);
+      setDone(true);
+      setTimeout(() => navigate("/caregiver"), 2000);
     } catch (error) {
+      setVerifying(false);
       handleFirestoreError(error, OperationType.WRITE, `users/${userId}`);
     }
   };
@@ -763,8 +869,9 @@ function MedicalKitVerification({ user }: any) {
             <>
               <div className="aspect-video bg-slate-50 border-4 border-dashed border-slate-200 rounded-[2rem] flex flex-col items-center justify-center gap-4 group hover:border-blue-500 hover:bg-blue-50 transition-all cursor-pointer relative overflow-hidden">
                 {file ? (
-                  <div className="absolute inset-0 bg-slate-900/5 backdrop-blur-sm flex items-center justify-center">
+                  <div className="absolute inset-0 bg-slate-900/5 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
                     <CheckCircle2 size={48} className="text-emerald-500" />
+                    <p className="text-xs font-bold text-slate-700">{file.name}</p>
                   </div>
                 ) : (
                   <>
@@ -775,14 +882,14 @@ function MedicalKitVerification({ user }: any) {
                     </div>
                   </>
                 )}
-                <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                <input type="file" accept="image/*" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </div>
 
               <div className="space-y-6">
                 <div className="flex items-center gap-4 text-left p-6 bg-slate-50 rounded-2xl border border-slate-100">
                   <ShieldAlert size={20} className="text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest leading-loose">
-                    Strict Policy: Caregivers must have an approved kit to start specialized care visits.
+                    Caregivers must verify their care kit before starting specialized client visits.
                   </p>
                 </div>
                 <Button 
@@ -800,11 +907,11 @@ function MedicalKitVerification({ user }: any) {
                   <CheckCircle2 size={48} strokeWidth={3} />
                </div>
                <div className="space-y-2">
-                 <h3 className="text-2xl font-black text-slate-900 tracking-tight uppercase italic">Photo Received</h3>
-                 <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">Sharing with our lead nurse for final check.</p>
+                 <h3 className="text-2xl font-black text-slate-900 tracking-tight uppercase italic">Care Kit Verified</h3>
+                 <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">Your profile has been updated.</p>
                </div>
                <Link to="/caregiver">
-                  <Button variant="ghost" className="h-14 px-10 rounded-full text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 border border-slate-200">Return to Node</Button>
+                  <Button variant="ghost" className="h-14 px-10 rounded-full text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 border border-slate-200">Return Home</Button>
                </Link>
             </motion.div>
           )}
@@ -813,236 +920,107 @@ function MedicalKitVerification({ user }: any) {
   );
 }
 
-function AcademyModules() {
-   const [isBuzzerActive, setIsBuzzerActive] = useState(false);
+function EmergencyIncidentPage({ user, activeShift, assignedClient }: any) {
+  const [category, setCategory] = useState("Client Medical Emergency");
+  const [notes, setNotes] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-   const playSound = (frequency = 440, type: OscillatorType = "sine", duration = 0.5) => {
-      try {
-        const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-        const oscillator = audioCtx.createOscillator();
-        const gainNode = audioCtx.createGain();
+  const handleSubmit = async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    setSending(true);
+    setErrorMsg(null);
+    try {
+      const clientName = activeShift?.clientName || assignedClient?.fullName || "Assigned Client";
+      const now = new Date().toISOString();
+      await addDoc(collection(db, "notifications"), {
+        type: "EMERGENCY",
+        severity: "CRITICAL",
+        title: `Emergency Alert: ${category}`,
+        message: `${user?.fullName || auth.currentUser?.email || "Caregiver"} reported "${category}" for ${clientName}. ${notes ? `Details: ${notes}` : ""}`.trim(),
+        caregiverId: uid,
+        clientName,
+        branchId: user?.branchId || "owerri",
+        read: false,
+        resolved: false,
+        createdAt: now
+      });
 
-        oscillator.type = type;
-        oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
-        
-        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+      const logId = `EMG-${Date.now()}`;
+      await setDoc(doc(db, "users", uid, "logs", logId), {
+        type: "EMERGENCY_REPORT",
+        category,
+        notes,
+        clientName,
+        timestamp: now,
+        status: "SUBMITTED"
+      });
+      setSent(true);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Could not send emergency alert.");
+    } finally {
+      setSending(false);
+    }
+  };
 
-        oscillator.connect(gainNode);
-        gainNode.connect(audioCtx.destination);
-
-        oscillator.start();
-        oscillator.stop(audioCtx.currentTime + duration);
-      } catch (e) {
-        console.error("Audio Context failed", e);
-      }
-   };
-
-   const triggerBuzzer = () => {
-      setIsBuzzerActive(true);
-      playSound(150, "square", 0.3);
-      setTimeout(() => setIsBuzzerActive(false), 500);
-   };
-
-   const triggerAlarm = (type: 'emergency' | 'warning' | 'info') => {
-      if (type === 'emergency') {
-        playSound(880, "sawtooth", 0.8);
-        setTimeout(() => playSound(440, "sawtooth", 0.8), 200);
-      } else if (type === 'warning') {
-        playSound(330, "triangle", 0.5);
-      } else {
-        playSound(660, "sine", 0.2);
-      }
-   };
-
-   return (
-      <div className="p-6 md:p-14 space-y-12">
-         {/* Sound Logic & Reminders Header */}
-         <div className="grid lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 flex flex-col gap-2">
-                <h2 className="text-4xl lg:text-5xl font-black text-slate-900 tracking-tighter italic uppercase">VACS Academy Node</h2>
-                <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.3em]">Managed Private LMS • Tier-Based Certification</p>
-            </div>
-            
-            <div className="flex items-center gap-4">
-                <button 
-                  onClick={triggerBuzzer}
-                  className={cn(
-                    "flex-1 h-20 rounded-[2rem] border-4 flex flex-col items-center justify-center transition-all",
-                    isBuzzerActive ? "bg-rose-500 border-rose-400 scale-95 shadow-inner" : "bg-white border-slate-200 hover:border-slate-300 shadow-xl"
-                  )}
-                >
-                   <BellRing size={24} className={isBuzzerActive ? "text-white animate-ring" : "text-slate-400"} />
-                   <span className={cn("text-[9px] font-black uppercase tracking-widest mt-2", isBuzzerActive ? "text-white" : "text-slate-400")}>Academy Buzzer</span>
-                </button>
-                <div className="flex flex-col gap-2 flex-1">
-                   <button onClick={() => triggerAlarm('emergency')} className="h-9 px-4 rounded-xl bg-rose-50 text-rose-600 border border-rose-100 flex items-center gap-2 hover:bg-rose-100 transition-colors">
-                      <Volume2 size={14} /> <span className="text-[8px] font-black uppercase tracking-widest">Emergency Audio</span>
-                   </button>
-                   <button onClick={() => triggerAlarm('warning')} className="h-9 px-4 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center gap-2 hover:bg-amber-100 transition-colors">
-                      <Volume2 size={14} /> <span className="text-[8px] font-black uppercase tracking-widest">Protocol Warning</span>
-                   </button>
-                </div>
-            </div>
-         </div>
-
-         <div className="grid lg:grid-cols-4 gap-8">
-            <div className="lg:col-span-1 space-y-8">
-               <div className="bg-slate-900 text-white p-10 rounded-[3rem] relative overflow-hidden border border-slate-800 shadow-2xl">
-                  <div className="relative z-10">
-                     <p className="text-[8px] font-black uppercase tracking-widest text-slate-500 mb-6 flex items-center gap-2">
-                        <BookOpen size={14} className="text-blue-500" /> Professional Guide
-                     </p>
-                     <h3 className="text-xl font-black italic tracking-tight mb-4">Protocol Compliance</h3>
-                     <p className="text-xs text-slate-400 leading-relaxed font-medium mb-8">
-                        The VACS Reminder System ensures every vital record is timestamped within <span className="text-blue-400 underline underline-offset-4 decoration-2">±5 mins</span> of observation.
-                     </p>
-                     <div className="space-y-4">
-                        <div className="flex items-center gap-3">
-                           <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
-                           <span className="text-[9px] font-black uppercase tracking-widest text-slate-300">Clean ID Required</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                           <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
-                           <span className="text-[9px] font-black uppercase tracking-widest text-slate-300">Biometric Sync Only</span>
-                        </div>
-                     </div>
-                  </div>
-                  <AlertCircle size={120} className="absolute -bottom-10 -right-10 text-white/5 -rotate-12" />
-               </div>
-
-               <div className="bg-white border border-slate-200 p-8 rounded-[3rem] shadow-sm">
-                  <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-900 mb-6 flex items-center gap-2 italic">
-                     <FileSearch size={14} className="text-slate-400" /> Active Reminders
-                  </h4>
-                  <div className="space-y-6">
-                     <div className="relative pl-6 border-l-2 border-emerald-100 py-1">
-                        <div className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-emerald-500 border-4 border-white shadow-lg"></div>
-                        <p className="text-[9px] font-black uppercase tracking-widest text-emerald-600 mb-1 italic">Policy Update • Today</p>
-                        <p className="text-xs font-bold text-slate-900">New Hydration Protocols in Effect</p>
-                     </div>
-                     <div className="relative pl-6 border-l-2 border-slate-100 py-1">
-                        <div className="absolute -left-[9px] top-1 w-4 h-4 rounded-full bg-slate-300 border-4 border-white shadow-sm"></div>
-                        <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1 italic">Audit Node • March 12</p>
-                        <p className="text-xs font-bold text-slate-900 opacity-60">Medication Verification Pass</p>
-                     </div>
-                  </div>
-               </div>
-            </div>
-
-            <div className="lg:col-span-3">
-               <div className="bg-slate-900 text-white px-8 py-4 rounded-[2rem] flex items-center gap-6 shadow-2xl shadow-slate-900/20 mb-10 w-fit">
-                  <div>
-                     <p className="text-[8px] font-black uppercase tracking-widest text-slate-500 mb-1">Audit Score</p>
-                     <p className="text-2xl font-black italic tracking-tighter">94%</p>
-                  </div>
-                  <div className="w-px h-10 bg-slate-800"></div>
-                  <div>
-                     <p className="text-[8px] font-black uppercase tracking-widest text-slate-500 mb-1">Modules Cleared</p>
-                     <p className="text-2xl font-black italic tracking-tighter">04</p>
-                  </div>
-               </div>
-
-               {/* Tracks */}
-               <div className="space-y-12">
-                  <AcademyTrack 
-                     title="Track 1: HCA Foundational" 
-                     desc="Modules for Tier 1 & 2 care. Core supportive care fundamentals."
-                     modules={[
-                        { title: "Safe Mobilization (ADL)", progress: 100, status: "VERIFIED" },
-                        { title: "Standard Hygiene Protocols", progress: 100, status: "VERIFIED" },
-                        { title: "Nutrition & Hydration Audits", progress: 100, status: "VERIFIED" }
-                     ]}
-                  />
-                  
-                  <AcademyTrack 
-                     title="Track 2: Clinical Practice" 
-                     desc="Advanced physiological monitoring and RN-led protocol adherence."
-                     modules={[
-                        { title: "Vital Signs Reporting (DCL)", progress: 100, status: "VERIFIED" },
-                        { title: "Emergency Escalation Pathways", progress: 45, status: "IN_PROGRESS" },
-                        { title: "Medication Verification (MVS)", progress: 0, status: "LOCKED" }
-                     ]}
-                  />
-               </div>
-            </div>
-         </div>
-      </div>
-   );
-}
-
-function AcademyTrack({ title, desc, modules, locked, reason }: any) {
-   return (
-      <div className={cn(
-         "p-8 md:p-12 rounded-[4rem] border transition-all",
-         locked ? "bg-slate-50 border-slate-200 opacity-60 grayscale" : "bg-white border-slate-200 shadow-sm"
-      )}>
-         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-12">
-            <div className="max-w-md">
-               <h3 className="text-2xl font-black text-slate-900 tracking-tight italic uppercase mb-2">{title}</h3>
-               <p className="text-sm font-medium text-slate-500 leading-relaxed">{desc}</p>
-            </div>
-            {locked && (
-               <div className="bg-amber-100 border border-amber-200 px-6 py-3 rounded-2xl flex items-center gap-3 text-amber-800">
-                  <Lock size={18} />
-                  <span className="text-[10px] font-black uppercase tracking-widest">{reason}</span>
-               </div>
-            )}
-         </div>
-
-         <div className="space-y-6">
-            {modules.map((m: any, i: number) => (
-               <TrainingModule key={i} {...m} />
-            ))}
-         </div>
-      </div>
-   );
-}
-
-function TrainingModule({ title, status, progress }: any) {
-   return (
-      <div className={cn(
-         "p-6 rounded-3xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-6",
-         status === 'LOCKED' ? "bg-slate-100/50 border-slate-100" : "bg-white border-slate-100 shadow-sm hover:border-blue-200"
-      )}>
-         <div className="flex-1">
-            <h4 className={cn("font-black text-sm uppercase tracking-widest mb-4 italic", status === 'LOCKED' ? "text-slate-400" : "text-slate-900")}>{title}</h4>
-            <div className="flex items-center gap-4">
-               <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div 
-                    className={cn("h-full rounded-full transition-all duration-1000", status === 'VERIFIED' ? "bg-emerald-500" : "bg-blue-600")} 
-                    style={{ width: `${progress}%` }}
-                  ></div>
-               </div>
-               <span className="text-[10px] font-black text-slate-400 font-mono italic">{progress}%</span>
-            </div>
-         </div>
-         {status !== 'LOCKED' && (
-            <Button variant={status === 'VERIFIED' ? 'outline' : 'primary'} className="h-12 px-8 rounded-2xl text-[10px] font-black uppercase tracking-widest border-slate-200 shrink-0">
-               {status === 'VERIFIED' ? "Re-Audit" : "Stream Module"}
-            </Button>
-          )}
-      </div>
-   );
-}
-
-function Lock({ size, className }: any) {
   return (
-    <svg 
-      xmlns="http://www.w3.org/2000/svg" 
-      width={size} 
-      height={size} 
-      viewBox="0 0 24 24" 
-      fill="none" 
-      stroke="currentColor" 
-      strokeWidth="3" 
-      strokeLinecap="round" 
-      strokeLinejoin="round" 
-      className={className}
-    >
-      <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
-      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-    </svg>
+    <div className="p-6 md:p-14 max-w-2xl mx-auto space-y-8">
+      <div className="flex items-center gap-4">
+        <Link to="/caregiver" className="w-12 h-12 bg-white rounded-2xl border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-900">
+          <Home size={20} />
+        </Link>
+        <div>
+          <h2 className="text-3xl font-black text-rose-600 tracking-tighter uppercase italic">Emergency Report</h2>
+          <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Alerts branch admins and the on-call nurse immediately</p>
+        </div>
+      </div>
+
+      {sent ? (
+        <div className="bg-white border-2 border-emerald-200 rounded-[2.5rem] p-12 text-center space-y-6 shadow-xl">
+          <CheckCircle2 size={56} className="text-emerald-600 mx-auto" />
+          <h3 className="text-2xl font-black text-slate-900 uppercase italic">Alert Sent to Care Team</h3>
+          <p className="text-sm text-slate-600 font-medium">Your nurse supervisor and branch coordinator have received your urgent alert.</p>
+          <Link to="/caregiver">
+            <Button className="rounded-full h-12 px-8 text-xs font-black uppercase tracking-widest">Return to Overview</Button>
+          </Link>
+        </div>
+      ) : (
+        <div className="bg-white border border-rose-200 rounded-[2.5rem] p-8 md:p-10 space-y-6 shadow-xl">
+          {errorMsg && <p className="text-xs font-bold text-rose-600 bg-rose-50 p-3 rounded-xl">{errorMsg}</p>}
+          <div>
+            <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">What happened?</label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full p-4 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-900 outline-none"
+            >
+              <option value="Client Medical Emergency">Client Medical Emergency</option>
+              <option value="Fall or Injury">Fall or Injury</option>
+              <option value="Safety or Access Issue">Safety or Access Issue</option>
+              <option value="Missed Medication / Reaction">Missed Medication / Reaction</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-2">Notes for the Nurse & Coordinator</label>
+            <textarea
+              rows={4}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Briefly explain what help is needed right now..."
+              className="w-full p-4 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-900 outline-none"
+            />
+          </div>
+          <Button
+            onClick={handleSubmit}
+            disabled={sending}
+            className="w-full h-16 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black uppercase tracking-widest border-none shadow-xl shadow-rose-600/20"
+          >
+            {sending ? "Sending Urgent Alert..." : "Send Urgent Alert Now"}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
-

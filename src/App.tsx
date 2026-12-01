@@ -27,6 +27,7 @@ import NotFound from "./pages/public/NotFound";
 import RNDashboard from "./pages/rn/RNDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
+import LegalPage from "./pages/public/LegalPage";
 import AiNavWidget from "./components/AiNavWidget";
 
 import { AUTO_USERS } from "./lib/autoUsers";
@@ -191,9 +192,12 @@ export default function App() {
 
   const handleVerify2faLogin = async () => {
     if (!twoFactorCode) {
-      setTwoFactorError("Please key in your 6-digit confirmation or recovery code.");
+      setTwoFactorError("Please enter your 6-digit authenticator code or a backup code.");
       return;
     }
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+
     setVerifying2fa(true);
     setTwoFactorError("");
     try {
@@ -201,19 +205,31 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userId: auth.currentUser?.uid,
-          code: twoFactorCode.toUpperCase().trim()
+          userId: uid,
+          code: twoFactorCode.trim(),
+          secret: user?.twoFactorSecret,
+          backupCodes: user?.backupCodes || []
         })
       });
       const data = await response.json();
       if (data.error) throw new Error(data.error);
 
-      // Successfully verified! Save verification flag to session storage
-      sessionStorage.setItem("vacs_2fa_verified_" + auth.currentUser?.uid, "true");
+      if (data.consumedBackup && Array.isArray(data.remainingBackupCodes)) {
+        const { updateDoc } = await import("firebase/firestore");
+        await updateDoc(doc(db, "users", uid), {
+          uid,
+          fullName: user?.fullName || user?.full_name || auth.currentUser?.email || "User",
+          email: user?.email || auth.currentUser?.email,
+          role: user?.role || "CAREGIVER",
+          backupCodes: data.remainingBackupCodes
+        });
+      }
+
+      sessionStorage.setItem("vacs_2fa_verified_" + uid, "true");
       setIs2faVerified(true);
       setTwoFactorCode("");
     } catch (err: any) {
-      setTwoFactorError(err.message || "Incorrect code. Please make sure code is currently active.");
+      setTwoFactorError(err.message || "Incorrect code. Please verify and try again.");
     } finally {
       setVerifying2fa(false);
     }
@@ -300,6 +316,8 @@ export default function App() {
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/careers" element={<CareersPage />} />
         <Route path="/apply" element={<ApplicationForm />} />
+        <Route path="/privacy" element={<LegalPage mode="privacy" />} />
+        <Route path="/terms" element={<LegalPage mode="terms" />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/staff-login" element={<LoginPage allowedRole="RN" />} />
         <Route path="/client-login" element={<LoginPage allowedRole="CLIENT" />} />
@@ -406,7 +424,6 @@ export default function App() {
             
             <button
               onClick={async () => {
-                if (!window.confirm(`Warp back to administrative credentials? You will log out from this user environment and return to Super Admin profile ${impersonatorEmail || 'princewill.iwuoha@gmail.com'}.`)) return;
                 try {
                   const response = await fetch("/api/impersonate/reversal", {
                     method: "POST",
@@ -416,19 +433,15 @@ export default function App() {
                   const result = await response.json();
                   if (result.error) throw new Error(result.error);
 
-                  // Clear sessionStorage/localStorage tracks of original credentials
                   localStorage.removeItem("vacs_original_admin_uid");
                   localStorage.removeItem("vacs_original_admin_email");
                   localStorage.removeItem("vacs_original_admin_name");
 
-                  // Use signInWithCustomToken to rollback session gracefully
                   const { signInWithCustomToken } = await import("firebase/auth");
                   await signInWithCustomToken(auth, result.token);
-
-                  // Redirect back to main page context
                   window.location.href = "/";
                 } catch (err: any) {
-                  alert("Warp reversal back to Super Admin context failed: " + err.message);
+                  setTwoFactorError(err.message);
                 }
               }}
               className="px-5 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] transition-all whitespace-nowrap"

@@ -33,7 +33,6 @@ import {
 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
-import DashboardLayout from "../../components/layout/DashboardLayout";
 
 // Secondary Firebase app to create users without logging out the current admin
 const secondaryApp = initializeApp(firebaseConfig, "SecondaryApp");
@@ -58,10 +57,13 @@ export default function RNSupervisorManager() {
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
   useEffect(() => {
-    const q = query(collection(db, "users"), where("role", "==", "rn_supervisor"));
+    const q = query(collection(db, "users"), where("role", "==", "RN"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       setSupervisors(data);
+      setFetchLoading(false);
+    }, (error) => {
+      console.warn("RN fetch warning:", error.message);
       setFetchLoading(false);
     });
     return unsubscribe;
@@ -73,30 +75,35 @@ export default function RNSupervisorManager() {
     setMessage(null);
 
     try {
-      // 1. Create Auth User using secondary auth instance to maintain admin session
       const userCredential = await createUserWithEmailAndPassword(
         secondaryAuth, 
         formData.email, 
         formData.password
       );
       const user = userCredential.user;
+      const normalizedRegion = formData.region.toLowerCase();
+      const branchId = normalizedRegion.includes("lagos")
+        ? "lagos"
+        : normalizedRegion.includes("abuja")
+          ? "abuja"
+          : "owerri";
 
-      // 2. Create Firestore Document
       await setDoc(doc(db, "users", user.uid), {
+        uid: user.uid,
         fullName: formData.fullName,
         email: formData.email,
-        role: "rn_supervisor",
+        role: "RN",
+        branchId,
         licenseNumber: formData.licenseNumber,
         phone: formData.phone,
-        region: formData.region,
+        region: formData.region || "Owerri Central",
+        verificationStatus: "VERIFIED",
         status: "active",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        // RN Supervisors have automatic access to all patient records in this logic
         allAccessGranted: true 
       });
 
-      // 3. Clear Form & Sign Out Secondary App immediately
       await secondaryAuth.signOut();
       setFormData({
         fullName: "",
@@ -144,7 +151,6 @@ export default function RNSupervisorManager() {
   );
 
   return (
-    <DashboardLayout role="ADMIN" title="Protocol Oversight">
       <div className="space-y-8 pb-20">
         {/* Header Section */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -313,6 +319,5 @@ export default function RNSupervisorManager() {
           </div>
         </div>
       </div>
-    </DashboardLayout>
   );
 }

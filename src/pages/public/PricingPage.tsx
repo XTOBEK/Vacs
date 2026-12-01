@@ -110,6 +110,11 @@ export default function PricingPage() {
 }
 
 function PlanCard({ name, price, period, desc, features, accent, popular, index, btnText }: any) {
+  const featureList = Array.isArray(features)
+    ? features
+    : typeof features === "string"
+      ? features.split(",").map((s: string) => s.trim()).filter(Boolean)
+      : [];
   return (
     <motion.div 
       initial={{ opacity: 0, y: 30 }}
@@ -133,7 +138,7 @@ function PlanCard({ name, price, period, desc, features, accent, popular, index,
       </div>
 
       <div className="flex-1 space-y-4 mb-12">
-        {features.map((f: string, i: number) => (
+        {featureList.map((f: string, i: number) => (
           <div key={i} className="flex items-start gap-3">
              <CheckCircle2 size={18} className="text-blue-500 shrink-0 mt-0.5" />
              <span className="text-xs font-bold text-slate-700 tracking-tight leading-tight">{f}</span>

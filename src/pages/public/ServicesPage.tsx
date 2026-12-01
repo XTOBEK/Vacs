@@ -116,6 +116,11 @@ export default function ServicesPage() {
 }
 
 function ServiceCard({ title, desc, icon, features, index }: any) {
+  const featureList = Array.isArray(features)
+    ? features
+    : typeof features === "string"
+      ? features.split(",").map((s: string) => s.trim()).filter(Boolean)
+      : [];
   const isUrl = typeof icon === "string" && (icon.startsWith("http") || icon.includes("/"));
   const iconElement = isUrl ? (
     <img src={icon} alt={title} className="w-8 h-8 object-contain" referrerPolicy="no-referrer" />
@@ -142,7 +147,7 @@ function ServiceCard({ title, desc, icon, features, index }: any) {
         <h3 className="text-3xl font-black text-slate-900 mb-6 tracking-tight italic uppercase">{title}</h3>
         <p className="text-slate-500 font-medium leading-relaxed mb-8">{desc}</p>
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-6">
-           {features.map((f: string, i: number) => (
+           {featureList.map((f: string, i: number) => (
              <li key={i} className="flex items-center gap-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">
                 <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
                 {f}

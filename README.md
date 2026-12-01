@@ -13,8 +13,8 @@
 ## Credentials & Access
 ### Super Admin
 - URL: `/superadmin`
-- Username: `superadmin`
-- Password: `Mastersafe@2026`
+- Username: `princewill.iwuoha` (`princewill.iwuoha@gmail.com`)
+- Password: `Mastersafe@2027`
 
 ## Environment Setup
 Ensure the following variables are set in your `.env` or provided upon deployment:

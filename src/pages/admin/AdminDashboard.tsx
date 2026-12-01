@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, Navigate } from "react-router-dom";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
@@ -65,7 +65,7 @@ const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
         {description}
       </p>
     </div>
-    <Link to="/vacs-control-gate/login">
+    <Link to="/admin">
       <Button className="rounded-full bg-[#0B1D45] text-white border-none px-8 font-black uppercase tracking-widest text-[10px] h-12">
         Sign In as Staff
       </Button>
@@ -89,9 +89,10 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
     }
   }, [user]);
 
-  const basePath = isSuper ? "/superadmin" : "/admin";
+  const basePath = "/admin";
 
   const allMenuItems = [
+    ...(isSuper ? [{ path: "/superadmin", label: "Sovereign Deck", icon: ShieldCheck }] : []),
     { path: basePath, label: "Overview", icon: LayoutDashboard },
     {
       path: `${basePath}/downloads`,
@@ -124,8 +125,8 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       label: "Payroll Processing",
       icon: FileText,
     },
-    { path: `${basePath}/audit`, label: "Audit Logs", icon: FileText },
-    { path: `${basePath}/access`, label: "Access Control", icon: Lock },
+    { path: "/superadmin/audit", label: "Audit Logs", icon: FileText },
+    { path: "/superadmin/access", label: "Access Control", icon: Lock },
     {
       path: `${basePath}/franchise`,
       label: "Franchise Mgmt",
@@ -146,7 +147,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       label: "Assets & Kits",
       icon: Package,
     },
-    { path: `${basePath}/cms`, label: "Dynamic CMS", icon: Edit },
+    { path: "/superadmin/cms", label: "Dynamic CMS", icon: Edit },
     {
       path: `${basePath}/supervisors`,
       label: "RN Supervisors",
@@ -154,15 +155,14 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
     },
   ];
 
-  // Siloed access: No access to website content cms, access controllers, franchise specs, or system audits
+  // Siloed access: Branch Coordinators do not access Sovereign CMS, Access Control, Franchise, or System Audits
   const menuItems = allMenuItems.filter((item) => {
     if (!isSuper) {
-      const matchPath = item.path.replace(basePath, "");
       if (
-        matchPath === "/cms" ||
-        matchPath === "/access" ||
-        matchPath === "/franchise" ||
-        matchPath === "/audit"
+        item.path === "/superadmin/cms" ||
+        item.path === "/superadmin/access" ||
+        item.path === "/superadmin/audit" ||
+        item.path === `${basePath}/franchise`
       ) {
         return false;
       }
@@ -197,44 +197,22 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         <Route
           path="payroll"
           element={
-            <div className="p-12 text-center text-gray-400">
-              Payroll Processing Module
-            </div>
+            <FinancialManager isSuper={isSuper} adminEmail={user?.email || ""} branchId={branchId} initialTab="PAYOUTS" />
           }
         />
         <Route
           path="audit"
-          element={
-            isSuper ? (
-              <AuditLogsViewer isSuper={isSuper} />
-            ) : (
-              <div className="p-12 text-center text-red-500 font-black uppercase tracking-[0.15em] border border-dashed border-red-200 rounded-[2rem] bg-red-50/20 text-xs">
-                Access Denied: Unrestricted Sovereign Audit-Authorization Credentials Required
-              </div>
-            )
-          }
+          element={isSuper ? <Navigate to="/superadmin/audit" replace /> : <Navigate to="/admin" replace />}
         />
         <Route
           path="access"
-          element={
-            isSuper ? (
-              <div className="p-12 text-center text-gray-400">
-                Access Control Module
-              </div>
-            ) : (
-              <div className="p-12 text-center text-red-500 font-black uppercase tracking-[0.15em] border border-dashed border-red-200 rounded-[2rem] bg-red-50/20 text-xs">
-                Access Denied: Role Escalation Protocol Engaged
-              </div>
-            )
-          }
+          element={isSuper ? <Navigate to="/superadmin/access" replace /> : <Navigate to="/admin" replace />}
         />
         <Route
           path="franchise"
           element={
             isSuper ? (
-              <div className="p-12 text-center text-gray-400">
-                Franchise Management Module
-              </div>
+              <FranchiseOverview />
             ) : (
               <div className="p-12 text-center text-red-500 font-black uppercase tracking-[0.15em] border border-dashed border-red-200 rounded-[2rem] bg-red-50/20 text-xs">
                 Access Denied: Enterprise Branch Oversight is Restricted
@@ -245,42 +223,23 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         <Route
           path="invoicing"
           element={
-            <div className="p-12 text-center text-gray-400">
-              Invoicing Module
-            </div>
+            <FinancialManager isSuper={isSuper} adminEmail={user?.email || ""} branchId={branchId} initialTab="INVOICES" />
           }
         />
         <Route path="lms" element={<LMSManager />} />
         <Route
           path="inventory"
           element={
-            <div className="p-12 text-center text-gray-400">
-              Asset Management Under Construction
-            </div>
+            <InventoryManager user={user} branchId={branchId} isSuper={isSuper} />
           }
         />
         <Route 
           path="cms" 
-          element={
-            isSuper ? (
-              <CMSManager user={user} />
-            ) : (
-              <div className="p-12 text-center text-red-500 font-black uppercase tracking-[0.15em] border border-dashed border-red-200 rounded-[2rem] bg-red-50/20 text-xs">
-                Access Denied: Web Content Creation Privileges Siloed
-              </div>
-            )
-          } 
+          element={isSuper ? <Navigate to="/superadmin/cms" replace /> : <Navigate to="/admin" replace />}
         />
         <Route path="supervisors" element={<RNSupervisorManager />} />
         <Route path="staff" element={<StaffManager user={user} isSuper={isSuper} branchId={branchId} />} />
-        <Route
-          path="*"
-          element={
-            <div className="p-12 text-center text-gray-400">
-              Section Under Construction
-            </div>
-          }
-        />
+        <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
     </DashboardLayout>
   );
@@ -295,67 +254,6 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
   const displayedStaff = isSuper ? staff : staff.filter((s: any) => s.branchId === branchId);
   const displayedClients = isSuper ? clients : clients.filter((c: any) => c.branchId === branchId);
   const displayedNotifications = isSuper ? notifications : notifications.filter((n: any) => n.branchId === branchId || !n.branchId);
-
-  const [ceoTasks, setCeoTasks] = useState<any[]>(() => {
-    const saved = localStorage.getItem("vacs_ceo_tasks");
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {}
-    }
-    return [
-      {
-        id: "domain",
-        text: "Production Domain Setup",
-        desc: "Route visitingangels.com.ng securely through Vercel CDN endpoints.",
-        status: "COMPLETED",
-      },
-      {
-        id: "env-local",
-        text: "Secure environment variables registry (.env)",
-        desc: "Inject absolute configuration values into production code bundles and .env.example files.",
-        status: "COMPLETED",
-      },
-      {
-        id: "env-vercel",
-        text: "Declare Environment Variables in Vercel",
-        desc: "Navigate to Vercel Project Settings and submit all variables with high level prefix (VITE_FIREBASE_*) to recover online synchronization.",
-        status: "PENDING",
-      },
-      {
-        id: "gemini-api",
-        text: "Input production Gemini secrets",
-        desc: "Activate server-side GEMINI_API_KEY environment flags to power dynamic maps grounding and clinical guidelines AI.",
-        status: "PENDING",
-      },
-      {
-        id: "rn-validation",
-        text: "RN Supervisor dashboard workflow check",
-        desc: "Log in with test RN credentials from VACS_TEST_CREDENTIALS.md to verify audits and compliance watchlist.",
-        status: "PENDING",
-      },
-      {
-        id: "rules-audit",
-        text: "Execute Red Team validation on Firestore Rules",
-        desc: "Hard-test public endpoint nodes against credential-bypass rules.",
-        status: "PENDING",
-      },
-    ];
-  });
-
-  const toggleTask = (taskId: string) => {
-    const updated = ceoTasks.map((t) => {
-      if (t.id === taskId) {
-        return {
-          ...t,
-          status: t.status === "COMPLETED" ? "PENDING" : "COMPLETED",
-        };
-      }
-      return t;
-    });
-    setCeoTasks(updated);
-    localStorage.setItem("vacs_ceo_tasks", JSON.stringify(updated));
-  };
 
   if (!user) {
     return (
@@ -402,12 +300,10 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
     unsubNotes = onSnapshot(
       collection(db, "notifications"),
       (snapshot) => {
+        const toMs = (v: any) => typeof v === "string" ? (Date.parse(v) || 0) : (v?.seconds ? v.seconds * 1000 : 0);
         const notes = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
         setNotifications(
-          notes.sort(
-            (a: any, b: any) =>
-              (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0),
-          ),
+          notes.sort((a: any, b: any) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 10),
         );
       },
       (error) => {
@@ -422,22 +318,19 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
     };
   }, [user]);
 
-  const pendingKitVerifications =
-    displayedStaff.length > 0
-      ? displayedStaff.filter((s) => s.kitStatus !== "VERIFIED").length
-      : isSuper ? 12 : 2;
+  const pendingKitVerifications = displayedStaff.filter((s) => s.kitStatus !== "VERIFIED").length;
 
   return (
     <div className="space-y-12">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <StatCard
           title="Total Caregivers"
-          value={displayedStaff.length > 0 ? displayedStaff.length : (isSuper ? "480" : "24")}
+          value={displayedStaff.length}
           trend="Active"
         />
         <StatCard
           title="Registered Clients"
-          value={displayedClients.length > 0 ? displayedClients.length : (isSuper ? "2" : "1")}
+          value={displayedClients.length}
           trend="Total"
         />
         <StatCard
@@ -1555,6 +1448,11 @@ function ChevronRight({ size = 20, className = "" }: any) {
 function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   const [staff, setStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newStaffEmail, setNewStaffEmail] = useState("");
+  const [newStaffName, setNewStaffName] = useState("");
+  const [staffMsg, setStaffMsg] = useState<string | null>(null);
 
   if (!user) {
     return (
@@ -1583,7 +1481,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
         setLoading(false);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, "users");
+        console.warn("Staff list error:", error.message);
         setLoading(false);
       },
     );
@@ -1591,23 +1489,42 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
     return () => unsubscribe();
   }, [user]);
 
-  const displayedStaff = isSuper ? staff : staff.filter((s: any) => s.branchId === branchId);
+  const branchStaff = isSuper ? staff : staff.filter((s: any) => s.branchId === branchId);
+  const displayedStaff = branchStaff.filter((s: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (s.fullName || s.full_name || "").toLowerCase().includes(q) ||
+      (s.email || "").toLowerCase().includes(q) ||
+      (s.id || "").toLowerCase().includes(q)
+    );
+  });
 
-  const handleAddStaff = async () => {
-    const email = prompt("Enter caregiver email:");
-    if (!email) return;
+  const handleAddStaff = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!newStaffEmail.trim()) {
+      setShowAddForm(true);
+      return;
+    }
     try {
-      await addDoc(collection(db, "users"), {
-        email: email,
-        fullName: "New Caregiver",
-        role: "Field Agent",
+      const newDocRef = doc(collection(db, "users"));
+      await setDoc(newDocRef, {
+        uid: newDocRef.id,
+        email: newStaffEmail.trim().toLowerCase(),
+        fullName: newStaffName.trim() || "New Caregiver",
+        role: "CAREGIVER",
         verificationStatus: "PENDING",
         kitStatus: "MISSING",
-        branchId: branchId,
-        createdAt: new Date(),
+        status: "active",
+        branchId: branchId || "owerri",
+        createdAt: new Date().toISOString(),
       });
-      logAudit(user?.email || "unknown", "STAFF_RECORD_CREATED", `Approved caregiver profile for ${email} in branch: ${branchId.toUpperCase()}`, branchId);
-      alert("Caregiver record created successfully.");
+      logAudit(user?.email || "unknown", "STAFF_RECORD_CREATED", `Created caregiver profile for ${newStaffEmail} in branch: ${branchId.toUpperCase()}`, branchId);
+      setNewStaffEmail("");
+      setNewStaffName("");
+      setShowAddForm(false);
+      setStaffMsg("Caregiver added to directory.");
+      setTimeout(() => setStaffMsg(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, "users");
     }
@@ -1734,18 +1651,43 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
             />
             <input
               type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search caregiver name or ID..."
               className="pl-10 pr-4 h-10 bg-white border border-slate-200 rounded-full text-[10px] font-black uppercase tracking-widest w-64 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
             />
           </div>
           <Button
-            onClick={handleAddStaff}
+            onClick={() => setShowAddForm(!showAddForm)}
             className="h-10 text-xs font-black uppercase tracking-widest rounded-full shadow-lg shadow-[#C5A069]/10 bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] border-none"
           >
             Register New Caregiver
           </Button>
         </div>
       </div>
+
+      {staffMsg && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+          {staffMsg}
+        </div>
+      )}
+
+      {showAddForm && (
+        <form onSubmit={handleAddStaff} className="p-6 bg-white border border-slate-200 rounded-3xl grid md:grid-cols-3 gap-4 items-end">
+          <div className="space-y-1">
+            <label className="text-[9px] font-black uppercase text-slate-400">Full Name</label>
+            <input type="text" required value={newStaffName} onChange={(e) => setNewStaffName(e.target.value)} placeholder="Adaobi Nwachukwu" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[9px] font-black uppercase text-slate-400">Email</label>
+            <input type="email" required value={newStaffEmail} onChange={(e) => setNewStaffEmail(e.target.value)} placeholder="caregiver@vacs.test" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" className="h-11 px-6 rounded-xl bg-[#0B1D45] text-white border-none text-[10px] font-black uppercase">Save Caregiver</Button>
+            <Button type="button" variant="outline" onClick={() => setShowAddForm(false)} className="h-11 px-4 rounded-xl text-[10px]">Cancel</Button>
+          </div>
+        </form>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-[2rem] overflow-hidden shadow-sm">
         <table className="w-full text-left border-collapse">
@@ -2405,21 +2347,31 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
                       <Button
                         variant="outline"
                         className="h-10 px-6 rounded-xl text-[9px] font-black uppercase tracking-widest border-slate-200"
-                        onClick={() => {
-                          logAudit(
+                        onClick={async () => {
+                          await logAudit(
                             user?.email || "unknown",
                             "CLIENT_LOGS_VIEWED",
                             `Examined clinical history logs for patient: ${client.fullName || client.name} (${client.id})`,
                             branchId
                           );
-                          alert(`SECURE ACCESS ACTIVE: Silently logging clinical file audit inspection for patient: ${client.fullName || client.name}`);
+                          setActiveTab("legal");
                         }}
                       >
                         View Logs
                       </Button>
                       {client.status === "HOSPITALIZED" && (
-                        <Button className="h-10 px-6 rounded-xl text-[9px] font-black uppercase tracking-widest bg-amber-600 border-none hover:bg-amber-700 shadow-lg shadow-amber-500/10">
-                          Manage Pulse Clause
+                        <Button
+                          onClick={async () => {
+                            await updateDoc(doc(db, "clients", client.id), {
+                              pulseClauseActive: true,
+                              retentionRate: 0.25,
+                              updatedAt: new Date().toISOString()
+                            });
+                            await logAudit(user?.email || "unknown", "PULSE_CLAUSE_ACTIVATED", `Activated 25% Pulse retention pause for ${client.fullName || client.id}`, branchId);
+                          }}
+                          className="h-10 px-6 rounded-xl text-[9px] font-black uppercase tracking-widest bg-amber-600 border-none hover:bg-amber-700 shadow-lg shadow-amber-500/10"
+                        >
+                          {client.pulseClauseActive ? "Pulse Pause Active" : "Activate Pulse Clause"}
                         </Button>
                       )}
                     </div>
@@ -2480,10 +2432,14 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
                       Inter-state Transport Request (Ogun Node)
                     </p>
                     <div className="grid grid-cols-2 gap-4">
-                      <Button className="h-9 px-0 rounded-xl text-[9px] font-black uppercase bg-slate-900 border-none">
+                      <Button
+                        onClick={() => logAudit(user?.email || "admin", "LOGISTICS_FEE_APPROVED", "Approved Zone 3 inter-state transport fee.", branchId)}
+                        className="h-9 px-0 rounded-xl text-[9px] font-black uppercase bg-slate-900 border-none"
+                      >
                         Approve Fee
                       </Button>
                       <Button
+                        onClick={() => logAudit(user?.email || "admin", "LOGISTICS_FEE_REJECTED", "Rejected Zone 3 inter-state transport fee.", branchId)}
                         variant="outline"
                         className="h-9 px-0 rounded-xl text-[9px] font-black uppercase border-slate-200 text-slate-500"
                       >
@@ -2566,7 +2522,10 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
                         Wallet Locked
                       </p>
                     </div>
-                    <Button className="h-12 px-8 rounded-xl bg-slate-900 border-none text-[10px] uppercase font-black tracking-widest shadow-xl">
+                    <Button
+                      onClick={() => logAudit(user?.email || "admin", "LEGAL_DISPATCH_SENT", "Dispatched compliance notice for Dispute #2026-L44.", branchId)}
+                      className="h-12 px-8 rounded-xl bg-slate-900 border-none text-[10px] uppercase font-black tracking-widest shadow-xl"
+                    >
                       Legal Dispatch
                     </Button>
                   </div>
@@ -2735,7 +2694,51 @@ function AcademyManager({ user }: any) {
   );
 }
 
-function InventoryManager({ user }: any) {
+function FranchiseOverview() {
+  const [branches, setBranches] = useState<any[]>([]);
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, "users"), (snap) => {
+      const counts: Record<string, { staff: number; verified: number }> = {};
+      snap.docs.forEach(d => {
+        const u: any = d.data();
+        const b = (u.branchId || "owerri").toLowerCase();
+        if (!counts[b]) counts[b] = { staff: 0, verified: 0 };
+        counts[b].staff += 1;
+        if (u.verificationStatus === "VERIFIED") counts[b].verified += 1;
+      });
+      setBranches(Object.entries(counts).map(([name, info]) => ({ name, ...info })));
+    });
+    return unsub;
+  }, []);
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-3xl font-black text-slate-900 uppercase italic tracking-tighter">Branch & Franchise Network</h2>
+        <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">Regional operational metrics across active branches</p>
+      </div>
+      <div className="grid md:grid-cols-3 gap-6">
+        {branches.map(b => (
+          <div key={b.name} className="bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm space-y-2">
+            <p className="text-[10px] font-black uppercase tracking-widest text-blue-600">{b.name} branch</p>
+            <p className="text-3xl font-black text-slate-900">{b.staff} Staff</p>
+            <p className="text-xs text-slate-500">{b.verified} verified members</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
+  const [assets, setAssets] = useState<any[]>([]);
+  const [staffList, setStaffList] = useState<any[]>([]);
+  const [showProvisionForm, setShowProvisionForm] = useState(false);
+  const [assetTitle, setAssetTitle] = useState("");
+  const [assetItems, setAssetItems] = useState("BP Monitor, Gait Belt, Stethoscope");
+  const [assetAssignee, setAssetAssignee] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
+
   if (!user) {
     return (
       <StaffLoginRequired
@@ -2745,6 +2748,63 @@ function InventoryManager({ user }: any) {
       />
     );
   }
+
+  useEffect(() => {
+    const unsubAssets = onSnapshot(collection(db, "assets"), (snap) => {
+      setAssets(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => console.warn("Assets listener:", err.message));
+
+    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
+      setStaffList(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter((u: any) => u.role === "CAREGIVER" || u.role === "RN"));
+    }, (err) => console.warn("Inventory users listener:", err.message));
+
+    return () => {
+      unsubAssets();
+      unsubUsers();
+    };
+  }, []);
+
+  const scopedStaff = isSuper ? staffList : staffList.filter(s => (s.branchId || "owerri") === branchId);
+  const unverifiedStaff = scopedStaff.filter(s => s.kitStatus !== "VERIFIED");
+  const verifiedRate = scopedStaff.length > 0 ? Math.round(((scopedStaff.length - unverifiedStaff.length) / scopedStaff.length) * 100) : 100;
+
+  const handleProvisionAsset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assetTitle.trim()) return;
+    try {
+      await addDoc(collection(db, "assets"), {
+        title: assetTitle.trim(),
+        items: assetItems.split(",").map(s => s.trim()).filter(Boolean),
+        assignedTo: assetAssignee || "Branch Pool",
+        managedBy: "Supervising RN",
+        visibility: "Staff Profile",
+        status: "DEPLOYED",
+        branchId,
+        createdAt: new Date().toISOString()
+      });
+      setAssetTitle("");
+      setAssetAssignee("");
+      setShowProvisionForm(false);
+      setFeedback("Equipment kit provisioned.");
+      setTimeout(() => setFeedback(null), 4000);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleVerifyStaffKit = async (staffId: string) => {
+    try {
+      await updateDoc(doc(db, "users", staffId), {
+        kitStatus: "VERIFIED",
+        kitVerifiedAt: new Date().toISOString()
+      });
+      setFeedback("Staff kit verified.");
+      setTimeout(() => setFeedback(null), 4000);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   return (
     <div className="space-y-12">
       <div className="flex flex-col lg:flex-row items-center justify-between gap-10">
@@ -2763,60 +2823,109 @@ function InventoryManager({ user }: any) {
                 Kit Verification Rate
               </p>
               <p className="text-2xl font-black text-slate-900 tracking-tighter">
-                72%
+                {verifiedRate}%
               </p>
             </div>
             <div className="w-12 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-blue-600 w-[72%]"></div>
+              <div className="h-full bg-blue-600 transition-all" style={{ width: `${verifiedRate}%` }}></div>
             </div>
           </div>
-          <Button className="h-16 px-10 rounded-[2rem] bg-blue-600 text-[11px] font-black uppercase tracking-widest shadow-2xl shadow-blue-500/20 border-none">
+          <Button onClick={() => setShowProvisionForm(!showProvisionForm)} className="h-16 px-10 rounded-[2rem] bg-blue-600 text-[11px] font-black uppercase tracking-widest shadow-2xl shadow-blue-500/20 border-none">
             Provision Assets
           </Button>
         </div>
       </div>
 
+      {feedback && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">{feedback}</div>
+      )}
+
+      {showProvisionForm && (
+        <form onSubmit={handleProvisionAsset} className="bg-white border border-slate-200 rounded-[2rem] p-8 grid md:grid-cols-3 gap-4 items-end">
+          <div className="space-y-1">
+            <label className="text-[9px] font-black uppercase text-slate-400">Kit / Asset Title</label>
+            <input type="text" required value={assetTitle} onChange={e => setAssetTitle(e.target.value)} placeholder="HCA Caregiver Kit" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[9px] font-black uppercase text-slate-400">Items (comma separated)</label>
+            <input type="text" value={assetItems} onChange={e => setAssetItems(e.target.value)} className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[9px] font-black uppercase text-slate-400">Assign To Staff (Optional)</label>
+            <select value={assetAssignee} onChange={e => setAssetAssignee(e.target.value)} className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold">
+              <option value="">Branch Equipment Pool</option>
+              {scopedStaff.map(s => <option key={s.id} value={s.uid || s.id}>{s.fullName}</option>)}
+            </select>
+          </div>
+          <div className="md:col-span-3 flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setShowProvisionForm(false)} className="rounded-xl text-[10px]">Cancel</Button>
+            <Button type="submit" className="rounded-xl bg-[#0B1D45] text-white border-none text-[10px] px-6">Save Equipment</Button>
+          </div>
+        </form>
+      )}
+
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-        <AssetCard
-          title="HCA Caregiver Kit"
-          items={["BP Monitor", "Gait Belt", "Stethoscope"]}
-          assignedTo="Individual Staff"
-          managedBy="Supervising RN"
-          visibility="HIDDEN (Staff Profile Only)"
-          status="78 Units Deployed"
-        />
-        <AssetCard
-          title="Clinical Assessment Bag"
-          items={["Advanced Sphygmomanometer", "MMSE Kits", "RN Scrubs"]}
-          assignedTo="Supervising RN"
-          managedBy="Super-Admin"
-          visibility="RN EXCLUSIVE"
-          status="12 Units Deployed"
-          isRN
-        />
+        {assets.length > 0 ? assets.map(a => (
+          <AssetCard
+            key={a.id}
+            title={a.title}
+            items={Array.isArray(a.items) ? a.items : []}
+            assignedTo={a.assignedTo || "Individual Staff"}
+            managedBy={a.managedBy || "Supervising RN"}
+            visibility={a.visibility || "Staff Profile Only"}
+            status={a.status || "DEPLOYED"}
+            isRN={String(a.title || "").toLowerCase().includes("rn") || String(a.title || "").toLowerCase().includes("assessment")}
+          />
+        )) : (
+          <>
+            <AssetCard
+              title="HCA Caregiver Kit"
+              items={["BP Monitor", "Gait Belt", "Stethoscope"]}
+              assignedTo="Individual Staff"
+              managedBy="Supervising RN"
+              visibility="HIDDEN (Staff Profile Only)"
+              status="Standard Kit"
+            />
+            <AssetCard
+              title="Clinical Assessment Bag"
+              items={["Advanced Sphygmomanometer", "MMSE Kits", "RN Scrubs"]}
+              assignedTo="Supervising RN"
+              managedBy="Super-Admin"
+              visibility="RN EXCLUSIVE"
+              status="Supervisor Kit"
+              isRN
+            />
+          </>
+        )}
+
         <div className="p-10 bg-slate-900 rounded-[3rem] text-white relative overflow-hidden group shadow-2xl">
           <div className="relative z-10">
             <h4 className="text-xl font-black italic uppercase tracking-tight mb-4">
-              Kit Audit Loop
+              Kit Audit Queue
             </h4>
             <p className="text-slate-400 text-xs font-medium leading-relaxed mb-6">
-              Staff must upload photos of clinical assets before accepting
-              higher-tier cases.
+              Verify caregiver kits so staff can accept Tier II and Tier III cases.
             </p>
-            <div className="bg-white/5 border border-white/10 p-6 rounded-2xl mb-8 space-y-4">
+            <div className="bg-white/5 border border-white/10 p-5 rounded-2xl mb-6 space-y-3 max-h-48 overflow-y-auto">
               <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest">
-                <span className="text-slate-500">
-                  Waitlist for Verification
-                </span>
-                <span className="text-amber-500">9 Staff</span>
+                <span className="text-slate-400">Awaiting Verification</span>
+                <span className="text-amber-400">{unverifiedStaff.length} Staff</span>
               </div>
-              <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden">
-                <div className="h-full bg-blue-500 w-1/4 animate-pulse"></div>
-              </div>
+              {unverifiedStaff.slice(0, 4).map(s => (
+                <div key={s.id} className="flex items-center justify-between text-xs pt-2 border-t border-white/10">
+                  <span className="truncate pr-2 font-semibold">{s.fullName || s.email}</span>
+                  <button
+                    onClick={() => handleVerifyStaffKit(s.id)}
+                    className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[9px] uppercase hover:bg-emerald-400"
+                  >
+                    Verify
+                  </button>
+                </div>
+              ))}
+              {unverifiedStaff.length === 0 && (
+                <p className="text-[10px] text-emerald-400 font-bold">All branch caregiver kits verified.</p>
+              )}
             </div>
-            <Button className="w-full h-12 rounded-xl bg-white text-slate-900 border-none text-[10px] font-black uppercase tracking-widest shadow-xl">
-              Open Audit Queue
-            </Button>
           </div>
           <Package
             size={160}

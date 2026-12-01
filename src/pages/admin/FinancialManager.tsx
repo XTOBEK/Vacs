@@ -5,7 +5,9 @@ import {
   onSnapshot, 
   addDoc, 
   doc, 
-  updateDoc 
+  updateDoc,
+  getDoc,
+  setDoc
 } from "firebase/firestore";
 import { Button } from "../../components/ui/Button";
 import { 
@@ -29,14 +31,17 @@ interface FinancialManagerProps {
   isSuper?: boolean;
   adminEmail: string;
   branchId: string;
+  initialTab?: 'INVOICES' | 'PAYOUTS' | 'GATEWAYS';
 }
 
-export default function FinancialManager({ isSuper = false, adminEmail = "", branchId = "owerri" }: FinancialManagerProps) {
+export default function FinancialManager({ isSuper = false, adminEmail = "", branchId = "owerri", initialTab = 'INVOICES' }: FinancialManagerProps) {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [payouts, setPayouts] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
+  const [staffList, setStaffList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'INVOICES' | 'PAYOUTS' | 'GATEWAYS'>('INVOICES');
+  const [activeTab, setActiveTab] = useState<'INVOICES' | 'PAYOUTS' | 'GATEWAYS'>(initialTab);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   
   // Create invoice form state
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -44,35 +49,65 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
   const [amount, setAmount] = useState("");
   const [itemsBreakdown, setItemsBreakdown] = useState("");
   const [formError, setFormError] = useState("");
+
+  // Create payout form state
+  const [showPayoutForm, setShowPayoutForm] = useState(false);
+  const [selectedStaffId, setSelectedStaffId] = useState("");
+  const [payoutAmount, setPayoutAmount] = useState("");
+  const [payoutNotes, setPayoutNotes] = useState("");
   
   // Custom Gateway configuration state (Super Admin only)
   const [paystackKey, setPaystackKey] = useState("pk_live_0a12e34fa56bc78de90f");
   const [bankAccount, setBankAccount] = useState("1024567890 (Zenith Bank)");
   const [saveSuccess, setSaveSuccess] = useState(false);
 
+  const notify = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 4000);
+  };
+
   useEffect(() => {
-    // Collect all clients for invoice creation selector
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
     const unsubClients = onSnapshot(collection(db, "clients"), (snapshot) => {
       setClients(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, "clients");
+      console.warn("Clients financial stream:", error.message);
+    });
+
+    const unsubUsers = onSnapshot(collection(db, "users"), (snapshot) => {
+      setStaffList(snapshot.docs.map(d => ({ id: d.id, ...d.data() })).filter((u: any) => u.role === "CAREGIVER" || u.role === "RN"));
+    }, (error) => {
+      console.warn("Users financial stream:", error.message);
     });
 
     const unsubInvoices = onSnapshot(collection(db, "invoices"), (snapshot) => {
       setInvoices(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, "invoices");
+      console.warn("Invoices financial stream:", error.message);
     });
 
     const unsubPayouts = onSnapshot(collection(db, "payouts"), (snapshot) => {
       setPayouts(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
     }, (error) => {
-      handleFirestoreError(error, OperationType.LIST, "payouts");
+      console.warn("Payouts financial stream:", error.message);
+      setLoading(false);
     });
+
+    getDoc(doc(db, "settings", "global")).then(snap => {
+      if (snap.exists()) {
+        const d: any = snap.data();
+        if (d.paystackKey) setPaystackKey(d.paystackKey);
+        if (d.bankAccount) setBankAccount(d.bankAccount);
+      }
+    }).catch(() => {});
 
     return () => {
       unsubClients();
+      unsubUsers();
       unsubInvoices();
       unsubPayouts();
     };
@@ -95,11 +130,19 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
   const totalInvoiced = filteredInvoices.reduce((sum, i) => sum + (i.amount || 0), 0);
   const totalPaid = filteredInvoices.filter(i => i.status === 'PAID').reduce((sum, i) => sum + (i.amount || 0), 0);
 
-  const initiatePaymentGateway = (invoice: any) => {
-    console.log("Initializing Secure Gateway for:", invoice.id);
-    alert(`Rerouting to Secure Payment Node (Paystack/Flutterwave). Reference: ${invoice.id.slice(0, 8).toUpperCase()}`);
-    // Log the initiation
-    logAudit(adminEmail, "GATEWAY_INITIATION", `Initiated payment check for invoice ${invoice.id}`, branchId);
+  const initiatePaymentGateway = async (invoice: any) => {
+    try {
+      await updateDoc(doc(db, "invoices", invoice.id), {
+        status: "PAID",
+        paidAt: new Date().toISOString(),
+        paidBy: adminEmail || "ADMIN"
+      });
+      await logAudit(adminEmail, "INVOICE_MARKED_PAID", `Processed payment for invoice ${invoice.id} (₦${invoice.amount})`, branchId);
+      notify(`Payment confirmed for invoice #${invoice.id.slice(0, 8).toUpperCase()}.`);
+    } catch (err) {
+      console.error(err);
+      notify("Failed to mark invoice as paid.");
+    }
   };
 
   const handleCreateInvoice = async (e: React.FormEvent) => {
@@ -115,8 +158,8 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
       const invoiceBranch = isSuper ? (clientObj?.branchId || "owerri") : branchId;
       
       const newInvoice = {
-        id: `inv-${Date.now()}`,
-        clientId: selectedClient,
+        clientId: clientObj?.uid || selectedClient,
+        clientRecordId: selectedClient,
         clientName: clientObj?.fullName || "Assigned Patient",
         amount: parseFloat(amount),
         status: 'PENDING',
@@ -129,7 +172,6 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
 
       await addDoc(collection(db, "invoices"), newInvoice);
       
-      // Register Immutable Event
       await logAudit(
         adminEmail,
         "FINANCE_INVOICE_CREATE",
@@ -137,40 +179,80 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
         branchId
       );
 
-      // Reset form
       setSelectedClient("");
       setAmount("");
       setItemsBreakdown("");
       setShowCreateForm(false);
-      alert("Invoice logged securely! Status: Append-Only Immutable.");
+      notify("Invoice logged securely.");
     } catch (err: any) {
       console.error(err);
       setFormError("Failed to store invoice. Integrity error.");
     }
   };
 
+  const handleCreatePayout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStaffId || !payoutAmount || parseFloat(payoutAmount) <= 0) {
+      notify("Select a staff member and valid payout amount.");
+      return;
+    }
+    try {
+      const staffObj = staffList.find(s => (s.uid || s.id) === selectedStaffId);
+      await addDoc(collection(db, "payouts"), {
+        caregiverId: staffObj?.uid || selectedStaffId,
+        caregiverName: staffObj?.fullName || "Assigned Staff",
+        amount: parseFloat(payoutAmount),
+        notes: payoutNotes || "Weekly shift payroll disbursement",
+        status: "PENDING",
+        branchId: isSuper ? (staffObj?.branchId || "owerri") : branchId,
+        createdAt: new Date().toISOString()
+      });
+      await logAudit(adminEmail, "FINANCE_PAYOUT_CREATED", `Created staff payout of ₦${parseFloat(payoutAmount).toLocaleString()} for ${staffObj?.fullName}`, branchId);
+      setSelectedStaffId("");
+      setPayoutAmount("");
+      setPayoutNotes("");
+      setShowPayoutForm(false);
+      notify("Staff payout added to payroll queue.");
+    } catch (err) {
+      console.error(err);
+      notify("Failed to create staff payout.");
+    }
+  };
+
+  const handleCompletePayout = async (payoutId: string) => {
+    try {
+      await updateDoc(doc(db, "payouts", payoutId), {
+        status: "COMPLETED",
+        completedAt: new Date().toISOString(),
+        approvedBy: adminEmail || "ADMIN"
+      });
+      await logAudit(adminEmail, "FINANCE_PAYOUT_COMPLETED", `Completed staff payout ${payoutId}`, branchId);
+      notify("Staff payout marked as completed.");
+    } catch (err) {
+      console.error(err);
+      notify("Could not update payout status.");
+    }
+  };
+
   // Flag for Void Workflow
   const handleFlagError = async (invoiceId: string, reason: string) => {
-    if (!reason) {
-      reason = prompt("Please input verification explanation/proof for Voids Review:") || "Error requested by Coordinator";
-    }
+    const finalReason = reason || "Error requested by Coordinator";
     try {
       const invoiceRef = doc(db, "invoices", invoiceId);
       await updateDoc(invoiceRef, {
         voidRequested: true,
-        voidReason: reason
+        voidReason: finalReason
       });
-      // Register in Audit logs
       await logAudit(
         adminEmail,
         "FINANCE_VOID_REQUESTED",
-        `Flagged invoice ${invoiceId} for voiding/refund. Reason: ${reason}`,
+        `Flagged invoice ${invoiceId} for voiding/refund. Reason: ${finalReason}`,
         branchId
       );
-      alert("Void security flag transmitted. Awaiting Sovereign Super Admin review.");
+      notify("Void review flag sent to Super Admin.");
     } catch (err) {
       console.error(err);
-      alert("Failed to submit void request.");
+      notify("Failed to submit void request.");
     }
   };
 
@@ -189,7 +271,7 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
         `APPROVED void/refund request for invoice: ${invoiceId}`,
         branchId
       );
-      alert("Invoice Void approved. Void state permanently catalogued.");
+      notify("Invoice voided permanently.");
     } catch (err) {
       console.error(err);
     }
@@ -209,19 +291,17 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
         `REJECTED void/refund request for invoice: ${invoiceId}`,
         branchId
       );
-      alert("Void request denied. Invoice integrity re-affirmed.");
+      notify("Void request denied.");
     } catch (err) {
       console.error(err);
     }
   };
 
-  // Mock Export Ledger CSV/Excel (Super Admin Only)
   const handleExportLedger = () => {
     if (!isSuper) {
-      alert("ACCESS RESTRICTED: Bulk operations CSV/Excel downloads disabled for this terminal.");
+      notify("Export controls are restricted to Super Admin.");
       return;
     }
-    // Simulation of downloadable buffer
     logAudit(adminEmail, "DATA_LEDGER_EXPORT", `Exported system-wide ledger data.`, branchId);
     
     const rows = [
@@ -240,16 +320,32 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
     document.body.removeChild(link);
   };
 
-  const handleUpdateKeys = (e: React.FormEvent) => {
+  const handleUpdateKeys = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isSuper) return;
-    logAudit(adminEmail, "GATEWAY_CONFIG_CHANGE", `Modified Paystack configurations and Bank accounts.`, branchId);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
+    try {
+      await setDoc(doc(db, "settings", "global"), {
+        paystackKey,
+        bankAccount,
+        updatedAt: new Date().toISOString(),
+        updatedBy: adminEmail
+      }, { merge: true });
+      await logAudit(adminEmail, "GATEWAY_CONFIG_CHANGE", `Modified Paystack configurations and Bank accounts.`, branchId);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch (err) {
+      console.error(err);
+      notify("Failed to save payment gateway settings.");
+    }
   };
 
   return (
     <div className="space-y-12 animate-in fade-in duration-700">
+      {toastMsg && (
+        <div className="p-4 rounded-2xl bg-[#0B1D45] text-[#C5A069] text-xs font-bold flex items-center justify-between shadow-lg">
+          <span>{toastMsg}</span>
+        </div>
+      )}
       <div className="grid md:grid-cols-3 gap-8">
          <div className="bg-[#0B1D45] p-10 rounded-[3rem] text-white overflow-hidden relative shadow-2xl">
             <div className="relative z-10">
@@ -320,16 +416,62 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
                 </div>
               )}
 
-              {/* NEW APPEND-ONLY INVOICE LOGGING */}
               <button
-                onClick={() => setShowCreateForm(!showCreateForm)}
+                onClick={() => activeTab === 'PAYOUTS' ? setShowPayoutForm(!showPayoutForm) : setShowCreateForm(!showCreateForm)}
                 className="flex items-center gap-2 px-6 py-3 bg-[#0B1D45] hover:bg-slate-800 text-white rounded-full text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer"
               >
                 <Plus size={14} />
-                Create Invoice
+                {activeTab === 'PAYOUTS' ? "Create Payout" : "Create Invoice"}
               </button>
             </div>
          </div>
+
+         {showPayoutForm && activeTab === 'PAYOUTS' && (
+           <div className="p-10 border-b border-slate-100 bg-slate-50">
+             <h4 className="text-xs font-black uppercase tracking-widest text-[#0B1D45] mb-6">New Staff Payout</h4>
+             <form onSubmit={handleCreatePayout} className="grid md:grid-cols-3 gap-6 items-end">
+               <div className="space-y-2">
+                 <label className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Staff Member</label>
+                 <select
+                   value={selectedStaffId}
+                   onChange={(e) => setSelectedStaffId(e.target.value)}
+                   className="w-full h-12 bg-white border border-slate-200 rounded-xl px-4 text-xs font-bold"
+                   required
+                 >
+                   <option value="">-- Choose Staff --</option>
+                   {staffList.map(s => (
+                     <option key={s.id} value={s.uid || s.id}>{s.fullName} ({s.role})</option>
+                   ))}
+                 </select>
+               </div>
+               <div className="space-y-2">
+                 <label className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Amount (₦ NGN)</label>
+                 <input
+                   type="number"
+                   value={payoutAmount}
+                   onChange={(e) => setPayoutAmount(e.target.value)}
+                   placeholder="e.g. 45000"
+                   className="w-full h-12 bg-white border border-slate-200 rounded-xl px-4 text-xs font-bold"
+                   required
+                 />
+               </div>
+               <div className="space-y-2">
+                 <label className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Notes</label>
+                 <input
+                   type="text"
+                   value={payoutNotes}
+                   onChange={(e) => setPayoutNotes(e.target.value)}
+                   placeholder="Weekly shift payout"
+                   className="w-full h-12 bg-white border border-slate-200 rounded-xl px-4 text-xs font-bold"
+                 />
+               </div>
+               <div className="md:col-span-3 flex justify-end gap-3">
+                 <Button type="button" variant="outline" onClick={() => setShowPayoutForm(false)} className="rounded-full text-[10px]">Cancel</Button>
+                 <Button type="submit" className="rounded-full bg-[#0B1D45] text-white border-none text-[10px] px-8">Queue Payout</Button>
+               </div>
+             </form>
+           </div>
+         )}
 
          {/* Create Invoice Form (Append-Only) */}
          {showCreateForm && (
@@ -453,9 +595,9 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
                               </td>
                               <td className="py-8 text-right">
                                 <div className="flex items-center justify-end gap-2">
-                                  {inv.status !== 'VOIDED' && (
+                                  {inv.status !== 'VOIDED' && inv.status !== 'PAID' && (
                                     <Button onClick={() => initiatePaymentGateway(inv)} variant="ghost" size="sm" className="h-10 rounded-xl hover:bg-white text-[9px] font-black uppercase tracking-widest text-blue-600 border border-transparent hover:border-blue-100 shadow-sm">
-                                      Process Payment
+                                      Mark Paid
                                     </Button>
                                   )}
 
@@ -516,7 +658,7 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
                          filteredPayouts.map(p => (
                             <tr key={p.id} className="hover:bg-slate-50 transition-colors">
                                <td className="py-8 font-mono text-[10px] font-bold text-slate-400 uppercase">#{p.id.slice(0, 10)}</td>
-                               <td className="py-8 text-xs font-black uppercase italic text-slate-900">ID: {p.caregiverId?.slice(0, 8)}...</td>
+                               <td className="py-8 text-xs font-black uppercase italic text-slate-900">{p.caregiverName || `ID: ${p.caregiverId?.slice(0, 8)}...`}</td>
                                <td className="py-8 text-xs font-black text-slate-600">₦{p.amount?.toLocaleString()}</td>
                                <td className="py-8 text-[10px] font-black uppercase text-slate-500">{p.branchId || "global"}</td>
                                <td className="py-8">
@@ -528,7 +670,13 @@ export default function FinancialManager({ isSuper = false, adminEmail = "", bra
                                   </span>
                                </td>
                                <td className="py-8 text-right">
-                                  <ShieldCheck size={18} className={p.status === 'COMPLETED' ? "text-emerald-500 ml-auto" : "text-slate-300 ml-auto"} />
+                                  {p.status !== 'COMPLETED' ? (
+                                    <Button onClick={() => handleCompletePayout(p.id)} size="sm" className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border-none text-[9px] font-black uppercase tracking-widest">
+                                      Approve & Complete
+                                    </Button>
+                                  ) : (
+                                    <ShieldCheck size={18} className="text-emerald-500 ml-auto" />
+                                  )}
                                </td>
                             </tr>
                          ))

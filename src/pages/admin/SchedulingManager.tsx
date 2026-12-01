@@ -4,6 +4,8 @@ import {
   collection, 
   onSnapshot, 
   addDoc, 
+  doc,
+  updateDoc,
   query, 
   where, 
   getDocs,
@@ -19,6 +21,7 @@ export default function SchedulingManager() {
   const [clients, setClients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAssigning, setIsAssigning] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   
   // Form State
   const [selectedCaregiver, setSelectedCaregiver] = useState("");
@@ -31,24 +34,55 @@ export default function SchedulingManager() {
     const unsubShifts = onSnapshot(collection(db, "shifts"), (snapshot) => {
       setShifts(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
+    }, (err) => {
+      console.warn("Shifts error:", err.message);
+      setLoading(false);
     });
+
+    let userClients: any[] = [];
+    let intakeClients: any[] = [];
+
+    const mergeClients = () => {
+      const seen = new Set<string>();
+      const merged: any[] = [];
+      [...userClients, ...intakeClients].forEach(c => {
+        const key = c.uid || c.id;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push({ ...c, id: key });
+        }
+      });
+      setClients(merged);
+    };
 
     const unsubUsers = onSnapshot(collection(db, "users"), (snapshot) => {
       const data = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       setCaregivers(data.filter((u: any) => u.role === "CAREGIVER" || u.role === "RN"));
-      setClients(data.filter((u: any) => u.role === "CLIENT"));
+      userClients = data.filter((u: any) => u.role === "CLIENT");
+      mergeClients();
+    }, (err) => {
+      console.warn("Users scheduling error:", err.message);
+    });
+
+    const unsubClients = onSnapshot(collection(db, "clients"), (snapshot) => {
+      intakeClients = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      mergeClients();
+    }, (err) => {
+      console.warn("Clients scheduling error:", err.message);
     });
 
     return () => {
       unsubShifts();
       unsubUsers();
+      unsubClients();
     };
   }, []);
 
   const handleCreateShift = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFeedback(null);
     if (!selectedCaregiver || !selectedClient || !shiftDate || !startTime || !endTime) {
-      alert("Please fill all fields to schedule the visit correctly.");
+      setFeedback({ type: 'error', text: "Please fill all fields to schedule the visit." });
       return;
     }
 
@@ -58,11 +92,10 @@ export default function SchedulingManager() {
       const endDT = new Date(`${shiftDate}T${endTime}`);
 
       if (endDT <= startDT) {
-        throw new Error("Invalid Times: The end time must be after the start time.");
+        throw new Error("The end time must be after the start time.");
       }
 
-      // 1. Conflict Check (Double-booking prevention)
-      const caregiverShifts = shifts.filter(s => s.caregiverId === selectedCaregiver);
+      const caregiverShifts = shifts.filter(s => s.caregiverId === selectedCaregiver && s.status !== "CANCELLED");
       const hasConflict = caregiverShifts.some(s => {
         const sStart = new Date(s.startTime);
         const sEnd = new Date(s.endTime);
@@ -70,13 +103,18 @@ export default function SchedulingManager() {
       });
 
       if (hasConflict) {
-        throw new Error("Double-Booking: This caregiver already has another visit scheduled for this time.");
+        throw new Error("This caregiver already has another visit scheduled for this time.");
       }
 
-      // 2. Create Shift Entry
+      const cgObj = caregivers.find(c => c.id === selectedCaregiver);
+      const clObj = clients.find(c => c.id === selectedClient);
+
       const shiftData = {
         caregiverId: selectedCaregiver,
+        caregiverName: cgObj?.fullName || cgObj?.full_name || "Caregiver",
         clientId: selectedClient,
+        clientName: clObj?.fullName || clObj?.full_name || "Client",
+        branchId: cgObj?.branchId || clObj?.branchId || "owerri",
         startTime: startDT.toISOString(),
         endTime: endDT.toISOString(),
         status: "SCHEDULED",
@@ -84,37 +122,50 @@ export default function SchedulingManager() {
         assignedBy: "ADMIN_SYSTEM"
       };
 
-      const docRef = await addDoc(collection(db, "shifts"), shiftData);
+      await addDoc(collection(db, "shifts"), shiftData);
 
-      // 3. Trigger Notification
       await addDoc(collection(db, "notifications"), {
         userId: selectedCaregiver,
+        branchId: shiftData.branchId,
         type: "SHIFT_ASSIGNED",
-        message: `New Care Visit: Scheduled for ${shiftDate} at ${startTime}.`,
+        title: "New Visit Scheduled",
+        text: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${startTime}.`,
+        message: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${startTime}.`,
         createdAt: new Date().toISOString(),
         read: false
       });
 
       await addDoc(collection(db, "notifications"), {
         userId: selectedClient,
+        branchId: shiftData.branchId,
         type: "SHIFT_SCHEDULED",
-        message: `A caregiver has been scheduled for your care visit on ${shiftDate}.`,
+        title: "Caregiver Visit Confirmed",
+        text: `${shiftData.caregiverName} is scheduled to visit you on ${shiftDate} at ${startTime}.`,
+        message: `${shiftData.caregiverName} is scheduled to visit you on ${shiftDate} at ${startTime}.`,
         createdAt: new Date().toISOString(),
         read: false
       });
 
-      alert("Schedule successfully created and caregivers notified.");
-      
-      // Reset
+      setFeedback({ type: 'success', text: "Visit scheduled and notifications sent." });
       setSelectedCaregiver("");
       setSelectedClient("");
       setShiftDate("");
       setStartTime("");
       setEndTime("");
     } catch (error: any) {
-      alert(error.message);
+      setFeedback({ type: 'error', text: error.message || "Could not create shift." });
     } finally {
       setIsAssigning(false);
+    }
+  };
+
+  const handleUpdateShiftStatus = async (shiftId: string, status: string) => {
+    try {
+      await updateDoc(doc(db, "shifts", shiftId), { status, updatedAt: new Date().toISOString() });
+      setFeedback({ type: 'success', text: `Visit marked as ${status.toLowerCase()}.` });
+    } catch (err) {
+      console.error(err);
+      setFeedback({ type: 'error', text: "Could not update visit status." });
     }
   };
 
@@ -202,6 +253,12 @@ export default function SchedulingManager() {
                   </div>
                </div>
 
+               {feedback && (
+                 <div className={cn("p-3 rounded-xl text-xs font-bold", feedback.type === 'success' ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>
+                   {feedback.text}
+                 </div>
+               )}
+
                <Button 
                 type="submit" 
                 disabled={isAssigning}
@@ -239,7 +296,7 @@ export default function SchedulingManager() {
                          </div>
                          <div className="min-w-0">
                             <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic truncate">
-                               {caregivers.find(c => c.id === shift.caregiverId)?.fullName || "Unknown caregiver"} → {clients.find(c => c.id === shift.clientId)?.fullName || "Unknown client"}
+                               {caregivers.find(c => c.id === shift.caregiverId)?.fullName || shift.caregiverName || "Assigned Caregiver"} → {clients.find(c => c.id === shift.clientId)?.fullName || shift.clientName || "Assigned Client"}
                             </p>
                             <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1">
                                {new Date(shift.startTime).toLocaleDateString()} • {new Date(shift.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})} - {new Date(shift.endTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
@@ -247,18 +304,26 @@ export default function SchedulingManager() {
                          </div>
                       </div>
 
-                      <div className="flex items-center gap-4 shrink-0">
+                      <div className="flex items-center gap-3 shrink-0">
                          <span className={cn(
                            "px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
                            shift.status === 'SCHEDULED' ? "bg-blue-50 border-blue-100 text-blue-600" :
                            shift.status === 'ONGOING' ? "bg-emerald-50 border-emerald-100 text-emerald-600" :
+                           shift.status === 'COMPLETED' ? "bg-emerald-50 border-emerald-200 text-emerald-700" :
                            "bg-slate-100 border-slate-200 text-slate-500"
                          )}>
                             {shift.status}
                          </span>
-                         <Button variant="ghost" size="sm" className="h-10 w-10 p-0 rounded-xl hover:bg-slate-100">
-                           <ShieldAlert size={14} className="text-slate-400" />
-                         </Button>
+                         {(shift.status === 'SCHEDULED' || shift.status === 'ONGOING') && (
+                           <>
+                             <Button onClick={() => handleUpdateShiftStatus(shift.id, 'COMPLETED')} size="sm" className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white border-none text-[9px] font-black uppercase">
+                               Complete
+                             </Button>
+                             <Button onClick={() => handleUpdateShiftStatus(shift.id, 'CANCELLED')} variant="outline" size="sm" className="h-8 px-3 rounded-lg border-rose-200 text-rose-600 hover:bg-rose-50 text-[9px] font-black uppercase">
+                               Cancel
+                             </Button>
+                           </>
+                         )}
                       </div>
                    </div>
                  ))

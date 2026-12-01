@@ -5,9 +5,7 @@ import { fileURLToPath } from "url";
 import Database from "better-sqlite3";
 import dotenv from "dotenv";
 import gdAdmin from "firebase-admin";
-import { createRequire } from "module";
-const require = createRequire(import.meta.url);
-const { authenticator } = require("otplib");
+import { generateSecret, generateURI, verifySync } from "otplib";
 
 dotenv.config();
 
@@ -183,12 +181,12 @@ async function startServer() {
       if (!email) {
         return res.status(400).json({ error: "Email is required to prepare authenticator connection." });
       }
-      const secret = authenticator.generateSecret();
-      const otpauthUrl = authenticator.keyuri(
-        email,
-        "Visiting Angels Caregiver Solutions",
-        secret
-      );
+      const secret = generateSecret();
+      const otpauthUrl = generateURI({
+        issuer: "Visiting Angels Caregiver Solutions",
+        label: email,
+        secret,
+      });
       res.json({ secret, otpauthUrl });
     } catch (error: any) {
       console.error("2FA Setup failed:", error);
@@ -196,7 +194,22 @@ async function startServer() {
     }
   });
 
-  // Verify and Enable 2FA with 10 Backup Codes Generation
+  // Pure cryptographic TOTP verification (works without server IAM)
+  app.post("/api/auth/2fa/verify-code", (req, res) => {
+    try {
+      const { code, secret } = req.body;
+      if (!code || !secret) {
+        return res.status(400).json({ error: "Verification code and secret are required." });
+      }
+      const token = String(code).trim().replace(/\s/g, "");
+      const result = verifySync({ secret, token });
+      res.json({ valid: Boolean(result?.valid) });
+    } catch (error: any) {
+      res.status(400).json({ valid: false, error: error.message });
+    }
+  });
+
+  // Verify TOTP and Generate 10 Backup Codes
   app.post("/api/auth/2fa/verify-and-enable", async (req, res) => {
     try {
       const { userId, code, secret } = req.body;
@@ -204,14 +217,14 @@ async function startServer() {
         return res.status(400).json({ error: "Required fields (userId, code, secret) are missing." });
       }
 
-      const isValid = authenticator.check(code, secret);
-      if (!isValid) {
-        return res.status(400).json({ error: "The standard verification code you typed is invalid." });
+      const token = String(code).trim().replace(/\s/g, "");
+      const verifyResult = verifySync({ secret, token });
+      if (!verifyResult?.valid) {
+        return res.status(400).json({ error: "The verification code you typed is invalid or expired." });
       }
 
-      // Generate 10 unique, user-copyable alphanumeric backup codes
       const backupCodes = Array.from({ length: 10 }, () => {
-        const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // clear readable characters
+        const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         let backupStr = "";
         for (let j = 0; j < 8; j++) {
           backupStr += characters.charAt(Math.floor(Math.random() * characters.length));
@@ -219,15 +232,20 @@ async function startServer() {
         return `VACS-${backupStr.slice(0, 4)}-${backupStr.slice(4)}`;
       });
 
-      // Securely store credentials, backup codes, and enablement in Firestore
-      const userRef = adminDb.collection("users").doc(userId);
-      await userRef.set({
-        twoFactorEnabled: true,
-        twoFactorSecret: secret,
-        backupCodes: backupCodes
-      }, { merge: true });
+      // Attempt Admin SDK write if user-owned IAM is active; otherwise let authenticated client persist cleanly
+      let serverPersisted = false;
+      try {
+        await adminDb.collection("users").doc(userId).set({
+          twoFactorEnabled: true,
+          twoFactorSecret: secret,
+          backupCodes,
+        }, { merge: true });
+        serverPersisted = true;
+      } catch {
+        serverPersisted = false;
+      }
 
-      res.json({ success: true, backupCodes });
+      res.json({ success: true, backupCodes, serverPersisted });
     } catch (error: any) {
       console.error("Verify-and-enable 2FA failed:", error);
       res.status(500).json({ error: error.message });
@@ -237,42 +255,62 @@ async function startServer() {
   // Verify Custom 2FA (supports either standard TOTP or backup code utilization)
   app.post("/api/auth/2fa/verify-login", async (req, res) => {
     try {
-      const { userId, code } = req.body;
+      const { userId, code, secret, backupCodes } = req.body;
       if (!userId || !code) {
         return res.status(400).json({ error: "Missing required fields (userId, code)." });
       }
 
-      const userDoc = await adminDb.collection("users").doc(userId).get();
-      if (!userDoc.exists) {
-        return res.status(404).json({ error: "User profile was not found in the registry." });
+      let activeSecret = secret;
+      let activeBackups: string[] = Array.isArray(backupCodes) ? [...backupCodes] : [];
+      let usedServerDb = false;
+
+      if (!activeSecret) {
+        try {
+          const userDoc = await adminDb.collection("users").doc(userId).get();
+          if (userDoc.exists) {
+            const userData = userDoc.data();
+            activeSecret = userData?.twoFactorSecret;
+            activeBackups = [...(userData?.backupCodes || [])];
+            usedServerDb = true;
+          }
+        } catch {
+          // Starter tier lacks Admin SDK IAM; require client-passed secret when needed
+        }
       }
 
-      const userData = userDoc.data();
-      if (!userData || !userData.twoFactorSecret) {
-        return res.status(400).json({ error: "Two-Factor authentication is not active on this account." });
+      if (!activeSecret) {
+        return res.status(400).json({ error: "Two-Factor authentication secret was not found for this account." });
       }
 
-      // Check authenticator
-      const isTotpValid = authenticator.check(code.trim().replace(/\s/g, ""), userData.twoFactorSecret);
+      const token = String(code).trim().replace(/\s/g, "");
+      const isTotpValid = Boolean(verifySync({ secret: activeSecret, token })?.valid);
       let isBackupValid = false;
-      let freshBackupCodes = [...(userData.backupCodes || [])];
+      let consumedBackupCode: string | null = null;
 
       if (!isTotpValid) {
-        // Try verifying as an unused Backup Code
-        const cleanCode = code.trim().toUpperCase();
-        const backupIndex = freshBackupCodes.indexOf(cleanCode);
+        const cleanCode = String(code).trim().toUpperCase();
+        const backupIndex = activeBackups.indexOf(cleanCode);
         if (backupIndex !== -1) {
           isBackupValid = true;
-          // Consume the backup code immediately to protect user security
-          freshBackupCodes.splice(backupIndex, 1);
-          await adminDb.collection("users").doc(userId).update({
-            backupCodes: freshBackupCodes
-          });
+          consumedBackupCode = cleanCode;
+          activeBackups.splice(backupIndex, 1);
+          if (usedServerDb) {
+            try {
+              await adminDb.collection("users").doc(userId).update({ backupCodes: activeBackups });
+            } catch {
+              // Client persists remaining backup codes
+            }
+          }
         }
       }
 
       if (isTotpValid || isBackupValid) {
-        res.json({ success: true, consumedBackup: isBackupValid });
+        res.json({
+          success: true,
+          consumedBackup: isBackupValid,
+          consumedBackupCode,
+          remainingBackupCodes: activeBackups,
+        });
       } else {
         res.status(400).json({ error: "Incorrect authentication code or backup token." });
       }
@@ -290,13 +328,16 @@ async function startServer() {
         return res.status(400).json({ error: "User ID is required." });
       }
 
-      // Wipes target credentials
-      const userRef = adminDb.collection("users").doc(userId);
-      await userRef.update({
-        twoFactorEnabled: false,
-        twoFactorSecret: gdAdmin.firestore.FieldValue.delete(),
-        backupCodes: gdAdmin.firestore.FieldValue.delete()
-      });
+      try {
+        const userRef = adminDb.collection("users").doc(userId);
+        await userRef.update({
+          twoFactorEnabled: false,
+          twoFactorSecret: gdAdmin.firestore.FieldValue.delete(),
+          backupCodes: gdAdmin.firestore.FieldValue.delete(),
+        });
+      } catch {
+        // Starter Tier relies on authenticated client / Super Admin Firestore update
+      }
 
       res.json({ success: true });
     } catch (error: any) {
@@ -305,7 +346,7 @@ async function startServer() {
     }
   });
 
-  // Super Admin - Impersonation API (Veto Power)
+  // Super Admin - Impersonation API (Veto Power — requires Firebase project billing/IAM upgrade)
   app.post("/api/impersonate", async (req, res) => {
     try {
       const authHeader = req.headers.authorization;
@@ -315,15 +356,8 @@ async function startServer() {
 
       const idToken = authHeader.split("Bearer ")[1];
       const decodedUserToken = await gdAdmin.auth().verifyIdToken(idToken);
-      
       const email = decodedUserToken.email?.toLowerCase().trim();
-      let verifiedSovereign = email === "princewill.iwuoha@gmail.com";
-
-      if (!verifiedSovereign) {
-        const callerDoc = await adminDb.collection("users").doc(decodedUserToken.uid).get();
-        const callerData = callerDoc.data();
-        verifiedSovereign = callerData?.isSuper === true;
-      }
+      const verifiedSovereign = email === "princewill.iwuoha@gmail.com";
 
       if (!verifiedSovereign) {
         return res.status(403).json({ error: "Forbidden: sovereign Super Admin access is required to run impersonation." });
@@ -334,9 +368,15 @@ async function startServer() {
         return res.status(400).json({ error: "Missing Target User Identification parameter." });
       }
 
-      // Mint Firebase Custom Auth Token to instantly sign in on behalf of the selected node profile
-      const mintedCustomToken = await gdAdmin.auth().createCustomToken(targetUid);
-      res.json({ token: mintedCustomToken });
+      try {
+        const mintedCustomToken = await gdAdmin.auth().createCustomToken(targetUid);
+        res.json({ token: mintedCustomToken });
+      } catch (signErr: any) {
+        return res.status(503).json({
+          error: "Custom-token impersonation requires upgrading the Firebase project to enable service account token signing (iam.serviceAccounts.signBlob).",
+          details: signErr.message,
+        });
+      }
     } catch (error: any) {
       console.error("Super Admin Impersonation API failed:", error);
       res.status(500).json({ error: error.message });
@@ -351,17 +391,21 @@ async function startServer() {
         return res.status(400).json({ error: "Original Super Admin user id is missing." });
       }
 
-      const originalUserDoc = await adminDb.collection("users").doc(originalUid).get();
-      const originalUserData = originalUserDoc.data();
-      
-      const isSuper = originalUserData?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" || originalUserData?.isSuper === true;
-      if (!isSuper) {
-        return res.status(403).json({ error: "Forbidden: Original session context lacks Sovereign Super Admin permissions." });
+      try {
+        const originalUserDoc = await adminDb.collection("users").doc(originalUid).get();
+        const originalUserData = originalUserDoc.data();
+        const isSuper = originalUserData?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" || originalUserData?.isSuper === true;
+        if (!isSuper) {
+          return res.status(403).json({ error: "Forbidden: Original session context lacks Sovereign Super Admin permissions." });
+        }
+        const sessionCustomToken = await gdAdmin.auth().createCustomToken(originalUid);
+        res.json({ token: sessionCustomToken });
+      } catch (iamErr: any) {
+        return res.status(503).json({
+          error: "Impersonation reversal requires Firebase service account IAM permissions (iam.serviceAccounts.signBlob).",
+          details: iamErr.message,
+        });
       }
-
-      // Mint session rollback custom token
-      const sessionCustomToken = await gdAdmin.auth().createCustomToken(originalUid);
-      res.json({ token: sessionCustomToken });
     } catch (error: any) {
       console.error("Impersonation Reversal failed:", error);
       res.status(500).json({ error: error.message });

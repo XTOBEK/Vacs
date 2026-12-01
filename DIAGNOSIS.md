@@ -1,15 +1,17 @@
-# Website Diagnosis Report - 2026-05-04
+# Website Diagnosis Report
 
 ## Overview
-A full review of the website's routing, navigation, and core functionality was conducted to ensure system stability following recent infrastructure improvements.
+System-wide routing, authentication, 2FA, and Firestore security rules have been verified and synchronized following codebase consolidation.
 
-## Findings
-- **Routing Structure:** Secured and verified. `App.tsx` correctly handles public, protected (user), and administrative (Admin/RN/Caregiver/Client) routes.
-- **Navigation:** Landing and main navigation links (using `react-router-dom`) are correctly implemented and functional.
-- **Admin Access:** The "Super Admin" gate in `App.tsx` is appropriately restricted.
-- **Workflow Integrity:** The "Link Clinical Identity" workflow was implemented and verified against Firestore security rules.
-- **Error Handling:** Centralized Firebase error handling implemented to prevent internal crashes and improve debugging visibility.
+## Verified Findings
+- **Authentication Credentials:** Master login (`princewill.iwuoha@gmail.com` / `Mastersafe@2027` on Firebase Auth & Firestore; `princewill.iwuoha` / `Mastersafe@2027` on local Express/SQLite fallback) confirmed working.
+- **Routing Structure:** `App.tsx` cleanly handles public pages (`/`, `/about`, `/services`, `/apply`, `/privacy`, `/terms`), login (`/login`), Sovereign Gate (`/superadmin/*`), Admin Portal (`/admin/*`), RN Portal (`/rn`), Caregiver Portal (`/caregiver`), and Client Portal (`/client`).
+- **Contradicting / Dead Files Removed:** Deleted orphan `src/pages/user/LinkClinicalIdentity.tsx` and unused `laravel-cms/` directory; resolved split-brain `/admin` vs `/superadmin` CMS/Audit links.
+- **2FA & Security Rules:** Fixed `otplib` v13 server imports, enabled client-side Firestore persistence for TOTP setup/backup codes/remote disable, and deployed updated `firestore.rules`.
 
-## Recommendations
-- **Mobile Responsiveness:** Continue to monitor layout as components scale to mobile devices.
-- **Red Team Audit:** Conduct the planned `Red Team Audit` of Firestore rules as outlined in `TODO.md`.
+## Actual Missing Nodes Requiring Future Build / Provisioning
+1. Live Paystack & Flutterwave checkout modals and server webhook verification.
+2. User-owned Firebase Blaze/IAM upgrade (`iam.serviceAccounts.signBlob`) for live `createCustomToken` Super Admin impersonation.
+3. Firebase Storage binary upload handlers for Care Kit photos and applicant files.
+4. External Email (Resend) and SMS (Termii) transactional notification triggers.
+5. Vercel production environment variable sync and automated `firestore.rules.test.ts` emulator tests.

@@ -17,10 +17,14 @@ export default function LMSManager() {
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [editingExam, setEditingExam] = useState<any>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, "exams"), (snapshot) => {
       setExams(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      setLoading(false);
+    }, (error) => {
+      console.warn("Exams listener error:", error.message);
       setLoading(false);
     });
     return () => unsubscribe();
@@ -29,18 +33,24 @@ export default function LMSManager() {
   const handleSaveExam = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const payload = {
+        ...editingExam,
+        passingScore: Number(editingExam.passingScore) || 80
+      };
       if (editingExam.id) {
-        await updateDoc(doc(db, "exams", editingExam.id), editingExam);
+        const { id, ...rest } = payload;
+        await updateDoc(doc(db, "exams", id), rest);
       } else {
         await addDoc(collection(db, "exams"), {
-          ...editingExam,
+          ...payload,
           createdAt: new Date().toISOString(),
-          isPublished: false
+          isPublished: true
         });
       }
       setIsEditing(false);
       setEditingExam(null);
-      alert("Curriculum Registry Synchronized.");
+      setStatusMsg("Training course saved.");
+      setTimeout(() => setStatusMsg(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, "exams");
     }
@@ -51,6 +61,16 @@ export default function LMSManager() {
       await updateDoc(doc(db, "exams", id), { isPublished: !current });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `exams/${id}`);
+    }
+  };
+
+  const handleDeleteExam = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, "exams", id));
+      setStatusMsg("Training module deleted.");
+      setTimeout(() => setStatusMsg(null), 4000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `exams/${id}`);
     }
   };
 
@@ -68,7 +88,7 @@ export default function LMSManager() {
          </div>
          <Button 
             onClick={() => {
-              setEditingExam({ title: "", content: "", questions: [{ q: "", options: ["", "", "", ""], correctAnswer: "" }] });
+              setEditingExam({ title: "", category: "Clinical Protocol", videoUrl: "", passingScore: 80, content: "", questions: [{ q: "", options: ["", "", "", ""], correctAnswer: "" }] });
               setIsEditing(true);
             }} 
             className="h-12 px-8 rounded-full bg-[#0B1D45] text-white border-none text-[10px] font-black uppercase tracking-widest gap-3 shadow-xl"
@@ -76,6 +96,12 @@ export default function LMSManager() {
             <Plus size={16} /> Forge New Module
          </Button>
       </div>
+
+      {statusMsg && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+          {statusMsg}
+        </div>
+      )}
 
       {isEditing ? (
         <div className="bg-white border border-slate-200 rounded-[3rem] p-10 shadow-2xl space-y-10">
@@ -90,7 +116,7 @@ export default function LMSManager() {
                     <label className="text-[9px] font-black uppercase tracking-widest text-slate-400">Curriculum Title</label>
                     <input 
                       type="text" 
-                      value={editingExam.title}
+                      value={editingExam.title || ""}
                       onChange={e => setEditingExam({...editingExam, title: e.target.value})}
                       className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
                     />
@@ -99,8 +125,29 @@ export default function LMSManager() {
                     <label className="text-[9px] font-black uppercase tracking-widest text-slate-400">Registry Category</label>
                     <input 
                       type="text" 
-                      value={editingExam.category}
+                      value={editingExam.category || ""}
                       onChange={e => setEditingExam({...editingExam, category: e.target.value})}
+                      className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                 </div>
+                 <div className="space-y-2">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-slate-400">Training Video URL</label>
+                    <input 
+                      type="text" 
+                      placeholder="https://..."
+                      value={editingExam.videoUrl || ""}
+                      onChange={e => setEditingExam({...editingExam, videoUrl: e.target.value})}
+                      className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
+                    />
+                 </div>
+                 <div className="space-y-2">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-slate-400">Passing Score (%)</label>
+                    <input 
+                      type="number" 
+                      min={50}
+                      max={100}
+                      value={editingExam.passingScore ?? 80}
+                      onChange={e => setEditingExam({...editingExam, passingScore: Number(e.target.value)})}
                       className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
                     />
                  </div>
@@ -109,7 +156,7 @@ export default function LMSManager() {
               <div className="space-y-2">
                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400">Instructional Content (Markdown/Text)</label>
                  <textarea 
-                    value={editingExam.content}
+                    value={editingExam.content || ""}
                     onChange={e => setEditingExam({...editingExam, content: e.target.value})}
                     rows={4}
                     className="w-full bg-slate-50 border border-slate-100 rounded-2xl p-6 text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none"
@@ -206,6 +253,7 @@ export default function LMSManager() {
                         </span>
                         <div className="flex items-center gap-2">
                            <Button onClick={() => { setEditingExam(exam); setIsEditing(true); }} variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg hover:bg-slate-100"><Edit size={14} /></Button>
+                           <Button onClick={() => handleDeleteExam(exam.id)} variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg hover:bg-red-50 text-red-500"><Trash2 size={14} /></Button>
                         </div>
                      </div>
                      <h4 className="text-xl font-black text-slate-900 tracking-tighter uppercase italic mb-2 group-hover:text-blue-600 transition-colors">{exam.title}</h4>

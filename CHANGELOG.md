@@ -2,54 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.1.0] - 2026-05-03
+## [0.3.2] - 2026-12-01
 
-### Changed
-- Added responsive design breakpoints to dashboard layouts.
-- Implemented minimizable sidebar for improved screen real estate on smaller devices.
-- Refined mobile navigation with hamburger menu accessibility.
-- Integrated `react-markdown` for content rendering.
-- Strengthened Firestore security rules.
-
-### Added
-- Created `CHANGELOG.md`.
-- Updated `README.md` with environment configuration guidelines.
-
-## [0.2.0] - 2026-05-04
-
-### Changed
-- **Unified Identity System:** Consolidated "Super Admin" and "Admin" roles into a single secure SSO flow.
-- **Role Promotion:** Added auto-promotion for master account to ensure constant administrative access.
-- **Security Hardening:** Implemented comprehensive `handleFirestoreError` tracking to diagnose permission issues in real-time.
-- **Firestore Rules:** Updated rules to allow master email access to own user profile regardless of relational mapping and added missing permissions for the `notifications` collection.
-- **Branding:** Updated Dashboard and Main layouts to dynamically reflect "Super Admin" status for the master user.
-- **Dynamic Content:** Migrated Landing, About, and Services pages to live Firestore data via the CMS Manager.
-- **Live Monitoring:** Connected the Active Incident Map and Live Feedback widgets to a real-time Firestore notification stream.
+### Fixed
+- **2FA Server Compatibility (`otplib` v13):** Replaced removed `authenticator` CommonJS import in `server.ts` with ES named exports (`generateSecret`, `generateURI`, `verifySync`) and added `/api/auth/2fa/verify-code` plus Starter Tier Firestore persistence fallback.
+- **Impersonation Error Handling:** Updated `/api/impersonate` and `/api/impersonate/reversal` to return clear HTTP `503` guidance when Firebase Starter Tier blocks `createCustomToken` (`iam.serviceAccounts.signBlob`).
+- **Admin Navigation & Split-Brain Routes:** Fixed `/admin` sidebar base path so Super Admins accessing `/admin` no longer hit dead `/superadmin/*` links; unified `/admin/cms`, `/admin/access`, and `/admin/audit` redirects to `/superadmin/*`.
+- **Legal Footer Routes:** Added `/privacy` and `/terms` routes (`LegalPage.tsx`) so footer navigation no longer 404s.
+- **Firestore Rules:** Updated and deployed `firestore.rules` to permit authenticated self-service updates to `twoFactorEnabled`, `twoFactorSecret`, and `backupCodes` without relaxing `role` or `uid` immutability.
 
 ### Removed
-- Legacy `/superadmin` route and local-storage based authentication to prevent "split-brain" session state.
-
-### Current Status
-- Master access is fully restored and integrated into the unified VACS Control Gate.
-- Next phase focuses on connecting the Dynamic CMS to live public pages.
+- Orphan unused `src/pages/user/LinkClinicalIdentity.tsx` component and unused `laravel-cms/` directory.
 
 ## [0.3.1] - 2026-05-06
-### [ADDED]
+### Added
 - **Scheduling Logistics Node**: Master dispatch node with double-booking prevention logic.
 - **VACS Academy (LMS)**: Internal video-centric training module with assessment grading.
-- **Financial Settlement Gateways**: Integration stubs for Paystack/Flutterwave with Invoicing and Payout ledgers.
-- **Mobile Bottom Navigation**: Thumb-friendly navigation bar for enhanced mobile accessibility (optimized for Nubia Neo 2 5G).
+- **Financial Ledgers**: Firestore-backed invoicing and payout ledgers with gateway placeholder config.
+- **Mobile Bottom Navigation**: Thumb-friendly navigation bar for enhanced mobile accessibility.
 
-### [SECURED]
-- **Hardened Firestore Rules**: Implemented "Least Privilege" cross-role data isolation.
-- **Identity Guard**: Caregivers restricted to assigned client logs.
+### Secured
+- **Hardened Firestore Rules**: Implemented cross-role data isolation and caregiver assignment guards.
 
 ## [0.3.0] - 2026-05-06
-
 ### Added
-- [ADDED] Generated test data dump for Role-Based Access Control (RBAC) and dashboard validation.
-- [ADDED] Created `VACS_TEST_CREDENTIALS.md` for easy QA testing across Caregiver, Patient, Family, and standard Admin portals.
-- [ADDED] Implemented "VACS Clinical Three-Rule Protocol" conditional rendering logic across all roles.
-- [ADDED] Created "System-Wide Compliance Oversight" for Super Admins to manage protocol deviations.
-- [ADDED] Integrated "Compliance Watchlist" for RN Supervisors to monitor field staff strikes.
-- [ADDED] Added "Service & Privacy Guarantee" for clients with reassignment notification capability.
+- Generated QA test credentials ledger (`VACS_TEST_CREDENTIALS.md`) with standardized password `Mastersafe@2027`.
+- Implemented Clinical Three-Rule Protocol rendering, System-Wide Compliance Oversight, RN Compliance Watchlist, and Client Service & Privacy Guarantee.
+
+## [0.2.0] - 2026-05-04
+### Changed
+- **Unified Identity System:** Integrated Sovereign Super Admin (`princewill.iwuoha@gmail.com`) and standard Admin role routing across `/superadmin` and `/admin`.
+- **Dynamic Content:** Migrated Landing, About, and Services pages to live Firestore data via the CMS Manager.
+- **Live Monitoring:** Connected Active Incident Map and Live Feedback widgets to real-time Firestore notifications.
+
+## [0.1.0] - 2026-05-03
+### Changed
+- Added responsive design breakpoints, minimizable sidebar, and mobile navigation improvements.
+- Integrated `react-markdown` and initial Firestore security rules.

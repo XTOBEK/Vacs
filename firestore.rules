@@ -45,8 +45,12 @@ service cloud.firestore {
     match /users/{userId} {
         allow get: if isSignedIn() && isValidId(userId) && (
             request.auth.uid == userId || 
-            isAdmin() || 
-            (resource.data.role == 'CLIENT' && resource.data.assignedCaregiverId == request.auth.uid)
+            isAdmin() ||
+            isRN() ||
+            resource.data.role == 'RN' ||
+            (resource.data.role == 'CLIENT' && resource.data.assignedCaregiverId == request.auth.uid) ||
+            (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.assignedCaregiverId == userId)
         );
 
         allow list: if isSignedIn() && (
@@ -60,36 +64,43 @@ service cloud.firestore {
             (request.auth.uid == userId && incoming().role in ['RN', 'CAREGIVER', 'CLIENT'])
         );
         
-        allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (request.auth.uid == userId || isAdmin())
-            && (
-                isAdmin() || 
-                (incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'lastLocation', 'status', 'assignedCaregiverId', 'verificationStatus', 'kitStatus', 'kitVerifiedAt', 'supervisorId', 'clinicalData', 'shiftStatus', 'lastClockIn'])
-                 && incoming().role == existing().role
-                 && incoming().uid == existing().uid)
-            );
+        allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
+            isAdmin() ||
+            (request.auth.uid == userId &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'lastLocation', 'status', 'assignedCaregiverId', 'verificationStatus', 'kitStatus', 'kitVerifiedAt', 'supervisorId', 'clinicalData', 'shiftStatus', 'lastClockIn', 'twoFactorEnabled', 'twoFactorSecret', 'backupCodes']) &&
+                incoming().role == existing().role &&
+                incoming().uid == existing().uid) ||
+            (isRN() && existing().role == 'CAREGIVER' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['compliance_strikes', 'verificationStatus', 'status', 'complianceReviewedAt', 'kitStatus']) &&
+                incoming().role == existing().role &&
+                incoming().uid == existing().uid)
+        );
 
         allow delete: if isAdmin() && isValidId(userId);
             
         match /wallet/main {
             allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-            allow write: if isAdmin() && isValidId(userId);
+            allow create, update: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+            allow delete: if isAdmin() && isValidId(userId);
         }
 
         match /logs/{logId} {
             allow read: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin() || isRN());
-            allow create: if isSignedIn() && isValidId(userId) && isValidId(logId) && request.auth.uid == userId;
+            allow create: if isSignedIn() && isValidId(userId) && isValidId(logId) && (request.auth.uid == userId || isAdmin());
+            allow update: if isSignedIn() && isValidId(userId) && isValidId(logId) && (isAdmin() || isRN());
         }
     }
     
     match /shifts/{shiftId} {
-        allow get: if isSignedIn() && isValidId(shiftId) && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin());
-        allow list: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin());
-        allow create: if isAdmin() && isValidId(shiftId); 
-        allow update: if isSignedIn() && isValidId(shiftId) && (resource.data.caregiverId == request.auth.uid || isAdmin());
+        allow get: if isSignedIn() && isValidId(shiftId) && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin() || isRN());
+        allow list: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin() || isRN());
+        allow create, delete: if isAdmin() && isValidId(shiftId); 
+        allow update: if isSignedIn() && isValidId(shiftId) && (resource.data.caregiverId == request.auth.uid || isAdmin() || isRN());
         
         match /logs/{logId} {
-             allow read: if isSignedIn() && isValidId(shiftId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid || get(/databases/$(database)/documents/shifts/$(shiftId)).data.clientId == request.auth.uid || isAdmin());
-             allow create: if isSignedIn() && isValidId(shiftId) && isValidId(logId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid);
+             allow read: if isSignedIn() && isValidId(shiftId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid || get(/databases/$(database)/documents/shifts/$(shiftId)).data.clientId == request.auth.uid || isAdmin() || isRN());
+             allow create: if isSignedIn() && isValidId(shiftId) && isValidId(logId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid || isAdmin());
+             allow update: if isSignedIn() && isValidId(shiftId) && isValidId(logId) && (isAdmin() || isRN());
         }
     }
     
@@ -125,8 +136,13 @@ service cloud.firestore {
     }
 
     match /clients/{clientId} {
-        allow read: if isAdmin() || isRN();
+        allow read: if isAdmin() || isRN() || (isSignedIn() && (resource.data.uid == request.auth.uid || resource.data.assignedCaregiverId == request.auth.uid));
         allow write: if isAdmin() && isValidId(clientId);
+    }
+
+    match /assets/{assetId} {
+        allow read: if isSignedIn() && (isAdmin() || isRN() || resource.data.assignedTo == request.auth.uid);
+        allow write: if isAdmin() && isValidId(assetId);
     }
 
     match /settings/global {
@@ -152,9 +168,11 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
-        allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
-        allow get: if isSignedIn() && isValidId(notificationId) && (resource.data.userId == request.auth.uid || isAdmin());
-        allow write: if isAdmin() && isValidId(notificationId);
+        allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || isRN());
+        allow get: if isSignedIn() && isValidId(notificationId) && (resource.data.userId == request.auth.uid || isAdmin() || isRN());
+        allow create: if isSignedIn() && isValidId(notificationId);
+        allow update: if isSignedIn() && isValidId(notificationId) && (resource.data.userId == request.auth.uid || isAdmin() || isRN());
+        allow delete: if isAdmin() && isValidId(notificationId);
     }
 
     match /audit_logs/{logId} {
