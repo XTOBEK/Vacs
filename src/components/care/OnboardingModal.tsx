@@ -1,0 +1,373 @@
+import React, { useState } from "react";
+import { CheckCircle2, ShieldCheck, UserCheck, X } from "lucide-react";
+import { doc, updateDoc } from "firebase/firestore";
+import { auth, db } from "../../lib/firebase";
+import { GuarantorRecord } from "../../lib/autoUsers";
+import { logAudit } from "../../lib/audit";
+import { Button } from "../ui/Button";
+
+interface OnboardingModalProps {
+  caregiver: any;
+  editorUser: any;
+  onClose: () => void;
+  onSaved?: (msg: string) => void;
+}
+
+const emptyGuarantor = (): GuarantorRecord => ({
+  fullName: "",
+  phone: "",
+  relationship: "",
+  address: "",
+  idVerified: false,
+});
+
+export default function OnboardingModal({
+  caregiver,
+  editorUser,
+  onClose,
+  onSaved,
+}: OnboardingModalProps) {
+  const existingGuarantors: GuarantorRecord[] = Array.isArray(caregiver?.guarantors)
+    ? caregiver.guarantors
+    : [];
+
+  const [fullName, setFullName] = useState(caregiver?.fullName || caregiver?.full_name || "");
+  const [phone, setPhone] = useState(caregiver?.phone || "");
+  const [address, setAddress] = useState(caregiver?.address || "");
+  const [branchId, setBranchId] = useState(caregiver?.branchId || "owerri");
+  const [rank, setRank] = useState(
+    caregiver?.rank || "Senior Care Assistant (SCA)"
+  );
+  const [dispatchedBy, setDispatchedBy] = useState(
+    caregiver?.dispatchedBy || "VACS Central Dispatch — Owerri / RN Supervisor"
+  );
+  const [kitStatus, setKitStatus] = useState(caregiver?.kitStatus || "PENDING");
+  const [verificationStatus, setVerificationStatus] = useState(
+    caregiver?.verificationStatus || "PENDING"
+  );
+  const [guarantorStatus, setGuarantorStatus] = useState(
+    caregiver?.guarantorStatus || "PENDING"
+  );
+  const [idVerified, setIdVerified] = useState(Boolean(caregiver?.idVerified));
+  const [g1, setG1] = useState<GuarantorRecord>(
+    existingGuarantors[0] ? { ...emptyGuarantor(), ...existingGuarantors[0] } : emptyGuarantor()
+  );
+  const [g2, setG2] = useState<GuarantorRecord>(
+    existingGuarantors[1] ? { ...emptyGuarantor(), ...existingGuarantors[1] } : emptyGuarantor()
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!caregiver) return null;
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+
+    const targetUid = caregiver.uid || caregiver.id;
+    const nowIso = new Date().toISOString();
+    const cleanedGuarantors = [g1, g2]
+      .filter((g) => g.fullName.trim() || g.phone.trim())
+      .map((g) => ({
+        fullName: g.fullName.trim(),
+        phone: g.phone.trim(),
+        relationship: g.relationship.trim(),
+        address: g.address.trim(),
+        idVerified: Boolean(g.idVerified),
+      }));
+
+    try {
+      await updateDoc(doc(db, "users", targetUid), {
+        uid: targetUid,
+        fullName: fullName.trim() || caregiver.fullName || "Caregiver",
+        email: caregiver.email,
+        role: caregiver.role || "CAREGIVER",
+        phone: phone.trim(),
+        address: address.trim(),
+        branchId,
+        rank,
+        dispatchedBy: dispatchedBy.trim() || "VACS Central Dispatch — Owerri",
+        kitStatus,
+        kitVerifiedAt: kitStatus === "VERIFIED" ? caregiver.kitVerifiedAt || nowIso : null,
+        verificationStatus,
+        guarantorStatus,
+        idVerified,
+        guarantors: cleanedGuarantors,
+        onboardingUpdatedAt: nowIso,
+        onboardingReviewedBy:
+          editorUser?.fullName || auth.currentUser?.email || "RN / Admin",
+      });
+
+      await logAudit(
+        editorUser?.email || auth.currentUser?.email || "supervisor",
+        "CAREGIVER_ONBOARDING_UPDATED",
+        `Updated onboarding & guarantor status (${guarantorStatus}) for ${fullName || caregiver.email}`,
+        branchId
+      );
+
+      if (onSaved) {
+        onSaved(`Saved onboarding & guarantor records for ${fullName || caregiver.email}.`);
+      }
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || "Could not update caregiver onboarding profile.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-[#1E293B]/60 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-[#E2E8F0] overflow-hidden my-6">
+        <div className="bg-[#0F4C5C] text-white p-5 sm:p-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/20 text-white flex items-center justify-center shrink-0">
+              <UserCheck size={20} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-lg font-bold tracking-tight truncate">
+                Caregiver Onboarding & Guarantors
+              </h3>
+              <p className="text-xs font-medium text-[#CCFBF1] truncate">
+                {caregiver.email} • Editable by RN Supervisor & Super Admin
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-10 h-10 rounded-xl hover:bg-white/10 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            aria-label="Close onboarding modal"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-5 sm:p-6 space-y-5 max-h-[78vh] overflow-y-auto">
+          {error && (
+            <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold">
+              {error}
+            </div>
+          )}
+
+          {/* Core Profile & Dispatch */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Caregiver Full Name
+              </label>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+              />
+            </div>
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Caregiver Rank
+              </label>
+              <select
+                value={rank}
+                onChange={(e) => setRank(e.target.value)}
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+              >
+                <option value="Senior Care Assistant (SCA)">Senior Care Assistant (SCA)</option>
+                <option value="Home Care Assistant (HCA)">Home Care Assistant (HCA)</option>
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Dispatched By
+              </label>
+              <input
+                type="text"
+                value={dispatchedBy}
+                onChange={(e) => setDispatchedBy(e.target.value)}
+                placeholder="VACS Central Dispatch — Owerri"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+              />
+            </div>
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Phone Number
+              </label>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+234 800 000 0000"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+              />
+            </div>
+            <div className="sm:col-span-2 min-w-0">
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Residential Address
+              </label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Street, Area, City"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+              />
+            </div>
+          </div>
+
+          {/* Compliance & Approvals */}
+          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Guarantors Status
+              </label>
+              <select
+                value={guarantorStatus}
+                onChange={(e) => setGuarantorStatus(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+              >
+                <option value="PENDING">PENDING</option>
+                <option value="VERIFIED">VERIFIED</option>
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Care Kit Approval
+              </label>
+              <select
+                value={kitStatus}
+                onChange={(e) => setKitStatus(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+              >
+                <option value="VERIFIED">VACS Approved (VERIFIED)</option>
+                <option value="MISSING">Pending Inspection</option>
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Background Clearance
+              </label>
+              <select
+                value={verificationStatus}
+                onChange={(e) => setVerificationStatus(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+              >
+                <option value="VERIFIED">VERIFIED</option>
+                <option value="PENDING">PENDING</option>
+                <option value="BLOCKED">BLOCKED</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E293B] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={idVerified}
+                  onChange={(e) => setIdVerified(e.target.checked)}
+                  className="w-4 h-4 accent-[#0F4C5C]"
+                />
+                <ShieldCheck size={16} className="text-[#065F46] shrink-0" />
+                <span>National ID / Identity Document Verified</span>
+              </label>
+              <select
+                value={branchId}
+                onChange={(e) => setBranchId(e.target.value)}
+                className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+              >
+                <option value="owerri">Owerri Hub</option>
+                <option value="lagos">Lagos Hub</option>
+                <option value="abuja">Abuja Hub</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Guarantor 1 & Guarantor 2 */}
+          {[
+            { title: "Guarantor 1", data: g1, setter: setG1 },
+            { title: "Guarantor 2", data: g2, setter: setG2 },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="p-4 rounded-xl border border-[#E2E8F0] space-y-3 bg-white"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#1E293B]">
+                  {item.title}
+                </h4>
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#065F46] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={item.data.idVerified}
+                    onChange={(e) =>
+                      item.setter({ ...item.data, idVerified: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#065F46]"
+                  />
+                  ID Verified
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder="Guarantor Full Name"
+                  value={item.data.fullName}
+                  onChange={(e) =>
+                    item.setter({ ...item.data, fullName: e.target.value })
+                  }
+                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                />
+                <input
+                  type="text"
+                  placeholder="Phone Number"
+                  value={item.data.phone}
+                  onChange={(e) =>
+                    item.setter({ ...item.data, phone: e.target.value })
+                  }
+                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] tabular-nums"
+                />
+                <input
+                  type="text"
+                  placeholder="Relationship (e.g., Family Head)"
+                  value={item.data.relationship}
+                  onChange={(e) =>
+                    item.setter({ ...item.data, relationship: e.target.value })
+                  }
+                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                />
+                <input
+                  type="text"
+                  placeholder="Residential Address"
+                  value={item.data.address}
+                  onChange={(e) =>
+                    item.setter({ ...item.data, address: e.target.value })
+                  }
+                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                />
+              </div>
+            </div>
+          ))}
+
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-[#E2E8F0]">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              className="rounded-xl px-5 h-11 text-sm font-semibold border-[#E2E8F0]"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl px-6 h-11 text-sm font-semibold bg-[#0F4C5C] hover:bg-[#0B3945] text-white border-none gap-2"
+            >
+              <CheckCircle2 size={16} />
+              {saving ? "Saving..." : "Save Onboarding Record"}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

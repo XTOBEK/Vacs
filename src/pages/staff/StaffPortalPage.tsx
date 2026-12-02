@@ -21,6 +21,7 @@ import {
   StaffShift,
   SupervisoryCheckIn,
 } from "../../components/staff/types";
+import { formatWatDateTime, formatWatTime } from "../../lib/nigeriaTime";
 
 const STORAGE_KEY = "vacs_staff_interface_state_v1";
 
@@ -97,7 +98,7 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
   };
 
   const handleToggleTask = (clientId: string, taskId: string) => {
-    const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const nowTime = formatWatTime(undefined, false);
     setState((prev) => ({
       ...prev,
       clients: prev.clients.map((client) => {
@@ -153,10 +154,7 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
   const handleSubmitShiftLog = (
     entry: Omit<ShiftLogEntry, "id" | "submittedAt" | "status">
   ) => {
-    const nowLabel = `Today · ${new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    })}`;
+    const nowLabel = `Today · ${formatWatTime(undefined, false)}`;
     const newLog: ShiftLogEntry = {
       ...entry,
       id: `log-${Date.now()}`,
@@ -172,10 +170,7 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
   const handleFlagConcern = (
     flag: Omit<ConcernFlag, "id" | "createdAt" | "status">
   ) => {
-    const nowLabel = `Today · ${new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    })}`;
+    const nowLabel = `Today · ${formatWatTime(undefined, false)}`;
     const newFlag: ConcernFlag = {
       ...flag,
       id: `flag-${Date.now()}`,
@@ -189,10 +184,7 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
   };
 
   const handleAcknowledgeConcern = (flagId: string, note: string) => {
-    const nowLabel = `Today · ${new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    })}`;
+    const nowLabel = `Today · ${formatWatTime(undefined, false)}`;
     setState((prev) => ({
       ...prev,
       concerns: prev.concerns.map((flag) =>
@@ -210,10 +202,7 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
   };
 
   const handleReviewShiftLog = (logId: string, note: string) => {
-    const nowLabel = `Today · ${new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    })}`;
+    const nowLabel = `Today · ${formatWatTime(undefined, false)}`;
     setState((prev) => ({
       ...prev,
       shiftLogs: prev.shiftLogs.map((log) =>
@@ -233,13 +222,7 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
   const handleAddCheckIn = (
     entry: Omit<SupervisoryCheckIn, "id" | "createdAt" | "supervisorName">
   ) => {
-    const nowLabel = new Date().toLocaleString([], {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const nowLabel = formatWatDateTime(undefined);
     const newEntry: SupervisoryCheckIn = {
       ...entry,
       id: `qa-${Date.now()}`,

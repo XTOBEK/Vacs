@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
 import { db } from "../../lib/firebase";
 import { doc, onSnapshot } from "firebase/firestore";
+import vacsCaregiverHeroImg from "../../assets/images/vacs_caregiver_visit_1796231196723.jpg";
 
 export default function LandingPage() {
   const [isDiscoveryOpen, setIsDiscoveryOpen] = useState(false);
@@ -80,9 +81,10 @@ export default function LandingPage() {
           >
              <div className="aspect-[4/5] md:aspect-[3/4] lg:aspect-[4/5] rounded-[2.5rem] md:rounded-[3rem] overflow-hidden shadow-[0_50px_100px_-20px_rgba(0,0,0,0.15)] relative z-10 border-[8px] md:border-[12px] border-white">
                 <img 
-                  src={cmsData?.heroImage || "https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?q=80&w=2000"} 
-                  alt="Clinical Caregiving" 
-                  className="w-full h-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all duration-700 hover:scale-105" 
+                  src={cmsData?.heroImage || vacsCaregiverHeroImg} 
+                  alt="VACS Caregiver Home Visit" 
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover grayscale-[0.1] hover:grayscale-0 transition-all duration-700 hover:scale-105" 
                 />
              </div>
              <div className="absolute -bottom-10 -right-10 w-48 md:w-64 h-48 md:h-64 bg-emerald-500/10 rounded-full blur-3xl -z-0"></div>

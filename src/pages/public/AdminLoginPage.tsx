@@ -127,7 +127,6 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
         }
       }
     } catch (err: any) {
-      console.error(err);
       let message = "Access denied. Please check your admin credentials.";
 
       if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password") {

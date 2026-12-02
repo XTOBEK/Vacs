@@ -9,9 +9,25 @@
         "fullName": { "type": "string" },
         "email": { "type": "string", "format": "email" },
         "role": { "type": "string", "enum": ["ADMIN", "RN", "CAREGIVER", "CLIENT"] },
-        "status": { "type": "string", "enum": ["PENDING", "ACTIVE", "SUSPENDED"] },
+        "status": { "type": "string", "enum": ["PENDING", "ACTIVE", "SUSPENDED", "active"] },
+        "rank": { "type": "string", "maxLength": 80 },
+        "dispatchedBy": { "type": "string", "maxLength": 120 },
+        "availabilityState": { "type": "string", "maxLength": 60 },
+        "shiftStatus": { "type": "string", "maxLength": 40 },
+        "kitStatus": { "type": "string", "maxLength": 40 },
         "kitVerified": { "type": "boolean" },
+        "guarantorStatus": { "type": "string", "maxLength": 40 },
         "guarantorVerified": { "type": "boolean" },
+        "guarantors": { "type": "array", "items": { "type": "object" } },
+        "idVerified": { "type": "boolean" },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "stateLga": { "type": "string", "maxLength": 120 },
+        "passportFileName": { "type": "string", "maxLength": 120 },
+        "kycCompletionPct": { "type": "number" },
+        "bankInfo": { "type": "object" },
+        "kyc": { "type": "object" },
+        "safeCheckIn": { "type": "object" },
         "region": { "type": "string" },
         "assignedCaregiverId": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -232,12 +248,61 @@
         "branchId": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       }
+    },
+    "SecurityIncident": {
+      "title": "Security Incident Report",
+      "description": "Field safety report or home hazard alert routed to RN Supervisor and Super Admin.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "category": { "type": "string" },
+        "severity": { "type": "string" },
+        "clientName": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "ESCALATED", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "category", "description", "createdAt"]
+    },
+    "ActiveShiftLock": {
+      "title": "Active Client Shift Lock",
+      "description": "Atomic per-client lock preventing two caregivers from clocking into the same client simultaneously until sign-out and handover complete.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "activeStaffId": { "type": "string", "maxLength": 128 },
+        "activeStaffName": { "type": "string", "maxLength": 120 },
+        "activeStaffRank": { "type": "string", "maxLength": 80 },
+        "shiftId": { "type": "string", "maxLength": 128 },
+        "clockInTimeIso": { "type": "string", "maxLength": 64 },
+        "clockInTimeWAT": { "type": "string", "maxLength": 64 },
+        "signOutTimeIso": { "type": "string", "maxLength": 64 },
+        "signOutTimeWAT": { "type": "string", "maxLength": 64 },
+        "handoverSubmitted": { "type": "boolean" },
+        "shiftStatus": { "type": "string", "enum": ["ACTIVE", "HANDOVER_PENDING", "COMPLETED"] },
+        "forceReleasedBy": { "type": "string", "maxLength": 120 },
+        "forceReleaseReason": { "type": "string", "maxLength": 500 },
+        "updatedAtIso": { "type": "string", "maxLength": 64 },
+        "updatedAtWat": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["clientId", "clientName", "activeStaffId", "activeStaffName", "shiftStatus"]
     }
   },
   "firestore": {
+    "/activeShiftLocks/{clientId}": {
+      "schema": "ActiveShiftLock",
+      "description": "Atomic single-staff-per-client shift concurrency locks"
+    },
     "/users/{userId}": {
       "schema": "User",
       "description": "Primary identity registry"
+    },
+    "/security_incidents/{incidentId}": {
+      "schema": "SecurityIncident",
+      "description": "Field safety & hazard incident reports"
     },
     "/users/{userId}/wallet/main": {
       "schema": "Wallet",
@@ -250,6 +315,10 @@
     "/shifts/{shiftId}/logs/{logId}": {
       "schema": "DailyCareLog",
       "description": "Clinical vitals feed"
+    },
+    "/care_logs/{logId}": {
+      "schema": "DailyCareLog",
+      "description": "Unified wellness readings and activity log feed for RN and Super Admin oversight"
     },
     "/settings/global": {
       "schema": "AppSetting",

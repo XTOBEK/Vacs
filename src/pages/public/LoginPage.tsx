@@ -93,18 +93,16 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: Log
         profile.verificationStatus === "BLOCKED"
       ) {
         await auth.signOut();
-        throw new Error("ACCESS REVOKED: This account has been locked due to clinical protocol violations or deactivation.");
+        setError("ACCESS REVOKED: This account has been locked due to safety review or deactivation.");
+        return;
       }
 
       const isSuper = normEmail === "princewill.iwuoha@gmail.com" || profile.isSuper === true;
 
       if (adminOnly && profile.role !== "ADMIN" && !isSuper) {
         await auth.signOut();
-        throw new Error("This access point is restricted to Super Admins only.");
-      }
-      if (allowedRolesList && !allowedRolesList.includes(profile.role) && !isSuper) {
-        await auth.signOut();
-        throw new Error(`This access point is restricted to ${allowedRolesList.join(" / ")} accounts only.`);
+        setError("This access point is restricted to Super Admins only.");
+        return;
       }
 
       if (profile.role === "ADMIN" || isSuper) {
@@ -166,7 +164,6 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: Log
         }
       }
     } catch (err: any) {
-      console.error(err);
       let message = "Something went wrong. Please check your details and try again.";
 
       if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password") {
@@ -190,149 +187,173 @@ export default function LoginPage({ adminOnly = false, allowedRole = null }: Log
   };
 
   const portalHeading = adminOnly
-    ? "Control Gate"
+    ? "Super Admin Sign In"
     : isSignUp
-    ? "Identity Creation"
+    ? "Create Staff Account"
     : allowedRolesList?.includes("CLIENT") && allowedRolesList.length === 1
-    ? "Client & Family Access"
+    ? "Client & Family Portal"
     : allowedRolesList
-    ? "Staff Portal Access"
-    : "System Access";
+    ? "VACS Staff Portal"
+    : "VACS Portal Sign In";
 
   const portalSubheading = adminOnly
-    ? "Root Audit Credentials Required"
+    ? "Enter your Super Admin email and password"
     : isSignUp
-    ? "Register Professional ID"
+    ? "Register your Visiting Angels staff account"
     : allowedRolesList?.includes("CLIENT") && allowedRolesList.length === 1
-    ? "Patient & Family Care Portal"
+    ? "Sign in to view home care updates"
     : allowedRolesList
-    ? "RN, Caregiver & Admin Sign In"
-    : "Identity Verification Node";
+    ? "Caregiver, RN Supervisor & Admin Access"
+    : "Enter your username or email and password";
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 selection:bg-blue-100 font-sans">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-10">
-          <Link to="/" className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 hover:text-blue-600 mb-10 transition-colors">
-            <ArrowLeft size={14} strokeWidth={3} /> Return to Public Front
+    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4 sm:p-6 font-sans">
+      <div className="w-full max-w-md space-y-6">
+        <div className="text-center space-y-4">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#475569] hover:text-[#0F4C5C] hover:bg-white transition-colors min-h-[44px]"
+          >
+            <ArrowLeft size={15} />
+            <span>Back to Home</span>
           </Link>
-          <div className="flex justify-center mb-6">
+          <div className="flex justify-center">
             <Logo size="lg" />
           </div>
-          <h1 className="text-3xl font-black text-[#0B1D45] tracking-tighter uppercase italic">
-            {portalHeading}
-          </h1>
-          <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.3em] mt-2">
-            {portalSubheading}
-          </p>
+          <div className="space-y-1">
+            <h1 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+              {portalHeading}
+            </h1>
+            <p className="text-sm font-medium text-[#475569]">
+              {portalSubheading}
+            </p>
+          </div>
         </div>
 
-        <div className="bg-[#0B1D45] rounded-[2.5rem] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.08)] border border-white/10 p-10 md:p-12 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-3xl -mr-16 -mt-16"></div>
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-sm p-6 sm:p-8 space-y-6">
+          {error && (
+            <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold p-4 rounded-xl flex items-start gap-3">
+              <ShieldAlert size={18} className="shrink-0 mt-0.5" />
+              <span className="flex-1 min-w-0 break-words leading-relaxed">{error}</span>
+            </div>
+          )}
 
-          <div className="relative z-10 space-y-6">
-            {error && (
-              <div className="bg-red-50/10 border border-red-500/20 text-red-400 text-[11px] font-black uppercase tracking-tight p-4 rounded-2xl flex items-center gap-3 animate-shake">
-                <ShieldAlert size={16} className="shrink-0" />
-                <span className="flex-1">{error}</span>
-              </div>
-            )}
+          {resetSent && (
+            <div className="bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-xs font-semibold p-4 rounded-xl flex items-center gap-2.5">
+              <span>Password reset link sent. Please check your email inbox.</span>
+            </div>
+          )}
 
-            {resetSent && (
-              <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-black uppercase tracking-widest p-4 rounded-xl mb-4 flex items-center gap-2">
-                <div className="w-2 h-2 bg-emerald-500 rounded-full animate-ping"></div>
-                <span>Security key reset link sent! Check your email inbox.</span>
-              </div>
-            )}
-
-            <form onSubmit={handleFormSubmit} className="space-y-4">
-              {isSignUp && (
+          <form onSubmit={handleFormSubmit} className="space-y-4">
+            {isSignUp && (
+              <div>
+                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  Full Name
+                </label>
                 <input
                   type="text"
-                  placeholder="Full Legal Name"
+                  placeholder="Enter your full name"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full p-4 bg-white/10 rounded-2xl border border-white/20 focus:ring-2 focus:ring-[#C5A069] text-white text-sm font-bold placeholder:text-slate-500"
+                  className="w-full h-12 px-4 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] focus:border-[#0F4C5C] focus:bg-white text-[#1E293B] text-sm font-medium outline-none transition-colors"
                   required
                 />
-              )}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                Username or Email
+              </label>
               <input
                 type="text"
                 autoComplete="username"
-                placeholder="Email or username (e.g. princewill.iwuoha)"
+                placeholder="e.g. amaka.okafor or rn.chidinma"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full p-4 bg-white/10 rounded-2xl border border-white/20 focus:ring-2 focus:ring-[#C5A069] text-white text-sm font-bold placeholder:text-slate-500"
+                className="w-full h-12 px-4 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] focus:border-[#0F4C5C] focus:bg-white text-[#1E293B] text-sm font-medium outline-none transition-colors"
                 required
               />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-xs font-semibold text-[#475569]">
+                  Password
+                </label>
+                {!isSignUp && (
+                  <button
+                    type="button"
+                    onClick={handlePasswordReset}
+                    className="text-xs font-semibold text-[#0F4C5C] hover:underline cursor-pointer"
+                    disabled={resetLoading}
+                  >
+                    {resetLoading ? "Sending link..." : "Forgot password?"}
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
                   autoComplete={isSignUp ? "new-password" : "current-password"}
-                  placeholder="Security Key (Password)"
+                  placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full p-4 pr-12 bg-white/10 rounded-2xl border border-white/20 focus:ring-2 focus:ring-[#C5A069] text-white text-sm font-bold placeholder:text-slate-500"
+                  className="w-full h-12 pl-4 pr-12 bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] focus:border-[#0F4C5C] focus:bg-white text-[#1E293B] text-sm font-medium outline-none transition-colors"
                   required
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[#475569] hover:text-[#1E293B] cursor-pointer"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+            </div>
 
-              {!isSignUp && (
-                <div className="flex justify-end px-2">
-                  <button
-                    type="button"
-                    onClick={handlePasswordReset}
-                    className="text-[9px] font-black uppercase tracking-widest text-[#C5A069]/60 hover:text-[#C5A069] transition-colors cursor-pointer"
-                    disabled={resetLoading}
-                  >
-                    {resetLoading ? "Transmitting Reset Link..." : "Forgot Security Key?"}
-                  </button>
-                </div>
-              )}
-
-              <Button type="submit" className="w-full h-14 text-xs font-black uppercase tracking-[0.2em] shadow-xl shadow-[#C5A069]/10 rounded-full bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158]" disabled={loading}>
-                {loading ? "Decrypting..." : (isSignUp ? "Generate Professional ID" : "Verify & Sign In")}
-              </Button>
-            </form>
-
-            <p className="text-[10px] text-center text-slate-400 font-medium leading-relaxed italic">
-              VACS treats all institutional and personal emails with high-grade clinical encryption.
-            </p>
-          </div>
+            <Button
+              type="submit"
+              className="w-full h-12 text-sm font-semibold rounded-xl"
+              disabled={loading}
+            >
+              {loading
+                ? "Signing in..."
+                : isSignUp
+                ? "Create Account"
+                : "Sign In"}
+            </Button>
+          </form>
 
           {!adminOnly && (
-            <div className="mt-10 pt-8 border-t border-white/10 text-center relative z-10 space-y-4">
-              <p className="text-xs text-slate-400 font-bold uppercase tracking-widest leading-relaxed">
-                {isSignUp ? "Already have a node ID?" : "No ID found?"}{" "}
+            <div className="pt-5 border-t border-[#E2E8F0] text-center space-y-3">
+              <p className="text-xs font-medium text-[#475569]">
+                {isSignUp ? "Already have an account?" : "Need a staff account?"}{" "}
                 <button
                   type="button"
                   onClick={() => setIsSignUp(!isSignUp)}
-                  className="text-[#C5A069] hover:underline font-black"
+                  className="text-[#0F4C5C] font-semibold hover:underline cursor-pointer"
                 >
-                  {isSignUp ? "Return to Sign In" : "Register Now"}
+                  {isSignUp ? "Sign In" : "Register Now"}
                 </button>
               </p>
-              <div className="flex items-center justify-center gap-4 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                <Link to="/superadmin" className="hover:text-white transition-colors">Sovereign Gate</Link>
-                <span>•</span>
-                <Link to="/admin" className="hover:text-white transition-colors">Coordinator Gate</Link>
+              <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-[#475569]">
+                <Link to="/superadmin" className="hover:text-[#0F4C5C] transition-colors">
+                  Super Admin Access
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link to="/admin" className="hover:text-[#0F4C5C] transition-colors">
+                  Coordinator Access
+                </Link>
               </div>
             </div>
           )}
         </div>
 
-        <div className="mt-12 text-center text-[9px] text-slate-300 font-black uppercase tracking-[0.4em] leading-loose">
-          Encrypted Healthcare Interface <br />
-          &copy; 2026 Visiting Angels Caregivers Solutions
-        </div>
+        <p className="text-center text-xs font-medium text-[#475569]">
+          &copy; 2026 Visiting Angels Caregivers Solutions (VACS)
+        </p>
       </div>
     </div>
   );

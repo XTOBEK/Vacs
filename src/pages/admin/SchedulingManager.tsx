@@ -14,6 +14,11 @@ import {
 import { Button } from "../../components/ui/Button";
 import { Calendar, Clock, User, ShieldAlert, CheckCircle2, ChevronRight, Plus } from "lucide-react";
 import { cn } from "../../lib/utils";
+import {
+  formatWatDate,
+  formatWatScheduleSlot,
+  formatWatTime,
+} from "../../lib/nigeriaTime";
 
 export default function SchedulingManager() {
   const [shifts, setShifts] = useState<any[]>([]);
@@ -129,8 +134,8 @@ export default function SchedulingManager() {
         branchId: shiftData.branchId,
         type: "SHIFT_ASSIGNED",
         title: "New Visit Scheduled",
-        text: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${startTime}.`,
-        message: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${startTime}.`,
+        text: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${formatWatScheduleSlot(startTime, true)}.`,
+        message: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${formatWatScheduleSlot(startTime, true)}.`,
         createdAt: new Date().toISOString(),
         read: false
       });
@@ -140,8 +145,8 @@ export default function SchedulingManager() {
         branchId: shiftData.branchId,
         type: "SHIFT_SCHEDULED",
         title: "Caregiver Visit Confirmed",
-        text: `${shiftData.caregiverName} is scheduled to visit you on ${shiftDate} at ${startTime}.`,
-        message: `${shiftData.caregiverName} is scheduled to visit you on ${shiftDate} at ${startTime}.`,
+        text: `${shiftData.caregiverName} is scheduled to visit you on ${shiftDate} at ${formatWatScheduleSlot(startTime, true)}.`,
+        message: `${shiftData.caregiverName} is scheduled to visit you on ${shiftDate} at ${formatWatScheduleSlot(startTime, true)}.`,
         createdAt: new Date().toISOString(),
         read: false
       });
@@ -299,7 +304,7 @@ export default function SchedulingManager() {
                                {caregivers.find(c => c.id === shift.caregiverId)?.fullName || shift.caregiverName || "Assigned Caregiver"} → {clients.find(c => c.id === shift.clientId)?.fullName || shift.clientName || "Assigned Client"}
                             </p>
                             <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1">
-                               {new Date(shift.startTime).toLocaleDateString()} • {new Date(shift.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})} - {new Date(shift.endTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                               {formatWatDate(shift.startTime)} • {formatWatTime(shift.startTime, false)} - {formatWatTime(shift.endTime, false)}
                             </p>
                          </div>
                       </div>

@@ -7,6 +7,13 @@ service cloud.firestore {
     function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == "princewill.iwuoha@gmail.com" ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isSuper == true)
+      );
+    }
     function isAdmin() { 
       return isSignedIn() && (
         request.auth.token.email == "princewill.iwuoha@gmail.com" || 
@@ -25,10 +32,35 @@ service cloud.firestore {
     // Schema validation helpers
     function isValidUser(data) {
         return data.keys().hasAll(['uid', 'fullName', 'email', 'role']) 
-            && data.uid is string && data.uid.size() <= 128 && (data.uid == request.auth.uid || isAdmin())
+            && data.uid is string && data.uid.size() <= 128 && (data.uid == request.auth.uid || isAdmin() || isRN())
             && data.fullName is string && data.fullName.size() <= 100
             && data.email is string && data.email.size() <= 200 && data.email.matches('^[^@]+@[^@]+\\.[^@]+$')
-            && data.role in ['ADMIN', 'RN', 'CAREGIVER', 'CLIENT'];
+            && data.role in ['ADMIN', 'RN', 'CAREGIVER', 'CLIENT']
+            && (!('rank' in data) || (data.rank is string && data.rank.size() <= 80))
+            && (!('dispatchedBy' in data) || (data.dispatchedBy is string && data.dispatchedBy.size() <= 120))
+            && (!('availabilityState' in data) || (data.availabilityState is string && data.availabilityState.size() <= 60))
+            && (!('guarantorStatus' in data) || (data.guarantorStatus is string && data.guarantorStatus.size() <= 40))
+            && (!('stateLga' in data) || (data.stateLga is string && data.stateLga.size() <= 120))
+            && (!('passportFileName' in data) || data.passportFileName == null || (data.passportFileName is string && data.passportFileName.size() <= 120))
+            && (!('passportPhotoUrl' in data) || data.passportPhotoUrl == null || (data.passportPhotoUrl is string && data.passportPhotoUrl.size() <= 200000))
+            && (!('guarantors' in data) || (data.guarantors is list && data.guarantors.size() <= 4));
+    }
+
+    function isValidCareLog(data) {
+        return data.keys().hasAll(['caregiverId', 'timestamp'])
+            && data.caregiverId is string && data.caregiverId.size() <= 128
+            && data.timestamp is string && data.timestamp.size() <= 64
+            && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 2000))
+            && (!('caregiverName' in data) || (data.caregiverName is string && data.caregiverName.size() <= 120))
+            && (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 120));
+    }
+
+    function isValidSecurityIncident(data) {
+        return data.keys().hasAll(['reporterId', 'category', 'description', 'createdAt'])
+            && data.reporterId is string && data.reporterId.size() <= 128
+            && data.category is string && data.category.size() <= 80
+            && data.description is string && data.description.size() <= 2000
+            && data.createdAt is string && data.createdAt.size() <= 64;
     }
 
     // --- Global Catch-all ---
@@ -67,11 +99,27 @@ service cloud.firestore {
         allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
             isAdmin() ||
             (request.auth.uid == userId &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'lastLocation', 'status', 'assignedCaregiverId', 'verificationStatus', 'kitStatus', 'kitVerifiedAt', 'supervisorId', 'clinicalData', 'shiftStatus', 'lastClockIn', 'twoFactorEnabled', 'twoFactorSecret', 'backupCodes']) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'fullName', 'lastLocation', 'status', 'assignedCaregiverId', 'verificationStatus',
+                  'kitStatus', 'kitVerifiedAt', 'supervisorId', 'clinicalData', 'shiftStatus',
+                  'availabilityState', 'lastClockIn', 'activityCounters', 'lastActivityResetAt',
+                  'twoFactorEnabled', 'twoFactorSecret', 'backupCodes', 'phone', 'address',
+                  'stateLga', 'passportFileName', 'passportPhotoUrl', 'bankInfo', 'kyc',
+                  'kycCompletionPct', 'safeCheckIn', 'guarantors', 'guarantorStatus', 'rank'
+                ]) &&
                 incoming().role == existing().role &&
-                incoming().uid == existing().uid) ||
+                incoming().uid == existing().uid &&
+                (!incoming().diff(existing()).affectedKeys().hasAny(['guarantorStatus']) ||
+                  (existing().get('guarantorStatus', 'PENDING') != 'VERIFIED' &&
+                   incoming().get('guarantorStatus', 'PENDING') == 'PENDING'))) ||
             (isRN() && existing().role == 'CAREGIVER' &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['compliance_strikes', 'verificationStatus', 'status', 'complianceReviewedAt', 'kitStatus']) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'compliance_strikes', 'verificationStatus', 'status', 'complianceReviewedAt',
+                  'kitStatus', 'kitVerifiedAt', 'rank', 'dispatchedBy', 'guarantorStatus',
+                  'guarantors', 'phone', 'address', 'stateLga', 'passportFileName', 'passportPhotoUrl',
+                  'idVerified', 'branchId', 'fullName', 'bankInfo', 'kyc', 'kycCompletionPct',
+                  'safeCheckIn', 'onboardingUpdatedAt', 'onboardingReviewedBy'
+                ]) &&
                 incoming().role == existing().role &&
                 incoming().uid == existing().uid)
         );
@@ -103,6 +151,22 @@ service cloud.firestore {
              allow update: if isSignedIn() && isValidId(shiftId) && isValidId(logId) && (isAdmin() || isRN());
         }
     }
+
+    match /care_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || isRN() || resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid);
+        allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(logId) && isValidCareLog(incoming()) && (isAdmin() || incoming().caregiverId == request.auth.uid);
+        allow update: if isSignedIn() && isValidId(logId) && isValidCareLog(incoming()) && (isAdmin() || isRN());
+        allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    match /security_incidents/{incidentId} {
+        allow get: if isSignedIn() && isValidId(incidentId) && (isAdmin() || isRN() || resource.data.reporterId == request.auth.uid);
+        allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.reporterId == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(incidentId) && isValidSecurityIncident(incoming()) && (isAdmin() || incoming().reporterId == request.auth.uid);
+        allow update: if isSignedIn() && isValidId(incidentId) && isValidSecurityIncident(incoming()) && (isAdmin() || isRN());
+        allow delete: if isAdmin() && isValidId(incidentId);
+    }
     
     match /invoices/{invoiceId} {
         allow get: if isSignedIn() && isValidId(invoiceId) && (resource.data.clientId == request.auth.uid || isAdmin());
@@ -118,26 +182,30 @@ service cloud.firestore {
     
     match /exams/{examId} {
         allow read: if isSignedIn();
-        allow write: if isAdmin() && isValidId(examId);
+        allow write: if (isAdmin() || isRN()) && isValidId(examId);
         
         match /assessments/{assessmentId} {
-            allow get: if isSignedIn() && isValidId(examId) && isValidId(assessmentId) && (resource.data.studentId == request.auth.uid || isAdmin());
-            allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+            allow get: if isSignedIn() && isValidId(examId) && isValidId(assessmentId) && (resource.data.studentId == request.auth.uid || isAdmin() || isRN());
+            allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isAdmin() || isRN());
             allow create: if isSignedIn() && isValidId(examId) && isValidId(assessmentId) && incoming().studentId == request.auth.uid;
             allow update: if isAdmin() && isValidId(examId) && isValidId(assessmentId);
         }
     }
 
     match /assessments/{assessmentId} {
-        allow get: if isSignedIn() && isValidId(assessmentId) && (resource.data.studentId == request.auth.uid || isAdmin());
-        allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+        allow get: if isSignedIn() && isValidId(assessmentId) && (resource.data.studentId == request.auth.uid || isAdmin() || isRN());
+        allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isAdmin() || isRN());
         allow create: if isSignedIn() && isValidId(assessmentId) && incoming().studentId == request.auth.uid;
         allow update, delete: if isAdmin() && isValidId(assessmentId);
     }
 
     match /clients/{clientId} {
         allow read: if isAdmin() || isRN() || (isSignedIn() && (resource.data.uid == request.auth.uid || resource.data.assignedCaregiverId == request.auth.uid));
-        allow write: if isAdmin() && isValidId(clientId);
+        allow create, delete: if isAdmin() && isValidId(clientId);
+        allow update: if isSignedIn() && isValidId(clientId) && (
+            isAdmin() ||
+            (isRN() && incoming().diff(existing()).affectedKeys().hasOnly(['routineTasks', 'careNotes', 'updatedAt', 'updatedBy']))
+        );
     }
 
     match /assets/{assetId} {
@@ -151,13 +219,16 @@ service cloud.firestore {
     }
 
     match /templates/{templateId} {
-        allow read: if isAdmin();
-        allow write: if isAdmin() && isValidId(templateId);
+        allow read: if isAdmin() || isRN();
+        allow write: if (isAdmin() || isRN()) && isValidId(templateId);
     }
 
     match /cms/{contentId} {
         allow read: if true;
-        allow write: if isAdmin() && isValidId(contentId);
+        allow write: if isValidId(contentId) && (
+          isAdmin() ||
+          (isRN() && contentId in ['academy_sops', 'routine_templates'])
+        );
     }
 
     match /applications/{appId} {
@@ -168,16 +239,31 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
-        allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin() || isRN());
-        allow get: if isSignedIn() && isValidId(notificationId) && (resource.data.userId == request.auth.uid || isAdmin() || isRN());
-        allow create: if isSignedIn() && isValidId(notificationId);
+        allow list: if isSignedIn() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.audience in ['ALL_STAFF', 'ACTIVE_CAREGIVERS', 'RN_SUPERVISORS'] ||
+          isAdmin() || isRN()
+        );
+        allow get: if isSignedIn() && isValidId(notificationId) && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.audience in ['ALL_STAFF', 'ACTIVE_CAREGIVERS', 'RN_SUPERVISORS'] ||
+          isAdmin() || isRN()
+        );
+        allow create: if isSignedIn() && isValidId(notificationId) && (!('type' in incoming()) || incoming().type != 'EMERGENCY_BROADCAST' || isSuperAdmin());
         allow update: if isSignedIn() && isValidId(notificationId) && (resource.data.userId == request.auth.uid || isAdmin() || isRN());
         allow delete: if isAdmin() && isValidId(notificationId);
+
+        match /acknowledgments/{ackUserId} {
+            allow get: if isSignedIn() && isValidId(notificationId) && isValidId(ackUserId) && (isAdmin() || isRN() || request.auth.uid == ackUserId);
+            allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.userId == request.auth.uid);
+            allow create, update: if isSignedIn() && isValidId(notificationId) && isValidId(ackUserId) && request.auth.uid == ackUserId && incoming().userId == request.auth.uid;
+            allow delete: if isAdmin() && isValidId(notificationId) && isValidId(ackUserId);
+        }
     }
 
     match /audit_logs/{logId} {
-        allow read: if isAdmin();
-        allow create: if isAdmin() && isValidId(logId);
+        allow read: if isAdmin() || isRN();
+        allow create: if (isAdmin() || isRN() || isSignedIn()) && isValidId(logId);
     }
   }
 }

@@ -28,7 +28,6 @@ import RNDashboard from "./pages/rn/RNDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
 import LegalPage from "./pages/public/LegalPage";
-import StaffPortalPage from "./pages/staff/StaffPortalPage";
 import AiNavWidget from "./components/AiNavWidget";
 
 import { AUTO_USERS } from "./lib/autoUsers";
@@ -53,14 +52,16 @@ function ProtectedRoute({ user, role, children, isSuperReq = false }: { user: an
     return <Navigate to="/login" replace />;
   }
 
-  // If user is loaded but role mismatch
-  if (user && user.role !== role) {
+  // Super Admin has sovereign preview clearance across all staff and client views
+  const isUserSuper = user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" || user?.isSuper === true;
+
+  // If user is loaded but role mismatch (unless Super Admin previewing another portal)
+  if (user && user.role !== role && !isUserSuper) {
     if (role === "ADMIN") return <Navigate to={isSuperReq ? "/superadmin" : "/admin"} replace />;
     return <Navigate to="/login" replace />;
   }
 
   // If superadmin role is required but user email/flag does not verify Sovereign privilege
-  const isUserSuper = user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" || user?.isSuper === true;
   if (isSuperReq && !isUserSuper) {
     return <Navigate to="/superadmin" replace />;
   }
@@ -136,6 +137,20 @@ export default function App() {
           
           if (userDoc.exists()) {
             const data = userDoc.data();
+            const autoDefaults = normEmail ? AUTO_USERS[normEmail] : undefined;
+            const mergedData = autoDefaults
+              ? {
+                  ...autoDefaults,
+                  ...data,
+                  fullName:
+                    !data.fullName ||
+                    data.fullName === "Standard Caregiver (Test)" ||
+                    data.fullName === "RN Supervisor (Test)"
+                      ? autoDefaults.fullName
+                      : data.fullName,
+                }
+              : data;
+
             if (normEmail === 'princewill.iwuoha@gmail.com') {
               const needsUpdate = data.role !== 'ADMIN' || data.isSuper !== true;
               if (needsUpdate) {
@@ -146,7 +161,7 @@ export default function App() {
                   console.warn("Could not auto-sync superadmin role in Firestore:", updateErr);
                 }
               }
-              setUser({ ...firebaseUser, ...data, role: 'ADMIN', isSuper: true });
+              setUser({ ...firebaseUser, ...mergedData, role: 'ADMIN', isSuper: true });
             } else if (normEmail === 'coordinator@vacs.test' && data.role !== 'ADMIN') {
               try {
                 const { updateDoc } = await import("firebase/firestore");
@@ -154,9 +169,9 @@ export default function App() {
               } catch (updateErr) {
                 console.warn("Could not auto-sync coordinator role in Firestore:", updateErr);
               }
-              setUser({ ...firebaseUser, ...data, role: 'ADMIN' });
+              setUser({ ...firebaseUser, ...mergedData, role: 'ADMIN' });
             } else {
-              setUser({ ...firebaseUser, ...data });
+              setUser({ ...firebaseUser, ...mergedData });
             }
           } else {
             if (normEmail && AUTO_USERS[normEmail]) {
@@ -340,8 +355,28 @@ export default function App() {
         <Route path="/terms" element={<LegalPage mode="terms" />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/staff-login" element={<LoginPage allowedRole={["RN", "CAREGIVER", "ADMIN"]} />} />
-        <Route path="/staff-portal" element={<StaffPortalPage />} />
-        <Route path="/staff-interface" element={<StaffPortalPage />} />
+        <Route
+          path="/staff-portal"
+          element={
+            <Navigate
+              to={
+                !user
+                  ? "/staff-login"
+                  : user.isSuper || user.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com"
+                  ? "/superadmin"
+                  : user.role === "ADMIN"
+                  ? "/admin"
+                  : user.role === "RN"
+                  ? "/rn"
+                  : user.role === "CLIENT"
+                  ? "/client"
+                  : "/caregiver"
+              }
+              replace
+            />
+          }
+        />
+        <Route path="/staff-interface" element={<Navigate to="/staff-portal" replace />} />
         <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} />} />
         <Route path="/register/:role" element={<RegistrationPage />} />
         

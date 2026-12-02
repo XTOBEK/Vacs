@@ -31,6 +31,11 @@ import { cn } from "../../lib/utils";
 import { db, auth, handleFirestoreError, OperationType } from "../../lib/firebase";
 import { doc, getDoc, onSnapshot, updateDoc, setDoc, collection, query, where, addDoc } from "firebase/firestore";
 import SecuritySettings from "../../components/dashboard/SecuritySettings";
+import {
+  formatWatDateTime,
+  formatWatScheduleRange,
+  formatWatTime,
+} from "../../lib/nigeriaTime";
 
 function ClientSupport({ client }: { client: any }) {
   const [messages, setMessages] = useState([
@@ -191,7 +196,7 @@ function ClientCareLogs() {
       const text = [
         `VACS CARE VISIT REPORT`,
         `Visit ID: ${shift.id}`,
-        `Date: ${shift.date || "N/A"} (${shift.startTime || "08:00"} - ${shift.endTime || "16:00"})`,
+        `Date: ${shift.date || "N/A"} (${formatWatScheduleRange(shift.startTime || "08:00", shift.endTime || "16:00")})`,
         `Caregiver: ${shift.caregiverName || "Assigned Caregiver"}`,
         `Status: ${shift.status || "SCHEDULED"}`,
         `Nurse Review: ${shift.rnAudited ? `Verified by ${shift.rnReviewedBy || "RN Supervisor"}` : "Pending Nurse Review"}`
@@ -276,7 +281,7 @@ function ClientSchedule() {
                <div key={s.id} className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex items-center justify-between gap-4">
                   <div>
                      <p className="text-lg font-black text-slate-900">{s.date || "Scheduled Visit"}</p>
-                     <p className="text-xs font-bold text-slate-500 mt-1">{s.startTime || "08:00"} – {s.endTime || "16:00"}</p>
+                     <p className="text-xs font-bold text-slate-500 mt-1">{formatWatScheduleRange(s.startTime || "08:00", s.endTime || "16:00")}</p>
                      <p className="text-[10px] font-black uppercase tracking-widest text-blue-600 mt-2">
                         Caregiver: {s.caregiverName || "Assigned Specialist"}
                      </p>
@@ -828,7 +833,7 @@ function ClientOverview({ client, wallet }: any) {
                 <div className="flex items-center gap-3 px-4 py-2 bg-slate-50 rounded-2xl border border-slate-100">
                    <Clock size={16} className="text-[#C5A069]" />
                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-900">
-                     {vitals.updatedAt ? new Date(vitals.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "LIVE SYNC"}
+                     {vitals.updatedAt ? formatWatTime(vitals.updatedAt, false) : "LIVE SYNC"}
                    </span>
                 </div>
              </div>
@@ -847,8 +852,8 @@ function ClientOverview({ client, wallet }: any) {
              <div className="relative z-10">
                 <h4 className="text-[10px] font-black text-[#C5A069] uppercase tracking-[0.3em] mb-8">Care Reminders</h4>
                 <div className="space-y-6">
-                   <ReminderItem time="16:00" text="Medication & Hydration Check" status="PENDING" />
-                   <ReminderItem time="18:30" text="Evening Wellness Summary" status="UPCOMING" />
+                   <ReminderItem time="04:00 PM WAT" text="Medication & Hydration Check" status="PENDING" />
+                   <ReminderItem time="06:30 PM WAT" text="Evening Wellness Summary" status="UPCOMING" />
                    <div className="pt-6 border-t border-white/10">
                       <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-4 italic">Supervising Nurse</p>
                       <div className="p-4 bg-white/5 rounded-2xl border border-white/10 text-xs text-white/80 italic leading-relaxed">
@@ -1044,7 +1049,7 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
                            <div>
                               <p className="text-xs font-bold text-slate-900 leading-relaxed">{n.message || n.text || n.title}</p>
                               <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-2">
-                                {n.createdAt ? new Date(n.createdAt).toLocaleString() : (n.time || "Recent")}
+                                {n.createdAt ? formatWatDateTime(n.createdAt) : (n.time || "Recent")}
                               </p>
                            </div>
                         </div>

@@ -51,6 +51,8 @@ import LMSManager from "./LMSManager";
 import FinancialManager from "./FinancialManager";
 import CeoTodoList from "../../components/admin/CeoTodoList";
 import { logAudit } from "../../lib/audit";
+import OnboardingModal from "../../components/care/OnboardingModal";
+import { formatWatDateTime } from "../../lib/nigeriaTime";
 
 const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
   <div className="flex flex-col items-center justify-center p-20 text-center space-y-6">
@@ -1453,6 +1455,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   const [newStaffEmail, setNewStaffEmail] = useState("");
   const [newStaffName, setNewStaffName] = useState("");
   const [staffMsg, setStaffMsg] = useState<string | null>(null);
+  const [editingOnboarding, setEditingOnboarding] = useState<any | null>(null);
 
   if (!user) {
     return (
@@ -1531,13 +1534,13 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   };
 
   const handleDeactivateStaff = async (staffId: string) => {
-    if (!confirm("Are you sure you want to deactivate this caregiver?")) return;
     try {
       await updateDoc(doc(db, "users", staffId), {
         verificationStatus: "BLOCKED",
       });
       logAudit(user?.email || "unknown", "STAFF_RECORD_DEACTIVATED", `Deactivated caregiver ${staffId}`, branchId);
-      alert("Caregiver deactivated.");
+      setStaffMsg("Caregiver deactivated.");
+      setTimeout(() => setStaffMsg(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${staffId}`);
     }
@@ -1549,7 +1552,8 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   ) => {
     try {
       await updateDoc(doc(db, "users", staffId), { supervisorId });
-      alert("Supervisor assigned successfully.");
+      setStaffMsg("Supervisor assigned successfully.");
+      setTimeout(() => setStaffMsg(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${staffId}`);
     }
@@ -1561,7 +1565,8 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   ) => {
     try {
       await updateDoc(doc(db, "users", staffId), { verificationStatus });
-      alert("Verification status updated.");
+      setStaffMsg("Verification status updated.");
+      setTimeout(() => setStaffMsg(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${staffId}`);
     }
@@ -1580,44 +1585,33 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
         updateData.status = "locked_pending_review";
       }
       await updateDoc(doc(db, "users", staffId), updateData);
-      alert(`Compliance strikes adjusted to ${newStrikes}.`);
+      setStaffMsg(`Quality notices adjusted to ${newStrikes}.`);
+      setTimeout(() => setStaffMsg(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${staffId}`);
     }
   };
 
   const handleTerminateUser = async (staffId: string) => {
-    if (
-      !confirm(
-        "CRITICAL: Permanently set this user to TERMINATED? Access will be revoked but record persists for audit.",
-      )
-    )
-      return;
     try {
       await updateDoc(doc(db, "users", staffId), {
         verificationStatus: "TERMINATED",
         status: "permanently_terminated",
         terminatedAt: new Date(),
       });
-      alert("User permanently terminated from VACS network.");
+      setStaffMsg("User status updated to TERMINATED.");
+      setTimeout(() => setStaffMsg(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${staffId}`);
     }
   };
 
   const handleDeleteStaff = async (staffId: string) => {
-    if (
-      !confirm(
-        "DANGER: This will permanently DELETE the user record from the database. This cannot be undone. Proceed?",
-      )
-    )
-      return;
     try {
-      // Note: In a real app we'd also delete the Auth user, but that requires Admin SDK.
-      // For this applet, we handle Firestore deletion and use the login block logic.
       const { deleteDoc } = await import("firebase/firestore");
       await deleteDoc(doc(db, "users", staffId));
-      alert("User record purged from registry.");
+      setStaffMsg("User record removed from registry.");
+      setTimeout(() => setStaffMsg(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `users/${staffId}`);
     }
@@ -1740,12 +1734,25 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
                   onUpdateStatus={handleUpdateVerificationStatus}
                   onDeactivate={handleDeactivateStaff}
                   onDelete={handleDeleteStaff}
+                  onEditOnboarding={() => setEditingOnboarding(agent)}
                 />
               ))
             )}
           </tbody>
         </table>
       </div>
+
+      {editingOnboarding && (
+        <OnboardingModal
+          caregiver={editingOnboarding}
+          editorUser={user}
+          onClose={() => setEditingOnboarding(null)}
+          onSaved={(msg) => {
+            setStaffMsg(msg);
+            setTimeout(() => setStaffMsg(null), 4000);
+          }}
+        />
+      )}
 
       {/* Care Quality Monitoring */}
       <div className="mt-12 bg-white border border-slate-200 rounded-[3rem] overflow-hidden shadow-2xl relative">
@@ -1925,6 +1932,7 @@ function StaffRow({
   onUpdateStatus,
   onDeactivate,
   onDelete,
+  onEditOnboarding,
 }: any) {
   const fullName = agent.fullName || agent.full_name || "Unknown Agent";
   const initials = fullName
@@ -2017,6 +2025,8 @@ function StaffRow({
           <Button
             variant="ghost"
             size="sm"
+            onClick={onEditOnboarding}
+            title="Edit Onboarding & Guarantors"
             className="h-8 w-8 p-0 rounded-lg hover:bg-white hover:text-blue-600"
           >
             <Edit size={14} />
@@ -3016,7 +3026,7 @@ function AuditLogsViewer({ isSuper }: { isSuper: boolean }) {
               ) : (
                 logs.map((log) => {
                   const dateStr = log.timestamp?.seconds
-                    ? new Date(log.timestamp.seconds * 1000).toLocaleString("en-GB")
+                    ? formatWatDateTime(log.timestamp.seconds * 1000)
                     : "STAMP_PENDING";
                   return (
                     <tr key={log.id} className="hover:bg-slate-50 transition-colors">

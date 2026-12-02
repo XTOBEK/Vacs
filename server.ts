@@ -165,13 +165,593 @@ async function startServer() {
       score INTEGER,
       PRIMARY KEY(user_id, module_id)
     );
+
+    CREATE TABLE IF NOT EXISTS client_shift_locks (
+      client_id TEXT PRIMARY KEY,
+      client_name TEXT NOT NULL,
+      active_staff_id TEXT NOT NULL,
+      active_staff_name TEXT NOT NULL,
+      active_staff_rank TEXT NOT NULL,
+      shift_id TEXT NOT NULL,
+      clock_in_time_iso TEXT NOT NULL,
+      clock_in_time_wat TEXT NOT NULL,
+      sign_out_time_iso TEXT,
+      sign_out_time_wat TEXT,
+      handover_submitted INTEGER DEFAULT 0,
+      handover_id TEXT,
+      shift_status TEXT NOT NULL, -- 'ACTIVE' | 'HANDOVER_PENDING' | 'COMPLETED'
+      force_released_by TEXT,
+      force_release_reason TEXT,
+      updated_at_iso TEXT NOT NULL,
+      updated_at_wat TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS shift_lock_audits (
+      id TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL,
+      client_name TEXT NOT NULL,
+      action TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
+      reason TEXT,
+      timestamp_iso TEXT NOT NULL,
+      timestamp_wat TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS app_flags (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
   `);
+
+  const formatServerWatTime = (epochMs: number, includeSeconds = true): string => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Lagos",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: includeSeconds ? "2-digit" : undefined,
+      hour12: true,
+    }).formatToParts(new Date(epochMs));
+    const getP = (t: string) => parts.find((p) => p.type === t)?.value || "";
+    const hh = getP("hour").padStart(2, "0");
+    const mm = getP("minute").padStart(2, "0");
+    const ss = getP("second").padStart(2, "0");
+    const period = (getP("dayPeriod") || "AM").toUpperCase();
+    return includeSeconds
+      ? `${hh}:${mm}:${ss} ${period} WAT`
+      : `${hh}:${mm} ${period} WAT`;
+  };
+
+  const formatServerWatDateTime = (epochMs: number): string => {
+    const dateStr = new Intl.DateTimeFormat("en-NG", {
+      timeZone: "Africa/Lagos",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(new Date(epochMs));
+    return `${dateStr}, ${formatServerWatTime(epochMs, true)}`;
+  };
+
+  const mapLockRow = (row: any) =>
+    row
+      ? {
+          clientId: row.client_id,
+          clientName: row.client_name,
+          activeStaffId: row.active_staff_id,
+          activeStaffName: row.active_staff_name,
+          activeStaffRank: row.active_staff_rank,
+          shiftId: row.shift_id,
+          clockInTimeIso: row.clock_in_time_iso,
+          clockInTimeWAT: row.clock_in_time_wat,
+          signOutTimeIso: row.sign_out_time_iso || null,
+          signOutTimeWAT: row.sign_out_time_wat || null,
+          handoverSubmitted: Boolean(row.handover_submitted),
+          handoverId: row.handover_id || null,
+          shiftStatus: row.shift_status,
+          forceReleasedBy: row.force_released_by || null,
+          forceReleaseReason: row.force_release_reason || null,
+          updatedAtIso: row.updated_at_iso,
+          updatedAtWat: row.updated_at_wat,
+        }
+      : null;
+
+  const mapAuditRow = (row: any) => ({
+    id: row.id,
+    clientId: row.client_id,
+    clientName: row.client_name,
+    action: row.action,
+    actorId: row.actor_id,
+    actorName: row.actor_name,
+    actorRole: row.actor_role,
+    reason: row.reason || undefined,
+    timestampIso: row.timestamp_iso,
+    timestampWat: row.timestamp_wat,
+  });
+
+  const seedDemoActiveLockIfNeeded = (force = false) => {
+    const flag = db
+      .prepare("SELECT value FROM app_flags WHERE key = 'demo_lock_seeded_v1'")
+      .get() as { value: string } | undefined;
+    if (flag && !force) return;
+
+    const existing = db
+      .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+      .get("VAC-CL-112");
+    if (existing && !force) {
+      db.prepare("INSERT OR REPLACE INTO app_flags (key, value) VALUES (?, ?)")
+        .run("demo_lock_seeded_v1", "1");
+      return;
+    }
+
+    const nowMs = Date.now();
+    // Caregiver A clocked in 7h 56m ago so timer is actively running near shift completion
+    const clockInMs = nowMs - (7 * 60 + 56) * 60 * 1000;
+    const clockInIso = new Date(clockInMs).toISOString();
+    const clockInWat = formatServerWatTime(clockInMs, false);
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatTime(nowMs, false);
+    const lagos = new Date(nowMs + 3600_000);
+    const dateKey = `${lagos.getUTCFullYear()}-${String(lagos.getUTCMonth() + 1).padStart(2, "0")}-${String(lagos.getUTCDate()).padStart(2, "0")}`;
+
+    db.prepare(`
+      INSERT OR REPLACE INTO client_shift_locks (
+        client_id, client_name, active_staff_id, active_staff_name, active_staff_rank,
+        shift_id, clock_in_time_iso, clock_in_time_wat, sign_out_time_iso, sign_out_time_wat,
+        handover_submitted, handover_id, shift_status, force_released_by, force_release_reason,
+        updated_at_iso, updated_at_wat
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, NULL, 'ACTIVE', NULL, NULL, ?, ?)
+    `).run(
+      "VAC-CL-112",
+      "Mrs. Adaeze Adebayo",
+      "caregiver-a-amaka",
+      "Amaka Okafor",
+      "Senior Care Assistant (SCA)",
+      `SHIFT-OWR-${dateKey}-01`,
+      clockInIso,
+      clockInWat,
+      nowIso,
+      nowWat
+    );
+
+    db.prepare(`
+      INSERT OR REPLACE INTO shift_lock_audits (
+        id, client_id, client_name, action, actor_id, actor_name, actor_role, reason, timestamp_iso, timestamp_wat
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      `LOCK-AUD-SEED-01`,
+      "VAC-CL-112",
+      "Mrs. Adaeze Adebayo",
+      "CLOCK_IN_LOCK_ACQUIRED",
+      "caregiver-a-amaka",
+      "Amaka Okafor",
+      "CAREGIVER",
+      "Caregiver A active visit lock initialized for Mrs. Adaeze Adebayo.",
+      clockInIso,
+      clockInWat
+    );
+
+    db.prepare("INSERT OR REPLACE INTO app_flags (key, value) VALUES (?, ?)")
+      .run("demo_lock_seeded_v1", "1");
+  };
+
+  seedDemoActiveLockIfNeeded(false);
 
   app.use(express.json());
 
   // API Routes
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
+  });
+
+  app.get("/api/wat-time", (req, res) => {
+    const now = Date.now();
+    res.json({
+      serverEpochMs: now,
+      isoUtc: new Date(now).toISOString(),
+      timezone: "Africa/Lagos",
+      offset: "UTC+1",
+      watFormatted: formatServerWatDateTime(now),
+      watTime12h: formatServerWatTime(now, true),
+    });
+  });
+
+  // =========================================================================
+  // ATOMIC CLIENT SHIFT LOCKS (SINGLE-STAFF-PER-CLIENT & MANDATORY SIGN-OUT)
+  // =========================================================================
+  app.get("/api/shift-locks", (req, res) => {
+    const locks = db
+      .prepare("SELECT * FROM client_shift_locks ORDER BY updated_at_iso DESC")
+      .all()
+      .map(mapLockRow);
+    const audits = db
+      .prepare("SELECT * FROM shift_lock_audits ORDER BY timestamp_iso DESC LIMIT 30")
+      .all()
+      .map(mapAuditRow);
+    res.json({ locks, audits });
+  });
+
+  app.post("/api/shift-locks/clock-in", (req, res) => {
+    const {
+      clientId,
+      clientName,
+      staffId,
+      staffName,
+      staffRank,
+      shiftId,
+    } = req.body || {};
+
+    if (!clientId || !staffId || !staffName) {
+      return res.status(400).json({
+        error: "INVALID_PAYLOAD",
+        message: "clientId, staffId, and staffName are required for atomic clock-in.",
+      });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatTime(nowMs, false);
+    const cleanClientName = String(clientName || "Assigned Client");
+    const cleanStaffRank = String(staffRank || "Home Care Assistant (HCA)");
+
+    const txResult = db.transaction(() => {
+      const existing = db
+        .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+        .get(String(clientId)) as any;
+
+      if (
+        existing &&
+        (existing.shift_status === "ACTIVE" || existing.shift_status === "HANDOVER_PENDING") &&
+        existing.active_staff_id !== String(staffId)
+      ) {
+        const mappedConflict = mapLockRow(existing);
+        const blockMessage = `Clock-In Blocked: ${existing.active_staff_name} (${existing.active_staff_rank}) is currently clocked in for ${existing.client_name} since ${existing.clock_in_time_wat}. They must complete Sign-Out & Shift Handover before you can clock in.`;
+
+        db.prepare(`
+          INSERT INTO shift_lock_audits (
+            id, client_id, client_name, action, actor_id, actor_name, actor_role, reason, timestamp_iso, timestamp_wat
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          `LOCK-AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          String(clientId),
+          existing.client_name,
+          "CLOCK_IN_BLOCKED_CONFLICT",
+          String(staffId),
+          String(staffName),
+          cleanStaffRank,
+          blockMessage,
+          nowIso,
+          nowWat
+        );
+
+        return { blocked: true, conflictLock: mappedConflict, message: blockMessage };
+      }
+
+      db.prepare(`
+        INSERT OR REPLACE INTO client_shift_locks (
+          client_id, client_name, active_staff_id, active_staff_name, active_staff_rank,
+          shift_id, clock_in_time_iso, clock_in_time_wat, sign_out_time_iso, sign_out_time_wat,
+          handover_submitted, handover_id, shift_status, force_released_by, force_release_reason,
+          updated_at_iso, updated_at_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, NULL, 'ACTIVE', NULL, NULL, ?, ?)
+      `).run(
+        String(clientId),
+        cleanClientName,
+        String(staffId),
+        String(staffName),
+        cleanStaffRank,
+        String(shiftId || `SHIFT-${Date.now()}`),
+        nowIso,
+        nowWat,
+        nowIso,
+        nowWat
+      );
+
+      db.prepare(`
+        INSERT INTO shift_lock_audits (
+          id, client_id, client_name, action, actor_id, actor_name, actor_role, reason, timestamp_iso, timestamp_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `LOCK-AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        String(clientId),
+        cleanClientName,
+        "CLOCK_IN_LOCK_ACQUIRED",
+        String(staffId),
+        String(staffName),
+        cleanStaffRank,
+        `Atomic client lock acquired at ${nowWat}.`,
+        nowIso,
+        nowWat
+      );
+
+      const saved = db
+        .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+        .get(String(clientId));
+      return { blocked: false, lock: mapLockRow(saved) };
+    })();
+
+    if (txResult.blocked) {
+      return res.status(409).json({
+        error: "CLOCK_IN_BLOCKED",
+        conflictLock: txResult.conflictLock,
+        message: txResult.message,
+      });
+    }
+
+    res.json({ success: true, lock: txResult.lock });
+  });
+
+  app.post("/api/shift-locks/clock-out", (req, res) => {
+    const { clientId, clientName, staffId, staffName, staffRank, shiftId } = req.body || {};
+    if (!clientId || !staffId) {
+      return res.status(400).json({ error: "clientId and staffId are required." });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatTime(nowMs, false);
+
+    const txResult = db.transaction(() => {
+      const existing = db
+        .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+        .get(String(clientId)) as any;
+
+      if (
+        existing &&
+        (existing.shift_status === "ACTIVE" || existing.shift_status === "HANDOVER_PENDING") &&
+        existing.active_staff_id !== String(staffId)
+      ) {
+        return {
+          conflict: true,
+          message: `Cannot sign out: ${existing.active_staff_name} holds the active lock for ${existing.client_name}.`,
+        };
+      }
+
+      if (existing) {
+        db.prepare(`
+          UPDATE client_shift_locks
+          SET shift_status = 'HANDOVER_PENDING',
+              sign_out_time_iso = ?,
+              sign_out_time_wat = ?,
+              updated_at_iso = ?,
+              updated_at_wat = ?
+          WHERE client_id = ?
+        `).run(nowIso, nowWat, nowIso, nowWat, String(clientId));
+      } else {
+        db.prepare(`
+          INSERT INTO client_shift_locks (
+            client_id, client_name, active_staff_id, active_staff_name, active_staff_rank,
+            shift_id, clock_in_time_iso, clock_in_time_wat, sign_out_time_iso, sign_out_time_wat,
+            handover_submitted, handover_id, shift_status, updated_at_iso, updated_at_wat
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, 'HANDOVER_PENDING', ?, ?)
+        `).run(
+          String(clientId),
+          String(clientName || "Assigned Client"),
+          String(staffId),
+          String(staffName || "Caregiver"),
+          String(staffRank || "Home Care Assistant (HCA)"),
+          String(shiftId || `SHIFT-${Date.now()}`),
+          nowIso,
+          nowWat,
+          nowIso,
+          nowWat,
+          nowIso,
+          nowWat
+        );
+      }
+
+      db.prepare(`
+        INSERT INTO shift_lock_audits (
+          id, client_id, client_name, action, actor_id, actor_name, actor_role, reason, timestamp_iso, timestamp_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `LOCK-AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        String(clientId),
+        String(existing?.client_name || clientName || "Assigned Client"),
+        "SIGN_OUT_PENDING_HANDOVER",
+        String(staffId),
+        String(staffName || existing?.active_staff_name || "Caregiver"),
+        String(staffRank || existing?.active_staff_rank || "CAREGIVER"),
+        `Signed out at ${nowWat}; lock remains held until Shift Handover submission.`,
+        nowIso,
+        nowWat
+      );
+
+      const saved = db
+        .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+        .get(String(clientId));
+      return { conflict: false, lock: mapLockRow(saved) };
+    })();
+
+    if (txResult.conflict) {
+      return res.status(409).json({ error: "LOCK_OWNERSHIP_CONFLICT", message: txResult.message });
+    }
+
+    res.json({ success: true, lock: txResult.lock });
+  });
+
+  app.post("/api/shift-locks/handover-release", (req, res) => {
+    const { clientId, clientName, staffId, staffName, staffRank, handoverId } = req.body || {};
+    if (!clientId || !staffId) {
+      return res.status(400).json({ error: "clientId and staffId are required." });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatTime(nowMs, false);
+
+    const txResult = db.transaction(() => {
+      const existing = db
+        .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+        .get(String(clientId)) as any;
+
+      if (
+        existing &&
+        (existing.shift_status === "ACTIVE" || existing.shift_status === "HANDOVER_PENDING") &&
+        existing.active_staff_id !== String(staffId)
+      ) {
+        return {
+          conflict: true,
+          message: `Only ${existing.active_staff_name} or an RN Supervisor / Super Admin can release the lock for ${existing.client_name}.`,
+        };
+      }
+
+      if (existing) {
+        db.prepare(`
+          UPDATE client_shift_locks
+          SET shift_status = 'COMPLETED',
+              sign_out_time_iso = COALESCE(sign_out_time_iso, ?),
+              sign_out_time_wat = COALESCE(sign_out_time_wat, ?),
+              handover_submitted = 1,
+              handover_id = ?,
+              updated_at_iso = ?,
+              updated_at_wat = ?
+          WHERE client_id = ?
+        `).run(nowIso, nowWat, String(handoverId || `HO-${Date.now()}`), nowIso, nowWat, String(clientId));
+      } else {
+        db.prepare(`
+          INSERT INTO client_shift_locks (
+            client_id, client_name, active_staff_id, active_staff_name, active_staff_rank,
+            shift_id, clock_in_time_iso, clock_in_time_wat, sign_out_time_iso, sign_out_time_wat,
+            handover_submitted, handover_id, shift_status, updated_at_iso, updated_at_wat
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'COMPLETED', ?, ?)
+        `).run(
+          String(clientId),
+          String(clientName || "Assigned Client"),
+          String(staffId),
+          String(staffName || "Caregiver"),
+          String(staffRank || "CAREGIVER"),
+          `SHIFT-${Date.now()}`,
+          nowIso,
+          nowWat,
+          nowIso,
+          nowWat,
+          String(handoverId || `HO-${Date.now()}`),
+          nowIso,
+          nowWat
+        );
+      }
+
+      db.prepare(`
+        INSERT INTO shift_lock_audits (
+          id, client_id, client_name, action, actor_id, actor_name, actor_role, reason, timestamp_iso, timestamp_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `LOCK-AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        String(clientId),
+        String(existing?.client_name || clientName || "Assigned Client"),
+        "HANDOVER_LOCK_RELEASED",
+        String(staffId),
+        String(staffName || existing?.active_staff_name || "Caregiver"),
+        String(staffRank || existing?.active_staff_rank || "CAREGIVER"),
+        `Shift Handover submitted & lock released at ${nowWat}.`,
+        nowIso,
+        nowWat
+      );
+
+      const saved = db
+        .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+        .get(String(clientId));
+      return { conflict: false, lock: mapLockRow(saved) };
+    })();
+
+    if (txResult.conflict) {
+      return res.status(409).json({ error: "LOCK_RELEASE_BLOCKED", message: txResult.message });
+    }
+
+    res.json({ success: true, lock: txResult.lock });
+  });
+
+  app.post("/api/shift-locks/force-release", (req, res) => {
+    const { clientId, reviewerId, reviewerName, reviewerRole, reason } = req.body || {};
+    const cleanReason = String(reason || "").trim();
+    const upperRole = String(reviewerRole || "").toUpperCase();
+
+    if (!["RN", "SUPERADMIN", "ADMIN"].includes(upperRole)) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only RN Supervisors or Super Admins can authorize a Force-Release Override.",
+      });
+    }
+    if (!clientId || cleanReason.length < 6) {
+      return res.status(400).json({
+        error: "AUDIT_REASON_REQUIRED",
+        message: "A clear audit reason (minimum 6 characters) is required to force-release a client lock.",
+      });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatTime(nowMs, false);
+
+    const releasedLock = db.transaction(() => {
+      const existing = db
+        .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+        .get(String(clientId)) as any;
+
+      if (!existing) return null;
+
+      db.prepare(`
+        UPDATE client_shift_locks
+        SET shift_status = 'COMPLETED',
+            sign_out_time_iso = ?,
+            sign_out_time_wat = ?,
+            force_released_by = ?,
+            force_release_reason = ?,
+            updated_at_iso = ?,
+            updated_at_wat = ?
+        WHERE client_id = ?
+      `).run(
+        nowIso,
+        nowWat,
+        `${String(reviewerName || upperRole)} (${upperRole})`,
+        cleanReason,
+        nowIso,
+        nowWat,
+        String(clientId)
+      );
+
+      db.prepare(`
+        INSERT INTO shift_lock_audits (
+          id, client_id, client_name, action, actor_id, actor_name, actor_role, reason, timestamp_iso, timestamp_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `LOCK-AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        String(clientId),
+        existing.client_name,
+        "FORCE_RELEASE_OVERRIDE",
+        String(reviewerId || upperRole),
+        String(reviewerName || upperRole),
+        upperRole,
+        `Force-released ${existing.active_staff_name}'s lock at ${nowWat}. Reason: ${cleanReason}`,
+        nowIso,
+        nowWat
+      );
+
+      const updated = db
+        .prepare("SELECT * FROM client_shift_locks WHERE client_id = ?")
+        .get(String(clientId));
+      return mapLockRow(updated);
+    })();
+
+    if (!releasedLock) {
+      return res.status(404).json({ error: "LOCK_NOT_FOUND", message: "No active lock found for this client." });
+    }
+
+    res.json({ success: true, lock: releasedLock });
+  });
+
+  app.post("/api/shift-locks/reset-demo", (req, res) => {
+    seedDemoActiveLockIfNeeded(true);
+    const locks = db
+      .prepare("SELECT * FROM client_shift_locks ORDER BY updated_at_iso DESC")
+      .all()
+      .map(mapLockRow);
+    const audits = db
+      .prepare("SELECT * FROM shift_lock_audits ORDER BY timestamp_iso DESC LIMIT 30")
+      .all()
+      .map(mapAuditRow);
+    res.json({ success: true, locks, audits });
   });
 
   // Secure zero-cost 2FA Setup

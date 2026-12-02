@@ -1,0 +1,1715 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRightLeft,
+  CheckCircle2,
+  Clock,
+  Coffee,
+  Globe,
+  Lock,
+  Play,
+  ShieldAlert,
+  ShieldCheck,
+  Square,
+  UserCheck,
+} from "lucide-react";
+import { addDoc, collection, doc, setDoc, updateDoc } from "firebase/firestore";
+import { auth, db } from "../../lib/firebase";
+import { Button } from "../ui/Button";
+import { cn } from "../../lib/utils";
+import {
+  evaluateShiftTiming,
+  formatHmLabel,
+  formatHmsDuration,
+  formatWatScheduleRange,
+  formatWatTime,
+  getWatDateKey,
+  getWatNowIso,
+  getWatNowMs,
+  getWatSyncStatus,
+  subscribeWatSync,
+  syncNigeriaWorldTime,
+} from "../../lib/nigeriaTime";
+import { formatCaregiverRank } from "../../lib/autoUsers";
+import {
+  acquireClientShiftLockAtomic,
+  buildClockInBlockedBannerText,
+  getLocalShiftLockSnapshot,
+  markSignOutHandoverPendingAtomic,
+  refreshShiftLocksFromServer,
+  releaseLockViaHandoverAtomic,
+  subscribeShiftLocks,
+} from "../../lib/shiftLocks";
+import { CORE_ACTIVITIES, type ActivityCountsMap } from "./ActivityTracker";
+import { buildInitialSeedHandover } from "../../lib/mockData";
+import type {
+  ShiftBreakInterval,
+  ShiftHandoverRecord,
+} from "../../lib/vacsTypes";
+
+export function useNigeriaClock() {
+  const [watNowMs, setWatNowMs] = useState<number>(() => getWatNowMs());
+  const [syncInfo, setSyncInfo] = useState(() => getWatSyncStatus());
+
+  useEffect(() => {
+    syncNigeriaWorldTime();
+    const unsub = subscribeWatSync(() => setSyncInfo(getWatSyncStatus()));
+    const interval = setInterval(() => {
+      setWatNowMs(getWatNowMs());
+    }, 1000);
+    return () => {
+      unsub();
+      clearInterval(interval);
+    };
+  }, []);
+
+  return { watNowMs, syncInfo };
+}
+
+export function WatLiveClockBadge({ compact = false }: { compact?: boolean }) {
+  const { watNowMs, syncInfo } = useNigeriaClock();
+  const timeText = formatWatTime(watNowMs, !compact);
+
+  return (
+    <div
+      className={cn(
+        "inline-flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#1E293B] tabular-nums shrink-0",
+        compact ? "px-2.5 py-1.5 text-xs" : "px-3.5 py-2 text-xs sm:text-sm"
+      )}
+      title={`${syncInfo.label} · Timezone: Africa/Lagos (UTC+1)`}
+    >
+      <Globe size={14} className="text-[#0F4C5C] shrink-0" />
+      <span className="font-mono font-bold whitespace-nowrap">{timeText}</span>
+      {!compact && (
+        <span className="text-xs font-medium text-[#475569] hidden md:inline whitespace-nowrap">
+          · Africa/Lagos ({syncInfo.label})
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface ActiveShiftTimerPanelProps {
+  user: any;
+  activeShift: any;
+  assignedClient?: any;
+  shifts: any[];
+  onLocalShiftUpdate?: (updatedShift: any) => void;
+}
+
+export function ActiveShiftTimerPanel({
+  user,
+  activeShift,
+  assignedClient,
+  shifts,
+  onLocalShiftUpdate,
+}: ActiveShiftTimerPanelProps) {
+  const { watNowMs } = useNigeriaClock();
+  const [lockSnapshot, setLockSnapshot] = useState(() =>
+    getLocalShiftLockSnapshot()
+  );
+  const [selectedShiftId, setSelectedShiftId] = useState<string | null>(
+    activeShift?.id || null
+  );
+  const [geoFeedback, setGeoFeedback] = useState<string | null>(null);
+  const [lockConflictError, setLockConflictError] = useState<string | null>(null);
+  const [clockingIn, setClockingIn] = useState(false);
+  const [breakReason, setBreakReason] = useState("Short Rest / Hydration");
+  const [showEarlyWarning, setShowEarlyWarning] = useState(false);
+  const [earlyExitReason, setEarlyExitReason] = useState("");
+  const [earlyError, setEarlyError] = useState<string | null>(null);
+  const [overtimeReason, setOvertimeReason] = useState("");
+  const [overtimeSubmitted, setOvertimeSubmitted] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    refreshShiftLocksFromServer().then((snap) => setLockSnapshot(snap));
+    return subscribeShiftLocks(() => {
+      setLockSnapshot(getLocalShiftLockSnapshot());
+    });
+  }, []);
+
+  useEffect(() => {
+    setSelectedShiftId(activeShift?.id || null);
+    setLockConflictError(null);
+    setGeoFeedback(null);
+  }, [activeShift?.id, user?.uid]);
+
+  const displayedShift = useMemo(() => {
+    if (!selectedShiftId) return activeShift;
+    const match = shifts.find((s) => s.id === selectedShiftId);
+    if (!match) return activeShift;
+    if (activeShift && match.id === activeShift.id) return activeShift;
+    return match;
+  }, [selectedShiftId, shifts, activeShift]);
+
+  const currentStaffId = user?.isDemoPersona
+    ? user.uid
+    : auth.currentUser?.uid || user?.uid || "caregiver-a-amaka";
+  const currentStaffName =
+    user?.fullName || user?.full_name || auth.currentUser?.email || "Caregiver";
+  const currentStaffRank = formatCaregiverRank(user?.rank, user?.tier);
+
+  const targetClientId =
+    displayedShift?.clientId || assignedClient?.id || "VAC-CL-112";
+  const activeClientLock = lockSnapshot.locks[targetClientId] || null;
+  const conflictLock =
+    activeClientLock &&
+    (activeClientLock.shiftStatus === "ACTIVE" ||
+      activeClientLock.shiftStatus === "HANDOVER_PENDING") &&
+    activeClientLock.activeStaffId !== currentStaffId
+      ? activeClientLock
+      : null;
+  const isHandoverPendingForMe = Boolean(
+    activeClientLock &&
+      activeClientLock.shiftStatus === "HANDOVER_PENDING" &&
+      activeClientLock.activeStaffId === currentStaffId
+  );
+
+  const shiftStatus = isHandoverPendingForMe || displayedShift?.status === "HANDOVER_PENDING"
+    ? "HANDOVER_PENDING"
+    : displayedShift?.status === "ONGOING" ||
+      (activeClientLock?.shiftStatus === "ACTIVE" &&
+        activeClientLock.activeStaffId === currentStaffId)
+    ? "ONGOING"
+    : displayedShift?.status || "ASSIGNED";
+
+  const clockInIso =
+    displayedShift?.clockedInAt ||
+    (activeClientLock?.activeStaffId === currentStaffId
+      ? activeClientLock.clockInTimeIso
+      : undefined);
+  const timing = useMemo(
+    () => evaluateShiftTiming(displayedShift, watNowMs, clockInIso),
+    [displayedShift, watNowMs, clockInIso]
+  );
+
+  const clientLabel =
+    displayedShift?.clientName ||
+    assignedClient?.fullName ||
+    "Mrs. Adaeze Adebayo";
+  const clientArea =
+    displayedShift?.location ||
+    assignedClient?.address ||
+    "Ikenegbu Layout, Owerri";
+  const scheduleLabel = `${displayedShift?.date || getWatDateKey(watNowMs)} · ${formatWatScheduleRange(
+    displayedShift?.startTime || "08:00",
+    displayedShift?.endTime || "16:00"
+  )}`;
+
+  const persistShiftPatch = async (patch: Record<string, any>) => {
+    const updated = { ...(displayedShift || {}), ...patch };
+    if (onLocalShiftUpdate) onLocalShiftUpdate(updated);
+
+    if (displayedShift?.id && !displayedShift?.isDemoFallback) {
+      try {
+        await updateDoc(doc(db, "shifts", displayedShift.id), patch);
+      } catch {
+        // non-blocking for demo/offline fallback
+      }
+    }
+  };
+
+  const completeClockIn = async (lat: number, lng: number, source: string) => {
+    setLockConflictError(null);
+    const lockRes = await acquireClientShiftLockAtomic({
+      clientId: targetClientId,
+      clientName: clientLabel,
+      staffId: currentStaffId,
+      staffName: currentStaffName,
+      staffRank: currentStaffRank,
+      shiftId: displayedShift?.id || `SHIFT-${Date.now()}`,
+    });
+
+    if (!lockRes.ok || !("lock" in lockRes)) {
+      setLockConflictError(
+        "message" in lockRes
+          ? lockRes.message
+          : "Clock-In Blocked: another caregiver is currently active for this client."
+      );
+      setGeoFeedback(null);
+      setClockingIn(false);
+      return;
+    }
+
+    const acquiredLock = lockRes.lock;
+    const nowIso = acquiredLock.clockInTimeIso || getWatNowIso();
+    const nowWat = acquiredLock.clockInTimeWAT || formatWatTime(nowIso, false);
+
+    if (auth.currentUser?.uid && auth.currentUser.uid === currentStaffId) {
+      try {
+        await updateDoc(doc(db, "users", auth.currentUser.uid), {
+          uid: currentStaffId,
+          fullName: currentStaffName,
+          email: user?.email || auth.currentUser?.email,
+          role: user?.role || "CAREGIVER",
+          lastLocation: {
+            lat,
+            lng,
+            source,
+            timestamp: nowIso,
+            watTimestamp: nowWat,
+          },
+          shiftStatus: "ONGOING",
+          availabilityState: "On Active Visit",
+          lastClockIn: nowIso,
+        });
+      } catch {
+        // allow fallback demo continuation
+      }
+    }
+
+    await persistShiftPatch({
+      status: "ONGOING",
+      clockedInAt: nowIso,
+      clockedInAtWat: nowWat,
+      breakIntervals: displayedShift?.breakIntervals || [],
+      discrepancyFlag: false,
+    });
+
+    setGeoFeedback(null);
+    setActionNotice(`Clocked in at ${nowWat}. Client lock acquired and VACS timer started.`);
+    setTimeout(() => setActionNotice(null), 5000);
+    setClockingIn(false);
+  };
+
+  const handleClockIn = () => {
+    if (conflictLock) {
+      setLockConflictError(buildClockInBlockedBannerText(conflictLock));
+      return;
+    }
+    if (isHandoverPendingForMe || shiftStatus === "HANDOVER_PENDING") {
+      setLockConflictError(
+        "Complete and submit your Shift Handover below before starting another visit."
+      );
+      return;
+    }
+
+    setGeoFeedback(null);
+    setLockConflictError(null);
+    setClockingIn(true);
+    if (!navigator.geolocation) {
+      setGeoFeedback(
+        "Browser location is unavailable. Use Dispatch Relay Check-In to anchor your WAT clock-in."
+      );
+      setClockingIn(false);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        completeClockIn(
+          position.coords.latitude,
+          position.coords.longitude,
+          "GPS"
+        );
+      },
+      () => {
+        setGeoFeedback(
+          "Location access was blocked. Enable GPS or tap Dispatch Relay Check-In."
+        );
+        setClockingIn(false);
+      },
+      { timeout: 5000 }
+    );
+  };
+
+  const handleToggleBreak = async () => {
+    const nowIso = getWatNowIso();
+    const nowWat = formatWatTime(nowIso, true);
+    const existing: ShiftBreakInterval[] = Array.isArray(
+      activeShift?.breakIntervals
+    )
+      ? [...activeShift.breakIntervals]
+      : [];
+
+    if (timing.isOnBreak) {
+      const updated = existing.map((b) =>
+        !b.endedAtIso ? { ...b, endedAtIso: nowIso, endedAtWat: nowWat } : b
+      );
+      await persistShiftPatch({ breakIntervals: updated });
+      setActionNotice(`Break ended at ${nowWat}. Active shift timer resumed.`);
+    } else {
+      const nextBreak: ShiftBreakInterval = {
+        id: `BRK-${Date.now()}`,
+        startedAtIso: nowIso,
+        startedAtWat: nowWat,
+        reason: breakReason || "Rest / Hydration",
+      };
+      await persistShiftPatch({ breakIntervals: [...existing, nextBreak] });
+      setActionNotice(`Break started at ${nowWat}. Break minutes are excluded from active hours.`);
+    }
+    setTimeout(() => setActionNotice(null), 5000);
+  };
+
+  const finalizeClockOut = async (mode: "NORMAL" | "EARLY_AUTHORIZED" | "EARLY_DISCREPANCY") => {
+    const nowIso = getWatNowIso();
+    const nowWat = formatWatTime(nowIso, false);
+
+    // Close any open break interval
+    const closedBreaks: ShiftBreakInterval[] = (
+      Array.isArray(displayedShift?.breakIntervals) ? displayedShift.breakIntervals : []
+    ).map((b: ShiftBreakInterval) =>
+      !b.endedAtIso ? { ...b, endedAtIso: nowIso, endedAtWat: nowWat } : b
+    );
+
+    const pendingRes = await markSignOutHandoverPendingAtomic({
+      clientId: targetClientId,
+      clientName: clientLabel,
+      staffId: currentStaffId,
+      staffName: currentStaffName,
+      staffRank: currentStaffRank,
+      shiftId: displayedShift?.id || "SHIFT-OWR-ACTIVE",
+    });
+
+    if (!pendingRes.ok) {
+      setLockConflictError(
+        pendingRes.message || "Could not transition shift sign-out lock."
+      );
+      return;
+    }
+
+    const finalExitStatus =
+      mode === "EARLY_DISCREPANCY"
+        ? "INCOMPLETE_DISCREPANCY"
+        : mode === "EARLY_AUTHORIZED"
+        ? "COMPLETED_AUTHORIZED_EARLY"
+        : "COMPLETED";
+
+    if (auth.currentUser?.uid && auth.currentUser.uid === currentStaffId) {
+      try {
+        await updateDoc(doc(db, "users", auth.currentUser.uid), {
+          uid: currentStaffId,
+          fullName: currentStaffName,
+          email: user?.email || auth.currentUser?.email,
+          role: user?.role || "CAREGIVER",
+          shiftStatus: "HANDOVER_PENDING",
+          availabilityState: "Available / Between Visits",
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+
+    await persistShiftPatch({
+      status: "HANDOVER_PENDING",
+      pendingCompletionStatus: finalExitStatus,
+      completedAt: nowIso,
+      completedAtWat: nowWat,
+      signOutTimeWAT: nowWat,
+      breakIntervals: closedBreaks,
+      actualActiveMins: Math.floor(timing.activeElapsedMs / 60_000),
+      cappedPayableMins: timing.cappedPayableMins,
+      discrepancyFlag: mode === "EARLY_DISCREPANCY",
+      fullCreditBlocked: mode === "EARLY_DISCREPANCY",
+      earlyExitReason: mode === "EARLY_DISCREPANCY" ? earlyExitReason.trim() : undefined,
+      shortfallMins: mode === "EARLY_DISCREPANCY" ? timing.shortfallMins : 0,
+    });
+
+    if (mode === "EARLY_DISCREPANCY" && auth.currentUser?.uid) {
+      const msg = `${currentStaffName} clocked out ${timing.shortfallMins} mins early from ${clientLabel} at ${nowWat} without RN/Admin override. Full shift credit blocked pending review. Reason: ${earlyExitReason.trim()}`;
+      try {
+        await addDoc(collection(db, "notifications"), {
+          type: "EARLY_EXIT_DISCREPANCY",
+          severity: "HIGH",
+          title: `Incomplete Shift / Time Discrepancy: ${clientLabel}`,
+          message: msg,
+          text: msg,
+          caregiverId: currentStaffId,
+          shiftId: displayedShift?.id || null,
+          clientName: clientLabel,
+          branchId: user?.branchId || "owerri",
+          read: false,
+          resolved: false,
+          createdAt: nowIso,
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+
+    setShowEarlyWarning(false);
+    setEarlyExitReason("");
+    setEarlyError(null);
+    setActionNotice(
+      mode === "EARLY_DISCREPANCY"
+        ? `Early sign-out recorded at ${nowWat} (flagged for RN review). Submit Shift Handover below to complete sign-out and release the client lock.`
+        : `Signed out at ${nowWat} (${formatHmLabel(
+            timing.cappedPayableMins
+          )} active). Submit Shift Handover below to complete sign-out and release ${clientLabel}'s lock.`
+    );
+    setTimeout(() => setActionNotice(null), 7000);
+  };
+
+  const handleClockOutAttempt = () => {
+    setEarlyError(null);
+    if (timing.isEarlyExit && !timing.earlyReleaseApproved) {
+      setShowEarlyWarning(true);
+      return;
+    }
+    if (timing.isEarlyExit && timing.earlyReleaseApproved) {
+      finalizeClockOut("EARLY_AUTHORIZED");
+      return;
+    }
+    finalizeClockOut("NORMAL");
+  };
+
+  const handleConfirmDiscrepancyExit = () => {
+    if (earlyExitReason.trim().length < 6) {
+      setEarlyError("Please enter a clear reason (at least 6 characters) before logging an early exit.");
+      return;
+    }
+    finalizeClockOut("EARLY_DISCREPANCY");
+  };
+
+  const handleRequestOvertimeReview = async () => {
+    const reason = overtimeReason.trim() || "Extended client comfort handover support";
+    const nowIso = getWatNowIso();
+    const nowWat = formatWatTime(nowIso, true);
+    const caregiverName =
+      user?.fullName || user?.full_name || auth.currentUser?.email || "Caregiver";
+
+    await persistShiftPatch({
+      overtimeApproval: {
+        status: "PENDING_REVIEW",
+        requestedMins: timing.overtimeMins,
+        requestReason: reason,
+      },
+    });
+
+    if (auth.currentUser?.uid) {
+      const msg = `${caregiverName} requested RN/Admin overtime review (+${timing.overtimeMins} mins past scheduled WAT end) for ${clientLabel} at ${nowWat}. Reason: ${reason}`;
+      try {
+        await addDoc(collection(db, "notifications"), {
+          type: "OVERTIME_REVIEW_REQUEST",
+          severity: "MEDIUM",
+          title: `Overtime Review Requested: ${clientLabel}`,
+          message: msg,
+          text: msg,
+          caregiverId: auth.currentUser.uid,
+          shiftId: activeShift?.id || null,
+          clientName: clientLabel,
+          branchId: user?.branchId || "owerri",
+          read: false,
+          resolved: false,
+          createdAt: nowIso,
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+
+    setOvertimeSubmitted(true);
+    setActionNotice(
+      `Overtime review request (+${timing.overtimeMins}m) sent to RN Supervisor. Extra hours remain non-billable unless approved.`
+    );
+    setTimeout(() => setActionNotice(null), 6000);
+  };
+
+  const statusBadge = useMemo(() => {
+    if (conflictLock) {
+      return {
+        label: "Occupied — Active Caregiver on Duty",
+        cls: "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]",
+      };
+    }
+    if (shiftStatus === "HANDOVER_PENDING") {
+      return {
+        label: "Sign-Out Pending Handover",
+        cls: "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]",
+      };
+    }
+    if (shiftStatus === "INCOMPLETE_DISCREPANCY") {
+      return {
+        label: "Incomplete Shift / Time Discrepancy",
+        cls: "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]",
+      };
+    }
+    if (shiftStatus === "ONGOING" && timing.isWindowReached) {
+      return {
+        label: "Shift Window Reached — Handover / Clock-Out Required",
+        cls: "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]",
+      };
+    }
+    if (shiftStatus === "ONGOING" && timing.isOnBreak) {
+      return {
+        label: "On Approved Break (Paused)",
+        cls: "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]",
+      };
+    }
+    if (shiftStatus === "ONGOING") {
+      return {
+        label: `Active Shift · Elapsed ${formatHmsDuration(timing.activeElapsedMs)}`,
+        cls: "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]",
+      };
+    }
+    if (shiftStatus === "COMPLETED" || shiftStatus === "COMPLETED_AUTHORIZED_EARLY") {
+      return {
+        label: "Shift Completed (WAT Verified)",
+        cls: "bg-slate-100 text-[#475569] border-[#E2E8F0]",
+      };
+    }
+    return {
+      label: "Scheduled · Ready for WAT Clock-In",
+      cls: "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]",
+    };
+  }, [shiftStatus, timing, conflictLock]);
+
+  const conflictBannerText =
+    lockConflictError || (conflictLock ? buildClockInBlockedBannerText(conflictLock) : null);
+
+  return (
+    <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
+      {/* Header + Live WAT Badge */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+        <div className="min-w-0 space-y-1">
+          <h3 className="text-lg font-bold text-[#1E293B] tracking-tight">
+            Live Schedule, WAT Shift Timer &amp; Anti-Shortchange Guard
+          </h3>
+          <p className="text-xs sm:text-sm text-[#475569]">
+            All visit start, break, and sign-out records anchor to Nigeria World Time (Africa/Lagos · AM/PM WAT) with one caregiver per client at a time.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <WatLiveClockBadge />
+          <span
+            className={cn(
+              "px-3 py-1.5 text-xs font-semibold rounded-lg border tabular-nums",
+              statusBadge.cls
+            )}
+          >
+            {statusBadge.label}
+          </span>
+        </div>
+      </div>
+
+      {/* Single-Staff-Per-Client Conflict / Lock Banner */}
+      {conflictBannerText && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] flex items-start gap-3"
+        >
+          <Lock size={20} className="shrink-0 mt-0.5" />
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold">
+                Occupied — Active Caregiver on Duty
+              </span>
+              {conflictLock && (
+                <span className="px-2 py-0.5 rounded-md bg-white/80 border border-[#FECACA] text-xs font-semibold tabular-nums">
+                  {conflictLock.shiftStatus === "HANDOVER_PENDING"
+                    ? "Sign-Out Pending Handover"
+                    : "Active Lock"}
+                </span>
+              )}
+            </div>
+            <p className="text-sm font-medium leading-relaxed break-words">
+              {conflictBannerText}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Mandatory Sign-Out Handover Pending Notice */}
+      {shiftStatus === "HANDOVER_PENDING" && !conflictLock && (
+        <div className="p-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-start gap-3">
+          <AlertTriangle size={20} className="shrink-0 mt-0.5" />
+          <div className="min-w-0 space-y-1">
+            <p className="text-sm font-bold">
+              Signed out at{" "}
+              {activeClientLock?.signOutTimeWAT ||
+                displayedShift?.completedAtWat ||
+                formatWatTime(watNowMs, false)}{" "}
+              — Submit Shift Handover to Release Client Lock
+            </p>
+            <p className="text-xs sm:text-sm font-medium leading-relaxed">
+              {clientLabel} remains locked to your session until you submit the Shift Handover form below so the incoming caregiver has full continuity notes.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {geoFeedback && !conflictLock && (
+        <div className="p-4 bg-[#FEF3C7] border border-[#FDE68A] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-sm font-medium text-[#92400E] min-w-0">{geoFeedback}</p>
+          <Button
+            size="sm"
+            disabled={Boolean(conflictLock) || isHandoverPendingForMe}
+            onClick={() => completeClockIn(5.4891, 7.0176, "DISPATCH_RELAY")}
+            className="bg-[#92400E] hover:bg-[#78350F] text-white shrink-0"
+          >
+            Dispatch Relay Check-In (WAT)
+          </Button>
+        </div>
+      )}
+
+      {actionNotice && (
+        <div className="p-3.5 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-sm font-medium flex items-center gap-2">
+          <CheckCircle2 size={16} className="shrink-0" />
+          <span className="min-w-0 break-words">{actionNotice}</span>
+        </div>
+      )}
+
+      {/* Primary Shift Summary Strip */}
+      <div className="p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#475569]">Assigned Client</p>
+            <p className="text-base font-bold text-[#1E293B] mt-0.5 break-words">
+              {clientLabel}
+            </p>
+            <p className="text-xs text-[#475569] mt-0.5 break-words">{clientArea}</p>
+          </div>
+
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#475569]">VACS Shift Schedule</p>
+            <p className="text-sm font-bold text-[#1E293B] mt-0.5 tabular-nums">
+              {scheduleLabel}
+            </p>
+            <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+              Scheduled: {formatHmLabel(timing.scheduledDurationMins)} · Grace:{" "}
+              {timing.handoverGraceMins}m
+            </p>
+          </div>
+
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#475569]">Active Work Timer (WAT)</p>
+            <p className="text-lg font-mono font-bold text-[#0F4C5C] mt-0.5 tabular-nums">
+              {shiftStatus === "ONGOING"
+                ? formatHmsDuration(timing.activeElapsedMs)
+                : activeShift?.actualActiveMins != null
+                ? formatHmLabel(activeShift.actualActiveMins)
+                : "00:00:00"}
+            </p>
+            <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+              Break logged: {formatHmLabel(Math.floor(timing.totalBreakMs / 60_000))}
+            </p>
+          </div>
+
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#475569]">
+              {timing.isWindowReached
+                ? "Extra Time Beyond Window"
+                : "Remaining Scheduled Time"}
+            </p>
+            <p
+              className={cn(
+                "text-lg font-mono font-bold mt-0.5 tabular-nums",
+                timing.isWindowReached ? "text-[#991B1B]" : "text-[#1E293B]"
+              )}
+            >
+              {timing.isWindowReached
+                ? `+${formatHmLabel(timing.overtimeMins)}`
+                : formatHmsDuration(timing.remainingScheduledMs)}
+            </p>
+            <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+              Payable cap:{" "}
+              {timing.overtimeApproved
+                ? "Overtime Approved"
+                : `${formatHmLabel(timing.scheduledDurationMins)} max`}
+            </p>
+          </div>
+        </div>
+
+        {/* Anti-Overtime Exploitation Banner when Scheduled End Reached */}
+        {shiftStatus === "ONGOING" && timing.isWindowReached && (
+          <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] space-y-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+              <div className="min-w-0 space-y-1">
+                <p className="text-sm font-bold">
+                  Shift Window Reached — Handover / Clock-Out Required
+                </p>
+                <p className="text-xs font-medium leading-relaxed">
+                  Scheduled VACS shift ended at{" "}
+                  <strong className="tabular-nums">
+                    {formatWatTime(timing.scheduledEndMs, false)}
+                  </strong>
+                  . Extra minutes beyond your scheduled window do{" "}
+                  <strong>not</strong> automatically accrue payable or billable
+                  hours unless approved by an RN Supervisor or Super Admin.
+                </p>
+              </div>
+            </div>
+
+            {!overtimeSubmitted &&
+            activeShift?.overtimeApproval?.status !== "PENDING_REVIEW" &&
+            !timing.overtimeApproved ? (
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <input
+                  type="text"
+                  value={overtimeReason}
+                  onChange={(e) => setOvertimeReason(e.target.value)}
+                  placeholder="Optional: state reason if incoming relief is delayed or extra care is needed..."
+                  className="flex-1 h-11 px-3.5 rounded-xl border border-[#FECACA] bg-white text-xs sm:text-sm text-[#1E293B] outline-none"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleRequestOvertimeReview}
+                  className="bg-white border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] shrink-0"
+                >
+                  Request RN Overtime Review
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs font-semibold text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] px-3 py-2 rounded-lg">
+                {timing.overtimeApproved
+                  ? `RN/Admin Overtime Approved (${activeShift?.overtimeApproval?.approvedMins || timing.overtimeMins}m).`
+                  : "Overtime review request logged for RN Supervisor / Super Admin."}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Approved Early Release Badge */}
+        {timing.earlyReleaseApproved && (
+          <div className="p-3.5 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-xs font-semibold flex items-center gap-2">
+            <ShieldCheck size={16} className="shrink-0" />
+            <span>
+              RN / Admin Early-Release Override Active (Authorized by{" "}
+              {activeShift?.earlyReleaseOverride?.authorizedBy}:{" "}
+              {activeShift?.earlyReleaseOverride?.reason})
+            </span>
+          </div>
+        )}
+
+        {/* Shift Action Buttons */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
+          {shiftStatus === "ONGOING" ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                {!timing.isOnBreak && (
+                  <select
+                    value={breakReason}
+                    onChange={(e) => setBreakReason(e.target.value)}
+                    aria-label="Break reason"
+                    className="h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                  >
+                    <option value="Short Rest / Hydration">Short Rest / Hydration</option>
+                    <option value="Lunch Break">Lunch Break</option>
+                    <option value="Prayer / Personal Pause">Prayer / Personal Pause</option>
+                  </select>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleToggleBreak}
+                  className="gap-2"
+                >
+                  <Coffee size={15} />
+                  {timing.isOnBreak ? "Resume Shift (End Break)" : "Pause for Break"}
+                </Button>
+              </div>
+
+              <Button
+                type="button"
+                variant="danger"
+                onClick={handleClockOutAttempt}
+                className="w-full sm:w-auto gap-2 tabular-nums"
+              >
+                <Square size={15} />
+                Clock Out (WAT)
+              </Button>
+            </>
+          ) : (
+            <div className="w-full flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-medium text-[#475569]">
+                {conflictLock
+                  ? `Blocked: ${conflictLock.activeStaffName} (${conflictLock.activeStaffRank}) is on duty since ${conflictLock.clockInTimeWAT}.`
+                  : shiftStatus === "HANDOVER_PENDING"
+                  ? "Submit Shift Handover below to finish sign-out and unlock the client."
+                  : shiftStatus === "COMPLETED"
+                  ? "Sign-out and Shift Handover completed for this visit."
+                  : shiftStatus === "INCOMPLETE_DISCREPANCY"
+                  ? "This shift closed early without RN/Admin authorization and is flagged for review."
+                  : "Clock in when you arrive at the client's home to start the protected WAT timer."}
+              </p>
+              <Button
+                type="button"
+                onClick={handleClockIn}
+                disabled={clockingIn || Boolean(conflictLock) || isHandoverPendingForMe}
+                className="w-full sm:w-auto gap-2"
+              >
+                {conflictLock ? <Lock size={15} /> : <Play size={15} />}
+                {conflictLock
+                  ? "Clock In (Blocked — Occupied)"
+                  : clockingIn
+                  ? "Syncing WAT & GPS..."
+                  : "Clock In (WAT)"}
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Anti-Shortchange Early Clock-Out Blocker */}
+        {showEarlyWarning && (
+          <div className="p-4 sm:p-5 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] space-y-3">
+            <div className="flex items-start gap-2.5 text-[#92400E]">
+              <ShieldAlert size={20} className="shrink-0 mt-0.5" />
+              <div className="space-y-1 min-w-0">
+                <p className="text-sm font-bold">
+                  Early Clock-Out Blocked — Full-Shift Credit Protected
+                </p>
+                <p className="text-xs font-medium leading-relaxed">
+                  You still have{" "}
+                  <strong className="tabular-nums">
+                    {formatHmLabel(timing.shortfallMins)}
+                  </strong>{" "}
+                  remaining before scheduled end (
+                  <strong className="tabular-nums">
+                    {formatWatTime(timing.scheduledEndMs, false)}
+                  </strong>
+                  ). Closing early without an RN Supervisor or Super Admin
+                  override blocks full-shift credit and flags this visit as an{" "}
+                  <strong>Incomplete Shift / Time Discrepancy</strong>.
+                </p>
+              </div>
+            </div>
+
+            {earlyError && (
+              <p className="text-xs font-bold text-[#991B1B]">{earlyError}</p>
+            )}
+
+            <textarea
+              rows={2}
+              value={earlyExitReason}
+              onChange={(e) => setEarlyExitReason(e.target.value)}
+              placeholder="If leaving early due to a client request or urgent issue, enter the exact reason for RN Supervisor review..."
+              className="w-full p-3 rounded-xl border border-[#FDE68A] bg-white text-xs sm:text-sm text-[#1E293B] outline-none"
+            />
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setShowEarlyWarning(false);
+                  setEarlyError(null);
+                }}
+                className="bg-white"
+              >
+                Keep Visit Active
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                onClick={handleConfirmDiscrepancyExit}
+              >
+                Log Early Exit &amp; Flag Discrepancy
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Upcoming Visits List */}
+      {shifts.length > 0 && (
+        <div className="space-y-3">
+          <h4 className="text-sm font-bold text-[#1E293B]">
+            Assigned Visit Schedule (Nigeria Time — AM/PM WAT)
+          </h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {shifts.slice(0, 4).map((s: any) => {
+              const cardLock = s.clientId ? lockSnapshot.locks[s.clientId] : undefined;
+              const isCardOccupiedByOther = Boolean(
+                cardLock &&
+                  (cardLock.shiftStatus === "ACTIVE" ||
+                    cardLock.shiftStatus === "HANDOVER_PENDING") &&
+                  cardLock.activeStaffId !== currentStaffId
+              );
+              const isSelected = displayedShift?.id === s.id;
+
+              return (
+                <div
+                  key={s.id}
+                  onClick={() => setSelectedShiftId(s.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedShiftId(s.id);
+                    }
+                  }}
+                  className={cn(
+                    "p-4 rounded-xl bg-white border flex flex-col gap-3 min-w-0 transition-colors cursor-pointer",
+                    isSelected
+                      ? "border-[#0F4C5C] ring-1 ring-[#0F4C5C]/25"
+                      : "border-[#E2E8F0] hover:border-[#CBD5E1]"
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-3 min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-[#1E293B] truncate">
+                        {s.clientName || "Client Visit"}
+                      </p>
+                      <p className="text-xs font-medium text-[#475569] mt-0.5 tabular-nums">
+                        {s.date || "Today"} ·{" "}
+                        {formatWatScheduleRange(s.startTime || "08:00", s.endTime || "16:00")}
+                      </p>
+                      {isCardOccupiedByOther && cardLock && (
+                        <p className="text-xs font-semibold text-[#991B1B] mt-1 break-words">
+                          Active: {cardLock.activeStaffName} since {cardLock.clockInTimeWAT}
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={cn(
+                        "px-2.5 py-1 rounded-lg text-xs font-semibold border shrink-0 whitespace-nowrap",
+                        isCardOccupiedByOther
+                          ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                          : s.status === "ONGOING"
+                          ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                          : s.status === "HANDOVER_PENDING"
+                          ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                          : s.status === "INCOMPLETE_DISCREPANCY"
+                          ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                          : s.status?.startsWith("COMPLETED")
+                          ? "bg-slate-100 text-[#475569] border-[#E2E8F0]"
+                          : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                      )}
+                    >
+                      {isCardOccupiedByOther
+                        ? "Occupied — Active Caregiver on Duty"
+                        : s.status === "HANDOVER_PENDING"
+                        ? "Handover Pending"
+                        : s.status === "INCOMPLETE_DISCREPANCY"
+                        ? "Discrepancy Flag"
+                        : s.status || "Scheduled"}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9]">
+                    <span className="text-xs font-medium text-[#475569]">
+                      {isSelected ? "Selected in Shift Timer" : "Tap to view in Shift Timer"}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={
+                        isCardOccupiedByOther ||
+                        s.status === "ONGOING" ||
+                        s.status === "HANDOVER_PENDING"
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedShiftId(s.id);
+                      }}
+                      className="h-9 px-3 text-xs shrink-0"
+                    >
+                      {isCardOccupiedByOther
+                        ? "Clock In Disabled"
+                        : s.status === "ONGOING"
+                        ? "Active"
+                        : "Select Visit"}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface ShiftHandoverPanelProps {
+  user: any;
+  activeShift: any;
+  assignedClient?: any;
+  activityCounts?: ActivityCountsMap;
+  latestWellness?: any;
+  roleMode?: "CAREGIVER" | "RN" | "SUPERADMIN";
+  onHandoverSubmitted?: (handoverId: string, nowIso: string, nowWat: string) => void;
+}
+
+export function ShiftHandoverPanel({
+  user,
+  activeShift,
+  assignedClient,
+  activityCounts = {},
+  latestWellness,
+  roleMode = "CAREGIVER",
+  onHandoverSubmitted,
+}: ShiftHandoverPanelProps) {
+  const uid = user?.isDemoPersona
+    ? user.uid
+    : auth.currentUser?.uid || user?.uid || "guest";
+  const storageKey = `vacs_shift_handovers_v1`;
+  const clientName =
+    activeShift?.clientName ||
+    assignedClient?.fullName ||
+    "Mrs. Adaeze Adebayo";
+
+  const [handovers, setHandovers] = useState<ShiftHandoverRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [buildInitialSeedHandover(activeShift, uid)];
+  });
+
+  const [summaryNotes, setSummaryNotes] = useState("");
+  const [clientMood, setClientMood] = useState<"Good" | "Fair" | "Low">("Good");
+  const [clientAppetite, setClientAppetite] = useState<"Good" | "Fair" | "Low">("Good");
+  const [pendingItems, setPendingItems] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const completedList = useMemo(
+    () =>
+      CORE_ACTIVITIES.filter((a) => (activityCounts[a.key] || 0) > 0).map(
+        (a) => `${a.label} (${activityCounts[a.key]}x)`
+      ),
+    [activityCounts]
+  );
+
+  const pendingList = useMemo(
+    () =>
+      CORE_ACTIVITIES.filter((a) => (activityCounts[a.key] || 0) === 0).map(
+        (a) => a.label
+      ),
+    [activityCounts]
+  );
+
+  const persistHandovers = (next: ShiftHandoverRecord[]) => {
+    setHandovers(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next.slice(0, 20)));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSubmitHandover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!summaryNotes.trim()) {
+      setFeedback("Please write a brief handover summary before submitting.");
+      return;
+    }
+
+    setSubmitting(true);
+    const nowIso = getWatNowIso();
+    const nowWat = formatWatTime(nowIso, false);
+    const caregiverName =
+      user?.fullName || user?.full_name || auth.currentUser?.email || "Caregiver";
+    const hoId = `HO-${Date.now()}`;
+    const targetClientId =
+      activeShift?.clientId || assignedClient?.id || "VAC-CL-112";
+
+    const record: ShiftHandoverRecord = {
+      id: hoId,
+      shiftId: activeShift?.id || "SHIFT-OWR-ACTIVE",
+      caregiverId: uid,
+      outgoingCaregiverName: caregiverName,
+      clientId: targetClientId,
+      clientName,
+      summaryNotes: summaryNotes.trim(),
+      completedActivities: completedList,
+      pendingActivities: pendingList,
+      latestWellnessSnapshot: latestWellness
+        ? {
+            temp: latestWellness.temp ?? null,
+            hr: latestWellness.hr ?? null,
+            glucose: latestWellness.glucose ?? null,
+            sys: latestWellness.sys ?? null,
+            dia: latestWellness.dia ?? null,
+            o2: latestWellness.o2 ?? null,
+            recordedAtWat: latestWellness.recordedAtWat || nowWat,
+          }
+        : undefined,
+      clientMood,
+      clientAppetite,
+      pendingItemsForNextShift:
+        pendingItems.trim() ||
+        (pendingList.length > 0
+          ? `Follow up on remaining activities: ${pendingList.join(", ")}`
+          : "All 8 core daily activities completed for this cycle."),
+      submittedAtIso: nowIso,
+      submittedAtWat: nowWat,
+      status: "SUBMITTED",
+    };
+
+    if (roleMode === "CAREGIVER") {
+      await releaseLockViaHandoverAtomic({
+        clientId: targetClientId,
+        clientName,
+        staffId: uid,
+        staffName: caregiverName,
+        staffRank: formatCaregiverRank(user?.rank, user?.tier),
+        handoverId: hoId,
+      });
+    }
+
+    if (auth.currentUser?.uid) {
+      try {
+        await setDoc(doc(db, "care_logs", hoId), {
+          id: hoId,
+          entryType: "SHIFT_HANDOVER",
+          caregiverId: auth.currentUser.uid,
+          caregiverName,
+          clientId: record.clientId,
+          clientName,
+          shiftId: record.shiftId,
+          activities: completedList,
+          pendingActivities: pendingList,
+          mood: clientMood,
+          appetite: clientAppetite,
+          notes: `${summaryNotes.trim()} | Next shift items: ${record.pendingItemsForNextShift}`,
+          handover: record,
+          timestamp: nowIso,
+          watTimestamp: nowWat,
+          branchId: user?.branchId || "owerri",
+          status: "SUBMITTED",
+          rnReviewed: false,
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+
+    if (activeShift?.id && !activeShift?.isDemoFallback) {
+      try {
+        await updateDoc(doc(db, "shifts", activeShift.id), {
+          status: activeShift?.pendingCompletionStatus || "COMPLETED",
+          handoverSubmittedAtWat: nowWat,
+          handoverId: hoId,
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+
+    persistHandovers([record, ...handovers]);
+    onHandoverSubmitted?.(hoId, nowIso, nowWat);
+    setSummaryNotes("");
+    setPendingItems("");
+    setSubmitting(false);
+    setFeedback(
+      `Shift handover submitted at ${nowWat}. Client lock released for ${clientName} — the incoming caregiver can now clock in.`
+    );
+    setTimeout(() => setFeedback(null), 7000);
+  };
+
+  const handleAcknowledgeHandover = async (ho: ShiftHandoverRecord) => {
+    const nowIso = getWatNowIso();
+    const nowWat = formatWatTime(nowIso, true);
+    const ackName =
+      user?.fullName || user?.full_name || auth.currentUser?.email || "Staff Member";
+    const ackRole =
+      roleMode === "RN"
+        ? "RN Supervisor"
+        : roleMode === "SUPERADMIN"
+        ? "Super Admin"
+        : "Incoming Caregiver";
+
+    const updatedList: ShiftHandoverRecord[] = handovers.map((item) =>
+      item.id === ho.id
+        ? {
+            ...item,
+            status: "ACKNOWLEDGED",
+            acknowledgedBy: ackName,
+            acknowledgedByRole: ackRole,
+            acknowledgedAtIso: nowIso,
+            acknowledgedAtWat: nowWat,
+          }
+        : item
+    );
+    persistHandovers(updatedList);
+
+    if (auth.currentUser?.uid) {
+      const ackId = `HO-ACK-${Date.now()}`;
+      try {
+        await setDoc(doc(db, "care_logs", ackId), {
+          id: ackId,
+          entryType: "HANDOVER_ACKNOWLEDGMENT",
+          caregiverId: auth.currentUser.uid,
+          caregiverName: ackName,
+          clientId: ho.clientId || null,
+          clientName: ho.clientName,
+          shiftId: ho.shiftId,
+          notes: `Shift handover ${ho.id} acknowledged by ${ackName} (${ackRole}) at ${nowWat}.`,
+          timestamp: nowIso,
+          watTimestamp: nowWat,
+          branchId: user?.branchId || "owerri",
+          status: "ACKNOWLEDGED",
+          rnReviewed: roleMode !== "CAREGIVER",
+        });
+      } catch {
+        // non-blocking
+      }
+    }
+
+    setFeedback(`Handover acknowledged with WAT identity lock at ${nowWat}.`);
+    setTimeout(() => setFeedback(null), 5000);
+  };
+
+  return (
+    <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#0F4C5C]/10 text-[#0F4C5C] flex items-center justify-center shrink-0">
+            <ArrowRightLeft size={20} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-lg font-bold text-[#1E293B] tracking-tight">
+              Shift Handover &amp; Continuity Log
+            </h3>
+            <p className="text-xs sm:text-sm text-[#475569]">
+              Structured outgoing summary &amp; incoming caregiver / RN acknowledgment anchored to WAT.
+            </p>
+          </div>
+        </div>
+        <span className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] tabular-nums shrink-0">
+          {handovers.filter((h) => h.status === "SUBMITTED").length} Pending Acknowledgment
+        </span>
+      </div>
+
+      {feedback && (
+        <div className="p-3.5 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-sm font-medium flex items-center gap-2">
+          <CheckCircle2 size={16} className="shrink-0" />
+          <span className="min-w-0 break-words">{feedback}</span>
+        </div>
+      )}
+
+      {/* Outgoing Caregiver Handover Form */}
+      <form
+        onSubmit={handleSubmitHandover}
+        className="p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-bold text-[#1E293B]">
+            Outgoing Shift Handover Submission — {clientName}
+          </p>
+          <span className="text-xs font-semibold text-[#0F4C5C] inline-flex items-center gap-1">
+            <Lock size={13} /> Auto-locked with WAT timestamp &amp; identity
+          </span>
+        </div>
+
+        {/* Auto-synced Completed vs Pending Activities Summary */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="p-3.5 rounded-xl bg-white border border-[#E2E8F0]">
+            <p className="text-xs font-semibold text-[#065F46] mb-1.5">
+              Completed This Cycle ({completedList.length})
+            </p>
+            <p className="text-xs text-[#1E293B] leading-relaxed">
+              {completedList.length > 0
+                ? completedList.join(" · ")
+                : "No activities logged yet in current cycle."}
+            </p>
+          </div>
+          <div className="p-3.5 rounded-xl bg-white border border-[#E2E8F0]">
+            <p className="text-xs font-semibold text-[#92400E] mb-1.5">
+              Pending for Next Shift ({pendingList.length})
+            </p>
+            <p className="text-xs text-[#475569] leading-relaxed">
+              {pendingList.length > 0
+                ? pendingList.join(" · ")
+                : "All 8 core activities completed."}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#475569]">
+              Client Mood at Handover
+            </label>
+            <div className="flex gap-2">
+              {(["Good", "Fair", "Low"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setClientMood(m)}
+                  className={cn(
+                    "flex-1 min-h-[44px] rounded-xl text-xs font-semibold border cursor-pointer",
+                    clientMood === m
+                      ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
+                      : "bg-white text-[#475569] border-[#E2E8F0]"
+                  )}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#475569]">
+              Client Appetite at Handover
+            </label>
+            <div className="flex gap-2">
+              {(["Good", "Fair", "Low"] as const).map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => setClientAppetite(a)}
+                  className={cn(
+                    "flex-1 min-h-[44px] rounded-xl text-xs font-semibold border cursor-pointer",
+                    clientAppetite === a
+                      ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
+                      : "bg-white text-[#475569] border-[#E2E8F0]"
+                  )}
+                >
+                  {a}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label
+              htmlFor="handover-summary"
+              className="block text-xs font-semibold text-[#475569] mb-1.5"
+            >
+              Handover Summary Notes
+            </label>
+            <textarea
+              id="handover-summary"
+              rows={2}
+              value={summaryNotes}
+              onChange={(e) => setSummaryNotes(e.target.value)}
+              placeholder="Summarize client comfort, rest, meals, hydration, and any updates..."
+              className="w-full p-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="handover-pending"
+              className="block text-xs font-semibold text-[#475569] mb-1.5"
+            >
+              Pending Items for Incoming Caregiver
+            </label>
+            <textarea
+              id="handover-pending"
+              rows={2}
+              value={pendingItems}
+              onChange={(e) => setPendingItems(e.target.value)}
+              placeholder="e.g., Afternoon walk, medication reminder at 06:00 PM WAT, dinner prep..."
+              className="w-full p-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <Button type="submit" disabled={submitting} className="gap-2">
+            <ArrowRightLeft size={15} />
+            {submitting ? "Submitting Handover..." : "Submit Shift Handover (WAT Lock)"}
+          </Button>
+        </div>
+      </form>
+
+      {/* Handover Feed & Incoming Acknowledgment */}
+      <div className="space-y-3">
+        <h4 className="text-sm font-bold text-[#1E293B]">
+          Recent Shift Handovers ({handovers.length})
+        </h4>
+        <div className="space-y-3">
+          {handovers.slice(0, 5).map((ho) => (
+            <div
+              key={ho.id}
+              className="p-4 rounded-xl border border-[#E2E8F0] bg-white space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#1E293B] break-words">
+                    {ho.clientName} · From {ho.outgoingCaregiverName}
+                  </p>
+                  <p className="text-xs text-[#475569] font-mono tabular-nums mt-0.5">
+                    Submitted: {ho.submittedAtWat} · Mood: {ho.clientMood} · Appetite:{" "}
+                    {ho.clientAppetite}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "px-2.5 py-1 rounded-lg text-xs font-semibold border shrink-0",
+                    ho.status === "ACKNOWLEDGED"
+                      ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                      : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                  )}
+                >
+                  {ho.status === "ACKNOWLEDGED"
+                    ? "Acknowledged"
+                    : "Awaiting Acknowledgment"}
+                </span>
+              </div>
+
+              <p className="text-sm text-[#1E293B] leading-relaxed break-words">
+                {ho.summaryNotes}
+              </p>
+
+              <p className="text-xs text-[#475569] bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] break-words">
+                <strong className="text-[#1E293B]">Next Shift Items:</strong>{" "}
+                {ho.pendingItemsForNextShift}
+              </p>
+
+              {ho.status === "ACKNOWLEDGED" ? (
+                <p className="text-xs font-semibold text-[#065F46] flex items-center gap-1.5 tabular-nums">
+                  <UserCheck size={14} />
+                  Acknowledged by {ho.acknowledgedBy} ({ho.acknowledgedByRole}) at{" "}
+                  {ho.acknowledgedAtWat}
+                </p>
+              ) : (
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => handleAcknowledgeHandover(ho)}
+                    className="gap-1.5"
+                  >
+                    <CheckCircle2 size={14} />
+                    Acknowledge Handover (WAT Lock)
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface ShiftOversightQueueProps {
+  reviewerUser: any;
+  reviewerRole: "RN" | "SUPERADMIN";
+  shifts: any[];
+}
+
+export function ShiftOversightQueue({
+  reviewerUser,
+  reviewerRole,
+  shifts,
+}: ShiftOversightQueueProps) {
+  const { watNowMs } = useNigeriaClock();
+  const [overrideReasonMap, setOverrideReasonMap] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const reviewerName =
+    reviewerUser?.fullName ||
+    auth.currentUser?.email ||
+    (reviewerRole === "RN" ? "RN Supervisor" : "Super Admin");
+
+  const monitoredShifts = useMemo(
+    () =>
+      shifts.filter(
+        (s) =>
+          s.status === "ONGOING" ||
+          s.status === "INCOMPLETE_DISCREPANCY" ||
+          s.discrepancyFlag ||
+          s.overtimeApproval?.status === "PENDING_REVIEW"
+      ),
+    [shifts]
+  );
+
+  const handleAuthorizeEarlyRelease = async (shift: any) => {
+    const reason =
+      overrideReasonMap[shift.id]?.trim() ||
+      "Client / family requested early wrap-up (RN verified)";
+    const nowIso = getWatNowIso();
+    const nowWat = formatWatTime(nowIso, true);
+    try {
+      await updateDoc(doc(db, "shifts", shift.id), {
+        earlyReleaseOverride: {
+          approved: true,
+          authorizedBy: reviewerName,
+          authorizedByRole: reviewerRole,
+          reason,
+          authorizedAtIso: nowIso,
+          authorizedAtWat: nowWat,
+        },
+        discrepancyFlag: false,
+        fullCreditBlocked: false,
+        status:
+          shift.status === "INCOMPLETE_DISCREPANCY"
+            ? "COMPLETED_AUTHORIZED_EARLY"
+            : shift.status,
+      });
+      setNotice(`Authorized early release for ${shift.clientName || "shift"} at ${nowWat}.`);
+      setTimeout(() => setNotice(null), 5000);
+    } catch (err: any) {
+      setNotice(`Could not update shift: ${err?.message}`);
+    }
+  };
+
+  const handleOvertimeDecision = async (shift: any, approve: boolean) => {
+    const nowIso = getWatNowIso();
+    const nowWat = formatWatTime(nowIso, true);
+    const timing = evaluateShiftTiming(shift, watNowMs);
+    try {
+      await updateDoc(doc(db, "shifts", shift.id), {
+        overtimeApproval: {
+          status: approve ? "APPROVED" : "REJECTED",
+          requestedMins: shift.overtimeApproval?.requestedMins ?? timing.overtimeMins,
+          approvedMins: approve
+            ? shift.overtimeApproval?.requestedMins ?? timing.overtimeMins
+            : 0,
+          reviewedBy: reviewerName,
+          reviewedAtWat: nowWat,
+          reviewNote: approve
+            ? "Approved by supervision due to verified client care need."
+            : "Extra minutes capped at scheduled VACS shift hours.",
+        },
+      });
+      setNotice(
+        approve
+          ? `Approved overtime for ${shift.clientName || "shift"} at ${nowWat}.`
+          : `Capped hours at scheduled duration for ${shift.clientName || "shift"}.`
+      );
+      setTimeout(() => setNotice(null), 5000);
+    } catch (err: any) {
+      setNotice(`Could not update overtime status: ${err?.message}`);
+    }
+  };
+
+  return (
+    <section className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden">
+      <div className="p-4 sm:p-6 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#0F4C5C]/10 text-[#0F4C5C] flex items-center justify-center shrink-0">
+            <Clock size={20} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-lg font-bold text-[#1E293B]">
+              Live WAT Shift Timers, Discrepancies &amp; Overtime Control
+            </h3>
+            <p className="text-xs sm:text-sm text-[#475569]">
+              Enforce anti-shortchange early-exit rules and authorize or cap extra hours beyond scheduled shift windows.
+            </p>
+          </div>
+        </div>
+        <WatLiveClockBadge compact />
+      </div>
+
+      {notice && (
+        <div className="mx-4 sm:mx-6 mt-4 p-3.5 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-xs sm:text-sm font-semibold">
+          {notice}
+        </div>
+      )}
+
+      <div className="p-4 sm:p-6 space-y-3">
+        {monitoredShifts.length === 0 ? (
+          <div className="p-6 text-center rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm text-[#475569]">
+            No active visits, time discrepancies, or pending overtime reviews right now.
+          </div>
+        ) : (
+          monitoredShifts.map((s) => {
+            const evalResult = evaluateShiftTiming(s, watNowMs);
+            const hasDiscrepancy =
+              s.status === "INCOMPLETE_DISCREPANCY" || s.discrepancyFlag;
+            const needsOvertimeDecision =
+              evalResult.isWindowReached ||
+              s.overtimeApproval?.status === "PENDING_REVIEW";
+
+            return (
+              <div
+                key={s.id}
+                className={cn(
+                  "p-4 rounded-xl border space-y-3",
+                  hasDiscrepancy
+                    ? "bg-[#FEF2F2] border-[#FECACA]"
+                    : needsOvertimeDecision
+                    ? "bg-[#FFFBEB] border-[#FDE68A]"
+                    : "bg-[#F8FAFC] border-[#E2E8F0]"
+                )}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#1E293B]">
+                      {s.clientName || "Client Visit"} ·{" "}
+                      <span className="text-[#0F4C5C]">
+                        {s.caregiverName || "Assigned Caregiver"}
+                      </span>
+                    </p>
+                    <p className="text-xs text-[#475569] tabular-nums mt-0.5">
+                      Schedule: {formatWatScheduleRange(s.startTime || "08:00", s.endTime || "16:00")} ·
+                      Elapsed:{" "}
+                      {s.status === "ONGOING"
+                        ? formatHmsDuration(evalResult.activeElapsedMs)
+                        : formatHmLabel(s.actualActiveMins || 0)}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg text-xs font-semibold border",
+                      hasDiscrepancy
+                        ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                        : needsOvertimeDecision
+                        ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                        : "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                    )}
+                  >
+                    {hasDiscrepancy
+                      ? `Early Exit Discrepancy (-${s.shortfallMins || evalResult.shortfallMins}m)`
+                      : needsOvertimeDecision
+                      ? `Window Reached (+${evalResult.overtimeMins}m)`
+                      : "Active On Schedule"}
+                  </span>
+                </div>
+
+                {s.earlyExitReason && (
+                  <p className="text-xs font-medium text-[#991B1B]">
+                    Caregiver Reason: "{s.earlyExitReason}"
+                  </p>
+                )}
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <input
+                    type="text"
+                    value={overrideReasonMap[s.id] || ""}
+                    onChange={(e) =>
+                      setOverrideReasonMap((prev) => ({
+                        ...prev,
+                        [s.id]: e.target.value,
+                      }))
+                    }
+                    placeholder="Documented override reason (e.g., family request / verified emergency)..."
+                    className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                  />
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleAuthorizeEarlyRelease(s)}
+                    >
+                      Approve Early Release
+                    </Button>
+                    {needsOvertimeDecision && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => handleOvertimeDecision(s, true)}
+                        >
+                          Approve Overtime
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="danger"
+                          onClick={() => handleOvertimeDecision(s, false)}
+                        >
+                          Cap Hours
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}
