@@ -15,7 +15,9 @@ import {
   Trash2,
   LayoutDashboard,
   ChevronRight,
+  Users,
 } from "lucide-react";
+import { ApplicantManager } from "../admin/ApplicantManager";
 import { auth, db } from "../../lib/firebase";
 import {
   collection,
@@ -67,6 +69,7 @@ export default function RNDashboard({ user, onLogout }: any) {
     { path: "/rn/academy", label: "Academy", icon: GraduationCap },
     { path: "/rn/security", label: "Security Desk", icon: ShieldCheck },
     { path: "/rn/staff", label: "Profile & Credentials", icon: UserCheck },
+    { path: "/rn/enrollments", label: "Client & Careers Review", icon: Users },
     { path: "/rn/cms", label: "VACS CMS", icon: BookOpen },
   ];
 
@@ -87,6 +90,17 @@ export default function RNDashboard({ user, onLogout }: any) {
           }
         />
         <Route path="staff" element={<RNStaffCredentialsView rnUser={user} />} />
+        <Route
+          path="enrollments"
+          element={
+            <ApplicantManager
+              user={user}
+              branchId={user?.branchId || "owerri"}
+              isSuper={false}
+              viewerRole="RN"
+            />
+          }
+        />
         <Route path="cms" element={<CmsManagerModule user={user} />} />
 
         {/* Legacy routes preserved for direct links */}
@@ -133,7 +147,7 @@ function RNCareLogPage({ rnUser }: { rnUser: any }) {
         </div>
       </div>
 
-      <CareLogsFeed reviewerUser={rnUser} maxItems={30} />
+      <CareLogsFeed reviewerUser={rnUser} viewerRole="RN" maxItems={30} />
       <ShiftHandoverPanel
         user={rnUser}
         activeShift={null}
@@ -180,7 +194,7 @@ function RNStaffCredentialsView({ rnUser }: { rnUser: any }) {
       </div>
 
       {viewMode === "kyc" ? (
-        <ProfileKycModule user={rnUser} mode="SUPERVISOR" initialCaregiverId={initialId} />
+        <ProfileKycModule user={rnUser} mode="RN" initialCaregiverId={initialId} />
       ) : (
         <StaffPerformance rnUser={rnUser} />
       )}
@@ -526,7 +540,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       />
 
       {/* Live Wellness & Shift Logs Feed */}
-      <CareLogsFeed reviewerUser={rnUser} maxItems={12} />
+      <CareLogsFeed reviewerUser={rnUser} viewerRole="RN" maxItems={12} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6 min-w-0">
@@ -780,6 +794,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         <OnboardingModal
           caregiver={editingCaregiver}
           editorUser={rnUser}
+          editorRole="RN"
           onClose={() => setEditingCaregiver(null)}
           onSaved={(msg) => showNotice(msg)}
         />
@@ -1037,6 +1052,7 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
         <OnboardingModal
           caregiver={editingCaregiver}
           editorUser={rnUser}
+          editorRole="RN"
           onClose={() => setEditingCaregiver(null)}
           onSaved={(msg) => setFeedback(msg)}
         />
@@ -1304,6 +1320,7 @@ function StaffPerformance({ rnUser }: { rnUser: any }) {
         <OnboardingModal
           caregiver={editingCaregiver}
           editorUser={rnUser}
+          editorRole="RN"
           onClose={() => setEditingCaregiver(null)}
           onSaved={(msg) => {
             setFeedback(msg);

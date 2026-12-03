@@ -45,8 +45,8 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const navLinks = [
     { name: "About", path: "/about" },
     { name: "Services", path: "/services" },
-    { name: "Clinical FAQ", path: "/faq" },
     { name: "Care Plans", path: "/plans" },
+    { name: "Careers", path: "/careers" },
     { name: "Contact", path: "/contact" },
   ];
 
@@ -63,7 +63,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
             )}
             <div className="flex flex-col leading-none">
                <span className="font-black text-xl tracking-tighter text-[#0B1D45]">{cmsBranding?.name?.split(' ')[0] || "VACS"}</span>
-               <span className="text-[10px] font-bold text-[#C5A069] uppercase tracking-widest mt-0.5">{cmsBranding?.tagline?.split('.')[0] || "Clinical Care"}</span>
+               <span className="text-[10px] font-bold text-[#C5A069] uppercase tracking-widest mt-0.5">{cmsBranding?.tagline?.split('.')[0] || "Home Care · Nigeria"}</span>
             </div>
           </Link>
           
@@ -78,13 +78,13 @@ export default function MainLayout({ children }: MainLayoutProps) {
               </Link>
             ))}
             <div className="h-4 w-px bg-slate-200"></div>
-            <Link to="/staff-login" className="hover:text-blue-600 transition-colors text-slate-900">Staff</Link>
+            <Link to="/portals" className="hover:text-blue-600 transition-colors text-slate-900">Portals</Link>
             <Link to="/client-login" className="hover:text-blue-600 transition-colors text-slate-900">Client</Link>
             {user?.email === "princewill.iwuoha@gmail.com" && (
               <Link to="/superadmin" className="text-rose-500 hover:text-rose-600 transition-colors">Admin Portal</Link>
             )}
-            <Link to="/register/client">
-              <Button size="sm" className="rounded-full shadow-xl shadow-blue-500/10 h-10 px-6">Enroll Now</Button>
+            <Link to="/enroll">
+              <Button size="sm" className="rounded-full shadow-xl shadow-blue-500/10 h-10 px-6">Enroll for Care</Button>
             </Link>
           </nav>
 
@@ -114,14 +114,15 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   </Link>
                 ))}
                 <div className="h-px bg-slate-100 w-full"></div>
-                <Link to="/staff-portal" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-[#0F3D4C]">Staff Care Interface</Link>
-                <Link to="/staff-login" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-slate-900">Staff Login</Link>
+                <Link to="/portals" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-[#0F3D4C]">Portal Links Directory</Link>
+                <Link to="/login/caregiver" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-slate-900">Caregiver Login</Link>
+                <Link to="/login/rn-supervisor" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-slate-900">RN Supervisor Login</Link>
                 <Link to="/client-login" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-slate-900">Client Login</Link>
                 {user?.email === "princewill.iwuoha@gmail.com" && (
                   <Link to="/superadmin" onClick={() => setMobileMenuOpen(false)} className="text-xs font-black uppercase tracking-widest text-rose-500">Super Admin Portal</Link>
                 )}
-                <Link to="/register/client" onClick={() => setMobileMenuOpen(false)}>
-                  <Button className="w-full rounded-full h-12 shadow-md">Enroll Now</Button>
+                <Link to="/enroll" onClick={() => setMobileMenuOpen(false)}>
+                  <Button className="w-full rounded-full h-12 shadow-md">Enroll for Home Care</Button>
                 </Link>
               </nav>
             </motion.div>
@@ -147,7 +148,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               <span className="font-black text-2xl tracking-tighter text-white">{cmsBranding?.name?.split(' ')[0] || "VACS"}</span>
             </div>
             <p className="text-slate-400 font-medium max-w-sm mb-10 text-lg leading-relaxed">
-              {cmsBranding?.tagline || "Pioneering safe, accountable home care with professional clinical oversight and digital transparency."}
+              {cmsBranding?.tagline || "Safe, accountable non-medical home care across Nigeria with Registered Nurse supervision and live daily transparency."}
             </p>
             <div className="flex gap-4">
                {[Instagram, Linkedin, Twitter].map((Icon, i) => (
@@ -160,20 +161,20 @@ export default function MainLayout({ children }: MainLayoutProps) {
           <div>
             <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-8 leading-none">Gateways</h4>
             <ul className="space-y-4 text-slate-400 text-sm font-bold">
-              <li><Link to="/register/client" className="hover:text-white transition-colors">Client Enrollment</Link></li>
-              <li><Link to="/register/rn" className="hover:text-white transition-colors">RN Application</Link></li>
-              <li><Link to="/register/caregiver" className="hover:text-white transition-colors">Field Staff Registry</Link></li>
+              <li><Link to="/enroll" className="hover:text-white transition-colors">Client Care Enrollment</Link></li>
+              <li><Link to="/careers" className="hover:text-white transition-colors">Careers (Join VACS Team)</Link></li>
+              <li><Link to="/careers/apply?role=RN" className="hover:text-white transition-colors">RN Supervisor Application</Link></li>
               <li><Link to="/plans" className="hover:text-white transition-colors">Care Packages</Link></li>
-              <li><Link to="/staff-login" className="hover:text-white transition-colors">Staff Login</Link></li>
+              <li><Link to="/portals" className="hover:text-white transition-colors">Portal Links Directory</Link></li>
               <li><Link to="/client-login" className="hover:text-white transition-colors">Client Login</Link></li>
             </ul>
           </div>
           <div>
-            <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-8 leading-none">Intelligence</h4>
-            <div className="flex flex-col gap-4">
-               <Link to="/staff-portal" className="text-xs font-black uppercase tracking-widest text-white bg-[#0F3D4C] px-6 py-3 rounded-full text-center hover:bg-[#0B2E3C] transition-colors">Staff Portal (Caregiver / RN)</Link>
-               <Link to="/login" className="text-xs font-black uppercase tracking-widest text-slate-100 bg-slate-800 px-6 py-3 rounded-full text-center hover:bg-slate-700 transition-colors">System Login</Link>
-               <Link to="/admin" className="text-[9px] font-black uppercase tracking-[0.3em] text-[#C5A069] bg-[#C5A069]/5 border border-[#C5A069]/20 px-6 py-3 rounded-full text-center hover:bg-[#C5A069]/10 transition-colors">Coordinator Portal</Link>
+            <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-8 leading-none">Dedicated Portals</h4>
+            <div className="flex flex-col gap-3">
+               <Link to="/portals" className="text-xs font-black uppercase tracking-widest text-white bg-[#0F3D4C] px-6 py-3 rounded-full text-center hover:bg-[#0B2E3C] transition-colors">All Staff Portals</Link>
+               <Link to="/login/caregiver" className="text-xs font-black uppercase tracking-widest text-slate-100 bg-slate-800 px-6 py-3 rounded-full text-center hover:bg-slate-700 transition-colors">Caregiver Login</Link>
+               <Link to="/login/coordinator" className="text-[9px] font-black uppercase tracking-[0.3em] text-[#C5A069] bg-[#C5A069]/5 border border-[#C5A069]/20 px-6 py-3 rounded-full text-center hover:bg-[#C5A069]/10 transition-colors">Coordinator Portal</Link>
                <Link to="/contact" className="text-[9px] font-black uppercase tracking-[0.3em] text-slate-700 hover:text-blue-500 text-center transition-colors">Support Center</Link>
             </div>
           </div>
@@ -192,8 +193,8 @@ export default function MainLayout({ children }: MainLayoutProps) {
            </div>
            
            <div className="flex flex-wrap justify-center gap-8 text-[10px] font-black uppercase tracking-[0.4em] text-slate-600 order-1 lg:order-2">
-              <Link to="/privacy" className="hover:text-slate-400 transition-colors">Privacy / GDPR</Link>
-              <Link to="/terms" className="hover:text-slate-400 transition-colors">Terms of Clinical Engagement</Link>
+              <Link to="/privacy" className="hover:text-slate-400 transition-colors">Privacy &amp; Data Protection</Link>
+              <Link to="/terms" className="hover:text-slate-400 transition-colors">Service Terms</Link>
            </div>
         </div>
       </footer>

@@ -19,6 +19,13 @@ import {
   formatWatScheduleSlot,
   formatWatTime,
 } from "../../lib/nigeriaTime";
+import {
+  SERVICE_TIERS,
+  ServiceTierId,
+  SubsistenceOption,
+  getRankDefinition,
+  isRankEligibleForTier5Surge,
+} from "../../lib/vacsTypes";
 
 export default function SchedulingManager() {
   const [shifts, setShifts] = useState<any[]>([]);
@@ -31,6 +38,10 @@ export default function SchedulingManager() {
   // Form State
   const [selectedCaregiver, setSelectedCaregiver] = useState("");
   const [selectedClient, setSelectedClient] = useState("");
+  const [serviceTier, setServiceTier] = useState<ServiceTierId>("TIER_2");
+  const [isEpisodicLiveIn, setIsEpisodicLiveIn] = useState(false);
+  const [rotationDay, setRotationDay] = useState<number>(1);
+  const [subsistenceOption, setSubsistenceOption] = useState<SubsistenceOption>("HOUSEHOLD_MEALS");
   const [shiftDate, setShiftDate] = useState("");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
@@ -97,7 +108,21 @@ export default function SchedulingManager() {
       const endDT = new Date(`${shiftDate}T${endTime}`);
 
       if (endDT <= startDT) {
-        throw new Error("The end time must be after the start time.");
+        if (isEpisodicLiveIn) {
+          endDT.setDate(endDT.getDate() + 1);
+        } else {
+          throw new Error("The end time must be after the start time.");
+        }
+      }
+
+      const cgObj = caregivers.find(c => c.id === selectedCaregiver);
+      const clObj = clients.find(c => c.id === selectedClient);
+      const cgRank = cgObj?.requestedRank || cgObj?.rank || cgObj?.tier || "HCA_I";
+
+      if ((serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(cgRank)) {
+        throw new Error(
+          `${cgObj?.fullName || "Selected caregiver"} holds ${getRankDefinition(cgRank).shortLabel}. Tier 5 / 24-Hr Live-In shifts require HCA II, SCA I, or SCA II.`
+        );
       }
 
       const caregiverShifts = shifts.filter(s => s.caregiverId === selectedCaregiver && s.status !== "CANCELLED");
@@ -111,15 +136,18 @@ export default function SchedulingManager() {
         throw new Error("This caregiver already has another visit scheduled for this time.");
       }
 
-      const cgObj = caregivers.find(c => c.id === selectedCaregiver);
-      const clObj = clients.find(c => c.id === selectedClient);
-
       const shiftData = {
         caregiverId: selectedCaregiver,
         caregiverName: cgObj?.fullName || cgObj?.full_name || "Caregiver",
+        caregiverRank: getRankDefinition(cgRank).shortLabel,
         clientId: selectedClient,
         clientName: clObj?.fullName || clObj?.full_name || "Client",
         branchId: cgObj?.branchId || clObj?.branchId || "owerri",
+        serviceTier,
+        isEpisodicLiveIn,
+        rotationDay: isEpisodicLiveIn ? rotationDay : null,
+        rotationCycleDays: isEpisodicLiveIn ? 7 : null,
+        subsistenceOption: isEpisodicLiveIn ? subsistenceOption : null,
         startTime: startDT.toISOString(),
         endTime: endDT.toISOString(),
         status: "SCHEDULED",
@@ -133,7 +161,7 @@ export default function SchedulingManager() {
         userId: selectedCaregiver,
         branchId: shiftData.branchId,
         type: "SHIFT_ASSIGNED",
-        title: "New Visit Scheduled",
+        title: isEpisodicLiveIn ? `New Live-In Surge Shift (Day ${rotationDay} of 7)` : "New Visit Scheduled",
         text: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${formatWatScheduleSlot(startTime, true)}.`,
         message: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${formatWatScheduleSlot(startTime, true)}.`,
         createdAt: new Date().toISOString(),
@@ -200,6 +228,25 @@ export default function SchedulingManager() {
             <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Schedule a New Visit</h4>
             <form onSubmit={handleCreateShift} className="space-y-6">
                <div className="space-y-2">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Service Tier</label>
+                  <select
+                    value={serviceTier}
+                    onChange={(e) => {
+                      const nextTier = e.target.value as ServiceTierId;
+                      setServiceTier(nextTier);
+                      if (nextTier === "TIER_5" || nextTier === "TIER_4") {
+                        setIsEpisodicLiveIn(true);
+                      }
+                    }}
+                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
+                  >
+                     {SERVICE_TIERS.map(t => (
+                       <option key={t.id} value={t.id}>{t.name}</option>
+                     ))}
+                  </select>
+               </div>
+
+               <div className="space-y-2">
                   <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Caregiver</label>
                   <select 
                     value={selectedCaregiver} 
@@ -207,9 +254,15 @@ export default function SchedulingManager() {
                     className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
                   >
                      <option value="">Select Caregiver...</option>
-                     {caregivers.map(c => (
-                       <option key={c.id} value={c.id}>{c.fullName || c.full_name} ({c.role})</option>
-                     ))}
+                     {caregivers.map(c => {
+                       const rankCode = c.requestedRank || c.rank || c.tier || "HCA_I";
+                       const ineligible = (serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(rankCode);
+                       return (
+                         <option key={c.id} value={c.id} disabled={ineligible}>
+                           {c.fullName || c.full_name} ({getRankDefinition(rankCode).shortLabel}){ineligible ? " — Not Tier 5 Eligible" : ""}
+                         </option>
+                       );
+                     })}
                   </select>
                </div>
 
@@ -225,6 +278,47 @@ export default function SchedulingManager() {
                        <option key={c.id} value={c.id}>{c.fullName || c.full_name}</option>
                      ))}
                   </select>
+               </div>
+
+               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                  <label className="flex items-center gap-2.5 text-xs font-bold text-slate-900 cursor-pointer">
+                     <input
+                       type="checkbox"
+                       checked={isEpisodicLiveIn}
+                       onChange={(e) => setIsEpisodicLiveIn(e.target.checked)}
+                       className="w-4 h-4 accent-[#0F4C5C]"
+                     />
+                     <span>24-Hr Live-In / 7-Day Rotation Shift</span>
+                  </label>
+                  {isEpisodicLiveIn && (
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <label className="block text-[9px] font-black uppercase text-slate-500 mb-1">Rotation Day (1–7)</label>
+                        <select
+                          value={rotationDay}
+                          onChange={(e) => setRotationDay(Number(e.target.value))}
+                          className="w-full h-10 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold"
+                        >
+                          {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                            <option key={d} value={d}>
+                              Day {d} of 7 {d === 7 ? "(Rotation Due)" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[9px] font-black uppercase text-slate-500 mb-1">Subsistence</label>
+                        <select
+                          value={subsistenceOption}
+                          onChange={(e) => setSubsistenceOption(e.target.value as SubsistenceOption)}
+                          className="w-full h-10 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold"
+                        >
+                          <option value="HOUSEHOLD_MEALS">3 Meals</option>
+                          <option value="FEEDING_ALLOWANCE">₦2,500/day</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
                </div>
 
                <div className="space-y-2">
@@ -306,6 +400,23 @@ export default function SchedulingManager() {
                             <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1">
                                {formatWatDate(shift.startTime)} • {formatWatTime(shift.startTime, false)} - {formatWatTime(shift.endTime, false)}
                             </p>
+                            {(shift.isEpisodicLiveIn || shift.serviceTier === "TIER_5") && (
+                              <div className="flex flex-wrap gap-1.5 mt-2">
+                                <span className={cn(
+                                  "px-2.5 py-0.5 rounded-md text-[10px] font-bold border",
+                                  (shift.rotationDay || 1) >= 7
+                                    ? "bg-amber-50 border-amber-200 text-amber-800"
+                                    : "bg-sky-50 border-sky-200 text-sky-900"
+                                )}>
+                                  Day {shift.rotationDay || 1} of {shift.rotationCycleDays || 7} — Rotation Due Day 7
+                                </span>
+                                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-white border border-slate-200 text-slate-700">
+                                  {shift.subsistenceOption === "FEEDING_ALLOWANCE"
+                                    ? "₦2,500/day Feeding"
+                                    : "3 Household Meals"}
+                                </span>
+                              </div>
+                            )}
                          </div>
                       </div>
 

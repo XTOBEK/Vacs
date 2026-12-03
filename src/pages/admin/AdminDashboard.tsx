@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Routes, Route, Link, Navigate } from "react-router-dom";
+import { Routes, Route, Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
@@ -39,6 +39,7 @@ import {
   Lock,
   ShieldCheck,
   Trash2,
+  Activity,
 } from "lucide-react";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { CaregiverAssignment } from "../../components/CaregiverAssignment";
@@ -53,6 +54,13 @@ import CeoTodoList from "../../components/admin/CeoTodoList";
 import { logAudit } from "../../lib/audit";
 import OnboardingModal from "../../components/care/OnboardingModal";
 import { formatWatDateTime } from "../../lib/nigeriaTime";
+import SecurityDeskModule from "../../components/care/SecurityDeskModule";
+import CareLogsFeed from "../../components/care/CareLogsFeed";
+import ProfileKycModule from "../../components/care/ProfileKycModule";
+import {
+  ShiftHandoverPanel,
+  ShiftOversightQueue,
+} from "../../components/care/ShiftTimerAndHandover";
 
 const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
   <div className="flex flex-col items-center justify-center p-20 text-center space-y-6">
@@ -78,6 +86,8 @@ const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
 export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }: any) {
   const isSuper = propIsSuper ?? (user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com");
   const branchId = user?.branchId || (user?.email === "coordinator@vacs.test" ? "owerri" : "lagos");
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   // Silent Audit Trail for Admin Dashboard loaded
   useEffect(() => {
@@ -116,6 +126,21 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       path: `${basePath}/scheduling`,
       label: "Scheduling",
       icon: Calendar,
+    },
+    {
+      path: `${basePath}/care-log`,
+      label: "Care Log",
+      icon: Activity,
+    },
+    {
+      path: `${basePath}/security`,
+      label: "Security Desk",
+      icon: ShieldAlert,
+    },
+    {
+      path: `${basePath}/kyc`,
+      label: "KYC Status",
+      icon: ShieldCheck,
     },
     {
       path: `${basePath}/finances`,
@@ -192,9 +217,43 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       <Routes>
         <Route index element={<AdminOverview user={user} isSuper={isSuper} branchId={branchId} />} />
         <Route path="downloads" element={<AppDownloadCenter role="admin" />} />
-        <Route path="applicants" element={<ApplicantManager user={user} />} />
+        <Route
+          path="applicants"
+          element={
+            <ApplicantManager
+              user={user}
+              branchId={branchId}
+              isSuper={isSuper}
+              viewerRole={isSuper ? "SUPERADMIN" : "COORDINATOR"}
+            />
+          }
+        />
         <Route path="clients" element={<ClientManager user={user} isSuper={isSuper} branchId={branchId} />} />
         <Route path="scheduling" element={<SchedulingManager />} />
+        <Route
+          path="care-log"
+          element={<AdminCareLogView user={user} isSuper={isSuper} branchId={branchId} />}
+        />
+        <Route
+          path="security"
+          element={
+            <SecurityDeskModule
+              user={user}
+              roleMode={isSuper ? "SUPERADMIN" : "COORDINATOR"}
+              onInspectKyc={(cgId) => navigate(`/admin/kyc?id=${cgId}`)}
+            />
+          }
+        />
+        <Route
+          path="kyc"
+          element={
+            <ProfileKycModule
+              user={user}
+              mode={isSuper ? "SUPERADMIN" : "COORDINATOR"}
+              initialCaregiverId={searchParams.get("id")}
+            />
+          }
+        />
         <Route path="finances" element={<FinancialManager isSuper={isSuper} adminEmail={user?.email || ""} branchId={branchId} />} />
         <Route
           path="payroll"
@@ -323,7 +382,29 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
   const pendingKitVerifications = displayedStaff.filter((s) => s.kitStatus !== "VERIFIED").length;
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-8">
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-[#E0F2FE] text-[#0F4C5C] border border-[#BAE6FD] text-xs font-semibold mb-2">
+            {isSuper ? "Super Admin Operations View" : `Branch Coordinator — ${branchId.toUpperCase()} Hub`}
+          </span>
+          <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight">
+            Welcome, {user?.fullName || "Branch Coordinator"}
+          </h2>
+          <p className="text-sm text-[#475569] mt-1">
+            Coordinate branch dispatch, shift coverage, client visit assignments, and local staff readiness.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5 shrink-0">
+          <Link to="/admin/scheduling">
+            <Button className="h-11 px-4 rounded-xl text-xs font-semibold">Manage Shift Coverage</Button>
+          </Link>
+          <Link to="/admin/applicants">
+            <Button variant="outline" className="h-11 px-4 rounded-xl text-xs font-semibold">Review Enrollments</Button>
+          </Link>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <StatCard
           title="Total Caregivers"
@@ -431,7 +512,7 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
           </div>
         </div>
       </div>
-      <CeoTodoList />
+      {isSuper && <CeoTodoList />}
     </div>
   );
 };
@@ -528,41 +609,41 @@ function CMSManager({ user }: any) {
 
   // Fallbacks
   const aboutData = cmsData.about || {
-    title: "Pioneering Accountable Clinical Care.",
-    tagline: "The VACS Protocol",
-    description: "We bridge the gap between medical expertise and compassionate home support through a rigorous RN-led audit system and tiered caregiver training.",
-    missionText: "To shift the landscape of caregiving through rigorous accountability, certified tools, and continuous clinical oversight.",
-    integrityText: "Every caregiver report is checked by a resident RN, assuring complete and unimpeachable service telemetry.",
+    title: "Trusted, Accountable Home Care.",
+    tagline: "The VACS Standard",
+    description: "We bring together vetted Nigerian caregivers and Registered Nurse supervision so older adults and solo-living clients stay safe and comfortable at home.",
+    missionText: "To give every family peace of mind through warm, non-medical daily assistance guided by Registered Nurses in the comfort of home.",
+    integrityText: "Every care log, handover, and wellness reading is timestamped in West Africa Time (WAT) and reviewed by a Registered Nurse Supervisor.",
     bannerUrl: ""
   };
 
   const servicesList = cmsData.services?.list || [
     {
       title: "Senior Companion Care",
-      desc: "Clinical-grade non-medical support for elderly residents, focusing on social engagement and safe mobilization.",
+      desc: "Warm non-medical daily support for older adults, focused on friendly company, meals, and safe movement at home.",
       icon: "Users",
-      features: ["Meal Preparation", "Medication Reminders", "Social Outings", "Light Housekeeping"],
+      features: ["Meal Reheating & Prep", "Medication Reminders", "Guided Walks", "Light Housekeeping"],
       status: true
     },
     {
-      title: "Post-Op Recovery",
-      desc: "Specialized protocol-driven support for clients transitioning from hospital to home after elective or emergency surgery.",
+      title: "Home Return & Comfort Care",
+      desc: "Structured daily living support for clients settling back home after a hospital stay or sudden mobility flare-up.",
       icon: "Zap",
-      features: ["Dressing Change Support", "Vital Monitoring", "Exercise Assistance", "Progress Auditing"],
+      features: ["Safe Transfers & Standing", "Daily Wellness Logs", "Bathing & Grooming Help", "RN Log Review"],
       status: true
     },
     {
-      title: "Chronic Condition Sync",
-      desc: "Active physiological tracking for long-term health management, verified daily by Registered Nurses.",
+      title: "Daily Wellness Tracking",
+      desc: "Consistent non-medical tracking of Temperature, Heart Rate, Blood Pressure, Blood Sugar, and Oxygen levels overseen by Registered Nurses.",
       icon: "Activity",
-      features: ["Glucose Monitoring", "BP Tracking", "Symptom Logging", "RN Oversight"],
+      features: ["Blood Sugar Logging", "BP & Pulse Checks", "Appetite & Mood Notes", "RN Escalation Path"],
       status: true
     },
     {
-      title: "Dementia Support",
-      desc: "Advanced Tier II caregiver deployment specialized in cognitive support and memory preservation protocols.",
+      title: "Memory & Cognitive Support",
+      desc: "Calm, patient HCA II and SCA caregivers trained in Mind Jog activities, daily routines, and family relief.",
       icon: "Shield",
-      features: ["Safe Environment Audit", "Cognitive Drills", "Respite for Families", "Behavioral Tracking"],
+      features: ["Home Safety Checks", "Mind Jog Activities", "Family Respite Support", "24-Hr Rotation Ready"],
       status: true
     }
   ];
@@ -570,25 +651,25 @@ function CMSManager({ user }: any) {
   const faqList = cmsData.faq?.list || [
     {
       question: "What is VACS and how is it different from standard agencies?",
-      answer: "Visiting Angels Caregivers Solutions (VACS) is unique because every care plan is clinically overseen by a Registered Nurse. We bridge the gap between simple supportive care and medical oversight, ensuring clinical integrity in non-medical home settings.",
-      category: "Medical",
+      answer: "Visiting Angels Caregivers Solutions (VACS) pairs trained non-medical caregivers with Registered Nurse (RN) supervision. Families receive daily care activity logs, wellness readings reviewed by an RN, and clear escalation to your Personal Nurse or Preferred Hospital when needed.",
+      category: "Care",
       sort_order: 1
     },
     {
-      question: "What are the 4 Tiers of service?",
-      answer: "We categorize care into four distinct tiers: Tier 1 (Standard/Companionship - ₦1,600/hr), Tier 2 (Physical/ADL - ₦1,900/hr), Tier 3 (Cognitive/Neuro - ₦2,200/hr), and Tier 4 (Palliative/End-of-Life - ₦2,500/hr). Each tier requires specific caregiver certifications.",
+      question: "What are the 5 Nigeria Service Tiers (including Tier 5 Call-In Surge)?",
+      answer: "VACS offers Tiers 1–4 for regular monthly home care (₦105,000 to ₦260,000/month base rates across HCA I to SCA II ranks), plus Tier 5 — Call In ? for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour emergency 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
       category: "Billing",
       sort_order: 2
     },
     {
-      question: "Do you provide medical treatments like injections or IVs?",
-      answer: "No. VACS is a non-medical agency. While our caregivers are certfied and RN-overseen, they strictly provide supportive care, medication reminders, and ADL assistance. For medical procedures, we coordinate with your primary healthcare provider.",
+      question: "Do you give injections, IV drips, or hospital treatments?",
+      answer: "No. VACS is strictly a non-medical home care service. Caregivers assist with bathing, meals, mobility, medication reminders, laundry, cleaning, and wellness readings. Urgent medical issues are escalated immediately to your Personal Nurse or Preferred Hospital.",
       category: "General",
       sort_order: 3
     },
     {
-      question: "How do you verify your caregivers?",
-      answer: "Every caregiver (Field Professional) goes through a 3-stage verification: Background Check, Clinical Assessment, and Medical Kit Audit (BP monitor & gait belt). Higher tier caregivers must also complete modules in our Internal Academy.",
+      question: "How do you screen caregivers and handle 24-hour live-in rotation?",
+      answer: "Every caregiver passes Nigerian KYC verification (NIN, masked BVN, WAEC/NECO/NABTEB, JAMB, bank account, and 2 verified guarantors) plus a Care Kit check. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
       category: "Standard",
       sort_order: 4
     }
@@ -596,29 +677,29 @@ function CMSManager({ user }: any) {
 
   const plansList = cmsData.plans?.list || [
     {
-      name: "Tier I: Essential",
-      price: "$250",
-      period: "per 4hr session",
-      desc: "Compassionate companionship and daily support for healthy seniors.",
-      features: ["LGA Verified Caregiver", "Weekly RN Log Review", "Basic ADL Support", "Digital Check-In/Out", "Social Enrichment"],
+      name: "Tier 1 — Essential Daily Care",
+      price: "₦105,000",
+      period: "per month base (HCA I)",
+      desc: "Warm companionship, light chores, and daily household check-ins.",
+      features: ["NIN & Guarantor Verified", "Weekly RN Log Review", "Meals & Med Reminders", "Live Camera Proof Check-In"],
       popular: false,
       status: true
     },
     {
-      name: "Tier II: clinical",
-      price: "$480",
-      period: "per 8hr session",
-      desc: "High-intensity support for chronic condition management and post-op care.",
-      features: ["Advanced Academy Graduate", "Daily RN Audit Protocol", "Vital Sign Monitoring", "Wound Support Assist", "Medication Verification", "Emergency Escalation Path"],
+      name: "Tier 2 — Active Mobility & Routine Care",
+      price: "₦145,000",
+      period: "per month base (HCA II)",
+      desc: "Daytime hands-on support for bathing, safe transfers, walks, and daily wellness logs.",
+      features: ["Safe Mobility & Transfers", "Daily Temp, BP & SpO2 Logs", "RN Supervisor Flag Alerts", "Structured Shift Handovers"],
       popular: true,
       status: true
     },
     {
-      name: "Tier III: Specialty",
-      price: "$950",
-      period: "full 24hr cycle",
-      desc: "Round-the-clock specialized care for complex neurological or mobility needs.",
-      features: ["Double-Staff Deployment", "Real-time Telemetry Sync", "C-Level RN Liaison", "Cognitive Drill Support", "Custom Nutritional Prep", "Family Portal Analytics"],
+      name: "Tier 5 — Call In ? Episodic Live-In",
+      price: "₦25,000",
+      period: "per month standby + ₦10,500/day surge",
+      desc: "Low standby retainer with 2–4 hr emergency 24-hr live-in dispatch & 7-day caregiver rotation.",
+      features: ["HCA II / SCA I / SCA II Only", "7-Day Caregiver Rotation", "₦31.5k 3-Day / ₦70k 7-Day / ₦140k 14-Day", "Personal Nurse & Hospital Escalation"],
       popular: false,
       status: true
     }
@@ -998,7 +1079,7 @@ function CMSManager({ user }: any) {
                   onChange={(val: string) => (aboutData.missionText = val)}
                 />
                 <CMSField
-                  label="Clinical Verification / Integrity Paragraph"
+                  label="RN Review / Care Integrity Paragraph"
                   defaultValue={aboutData.integrityText}
                   onChange={(val: string) => (aboutData.integrityText = val)}
                 />
@@ -1085,7 +1166,7 @@ function CMSManager({ user }: any) {
                         <option value="Zap">Recovery Assist (Zap)</option>
                         <option value="Activity">Physiological (Activity)</option>
                         <option value="Shield">Safety Guard (Shield)</option>
-                        <option value="Stethoscope">Clinical Stethoscope (Stethoscope)</option>
+                        <option value="Stethoscope">RN Supervision (Stethoscope)</option>
                         <option value="Heart">Caregivers Heart (Heart)</option>
                         <option value="Clock">Time Shift (Clock)</option>
                       </select>
@@ -1138,7 +1219,7 @@ function CMSManager({ user }: any) {
                 // FAQ List Overview
                 <div className="space-y-6">
                   <div className="flex justify-between items-center pb-4 border-b border-slate-150">
-                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Clinical FAQ Library</h3>
+                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Care &amp; Service FAQ Library</h3>
                     <Button onClick={handleAddNewFaq} className="h-11 px-6 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-600 border-none flex items-center gap-2">
                       <Plus size={14} /> Add Question FAQ
                     </Button>
@@ -1504,6 +1585,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   });
 
   const handleAddStaff = async (e?: React.FormEvent) => {
+    if (!isSuper) return;
     if (e) e.preventDefault();
     if (!newStaffEmail.trim()) {
       setShowAddForm(true);
@@ -1534,6 +1616,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   };
 
   const handleDeactivateStaff = async (staffId: string) => {
+    if (!isSuper) return;
     try {
       await updateDoc(doc(db, "users", staffId), {
         verificationStatus: "BLOCKED",
@@ -1563,6 +1646,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
     staffId: string,
     verificationStatus: string,
   ) => {
+    if (!isSuper) return;
     try {
       await updateDoc(doc(db, "users", staffId), { verificationStatus });
       setStaffMsg("Verification status updated.");
@@ -1577,6 +1661,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
     currentStrikes: number,
     amount: number,
   ) => {
+    if (!isSuper) return;
     const newStrikes = Math.max(0, currentStrikes + amount);
     try {
       const updateData: any = { compliance_strikes: newStrikes };
@@ -1593,6 +1678,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   };
 
   const handleTerminateUser = async (staffId: string) => {
+    if (!isSuper) return;
     try {
       await updateDoc(doc(db, "users", staffId), {
         verificationStatus: "TERMINATED",
@@ -1607,6 +1693,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
   };
 
   const handleDeleteStaff = async (staffId: string) => {
+    if (!isSuper) return;
     try {
       const { deleteDoc } = await import("firebase/firestore");
       await deleteDoc(doc(db, "users", staffId));
@@ -1624,7 +1711,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
       {!auth.currentUser && (
         <div className="p-4 bg-slate-100 rounded-2xl border border-slate-200 text-slate-500 text-[10px] font-black uppercase tracking-widest flex items-center gap-3">
           <ShieldAlert size={14} />
-          Note: Staff data hidden for privacy security. Link Clinical ID to
+          Note: Staff data hidden for privacy security. Sign in with Staff ID to
           unlock repository.
         </div>
       )}
@@ -1651,12 +1738,14 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
               className="pl-10 pr-4 h-10 bg-white border border-slate-200 rounded-full text-[10px] font-black uppercase tracking-widest w-64 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
             />
           </div>
-          <Button
-            onClick={() => setShowAddForm(!showAddForm)}
-            className="h-10 text-xs font-black uppercase tracking-widest rounded-full shadow-lg shadow-[#C5A069]/10 bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] border-none"
-          >
-            Register New Caregiver
-          </Button>
+          {isSuper && (
+            <Button
+              onClick={() => setShowAddForm(!showAddForm)}
+              className="h-10 text-xs font-black uppercase tracking-widest rounded-full shadow-lg shadow-[#C5A069]/10 bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] border-none"
+            >
+              Register New Caregiver
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1666,7 +1755,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
         </div>
       )}
 
-      {showAddForm && (
+      {isSuper && showAddForm && (
         <form onSubmit={handleAddStaff} className="p-6 bg-white border border-slate-200 rounded-3xl grid md:grid-cols-3 gap-4 items-end">
           <div className="space-y-1">
             <label className="text-[9px] font-black uppercase text-slate-400">Full Name</label>
@@ -1730,6 +1819,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
                   key={agent.id}
                   agent={agent}
                   rns={rns}
+                  isSuper={isSuper}
                   onAssignSupervisor={handleAssignSupervisor}
                   onUpdateStatus={handleUpdateVerificationStatus}
                   onDeactivate={handleDeactivateStaff}
@@ -1746,6 +1836,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
         <OnboardingModal
           caregiver={editingOnboarding}
           editorUser={user}
+          editorRole={isSuper ? "SUPERADMIN" : "COORDINATOR"}
           onClose={() => setEditingOnboarding(null)}
           onSaved={(msg) => {
             setStaffMsg(msg);
@@ -1851,56 +1942,62 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
                       </span>
                     </td>
                     <td className="px-10 py-8 text-right">
-                      <div className="flex items-center justify-end gap-3">
-                        <Button
-                          onClick={() =>
-                            handleAdjustStrikes(
-                              agent.id,
-                              agent.compliance_strikes || 0,
-                              1,
-                            )
-                          }
-                          variant="outline"
-                          size="sm"
-                          className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-rose-200 text-rose-600 hover:bg-rose-50 gap-2"
-                        >
-                          Flag Issue
-                        </Button>
-                        <Button
-                          onClick={() =>
-                            handleAdjustStrikes(
-                              agent.id,
-                              agent.compliance_strikes || 0,
-                              -1,
-                            )
-                          }
-                          variant="outline"
-                          size="sm"
-                          className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-slate-200 text-slate-600 hover:bg-slate-50 gap-2"
-                        >
-                          Clear Flag
-                        </Button>
-                        <Button
-                          onClick={() => handleTerminateUser(agent.id)}
-                          variant="outline"
-                          size="sm"
-                          className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-slate-200 text-slate-800 hover:bg-slate-50 gap-2"
-                        >
-                          Lock Node
-                        </Button>
-                        <Button
-                          onClick={() => handleDeleteStaff(agent.id)}
-                          variant="outline"
-                          size="sm"
-                          className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest bg-rose-600 text-white border-none hover:bg-rose-700 gap-2"
-                        >
-                          Purge Access
-                        </Button>
-                      </div>
+                      {isSuper ? (
+                        <div className="flex items-center justify-end gap-3">
+                          <Button
+                            onClick={() =>
+                              handleAdjustStrikes(
+                                agent.id,
+                                agent.compliance_strikes || 0,
+                                1,
+                              )
+                            }
+                            variant="outline"
+                            size="sm"
+                            className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-rose-200 text-rose-600 hover:bg-rose-50 gap-2"
+                          >
+                            Flag Issue
+                          </Button>
+                          <Button
+                            onClick={() =>
+                              handleAdjustStrikes(
+                                agent.id,
+                                agent.compliance_strikes || 0,
+                                -1,
+                              )
+                            }
+                            variant="outline"
+                            size="sm"
+                            className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-slate-200 text-slate-600 hover:bg-slate-50 gap-2"
+                          >
+                            Clear Flag
+                          </Button>
+                          <Button
+                            onClick={() => handleTerminateUser(agent.id)}
+                            variant="outline"
+                            size="sm"
+                            className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-slate-200 text-slate-800 hover:bg-slate-50 gap-2"
+                          >
+                            Lock Node
+                          </Button>
+                          <Button
+                            onClick={() => handleDeleteStaff(agent.id)}
+                            variant="outline"
+                            size="sm"
+                            className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest bg-rose-600 text-white border-none hover:bg-rose-700 gap-2"
+                          >
+                            Purge Access
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold uppercase tracking-wider">
+                          Super Admin Only
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}
-              {staff.filter(
+              {displayedStaff.filter(
                 (s) =>
                   (s.compliance_strikes || 0) > 0 ||
                   s.status === "locked_pending_review",
@@ -1928,6 +2025,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
 function StaffRow({
   agent,
   rns,
+  isSuper = false,
   onAssignSupervisor,
   onUpdateStatus,
   onDeactivate,
@@ -1963,22 +2061,39 @@ function StaffRow({
         </span>
       </td>
       <td className="px-2 py-4 md:px-6 hidden md:table-cell">
-        <select
-          className={cn(
-            "p-2 text-[9px] font-black uppercase tracking-widest rounded-lg border",
-            agent.verificationStatus === "VERIFIED"
-              ? "bg-emerald-50 border-emerald-100 text-emerald-600"
-              : agent.verificationStatus === "BLOCKED"
-                ? "bg-red-50 border-red-100 text-red-600"
-                : "bg-slate-50 border-slate-200 text-slate-400",
-          )}
-          defaultValue={agent.verificationStatus || "PENDING"}
-          onChange={(e) => onUpdateStatus(agent.id, e.target.value)}
-        >
-          <option value="PENDING">Pending</option>
-          <option value="VERIFIED">Verified</option>
-          <option value="BLOCKED">Blocked</option>
-        </select>
+        {isSuper ? (
+          <select
+            className={cn(
+              "p-2 text-[9px] font-black uppercase tracking-widest rounded-lg border",
+              agent.verificationStatus === "VERIFIED"
+                ? "bg-emerald-50 border-emerald-100 text-emerald-600"
+                : agent.verificationStatus === "BLOCKED"
+                  ? "bg-red-50 border-red-100 text-red-600"
+                  : "bg-slate-50 border-slate-200 text-slate-400",
+            )}
+            defaultValue={agent.verificationStatus || "PENDING"}
+            onChange={(e) => onUpdateStatus(agent.id, e.target.value)}
+          >
+            <option value="DRAFT">Draft</option>
+            <option value="PENDING">Pending</option>
+            <option value="VERIFIED">Verified</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="BLOCKED">Blocked</option>
+          </select>
+        ) : (
+          <span
+            className={cn(
+              "inline-flex px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-lg border",
+              agent.verificationStatus === "VERIFIED"
+                ? "bg-emerald-50 border-emerald-100 text-emerald-600"
+                : agent.verificationStatus === "BLOCKED"
+                  ? "bg-red-50 border-red-100 text-red-600"
+                  : "bg-slate-50 border-slate-200 text-slate-500",
+            )}
+          >
+            {agent.verificationStatus || "PENDING"}
+          </span>
+        )}
       </td>
       <td className="px-2 py-4 md:px-6 hidden md:table-cell">
         <div
@@ -2026,29 +2141,33 @@ function StaffRow({
             variant="ghost"
             size="sm"
             onClick={onEditOnboarding}
-            title="Edit Onboarding & Guarantors"
+            title={isSuper ? "Edit Onboarding & Guarantors" : "Edit Branch Dispatch"}
             className="h-8 w-8 p-0 rounded-lg hover:bg-white hover:text-blue-600"
           >
             <Edit size={14} />
           </Button>
-          <Button
-            onClick={() => onDeactivate(agent.id)}
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 rounded-lg hover:bg-white hover:text-amber-600"
-            title="Deactivate Agent"
-          >
-            <ShieldAlert size={14} />
-          </Button>
-          <Button
-            onClick={() => onDelete(agent.id)}
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 rounded-lg hover:bg-white hover:text-red-600 text-rose-500"
-            title="Purge Record"
-          >
-            <Trash2 size={14} />
-          </Button>
+          {isSuper && (
+            <>
+              <Button
+                onClick={() => onDeactivate(agent.id)}
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0 rounded-lg hover:bg-white hover:text-amber-600"
+                title="Deactivate Agent"
+              >
+                <ShieldAlert size={14} />
+              </Button>
+              <Button
+                onClick={() => onDelete(agent.id)}
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 p-0 rounded-lg hover:bg-white hover:text-red-600 text-rose-500"
+                title="Purge Record"
+              >
+                <Trash2 size={14} />
+              </Button>
+            </>
+          )}
         </div>
       </td>
     </tr>
@@ -2237,7 +2356,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
             Client Engagement Console
           </h2>
           <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-1">
-            Managed Service Agreements & Clinical Retainer Controls
+            Managed Service Agreements &amp; Retainer Controls
           </p>
         </div>
         <div className="flex gap-4">
@@ -2361,7 +2480,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
                           await logAudit(
                             user?.email || "unknown",
                             "CLIENT_LOGS_VIEWED",
-                            `Examined clinical history logs for patient: ${client.fullName || client.name} (${client.id})`,
+                            `Examined care history logs for client: ${client.fullName || client.name} (${client.id})`,
                             branchId
                           );
                           setActiveTab("legal");
@@ -2610,8 +2729,8 @@ function AcademyManager({ user }: any) {
               isGlobal: false,
             },
             {
-              track: "Track 2: Clinical Practice",
-              lockType: "RN Manual Sign-Off",
+              track: "Track 2: HCA II & Live-In Care",
+              lockType: "RN Care Log Sign-Off",
               status: "44% Pending Audit",
               isGlobal: false,
             },
@@ -2689,7 +2808,7 @@ function AcademyManager({ user }: any) {
                   Gate Verification
                 </h4>
                 <p className="text-xs font-medium text-slate-600 leading-relaxed">
-                  RN-Manual Sign-Off required for **Clinical Practice Track**
+                  RN-Manual Sign-Off required for <strong className="font-semibold">Live-In &amp; SCA Rank</strong>{" "}
                   elevation.
                 </p>
                 <Button className="w-full h-12 rounded-xl bg-slate-950 text-white border-none text-[9px] font-black uppercase tracking-widest shadow-xl">
@@ -2803,6 +2922,7 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
   };
 
   const handleVerifyStaffKit = async (staffId: string) => {
+    if (!isSuper) return;
     try {
       await updateDoc(doc(db, "users", staffId), {
         kitStatus: "VERIFIED",
@@ -2823,7 +2943,7 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
             Asset & Kit Registry
           </h2>
           <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-1">
-            Clinical Tools & Professional Equipment Ledger
+            Care Kits &amp; Home Monitoring Equipment Ledger
           </p>
         </div>
         <div className="flex gap-4">
@@ -2897,8 +3017,8 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
               status="Standard Kit"
             />
             <AssetCard
-              title="Clinical Assessment Bag"
-              items={["Advanced Sphygmomanometer", "MMSE Kits", "RN Scrubs"]}
+              title="RN Home Assessment Bag"
+              items={["Sphygmomanometer", "Pulse Oximeter", "RN Scrubs"]}
               assignedTo="Supervising RN"
               managedBy="Super-Admin"
               visibility="RN EXCLUSIVE"
@@ -2924,12 +3044,18 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
               {unverifiedStaff.slice(0, 4).map(s => (
                 <div key={s.id} className="flex items-center justify-between text-xs pt-2 border-t border-white/10">
                   <span className="truncate pr-2 font-semibold">{s.fullName || s.email}</span>
-                  <button
-                    onClick={() => handleVerifyStaffKit(s.id)}
-                    className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[9px] uppercase hover:bg-emerald-400"
-                  >
-                    Verify
-                  </button>
+                  {isSuper ? (
+                    <button
+                      onClick={() => handleVerifyStaffKit(s.id)}
+                      className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[9px] uppercase hover:bg-emerald-400"
+                    >
+                      Verify
+                    </button>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-lg bg-white/10 text-amber-300 font-bold text-[9px] uppercase">
+                      RN / Admin Verify
+                    </span>
+                  )}
                 </div>
               ))}
               {unverifiedStaff.length === 0 && (
@@ -3054,3 +3180,41 @@ function AuditLogsViewer({ isSuper }: { isSuper: boolean }) {
     </div>
   );
 }
+
+function AdminCareLogView({ user, isSuper, branchId }: any) {
+  const [shifts, setShifts] = useState<any[]>([]);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, "shifts"),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setShifts(isSuper ? list : list.filter((s: any) => !s.branchId || s.branchId === branchId));
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [isSuper, branchId]);
+
+  const roleMode = isSuper ? "SUPERADMIN" : "COORDINATOR";
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6">
+        <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight">
+          {isSuper ? "Agency Care Logs & Shift Oversight" : `Branch Care Logs (${String(branchId).toUpperCase()})`}
+        </h2>
+        <p className="text-sm text-[#475569] mt-1">
+          {isSuper
+            ? "Monitor active shift timers, wellness logs, and shift handovers across all VACS branches."
+            : "Read-only branch visibility into active shift timers, caregiver care logs, and shift handovers. Request a Super Admin unlock if a shift lock needs override."}
+        </p>
+      </div>
+
+      <ShiftOversightQueue reviewerUser={user} reviewerRole={roleMode} shifts={shifts} />
+      <CareLogsFeed reviewerUser={user} viewerRole={roleMode} maxItems={25} />
+      <ShiftHandoverPanel user={user} activeShift={null} roleMode={roleMode} />
+    </div>
+  );
+}
+

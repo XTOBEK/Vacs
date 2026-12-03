@@ -30,27 +30,27 @@ export default function ServicesPage() {
   const defaultServices = [
     {
       title: "Senior Companion Care",
-      desc: "Clinical-grade non-medical support for elderly residents, focusing on social engagement and safe mobilization.",
+      desc: "Warm non-medical daily support for older adults, focused on friendly company, meals, and safe movement at home.",
       icon: "Users",
-      features: ["Meal Preparation", "Medication Reminders", "Social Outings", "Light Housekeeping"]
+      features: ["Meal Reheating & Prep", "Medication Reminders", "Guided Walks", "Light Housekeeping"]
     },
     {
-      title: "Post-Op Recovery",
-      desc: "Specialized protocol-driven support for clients transitioning from hospital to home after elective or emergency surgery.",
+      title: "Home Return & Comfort Care",
+      desc: "Structured daily living support for clients settling back home after a hospital stay or sudden mobility flare-up.",
       icon: "Zap",
-      features: ["Dressing Change Support", "Vital Monitoring", "Exercise Assistance", "Progress Auditing"]
+      features: ["Safe Transfers & Standing", "Daily Wellness Logs", "Bathing & Grooming Help", "RN Log Review"]
     },
     {
-      title: "Chronic Condition Sync",
-      desc: "Active physiological tracking for long-term health management, verified daily by Registered Nurses.",
+      title: "Daily Wellness Tracking",
+      desc: "Consistent non-medical tracking of Temperature, Heart Rate, Blood Pressure, Blood Sugar, and Oxygen levels overseen by Registered Nurses.",
       icon: "Activity",
-      features: ["Glucose Monitoring", "BP Tracking", "Symptom Logging", "RN Oversight"]
+      features: ["Blood Sugar Logging", "BP & Pulse Checks", "Appetite & Mood Notes", "RN Escalation Path"]
     },
     {
-      title: "Dementia Support",
-      desc: "Advanced Tier II caregiver deployment specialized in cognitive support and memory preservation protocols.",
+      title: "Memory & Cognitive Support",
+      desc: "Calm, patient HCA II and SCA caregivers trained in Mind Jog activities, daily routines, and family relief.",
       icon: "Shield",
-      features: ["Safe Environment Audit", "Cognitive Drills", "Respite for Families", "Behavioral Tracking"]
+      features: ["Home Safety Checks", "Mind Jog Activities", "Family Respite Support", "24-Hr Rotation Ready"]
     }
   ];
 
@@ -69,22 +69,22 @@ export default function ServicesPage() {
               animate={{ opacity: 1, x: 0 }}
               className="max-w-2xl"
             >
-              <span className="text-[10px] font-black uppercase tracking-[0.4em] text-blue-600 mb-4 block">Our Expertise</span>
+              <span className="text-[10px] font-black uppercase tracking-[0.4em] text-blue-600 mb-4 block">Our Services</span>
               <h1 className="text-5xl md:text-7xl font-black text-slate-900 tracking-tighter mb-8 leading-[0.9] uppercase italic">
-                {cmsData?.headerTitle || "Clinical Oversight."} <br /><span className="text-blue-600 italic">{cmsData?.headerHighlight || "Personal"}</span> Care.
+                {cmsData?.headerTitle || "RN-Supervised"} <br /><span className="text-blue-600 italic">{cmsData?.headerHighlight || "Personal"}</span> Home Care.
               </h1>
               <p className="text-lg text-slate-500 font-medium leading-relaxed">
-                {cmsData?.headerSummary || "VACS redefines home care by applying clinical rigor to daily living. Our services are tiered by complexity, ensuring you always have the right level of expertise."}
+                {cmsData?.headerSummary || "VACS delivers reliable non-medical support at home, backed by Registered Nurse supervision, daily wellness logs, and clear hospital escalation when needed."}
               </p>
             </motion.div>
             <div className="flex gap-4">
                <div className="p-8 bg-white rounded-[2.5rem] border border-slate-200 shadow-sm text-center">
-                  <p className="text-4xl font-black text-slate-900 tracking-tighter">04</p>
-                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-2">Core Tracks</p>
+                  <p className="text-4xl font-black text-slate-900 tracking-tighter">05</p>
+                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mt-2">Care Tiers</p>
                </div>
                <div className="p-8 bg-blue-600 rounded-[2.5rem] shadow-xl shadow-blue-500/20 text-center text-white">
-                  <p className="text-4xl font-black tracking-tighter">RN-1</p>
-                  <p className="text-[9px] font-black text-blue-100 uppercase tracking-widest mt-2">Default Audit</p>
+                  <p className="text-4xl font-black tracking-tighter">RN</p>
+                  <p className="text-[9px] font-black text-blue-100 uppercase tracking-widest mt-2">Supervised</p>
                </div>
             </div>
           </div>
@@ -101,10 +101,10 @@ export default function ServicesPage() {
       <section className="py-32 px-6">
          <div className="max-w-7xl mx-auto bg-slate-900 rounded-[4rem] p-12 md:p-24 text-white text-center relative overflow-hidden">
             <div className="relative z-10">
-               <h2 className="text-4xl md:text-6xl font-black tracking-tighter mb-8 italic uppercase">Ready for a Clinical Audit?</h2>
-               <p className="text-slate-400 text-lg max-w-xl mx-auto font-medium mb-12">Every enrollment begins with a mandatory RN assessment to determine the appropriate care tier.</p>
-               <Link to="/register/client">
-                  <Button size="lg" className="h-16 px-12 rounded-full text-xs font-black uppercase tracking-[0.2em] bg-blue-600 hover:bg-blue-700 shadow-2xl shadow-blue-500/20">Inititate Assessment</Button>
+               <h2 className="text-4xl md:text-6xl font-black tracking-tighter mb-8 italic uppercase">Ready to Arrange Home Care?</h2>
+               <p className="text-slate-400 text-lg max-w-xl mx-auto font-medium mb-12">Every client request starts with an RN home care assessment to match the right tier and caregiver rank.</p>
+               <Link to="/enroll">
+                  <Button size="lg" className="h-16 px-12 rounded-full text-xs font-black uppercase tracking-[0.2em] bg-blue-600 hover:bg-blue-700 shadow-2xl shadow-blue-500/20">Enroll for Home Care</Button>
                </Link>
             </div>
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-blue-500/5 rounded-full blur-[100px] -z-0"></div>
@@ -156,9 +156,11 @@ function ServiceCard({ title, desc, icon, features, index }: any) {
         </ul>
       </div>
       <div className="mt-12 flex justify-end">
-         <Button variant="ghost" className="rounded-full text-[9px] font-black uppercase tracking-[0.3em] h-12 px-8 flex gap-2 items-center group-hover:bg-slate-900 group-hover:text-white transition-all">
-            Audit Protocol <ChevronRight size={14} />
-         </Button>
+         <Link to="/enroll">
+           <Button variant="ghost" className="rounded-full text-[9px] font-black uppercase tracking-[0.3em] h-12 px-8 flex gap-2 items-center group-hover:bg-slate-900 group-hover:text-white transition-all">
+              Request Care <ChevronRight size={14} />
+           </Button>
+         </Link>
       </div>
     </motion.div>
   );

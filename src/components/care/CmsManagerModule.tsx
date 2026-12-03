@@ -40,6 +40,9 @@ interface CmsManagerModuleProps {
 type CmsTab = "courses" | "sops" | "routines";
 
 export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
+  const isSuper =
+    user?.isSuper === true ||
+    user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com";
   const [activeTab, setActiveTab] = useState<CmsTab>("courses");
   const [courses, setCourses] = useState<AcademyModule[]>([]);
   const [sops, setSops] = useState<SopGuideline[]>(DEFAULT_SOPS);
@@ -260,6 +263,10 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
   };
 
   const handleDeleteCourse = async (c: AcademyModule) => {
+    if (!isSuper) {
+      notify("err", "Only Super Admin can delete Academy modules. RN Supervisors can hide/unpublish them.");
+      return;
+    }
     try {
       await deleteDoc(doc(db, "exams", c.id));
       notify("ok", `Deleted course "${c.title}".`);
@@ -314,6 +321,10 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
   };
 
   const handleDeleteSop = async (id: string) => {
+    if (!isSuper) {
+      notify("err", "Only Super Admin can delete SOPs. RN Supervisors can hide them.");
+      return;
+    }
     const nextList = sops.filter((s) => s.id !== id);
     await setDoc(doc(db, "cms", "academy_sops"), { items: nextList });
     setSops(nextList);
@@ -365,6 +376,10 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
   };
 
   const handleDeleteTpl = async (id: string) => {
+    if (!isSuper) {
+      notify("err", "Only Super Admin can delete routine templates. RN Supervisors can hide them.");
+      return;
+    }
     const nextList = templates.filter((t) => t.id !== id);
     await setDoc(doc(db, "cms", "routine_templates"), { items: nextList });
     setTemplates(nextList);
@@ -658,14 +673,16 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                       >
                         {c.isPublished !== false ? <EyeOff size={15} /> : <Eye size={15} />}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCourse(c)}
-                        className="w-10 h-10 rounded-xl bg-white border border-[#FECACA] text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer"
-                        aria-label={`Delete ${c.title}`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                      {isSuper && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCourse(c)}
+                          className="w-10 h-10 rounded-xl bg-white border border-[#FECACA] text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer"
+                          aria-label={`Delete ${c.title}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -782,14 +799,16 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   >
                     {s.isPublished ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteSop(s.id)}
-                    className="w-10 h-10 rounded-xl bg-white border border-[#FECACA] text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer"
-                    aria-label={`Delete ${s.title}`}
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  {isSuper && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSop(s.id)}
+                      className="w-10 h-10 rounded-xl bg-white border border-[#FECACA] text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer"
+                      aria-label={`Delete ${s.title}`}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -874,14 +893,16 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                       >
                         {t.isPublished ? <EyeOff size={15} /> : <Eye size={15} />}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTpl(t.id)}
-                        className="w-10 h-10 rounded-xl bg-white border border-[#FECACA] text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer"
-                        aria-label={`Delete ${t.title}`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                      {isSuper && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTpl(t.id)}
+                          className="w-10 h-10 rounded-xl bg-white border border-[#FECACA] text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer"
+                          aria-label={`Delete ${t.title}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

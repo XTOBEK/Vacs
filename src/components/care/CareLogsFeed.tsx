@@ -8,6 +8,7 @@ import { formatWatDateTime, getWatNowIso } from "../../lib/nigeriaTime";
 
 interface CareLogsFeedProps {
   reviewerUser: any;
+  viewerRole?: "CAREGIVER" | "COORDINATOR" | "RN" | "SUPERADMIN";
   maxItems?: number;
 }
 
@@ -24,11 +25,25 @@ function toMs(val: any): number {
 
 export default function CareLogsFeed({
   reviewerUser,
+  viewerRole,
   maxItems = 20,
 }: CareLogsFeedProps) {
+  const effectiveRole: "CAREGIVER" | "COORDINATOR" | "RN" | "SUPERADMIN" =
+    viewerRole ||
+    (reviewerUser?.isSuper ||
+    reviewerUser?.email?.toLowerCase?.() === "princewill.iwuoha@gmail.com"
+      ? "SUPERADMIN"
+      : reviewerUser?.role === "RN"
+      ? "RN"
+      : reviewerUser?.role === "ADMIN"
+      ? "COORDINATOR"
+      : "CAREGIVER");
+  const canReviewLogs = effectiveRole === "RN" || effectiveRole === "SUPERADMIN";
+
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -49,6 +64,7 @@ export default function CareLogsFeed({
   }, []);
 
   const handleMarkReviewed = async (logId: string) => {
+    if (!canReviewLogs) return;
     setUpdatingId(logId);
     try {
       await updateDoc(doc(db, "care_logs", logId), {
@@ -59,6 +75,26 @@ export default function CareLogsFeed({
       });
     } catch (err) {
       console.warn("Review update failed:", err);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleSaveRnNote = async (log: any, toggleFlag?: boolean) => {
+    if (!canReviewLogs) return;
+    const draftText = (noteDrafts[log.id] ?? log.rnNote ?? "").trim();
+    const nextFlag = typeof toggleFlag === "boolean" ? toggleFlag : Boolean(log.flaggedToRn);
+    setUpdatingId(log.id);
+    try {
+      await updateDoc(doc(db, "care_logs", log.id), {
+        rnNote: draftText,
+        flaggedToRn: nextFlag,
+        rnReviewedBy:
+          reviewerUser?.fullName || auth.currentUser?.email || "RN Supervisor",
+        rnReviewedAt: getWatNowIso(),
+      });
+    } catch (err) {
+      console.warn("RN note update failed:", err);
     } finally {
       setUpdatingId(null);
     }
@@ -84,7 +120,9 @@ export default function CareLogsFeed({
               Shift Logs &amp; Wellness Readings Feed
             </h3>
             <p className="text-xs sm:text-sm text-[#475569]">
-              Live caregiver wellness entries, daily activity counts, and concern flags
+              {effectiveRole === "COORDINATOR"
+                ? "Read-only branch submission timestamps and activity summary"
+                : "Live caregiver wellness entries, daily activity counts, and RN notes"}
             </p>
           </div>
         </div>
@@ -114,7 +152,7 @@ export default function CareLogsFeed({
               <div
                 key={log.id}
                 className={cn(
-                  "p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4",
+                  "p-4 sm:p-6 flex flex-col lg:flex-row lg:items-start justify-between gap-4",
                   hasOutOfRange || log.flaggedToRn
                     ? "bg-[#FEF3C7]/35"
                     : "bg-white"
@@ -205,6 +243,12 @@ export default function CareLogsFeed({
                     </p>
                   )}
 
+                  {log.rnNote && (
+                    <p className="text-xs sm:text-sm text-[#0F4C5C] bg-[#0F4C5C]/5 px-3.5 py-2 rounded-xl border border-[#0F4C5C]/20 font-medium break-words">
+                      <strong>RN Note:</strong> {log.rnNote}
+                    </p>
+                  )}
+
                   {log.proofPhotoUrl && (
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
                       <img
@@ -225,9 +269,46 @@ export default function CareLogsFeed({
                       </div>
                     </div>
                   )}
+
+                  {canReviewLogs && (
+                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                      <input
+                        type="text"
+                        value={noteDrafts[log.id] ?? log.rnNote ?? ""}
+                        onChange={(e) =>
+                          setNoteDrafts((prev) => ({
+                            ...prev,
+                            [log.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Add RN review note (optional)..."
+                        className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#1E293B]"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={updatingId === log.id}
+                        onClick={() => handleSaveRnNote(log)}
+                        className="h-10 rounded-xl text-xs font-semibold shrink-0"
+                      >
+                        Save Note
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={log.flaggedToRn ? "danger" : "outline"}
+                        disabled={updatingId === log.id}
+                        onClick={() => handleSaveRnNote(log, !log.flaggedToRn)}
+                        className="h-10 rounded-xl text-xs font-semibold shrink-0"
+                      >
+                        {log.flaggedToRn ? "Clear Flag" : "Flag Issue"}
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
-                {!log.rnReviewed && (
+                {canReviewLogs && !log.rnReviewed && (
                   <Button
                     type="button"
                     size="sm"

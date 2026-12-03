@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import MainLayout from "../../components/layout/MainLayout";
 import { motion, AnimatePresence } from "motion/react";
+import { Link } from "react-router-dom";
 import { Plus, Minus, Stethoscope, ShieldCheck, Zap, Heart, MessageSquare } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { db } from "../../lib/firebase";
@@ -8,7 +9,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 
 const IconMap: Record<string, React.ReactNode> = {
   General: <MessageSquare size={20} className="text-blue-500" />,
-  Medical: <Stethoscope size={20} className="text-emerald-500" />,
+  Care: <Stethoscope size={20} className="text-emerald-500" />,
   Billing: <Zap size={20} className="text-amber-500" />,
   Standard: <Heart size={20} className="text-rose-500" />
 };
@@ -26,22 +27,22 @@ export default function FAQPage() {
   const defaultFaqs = [
     {
       question: "What is VACS and how is it different from standard agencies?",
-      answer: "Visiting Angels Caregivers Solutions (VACS) is unique because every care plan is clinically overseen by a Registered Nurse. We bridge the gap between simple supportive care and medical oversight, ensuring clinical integrity in non-medical home settings.",
-      category: "Medical"
+      answer: "Visiting Angels Caregivers Solutions (VACS) pairs trained non-medical caregivers with Registered Nurse (RN) supervision. Families receive daily care activity logs, wellness readings reviewed by an RN, and clear escalation to your Personal Nurse or Preferred Hospital when needed.",
+      category: "Care"
     },
     {
-      question: "What are the 4 Tiers of service?",
-      answer: "We categorize care into four distinct tiers: Tier 1 (Standard/Companionship - ₦1,600/hr), Tier 2 (Physical/ADL - ₦1,900/hr), Tier 3 (Cognitive/Neuro - ₦2,200/hr), and Tier 4 (Palliative/End-of-Life - ₦2,500/hr). Each tier requires specific caregiver certifications.",
+      question: "What are the 5 Nigeria Service Tiers (including Tier 5 Call-In Surge)?",
+      answer: "VACS offers Tiers 1–4 for regular monthly home care (₦105,000 to ₦260,000/month base rates across HCA I to SCA II ranks), plus Tier 5 — Call In ? for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour emergency 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
       category: "Billing"
     },
     {
-      question: "Do you provide medical treatments like injections or IVs?",
-      answer: "No. VACS is a non-medical agency. While our caregivers are certfied and RN-overseen, they strictly provide supportive care, medication reminders, and ADL assistance. For medical procedures, we coordinate with your primary healthcare provider.",
+      question: "Do you give injections, IV drips, or hospital treatments?",
+      answer: "No. VACS is strictly a non-medical home care service. Caregivers assist with bathing, meals, mobility, medication reminders, laundry, cleaning, and wellness readings. Urgent medical issues are escalated immediately to your Personal Nurse or Preferred Hospital.",
       category: "General"
     },
     {
-      question: "How do you verify your caregivers?",
-      answer: "Every caregiver (Field Professional) goes through a 3-stage verification: Background Check, Clinical Assessment, and Medical Kit Audit (BP monitor & gait belt). Higher tier caregivers must also complete modules in our Internal Academy.",
+      question: "How do you screen caregivers and handle 24-hour live-in rotation?",
+      answer: "Every caregiver passes Nigerian KYC verification (NIN, masked BVN, WAEC/NECO/NABTEB, JAMB, bank account, and 2 verified guarantors) plus a Care Kit check. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
       category: "Standard"
     }
   ];
@@ -55,9 +56,9 @@ export default function FAQPage() {
       <section className="pt-40 pb-24 px-6 bg-white">
         <div className="max-w-4xl mx-auto">
           <div className="text-center mb-24">
-            <span className="text-[10px] font-black uppercase tracking-[0.4em] text-blue-600 mb-4 block underline decoration-4 underline-offset-4">Knowledge Node</span>
-            <h1 className="text-5xl md:text-7xl font-black text-slate-900 tracking-tighter italic uppercase mb-8">Clinical FAQ</h1>
-            <p className="text-lg text-slate-500 font-medium max-w-xl mx-auto">Everything you need to know about VACS protocols, pricing, and our clinical governance.</p>
+            <span className="text-[10px] font-black uppercase tracking-[0.4em] text-blue-600 mb-4 block underline decoration-4 underline-offset-4">Help Center</span>
+            <h1 className="text-5xl md:text-7xl font-black text-slate-900 tracking-tighter italic uppercase mb-8">Care &amp; Service FAQ</h1>
+            <p className="text-lg text-slate-500 font-medium max-w-xl mx-auto">Clear answers about VACS non-medical home care, Nigeria pricing, 7-day live-in rotation, and RN supervision.</p>
           </div>
 
           <div className="space-y-4">
@@ -69,8 +70,8 @@ export default function FAQPage() {
           <div className="mt-24 p-12 bg-slate-900 rounded-[3rem] text-white overflow-hidden relative shadow-2xl">
             <div className="relative z-10">
               <h2 className="text-3xl font-black tracking-tighter mb-4 italic uppercase">Still Have Questions?</h2>
-              <p className="text-slate-400 text-sm font-medium mb-8 max-w-md uppercase tracking-wider">Our Command Center is available 24/7 for families and clinical partners.</p>
-              <button className="h-14 px-10 bg-white text-slate-900 rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all">Open Contact Node</button>
+              <p className="text-slate-400 text-sm font-medium mb-8 max-w-md uppercase tracking-wider">Our dispatch and RN supervision team is ready to help families across Nigeria.</p>
+              <Link to="/contact" className="inline-flex items-center justify-center h-14 px-10 bg-white text-slate-900 rounded-full text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all">Contact VACS Support</Link>
             </div>
             <Stethoscope size={200} className="absolute -bottom-20 -right-20 text-white/5 rotate-12" />
           </div>

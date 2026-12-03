@@ -23,6 +23,7 @@ import ApplicationForm from "./pages/public/ApplicationForm";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import SuperAdminDashboard from "./pages/superadmin/SuperAdminDashboard";
 import AdminLoginPage from "./pages/public/AdminLoginPage";
+import PortalDirectoryPage from "./pages/public/PortalDirectoryPage";
 import NotFound from "./pages/public/NotFound";
 import RNDashboard from "./pages/rn/RNDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
@@ -32,58 +33,98 @@ import AiNavWidget from "./components/AiNavWidget";
 
 import { AUTO_USERS } from "./lib/autoUsers";
 
-function ProtectedRoute({ user, role, children, isSuperReq = false }: { user: any; role: string; children: React.ReactNode; isSuperReq?: boolean }) {
-  // If Firebase has authenticated the login session, but our custom firestore user profile 
-  // state in App.tsx hasn't loaded / resolved yet, show a clean, native loading spin rather than redirecting.
+function getHomePathForUser(user: any): string {
+  if (!user) return "/portals";
+  const isUserSuper =
+    user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
+    user?.isSuper === true;
+  if (isUserSuper) return "/superadmin";
+  if (user.role === "ADMIN") return "/admin";
+  if (user.role === "RN") return "/rn";
+  if (user.role === "CLIENT") return "/client";
+  return "/caregiver";
+}
+
+function ProtectedRoute({
+  user,
+  role,
+  children,
+  isSuperReq = false,
+}: {
+  user: any;
+  role: string;
+  children: React.ReactNode;
+  isSuperReq?: boolean;
+}) {
   if (auth.currentUser && (!user || user.uid !== auth.currentUser.uid)) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white">
         <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Verifying Clinical Clearance...</p>
+        <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Verifying Clearance...</p>
       </div>
     );
   }
 
-  // If no session exists at all, redirect to the matching login page
+  // If no session exists, redirect to the dedicated role login portal
   if (!auth.currentUser) {
-    if (role === "ADMIN") return <Navigate to={isSuperReq ? "/superadmin" : "/admin"} replace />;
-    if (role === "RN") return <Navigate to="/staff-login" replace />;
+    if (role === "ADMIN") return <Navigate to={isSuperReq ? "/login/superadmin" : "/login/coordinator"} replace />;
+    if (role === "RN") return <Navigate to="/login/rn-supervisor" replace />;
     if (role === "CLIENT") return <Navigate to="/client-login" replace />;
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login/caregiver" replace />;
   }
 
-  // Super Admin has sovereign preview clearance across all staff and client views
-  const isUserSuper = user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" || user?.isSuper === true;
+  const isUserSuper =
+    user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
+    user?.isSuper === true;
 
-  // If user is loaded but role mismatch (unless Super Admin previewing another portal)
+  // Strict boundary: non-Super-Admin users hitting an unauthorized portal are locked back to their own portal
   if (user && user.role !== role && !isUserSuper) {
-    if (role === "ADMIN") return <Navigate to={isSuperReq ? "/superadmin" : "/admin"} replace />;
-    return <Navigate to="/login" replace />;
+    return <Navigate to={getHomePathForUser(user)} replace />;
   }
 
-  // If superadmin role is required but user email/flag does not verify Sovereign privilege
   if (isSuperReq && !isUserSuper) {
-    return <Navigate to="/superadmin" replace />;
+    return <Navigate to={getHomePathForUser(user)} replace />;
   }
 
   return <>{children}</>;
 }
 
-function AdminGateRoute({ user, isSuperReq = false, children }: { user: any; isSuperReq?: boolean; children: React.ReactNode }) {
+function AdminGateRoute({
+  user,
+  isSuperReq = false,
+  children,
+}: {
+  user: any;
+  isSuperReq?: boolean;
+  children: React.ReactNode;
+}) {
   if (auth.currentUser && (!user || user.uid !== auth.currentUser.uid)) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white">
         <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Verifying Clinical Clearance...</p>
+        <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Verifying Clearance...</p>
       </div>
     );
   }
 
-  const isUserSuper = user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" || user?.isSuper === true;
+  const isUserSuper =
+    user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
+    user?.isSuper === true;
+
+  // If signed in as Caregiver, RN, or Client, strictly redirect to their own portal
+  if (auth.currentUser && user && user.role !== "ADMIN" && !isUserSuper) {
+    return <Navigate to={getHomePathForUser(user)} replace />;
+  }
+
+  // If signed in as Branch Coordinator hitting Super Admin route, strictly keep inside /admin
+  if (auth.currentUser && user && isSuperReq && !isUserSuper) {
+    return <Navigate to="/admin" replace />;
+  }
+
   const isAuthorized = Boolean(
     auth.currentUser &&
-    user?.role === "ADMIN" &&
-    (!isSuperReq || isUserSuper)
+      (user?.role === "ADMIN" || isUserSuper) &&
+      (!isSuperReq || isUserSuper)
   );
 
   if (!isAuthorized) {
@@ -350,34 +391,52 @@ export default function App() {
         <Route path="/plans" element={<PricingPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/careers" element={<CareersPage />} />
+        <Route path="/careers/apply" element={<ApplicationForm />} />
         <Route path="/apply" element={<ApplicationForm />} />
+        <Route path="/enroll" element={<RegistrationPage />} />
         <Route path="/privacy" element={<LegalPage mode="privacy" />} />
         <Route path="/terms" element={<LegalPage mode="terms" />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/staff-login" element={<LoginPage allowedRole={["RN", "CAREGIVER", "ADMIN"]} />} />
+
+        {/* Dedicated Role-Locked Portals & Portal Gateway Directory */}
+        <Route path="/portals" element={<PortalDirectoryPage />} />
+        <Route path="/login" element={<PortalDirectoryPage />} />
+        <Route path="/staff-login" element={<PortalDirectoryPage />} />
+        <Route path="/login/caregiver" element={<LoginPage allowedRole={["CAREGIVER"]} portalSlug="caregiver" />} />
+        <Route path="/login/rn-supervisor" element={<LoginPage allowedRole={["RN"]} portalSlug="rn-supervisor" />} />
+        <Route
+          path="/login/coordinator"
+          element={
+            <AdminGateRoute user={user} isSuperReq={false}>
+              <Navigate to="/admin" replace />
+            </AdminGateRoute>
+          }
+        />
+        <Route
+          path="/login/superadmin"
+          element={
+            <AdminGateRoute user={user} isSuperReq={true}>
+              <Navigate to="/superadmin" replace />
+            </AdminGateRoute>
+          }
+        />
         <Route
           path="/staff-portal"
           element={
             <Navigate
               to={
                 !user
-                  ? "/staff-login"
-                  : user.isSuper || user.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com"
-                  ? "/superadmin"
-                  : user.role === "ADMIN"
-                  ? "/admin"
-                  : user.role === "RN"
-                  ? "/rn"
-                  : user.role === "CLIENT"
-                  ? "/client"
-                  : "/caregiver"
+                  ? "/portals"
+                  : getHomePathForUser(user)
               }
               replace
             />
           }
         />
         <Route path="/staff-interface" element={<Navigate to="/staff-portal" replace />} />
-        <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} />} />
+        <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} portalSlug="client" />} />
+        <Route path="/register/caregiver" element={<Navigate to="/careers/apply?role=HCA" replace />} />
+        <Route path="/register/rn" element={<Navigate to="/careers/apply?role=RN" replace />} />
+        <Route path="/register/client" element={<Navigate to="/enroll" replace />} />
         <Route path="/register/:role" element={<RegistrationPage />} />
         
         {/* Sovereign Super Admin Gateways */}
@@ -390,7 +449,7 @@ export default function App() {
           } 
         />
 
-        {/* Normal Admin (Coordinator) Gateways */}
+        {/* Branch Coordinator (Admin) Gateways */}
         <Route 
           path="/admin/*" 
           element={
@@ -454,7 +513,15 @@ export default function App() {
         
         {/* Fallback for profile creation */}
         {user?.needsProfile ? (
-           <Route path="*" element={<Navigate to={`/register/${user.role || 'CAREGIVER'}`} />} />
+           <Route
+             path="*"
+             element={
+               <Navigate
+                 to={user.role === "CLIENT" ? "/enroll" : `/careers/apply?role=${user.role || "HCA"}`}
+                 replace
+               />
+             }
+           />
         ) : (
            /* 404 - Page Not Found */
            <Route path="*" element={<NotFound />} />

@@ -38,6 +38,7 @@ import {
   markSignOutHandoverPendingAtomic,
   refreshShiftLocksFromServer,
   releaseLockViaHandoverAtomic,
+  requestClientUnlockAtomic,
   subscribeShiftLocks,
 } from "../../lib/shiftLocks";
 import { CORE_ACTIVITIES, type ActivityCountsMap } from "./ActivityTracker";
@@ -650,6 +651,36 @@ export function ActiveShiftTimerPanel({
         </div>
       )}
 
+      {/* Tier 5 / Episodic 24-Hr Live-In 7-Day Rotation Tracker Banner */}
+      {(displayedShift?.isEpisodicLiveIn || displayedShift?.serviceTier === "TIER_5") && (
+        <div
+          className={cn(
+            "p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs",
+            (displayedShift?.rotationDay || 1) >= 7
+              ? "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]"
+              : "bg-[#E0F2FE]/70 border-[#BAE6FD] text-[#0F4C5C]"
+          )}
+        >
+          <div className="space-y-0.5 min-w-0">
+            <p className="font-bold tabular-nums">
+              Tier 5 Episodic 24-Hr Live-In · Day {displayedShift?.rotationDay || 1} of{" "}
+              {displayedShift?.rotationCycleDays || 7} (Mandatory Relief Rotation on Day 7)
+            </p>
+            <p className="font-medium opacity-90">
+              Subsistence:{" "}
+              {displayedShift?.subsistenceOption === "FEEDING_ALLOWANCE"
+                ? "₦2,500/day Feeding Allowance (100% pass-through) + Private Resting Space"
+                : "3 Daily Household Meals + Private Resting Space"}
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-lg bg-white/80 border border-current/20 font-bold tabular-nums shrink-0 w-fit">
+            {(displayedShift?.rotationDay || 1) >= 7
+              ? "Rotation Relief Due Today"
+              : `${Math.max(0, (displayedShift?.rotationCycleDays || 7) - (displayedShift?.rotationDay || 1))}d to Relief Swap`}
+          </span>
+        </div>
+      )}
+
       {/* Primary Shift Summary Strip */}
       <div className="p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -954,6 +985,11 @@ export function ActiveShiftTimerPanel({
                           Active: {cardLock.activeStaffName} since {cardLock.clockInTimeWAT}
                         </p>
                       )}
+                      {(s.isEpisodicLiveIn || s.serviceTier === "TIER_5") && (
+                        <p className="text-xs font-semibold text-[#0F4C5C] mt-1 tabular-nums">
+                          24-Hr Live-In · Day {s.rotationDay || 1} of {s.rotationCycleDays || 7}
+                        </p>
+                      )}
                     </div>
                     <span
                       className={cn(
@@ -1022,7 +1058,7 @@ interface ShiftHandoverPanelProps {
   assignedClient?: any;
   activityCounts?: ActivityCountsMap;
   latestWellness?: any;
-  roleMode?: "CAREGIVER" | "RN" | "SUPERADMIN";
+  roleMode?: "CAREGIVER" | "COORDINATOR" | "RN" | "SUPERADMIN";
   onHandoverSubmitted?: (handoverId: string, nowIso: string, nowWat: string) => void;
 }
 
@@ -1061,6 +1097,9 @@ export function ShiftHandoverPanel({
   const [clientMood, setClientMood] = useState<"Good" | "Fair" | "Low">("Good");
   const [clientAppetite, setClientAppetite] = useState<"Good" | "Fair" | "Low">("Good");
   const [pendingItems, setPendingItems] = useState("");
+  const [isDay7RotationHandover, setIsDay7RotationHandover] = useState<boolean>(
+    () => (activeShift?.rotationDay || 0) >= 7
+  );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -1112,7 +1151,9 @@ export function ShiftHandoverPanel({
       outgoingCaregiverName: caregiverName,
       clientId: targetClientId,
       clientName,
-      summaryNotes: summaryNotes.trim(),
+      summaryNotes: isDay7RotationHandover
+        ? `[Day-7 Caregiver Rotation Handover] ${summaryNotes.trim()}`
+        : summaryNotes.trim(),
       completedActivities: completedList,
       pendingActivities: pendingList,
       latestWellnessSnapshot: latestWellness
@@ -1136,6 +1177,8 @@ export function ShiftHandoverPanel({
       submittedAtIso: nowIso,
       submittedAtWat: nowWat,
       status: "SUBMITTED",
+      isDay7RotationHandover,
+      rotationDay: activeShift?.rotationDay || null,
     };
 
     if (roleMode === "CAREGIVER") {
@@ -1280,7 +1323,8 @@ export function ShiftHandoverPanel({
         </div>
       )}
 
-      {/* Outgoing Caregiver Handover Form */}
+      {/* Outgoing Caregiver Handover Form (hidden for Branch Coordinator read-only view) */}
+      {roleMode !== "COORDINATOR" ? (
       <form
         onSubmit={handleSubmitHandover}
         className="p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4"
@@ -1400,6 +1444,18 @@ export function ShiftHandoverPanel({
           </div>
         </div>
 
+        <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#E2E8F0] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={isDay7RotationHandover}
+            onChange={(e) => setIsDay7RotationHandover(e.target.checked)}
+            className="w-4 h-4 mt-0.5 accent-[#0F4C5C]"
+          />
+          <span className="text-xs font-semibold text-[#1E293B]">
+            Day-7 Caregiver Rotation Handover (Mandatory 7-day live-in relief swap for incoming HCA II / SCA caregiver)
+          </span>
+        </label>
+
         <div className="flex justify-end">
           <Button type="submit" disabled={submitting} className="gap-2">
             <ArrowRightLeft size={15} />
@@ -1407,6 +1463,11 @@ export function ShiftHandoverPanel({
           </Button>
         </div>
       </form>
+      ) : (
+        <div className="p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-xs font-semibold text-[#92400E]">
+          Branch Coordinator View: Handover logs are read-only here. Caregivers submit handovers and RN Supervisors co-sign them.
+        </div>
+      )}
 
       {/* Handover Feed & Incoming Acknowledgment */}
       <div className="space-y-3">
@@ -1421,9 +1482,16 @@ export function ShiftHandoverPanel({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#1E293B] break-words">
-                    {ho.clientName} · From {ho.outgoingCaregiverName}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-[#1E293B] break-words">
+                      {ho.clientName} · From {ho.outgoingCaregiverName}
+                    </p>
+                    {ho.isDay7RotationHandover && (
+                      <span className="px-2 py-0.5 rounded-md bg-[#E0F2FE] border border-[#BAE6FD] text-[#0F4C5C] text-xs font-semibold">
+                        Day-7 Rotation Handover
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-[#475569] font-mono tabular-nums mt-0.5">
                     Submitted: {ho.submittedAtWat} · Mood: {ho.clientMood} · Appetite:{" "}
                     {ho.clientAppetite}
@@ -1458,7 +1526,7 @@ export function ShiftHandoverPanel({
                   Acknowledged by {ho.acknowledgedBy} ({ho.acknowledgedByRole}) at{" "}
                   {ho.acknowledgedAtWat}
                 </p>
-              ) : (
+              ) : roleMode !== "COORDINATOR" ? (
                 <div className="flex justify-end">
                   <Button
                     type="button"
@@ -1467,10 +1535,12 @@ export function ShiftHandoverPanel({
                     className="gap-1.5"
                   >
                     <CheckCircle2 size={14} />
-                    Acknowledge Handover (WAT Lock)
+                    {roleMode === "RN" || roleMode === "SUPERADMIN"
+                      ? "Co-Sign Handover (WAT Lock)"
+                      : "Acknowledge Handover (WAT Lock)"}
                   </Button>
                 </div>
-              )}
+              ) : null}
             </div>
           ))}
         </div>
@@ -1481,7 +1551,7 @@ export function ShiftHandoverPanel({
 
 interface ShiftOversightQueueProps {
   reviewerUser: any;
-  reviewerRole: "RN" | "SUPERADMIN";
+  reviewerRole: "COORDINATOR" | "RN" | "SUPERADMIN";
   shifts: any[];
 }
 
@@ -1493,11 +1563,17 @@ export function ShiftOversightQueue({
   const { watNowMs } = useNigeriaClock();
   const [overrideReasonMap, setOverrideReasonMap] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const isCoordinator = reviewerRole === "COORDINATOR";
+  const canApproveTiming = reviewerRole === "RN" || reviewerRole === "SUPERADMIN";
 
   const reviewerName =
     reviewerUser?.fullName ||
     auth.currentUser?.email ||
-    (reviewerRole === "RN" ? "RN Supervisor" : "Super Admin");
+    (reviewerRole === "RN"
+      ? "RN Supervisor"
+      : reviewerRole === "COORDINATOR"
+      ? "Branch Coordinator"
+      : "Super Admin");
 
   const monitoredShifts = useMemo(
     () =>
@@ -1511,7 +1587,29 @@ export function ShiftOversightQueue({
     [shifts]
   );
 
+  const handleRequestShiftUnlock = async (shift: any) => {
+    const reason = (overrideReasonMap[shift.id] || "").trim();
+    if (reason.length < 6) {
+      setNotice("Enter a clear reason (at least 6 characters) to ask Super Admin for an unlock.");
+      return;
+    }
+    const res = await requestClientUnlockAtomic({
+      clientId: shift.clientId || shift.id,
+      clientName: shift.clientName || "Client Visit",
+      requesterId: auth.currentUser?.uid || reviewerUser?.uid || "coordinator",
+      requesterName: reviewerName,
+      requesterRole: "COORDINATOR",
+      reason,
+    });
+    if (res.ok) {
+      setOverrideReasonMap((prev) => ({ ...prev, [shift.id]: "" }));
+    }
+    setNotice(res.message || "Unlock request sent to Super Admin.");
+    setTimeout(() => setNotice(null), 5000);
+  };
+
   const handleAuthorizeEarlyRelease = async (shift: any) => {
+    if (!canApproveTiming) return;
     const reason =
       overrideReasonMap[shift.id]?.trim() ||
       "Client / family requested early wrap-up (RN verified)";
@@ -1542,6 +1640,7 @@ export function ShiftOversightQueue({
   };
 
   const handleOvertimeDecision = async (shift: any, approve: boolean) => {
+    if (!canApproveTiming) return;
     const nowIso = getWatNowIso();
     const nowWat = formatWatTime(nowIso, true);
     const timing = evaluateShiftTiming(shift, watNowMs);
@@ -1580,10 +1679,14 @@ export function ShiftOversightQueue({
           </div>
           <div className="min-w-0">
             <h3 className="text-lg font-bold text-[#1E293B]">
-              Live WAT Shift Timers, Discrepancies &amp; Overtime Control
+              {isCoordinator
+                ? "Live WAT Shift Monitor & Unlock Requests"
+                : "Live WAT Shift Timers, Discrepancies & Overtime Control"}
             </h3>
             <p className="text-xs sm:text-sm text-[#475569]">
-              Enforce anti-shortchange early-exit rules and authorize or cap extra hours beyond scheduled shift windows.
+              {isCoordinator
+                ? "Track active visit timers and send Super Admin unlock requests when needed."
+                : "Enforce anti-shortchange early-exit rules and authorize or cap extra hours beyond scheduled shift windows."}
             </p>
           </div>
         </div>
@@ -1662,49 +1765,75 @@ export function ShiftOversightQueue({
                   </p>
                 )}
 
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <input
-                    type="text"
-                    value={overrideReasonMap[s.id] || ""}
-                    onChange={(e) =>
-                      setOverrideReasonMap((prev) => ({
-                        ...prev,
-                        [s.id]: e.target.value,
-                      }))
-                    }
-                    placeholder="Documented override reason (e.g., family request / verified emergency)..."
-                    className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
-                  />
-                  <div className="flex flex-wrap gap-2 shrink-0">
+                {canApproveTiming ? (
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <input
+                      type="text"
+                      value={overrideReasonMap[s.id] || ""}
+                      onChange={(e) =>
+                        setOverrideReasonMap((prev) => ({
+                          ...prev,
+                          [s.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Documented override reason (e.g., family request / verified emergency)..."
+                      className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                    />
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleAuthorizeEarlyRelease(s)}
+                      >
+                        Approve Early Release
+                      </Button>
+                      {needsOvertimeDecision && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleOvertimeDecision(s, true)}
+                          >
+                            Approve Overtime
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="danger"
+                            onClick={() => handleOvertimeDecision(s, false)}
+                          >
+                            Cap Hours
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <input
+                      type="text"
+                      value={overrideReasonMap[s.id] || ""}
+                      onChange={(e) =>
+                        setOverrideReasonMap((prev) => ({
+                          ...prev,
+                          [s.id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Reason for Super Admin unlock request (if stuck)..."
+                      className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                    />
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={() => handleAuthorizeEarlyRelease(s)}
+                      onClick={() => handleRequestShiftUnlock(s)}
+                      className="border-[#F59E0B] text-[#92400E] hover:bg-[#FEF3C7] shrink-0"
                     >
-                      Approve Early Release
+                      Request Unlock
                     </Button>
-                    {needsOvertimeDecision && (
-                      <>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => handleOvertimeDecision(s, true)}
-                        >
-                          Approve Overtime
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="danger"
-                          onClick={() => handleOvertimeDecision(s, false)}
-                        >
-                          Cap Hours
-                        </Button>
-                      </>
-                    )}
                   </div>
-                </div>
+                )}
               </div>
             );
           })

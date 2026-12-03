@@ -39,10 +39,10 @@ export default function ContactPage() {
                 </p>
 
                 <div className="space-y-10">
-                   <ContactItem icon={<Phone />} label="Global Inquiry Line" value={primaryPhone} />
-                   <ContactItem icon={<Phone className="text-red-500" />} label="24/7 Clinical Support Line" value={emergencyPhone} />
-                   <ContactItem icon={<Mail />} label="Clinical Correspondence" value={generalEmail} />
-                   <ContactItem icon={<MapPin />} label="Logistics Headquarters" value={physicalAddress} />
+                   <ContactItem icon={<Phone />} label="General Inquiry Line" value={primaryPhone} />
+                   <ContactItem icon={<Phone className="text-red-500" />} label="24/7 Care Support Line" value={emergencyPhone} />
+                   <ContactItem icon={<Mail />} label="Care Inquiries" value={generalEmail} />
+                   <ContactItem icon={<MapPin />} label="Dispatch Headquarters" value={physicalAddress} />
                    <div className="pt-8 border-t border-slate-200">
                       <div className="flex items-center gap-4 text-emerald-600">
                          <Clock size={20} className="animate-pulse" />
@@ -95,8 +95,8 @@ export default function ContactPage() {
             <div className="w-20 h-20 bg-blue-600 rounded-[2rem] flex items-center justify-center mb-8 shadow-2xl shadow-blue-500/20">
                <ShieldCheck size={40} />
             </div>
-            <h4 className="text-3xl font-black tracking-tight italic uppercase mb-4">Certified Clinical Data Flow</h4>
-            <p className="text-slate-500 text-sm font-bold uppercase tracking-[0.3em]">Encrypted • Audited • Accountable</p>
+            <h4 className="text-3xl font-black tracking-tight italic uppercase mb-4">Protected Family &amp; Care Records</h4>
+            <p className="text-slate-500 text-sm font-bold uppercase tracking-[0.3em]">Private • Audited • Accountable</p>
          </div>
       </section>
     </MainLayout>

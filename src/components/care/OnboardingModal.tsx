@@ -9,6 +9,7 @@ import { Button } from "../ui/Button";
 interface OnboardingModalProps {
   caregiver: any;
   editorUser: any;
+  editorRole?: "COORDINATOR" | "RN" | "SUPERADMIN";
   onClose: () => void;
   onSaved?: (msg: string) => void;
 }
@@ -24,9 +25,21 @@ const emptyGuarantor = (): GuarantorRecord => ({
 export default function OnboardingModal({
   caregiver,
   editorUser,
+  editorRole,
   onClose,
   onSaved,
 }: OnboardingModalProps) {
+  const resolvedRole: "COORDINATOR" | "RN" | "SUPERADMIN" =
+    editorRole ||
+    (editorUser?.isSuper ||
+    editorUser?.email?.toLowerCase() === "princewill.iwuoha@gmail.com"
+      ? "SUPERADMIN"
+      : editorUser?.role === "RN"
+      ? "RN"
+      : "COORDINATOR");
+  const isCoordinator = resolvedRole === "COORDINATOR";
+  const canVerifyOnboarding = resolvedRole === "RN" || resolvedRole === "SUPERADMIN";
+
   const existingGuarantors: GuarantorRecord[] = Array.isArray(caregiver?.guarantors)
     ? caregiver.guarantors
     : [];
@@ -78,36 +91,52 @@ export default function OnboardingModal({
       }));
 
     try {
-      await updateDoc(doc(db, "users", targetUid), {
-        uid: targetUid,
-        fullName: fullName.trim() || caregiver.fullName || "Caregiver",
-        email: caregiver.email,
-        role: caregiver.role || "CAREGIVER",
-        phone: phone.trim(),
-        address: address.trim(),
-        branchId,
-        rank,
-        dispatchedBy: dispatchedBy.trim() || "VACS Central Dispatch — Owerri",
-        kitStatus,
-        kitVerifiedAt: kitStatus === "VERIFIED" ? caregiver.kitVerifiedAt || nowIso : null,
-        verificationStatus,
-        guarantorStatus,
-        idVerified,
-        guarantors: cleanedGuarantors,
-        onboardingUpdatedAt: nowIso,
-        onboardingReviewedBy:
-          editorUser?.fullName || auth.currentUser?.email || "RN / Admin",
-      });
+      const updatePayload: Record<string, any> = isCoordinator
+        ? {
+            branchId,
+            dispatchedBy: dispatchedBy.trim() || "VACS Central Dispatch — Owerri",
+            onboardingUpdatedAt: nowIso,
+            onboardingReviewedBy:
+              editorUser?.fullName || auth.currentUser?.email || "Branch Coordinator",
+          }
+        : {
+            uid: targetUid,
+            fullName: fullName.trim() || caregiver.fullName || "Caregiver",
+            email: caregiver.email,
+            role: caregiver.role || "CAREGIVER",
+            phone: phone.trim(),
+            address: address.trim(),
+            branchId,
+            rank,
+            dispatchedBy: dispatchedBy.trim() || "VACS Central Dispatch — Owerri",
+            kitStatus,
+            kitVerifiedAt: kitStatus === "VERIFIED" ? caregiver.kitVerifiedAt || nowIso : null,
+            verificationStatus,
+            guarantorStatus,
+            idVerified,
+            guarantors: cleanedGuarantors,
+            onboardingUpdatedAt: nowIso,
+            onboardingReviewedBy:
+              editorUser?.fullName || auth.currentUser?.email || "RN / Super Admin",
+          };
+
+      await updateDoc(doc(db, "users", targetUid), updatePayload);
 
       await logAudit(
         editorUser?.email || auth.currentUser?.email || "supervisor",
-        "CAREGIVER_ONBOARDING_UPDATED",
-        `Updated onboarding & guarantor status (${guarantorStatus}) for ${fullName || caregiver.email}`,
+        isCoordinator ? "COORDINATOR_DISPATCH_UPDATED" : "CAREGIVER_ONBOARDING_UPDATED",
+        isCoordinator
+          ? `Updated dispatch assignment (${branchId}) for ${caregiver.fullName || caregiver.email}`
+          : `Updated onboarding & guarantor status (${guarantorStatus}) for ${fullName || caregiver.email}`,
         branchId
       );
 
       if (onSaved) {
-        onSaved(`Saved onboarding & guarantor records for ${fullName || caregiver.email}.`);
+        onSaved(
+          isCoordinator
+            ? `Saved dispatch details for ${caregiver.fullName || caregiver.email}.`
+            : `Saved onboarding & guarantor records for ${fullName || caregiver.email}.`
+        );
       }
       onClose();
     } catch (err: any) {
@@ -127,10 +156,13 @@ export default function OnboardingModal({
             </div>
             <div className="min-w-0">
               <h3 className="text-lg font-bold tracking-tight truncate">
-                Caregiver Onboarding & Guarantors
+                {isCoordinator ? "Caregiver Dispatch & Status" : "Caregiver Onboarding & Guarantors"}
               </h3>
               <p className="text-xs font-medium text-[#CCFBF1] truncate">
-                {caregiver.email} • Editable by RN Supervisor & Super Admin
+                {caregiver.email} •{" "}
+                {isCoordinator
+                  ? "Branch Coordinator: Dispatch Only (Verification Read-Only)"
+                  : "Editable by RN Supervisor & Super Admin"}
               </p>
             </div>
           </div>
@@ -151,6 +183,12 @@ export default function OnboardingModal({
             </div>
           )}
 
+          {isCoordinator && (
+            <div className="p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold">
+              Branch Coordinator view: You can assign branch and dispatch details. Only RN Supervisors or Super Admin can verify Guarantors, Care Kits, or IDs.
+            </div>
+          )}
+
           {/* Core Profile & Dispatch */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="min-w-0">
@@ -159,10 +197,11 @@ export default function OnboardingModal({
               </label>
               <input
                 type="text"
+                disabled={isCoordinator}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
               />
             </div>
             <div className="min-w-0">
@@ -170,9 +209,10 @@ export default function OnboardingModal({
                 Caregiver Rank
               </label>
               <select
+                disabled={isCoordinator}
                 value={rank}
                 onChange={(e) => setRank(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
               >
                 <option value="Senior Care Assistant (SCA)">Senior Care Assistant (SCA)</option>
                 <option value="Home Care Assistant (HCA)">Home Care Assistant (HCA)</option>
@@ -196,10 +236,11 @@ export default function OnboardingModal({
               </label>
               <input
                 type="text"
+                disabled={isCoordinator}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+234 800 000 0000"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] tabular-nums disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
               />
             </div>
             <div className="sm:col-span-2 min-w-0">
@@ -208,10 +249,11 @@ export default function OnboardingModal({
               </label>
               <input
                 type="text"
+                disabled={isCoordinator}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Street, Area, City"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
               />
             </div>
           </div>
@@ -223,9 +265,10 @@ export default function OnboardingModal({
                 Guarantors Status
               </label>
               <select
+                disabled={!canVerifyOnboarding}
                 value={guarantorStatus}
                 onChange={(e) => setGuarantorStatus(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] disabled:opacity-70"
               >
                 <option value="PENDING">PENDING</option>
                 <option value="VERIFIED">VERIFIED</option>
@@ -236,9 +279,10 @@ export default function OnboardingModal({
                 Care Kit Approval
               </label>
               <select
+                disabled={!canVerifyOnboarding}
                 value={kitStatus}
                 onChange={(e) => setKitStatus(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] disabled:opacity-70"
               >
                 <option value="VERIFIED">VACS Approved (VERIFIED)</option>
                 <option value="MISSING">Pending Inspection</option>
@@ -249,12 +293,15 @@ export default function OnboardingModal({
                 Background Clearance
               </label>
               <select
+                disabled={!canVerifyOnboarding}
                 value={verificationStatus}
                 onChange={(e) => setVerificationStatus(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] disabled:opacity-70"
               >
+                <option value="DRAFT">DRAFT</option>
                 <option value="VERIFIED">VERIFIED</option>
                 <option value="PENDING">PENDING</option>
+                <option value="REJECTED">REJECTED</option>
                 <option value="BLOCKED">BLOCKED</option>
               </select>
             </div>
@@ -263,9 +310,10 @@ export default function OnboardingModal({
               <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E293B] cursor-pointer">
                 <input
                   type="checkbox"
+                  disabled={!canVerifyOnboarding}
                   checked={idVerified}
                   onChange={(e) => setIdVerified(e.target.checked)}
-                  className="w-4 h-4 accent-[#0F4C5C]"
+                  className="w-4 h-4 accent-[#0F4C5C] disabled:opacity-60"
                 />
                 <ShieldCheck size={16} className="text-[#065F46] shrink-0" />
                 <span>National ID / Identity Document Verified</span>
@@ -298,11 +346,12 @@ export default function OnboardingModal({
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#065F46] cursor-pointer">
                   <input
                     type="checkbox"
+                    disabled={!canVerifyOnboarding}
                     checked={item.data.idVerified}
                     onChange={(e) =>
                       item.setter({ ...item.data, idVerified: e.target.checked })
                     }
-                    className="w-4 h-4 accent-[#065F46]"
+                    className="w-4 h-4 accent-[#065F46] disabled:opacity-60"
                   />
                   ID Verified
                 </label>
@@ -310,39 +359,43 @@ export default function OnboardingModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
+                  disabled={!canVerifyOnboarding}
                   placeholder="Guarantor Full Name"
                   value={item.data.fullName}
                   onChange={(e) =>
                     item.setter({ ...item.data, fullName: e.target.value })
                   }
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70"
                 />
                 <input
                   type="text"
+                  disabled={!canVerifyOnboarding}
                   placeholder="Phone Number"
                   value={item.data.phone}
                   onChange={(e) =>
                     item.setter({ ...item.data, phone: e.target.value })
                   }
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] tabular-nums"
+                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] tabular-nums disabled:opacity-70"
                 />
                 <input
                   type="text"
+                  disabled={!canVerifyOnboarding}
                   placeholder="Relationship (e.g., Family Head)"
                   value={item.data.relationship}
                   onChange={(e) =>
                     item.setter({ ...item.data, relationship: e.target.value })
                   }
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70"
                 />
                 <input
                   type="text"
+                  disabled={!canVerifyOnboarding}
                   placeholder="Residential Address"
                   value={item.data.address}
                   onChange={(e) =>
                     item.setter({ ...item.data, address: e.target.value })
                   }
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70"
                 />
               </div>
             </div>
@@ -363,7 +416,11 @@ export default function OnboardingModal({
               className="rounded-xl px-6 h-11 text-sm font-semibold bg-[#0F4C5C] hover:bg-[#0B3945] text-white border-none gap-2"
             >
               <CheckCircle2 size={16} />
-              {saving ? "Saving..." : "Save Onboarding Record"}
+              {saving
+                ? "Saving..."
+                : isCoordinator
+                ? "Save Dispatch Update"
+                : "Save Onboarding Record"}
             </Button>
           </div>
         </form>

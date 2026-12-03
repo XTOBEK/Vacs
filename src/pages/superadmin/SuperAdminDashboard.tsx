@@ -34,10 +34,12 @@ import {
   Radio,
   X,
   UserCheck,
+  UserPlus,
   Activity,
   BookOpen,
 } from "lucide-react";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
+import { ApplicantManager } from "../admin/ApplicantManager";
 import { logAudit } from "../../lib/audit";
 import EmergencyBroadcastModal from "../../components/care/EmergencyBroadcastModal";
 import OnboardingModal from "../../components/care/OnboardingModal";
@@ -46,7 +48,17 @@ import AcademyModule from "../../components/care/AcademyModule";
 import CmsManagerModule from "../../components/care/CmsManagerModule";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
-import { DEFAULT_ACADEMY_COURSES } from "../../lib/vacsTypes";
+import {
+  DEFAULT_ACADEMY_COURSES,
+  DEFAULT_RATE_CARD,
+  CAREGIVER_RANKS,
+  SERVICE_TIERS,
+  RateCardConfig,
+  ServiceTierId,
+  CaregiverRankCode,
+  calcTier5EpisodeQuote,
+  formatNaira,
+} from "../../lib/vacsTypes";
 import { formatWatDateTime } from "../../lib/nigeriaTime";
 import {
   ShiftHandoverPanel,
@@ -70,6 +82,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
 
   const menuItems = [
     { path: "/superadmin", label: "Overview", icon: LayoutDashboard },
+    { path: "/superadmin/enrollments", label: "Clients & Careers Review", icon: UserPlus },
     { path: "/superadmin/care-log", label: "Care Log", icon: Activity },
     { path: "/superadmin/academy", label: "Academy", icon: GraduationCap },
     { path: "/superadmin/security", label: "Security Desk", icon: ShieldCheck },
@@ -96,6 +109,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
 
       <Routes>
         <Route index element={<SuperAdminOverview user={user} />} />
+        <Route path="enrollments" element={<ApplicantManager user={user} isSuper={true} viewerRole="SUPERADMIN" />} />
         <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
         <Route path="academy" element={<AcademyModule user={user} />} />
         <Route
@@ -138,7 +152,7 @@ function SuperAdminCareLogPage({ user }: { user: any }) {
           </Button>
         </Link>
       </div>
-      <CareLogsFeed reviewerUser={user} maxItems={30} />
+      <CareLogsFeed reviewerUser={user} viewerRole="SUPERADMIN" maxItems={30} />
       <ShiftHandoverPanel
         user={user}
         activeShift={null}
@@ -151,7 +165,7 @@ function SuperAdminCareLogPage({ user }: { user: any }) {
 function SuperAdminStaffKycPage({ user }: { user: any }) {
   const [searchParams] = useSearchParams();
   const initialId = searchParams.get("id");
-  return <ProfileKycModule user={user} mode="SUPERVISOR" initialCaregiverId={initialId} />;
+  return <ProfileKycModule user={user} mode="SUPERADMIN" initialCaregiverId={initialId} />;
 }
 
 function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
@@ -205,12 +219,76 @@ function SuperAdminOverview({ user }: { user: any }) {
   const [careLogs, setCareLogs] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [assessments, setAssessments] = useState<any[]>([]);
+  const [pendingApplications, setPendingApplications] = useState<any[]>([]);
+  const [pendingClientEnrollments, setPendingClientEnrollments] = useState<any[]>([]);
   const [coursesCount, setCoursesCount] = useState<number>(DEFAULT_ACADEMY_COURSES.length);
   const [loading, setLoading] = useState(true);
   const [showEmergencyModal, setShowEmergencyModal] = useState(false);
   const [broadcastFeedback, setBroadcastFeedback] = useState<string | null>(null);
 
   useEffect(() => {
+    let fsApps: any[] = [];
+    let sqlApps: any[] = [];
+    const syncPendingApps = () => {
+      const merged = new Map<string, any>();
+      for (const a of sqlApps) if (a?.id) merged.set(a.id, a);
+      for (const a of fsApps) if (a?.id) merged.set(a.id, { ...(merged.get(a.id) || {}), ...a });
+      const pending = Array.from(merged.values()).filter(
+        (a) => a.status === "PENDING" || a.status === "PENDING_REVIEW"
+      );
+      setPendingApplications(pending);
+    };
+
+    let fsClients: any[] = [];
+    let sqlClients: any[] = [];
+    const syncPendingClients = () => {
+      const merged = new Map<string, any>();
+      for (const c of sqlClients) if (c?.id) merged.set(c.id, c);
+      for (const c of fsClients) if (c?.id) merged.set(c.id, { ...(merged.get(c.id) || {}), ...c });
+      const pending = Array.from(merged.values()).filter(
+        (c) => c.status === "PENDING" || c.status === "PENDING_REVIEW"
+      );
+      setPendingClientEnrollments(pending);
+    };
+
+    fetch("/api/applications")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.applications)) {
+          sqlApps = d.applications;
+          syncPendingApps();
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/client-enrollments")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.enrollments)) {
+          sqlClients = d.enrollments;
+          syncPendingClients();
+        }
+      })
+      .catch(() => {});
+
+    const unsubApps = onSnapshot(
+      collection(db, "applications"),
+      (snap) => {
+        fsApps = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        syncPendingApps();
+      },
+      () => {}
+    );
+
+    const unsubClientEnroll = onSnapshot(
+      collection(db, "client_enrollments"),
+      (snap) => {
+        fsClients = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        syncPendingClients();
+      },
+      () => {}
+    );
+
     const unsubUsers = onSnapshot(
       collection(db, "users"),
       (snap) => {
@@ -249,6 +327,8 @@ function SuperAdminOverview({ user }: { user: any }) {
     );
 
     return () => {
+      unsubApps();
+      unsubClientEnroll();
       unsubUsers();
       unsubShifts();
       unsubLogs();
@@ -413,6 +493,61 @@ function SuperAdminOverview({ user }: { user: any }) {
         )}
       </div>
 
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center shrink-0">
+              <UserPlus size={20} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base sm:text-lg font-bold text-[#1E293B]">
+                  Client Care Requests &amp; Careers Applicants
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-md bg-[#E0F2FE] text-[#0F4C5C] border border-[#BAE6FD] text-xs font-semibold tabular-nums">
+                  {pendingClientEnrollments.length} Client Requests
+                </span>
+                <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold tabular-nums">
+                  {pendingApplications.length} Careers Applicants
+                </span>
+              </div>
+              <p className="text-xs text-[#475569] mt-0.5">
+                Approve client home care requests, create client profiles, verify KYC/Guarantors, and activate new staff accounts.
+              </p>
+            </div>
+          </div>
+          <Link to="/superadmin/enrollments" className="shrink-0">
+            <Button className="h-10 px-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold">
+              Open Enrollment Queue
+            </Button>
+          </Link>
+        </div>
+
+        {pendingApplications.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+            {pendingApplications.slice(0, 4).map((app) => (
+              <div
+                key={app.id}
+                className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#1E293B] truncate">{app.fullName}</p>
+                  <p className="text-xs text-[#475569] truncate">
+                    {app.rankLabel || app.requestedRank || app.role} · {app.dispatchedBy || app.branchId}
+                  </p>
+                </div>
+                <Link
+                  to="/superadmin/enrollments"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0F4C5C] hover:border-[#0F4C5C] shrink-0"
+                >
+                  Review
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Live WAT Shift Timers, Discrepancies & Overtime Oversight */}
       <ShiftOversightQueue
         reviewerUser={user}
@@ -421,7 +556,7 @@ function SuperAdminOverview({ user }: { user: any }) {
       />
 
       {/* Live Wellness & Shift Logs Oversight Feed */}
-      <CareLogsFeed reviewerUser={user} maxItems={12} />
+      <CareLogsFeed reviewerUser={user} viewerRole="SUPERADMIN" maxItems={12} />
 
       <EmergencyBroadcastModal
         isOpen={showEmergencyModal}
@@ -918,8 +1053,8 @@ function SuperAdminCMSManager({ user }: any) {
 
   const [landingForm, setLandingForm] = useState({
     heroBadge: "Registered Nurse Oversight",
-    heroTitle: "Safe, Dignified Accountable",
-    heroDescription: "VACS provides clinical-grade non-medical home care, ensuring quality through rigorous RN auditing and tiered caregiver expertise.",
+    heroTitle: "Safe, Dignified Home Care",
+    heroDescription: "VACS delivers supervised non-medical home care, ensuring peace of mind through RN Supervisor oversight and trained caregivers.",
     stat1Value: "LGA",
     stat1Label: "Verified Area",
     heroImage: ""
@@ -942,6 +1077,10 @@ function SuperAdminCMSManager({ user }: any) {
     mapsUrl: ""
   });
 
+  const [rateCardForm, setRateCardForm] = useState<RateCardConfig>(() =>
+    JSON.parse(JSON.stringify(DEFAULT_RATE_CARD))
+  );
+
   const [currentList, setCurrentList] = useState<any[]>([]);
   const [isEditingList, setIsEditingList] = useState<boolean>(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -951,6 +1090,15 @@ function SuperAdminCMSManager({ user }: any) {
   const [planItem, setPlanItem] = useState({ name: "", price: "", period: "", desc: "", features: "", popular: false });
 
   useEffect(() => {
+    fetch("/api/rate-card")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.rateCard?.tiers) {
+          setRateCardForm((prev) => ({ ...prev, ...data.rateCard }));
+        }
+      })
+      .catch(() => {});
+
     const q = query(collection(db, "cms"));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const data: any = {};
@@ -970,8 +1118,8 @@ function SuperAdminCMSManager({ user }: any) {
       if (data.landing) {
         setLandingForm({
           heroBadge: data.landing.heroBadge || "Registered Nurse Oversight",
-          heroTitle: data.landing.heroTitle || "Safe, Dignified Accountable",
-          heroDescription: data.landing.heroDescription || "VACS provides clinical-grade non-medical home care, ensuring quality through rigorous RN auditing and tiered caregiver expertise.",
+          heroTitle: data.landing.heroTitle || "Safe, Dignified Home Care",
+          heroDescription: data.landing.heroDescription || "VACS provides supervised non-medical home care, ensuring quality through RN Supervisor review and verified caregivers.",
           stat1Value: data.landing.stat1Value || "LGA",
           stat1Label: data.landing.stat1Label || "Verified Area",
           heroImage: data.landing.heroImage || ""
@@ -980,12 +1128,12 @@ function SuperAdminCMSManager({ user }: any) {
 
       if (data.about) {
         setAboutForm({
-          hero_title: data.about.hero_title || data.about.title || "Pioneering Accountable Clinical Care.",
-          hero_subtitle: data.about.hero_subtitle || data.about.tagline || "The VACS Protocol",
-          mission_statement: data.about.mission_statement || data.about.missionText || data.about.description || "We bridge the gap between medical expertise and compassionate home support.",
-          tagline: data.about.tagline || data.about.hero_subtitle || "The VACS Protocol",
+          hero_title: data.about.hero_title || data.about.title || "Trusted Home Care Guided by Dignity.",
+          hero_subtitle: data.about.hero_subtitle || data.about.tagline || "The VACS Standard",
+          mission_statement: data.about.mission_statement || data.about.missionText || data.about.description || "We bridge the gap between hospital discharge and comfortable daily living at home.",
+          tagline: data.about.tagline || data.about.hero_subtitle || "The VACS Standard",
           description: data.about.description || data.about.mission_statement || "",
-          integrityText: data.about.integrityText || "Every care log is digitally signed and audited by a Registered Nurse."
+          integrityText: data.about.integrityText || "Every daily care log is digitally signed and checked by a Registered Nurse."
         });
       }
       if (data.contact) {
@@ -998,6 +1146,18 @@ function SuperAdminCMSManager({ user }: any) {
         });
       }
 
+      if (data.rate_card?.tiers) {
+        setRateCardForm((prev) => ({
+          ...prev,
+          ...data.rate_card,
+          tiers: { ...prev.tiers, ...data.rate_card.tiers },
+          rankMultipliers: { ...prev.rankMultipliers, ...data.rate_card.rankMultipliers },
+          tier5: { ...prev.tier5, ...data.rate_card.tier5 },
+          subsistence: { ...prev.subsistence, ...data.rate_card.subsistence },
+          billingPolicy: { ...prev.billingPolicy, ...data.rate_card.billingPolicy },
+        }));
+      }
+
       setLoading(false);
     });
     return () => unsubscribe();
@@ -1006,16 +1166,21 @@ function SuperAdminCMSManager({ user }: any) {
   useEffect(() => {
     if (activeTab === "services") {
       setCurrentList(cmsData.services?.list || [
-        { title: "Senior Companion Care", desc: "Clinical-grade companion care", icon: "Users", features: ["Meal Preparation", "Medication Reminders"] }
+        { title: "Senior Companion Care", desc: "Warm companionship, meal prep, and gentle daily support", icon: "Users", features: ["Meal Preparation", "Medication Reminders"] }
       ]);
     } else if (activeTab === "faq") {
       setCurrentList(cmsData.faq?.list || [
-        { question: "What is VACS?", answer: "Visiting Angels clinical non-medical agency.", category: "General", sort_order: 1 }
+        { question: "What is VACS?", answer: "Visiting Angels Caregivers Solutions is a supervised non-medical home care agency in Nigeria.", category: "General", sort_order: 1 }
       ]);
     } else if (activeTab === "plans") {
-      setCurrentList(cmsData.plans?.list || [
-        { name: "Tier I: Essential", price: "₦1,600/hr", period: "hourly", desc: "Essential Companionship Plan", features: ["LGA Verified Caregiver", "Weekly RN Log Review"], popular: false }
-      ]);
+      setCurrentList(cmsData.plans?.list || SERVICE_TIERS.map((t) => ({
+        name: t.name,
+        price: formatNaira(t.baseMonthlyNgn),
+        period: t.isEpisodic ? "monthly standby retainer" : "per month",
+        desc: t.tagline,
+        features: t.highlights,
+        popular: Boolean(t.popular),
+      })));
     }
     setIsEditingList(false);
     setEditingIndex(null);
@@ -1045,6 +1210,86 @@ function SuperAdminCMSManager({ user }: any) {
       setTimeout(() => setCmsFeedback(null), 4000);
     } catch (err: any) {
       setCmsFeedback("Save failed: " + err.message);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleSaveRateCard = async () => {
+    setIsSaving(true);
+    setCmsFeedback(null);
+    try {
+      const t5 = rateCardForm.tier5;
+      const normalized: RateCardConfig = {
+        ...rateCardForm,
+        updatedAt: new Date().toISOString(),
+        updatedBy: user?.email || "superadmin@vacs.test",
+        tiers: {
+          ...rateCardForm.tiers,
+          TIER_5: {
+            ...rateCardForm.tiers.TIER_5,
+            baseMonthlyNgn: Number(t5.standbyRetainerMonthlyNgn) || 25000,
+          },
+        },
+        tier5: {
+          ...t5,
+          standbyVacsReserveNgn: Math.max(
+            0,
+            Number(t5.standbyRetainerMonthlyNgn) - Number(t5.standbyCaregiverPayoutNgn || 0)
+          ),
+          surgeDailyVacsMarginNgn: Math.max(
+            0,
+            Number(t5.surgeDailyClientNgn) - Number(t5.surgeDailyCaregiverPayoutNgn)
+          ),
+          minCallOutVacsMarginNgn: Math.max(
+            0,
+            Number(t5.minCallOutClientNgn) - Number(t5.minCallOutCaregiverPayoutNgn)
+          ),
+          weeklyBlockVacsMarginNgn: Math.max(
+            0,
+            Number(t5.weeklyBlockClientNgn) - Number(t5.weeklyBlockCaregiverPayoutNgn)
+          ),
+          fullEpisodeVacsMarginNgn: Math.max(
+            0,
+            Number(t5.fullEpisodeClientNgn) - Number(t5.fullEpisodeCaregiverPayoutNgn)
+          ),
+        },
+      };
+
+      const res = await fetch("/api/rate-card", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vacs-role": "SUPERADMIN",
+        },
+        body: JSON.stringify({
+          rateCard: normalized,
+          updatedBy: user?.email || "superadmin@vacs.test",
+          actorRole: "SUPERADMIN",
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || err.error || "Failed to publish rate card to API.");
+      }
+
+      try {
+        await setDoc(doc(db, "cms", "rate_card"), normalized, { merge: true });
+      } catch (fsErr) {
+        console.warn("Firestore cms/rate_card sync warning:", fsErr);
+      }
+
+      setRateCardForm(normalized);
+      await logAudit(
+        user?.email || "princewill.iwuoha@gmail.com",
+        "RATE_CARD_UPDATED",
+        `Updated 2026 Nigeria Rate Card (Standby: ${formatNaira(normalized.tier5.standbyRetainerMonthlyNgn)}, Surge Day: ${formatNaira(normalized.tier5.surgeDailyClientNgn)}, Feeding: ${formatNaira(normalized.subsistence.dailyFeedingAllowanceNgn)}/day).`,
+        "global"
+      );
+      setCmsFeedback("2026 Nigeria Rate Card & Margin Settings published live to public Pricing and Enroll pages.");
+      setTimeout(() => setCmsFeedback(null), 5000);
+    } catch (err: any) {
+      setCmsFeedback("Rate Card save failed: " + (err?.message || "Unknown error"));
     } finally {
       setIsSaving(false);
     }
@@ -1143,19 +1388,28 @@ function SuperAdminCMSManager({ user }: any) {
         </div>
 
         <div className="flex flex-wrap gap-1.5 p-1.5 bg-[#F1F5F9] rounded-xl">
-          {["branding", "landing", "about", "services", "faq", "plans", "contact"].map((t) => (
+          {[
+            { id: "branding", label: "Branding" },
+            { id: "landing", label: "Landing" },
+            { id: "about", label: "About" },
+            { id: "services", label: "Services" },
+            { id: "faq", label: "FAQ" },
+            { id: "plans", label: "Plans" },
+            { id: "rate_card", label: "Rate Card & Margins" },
+            { id: "contact", label: "Contact" },
+          ].map((t) => (
             <button
-              key={t}
+              key={t.id}
               type="button"
-              onClick={() => setActiveTab(t)}
+              onClick={() => setActiveTab(t.id)}
               className={cn(
-                "px-3.5 py-2 rounded-lg text-xs font-semibold capitalize transition-colors cursor-pointer min-h-[40px]",
-                activeTab === t
+                "px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer min-h-[40px]",
+                activeTab === t.id
                   ? "bg-[#0F4C5C] text-white"
                   : "text-[#475569] hover:text-[#1E293B]"
               )}
             >
-              {t.replace("_", " ")}
+              {t.label}
             </button>
           ))}
         </div>
@@ -1168,6 +1422,339 @@ function SuperAdminCMSManager({ user }: any) {
       )}
 
       <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 lg:p-8">
+        {activeTab === "rate_card" && (
+          <div className="space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
+              <div>
+                <h3 className="text-lg font-bold text-[#1E293B]">
+                  2026 Nigeria Rate Card &amp; Internal Margin Split (Super Admin Only)
+                </h3>
+                <p className="text-xs text-[#475569] mt-0.5">
+                  Client rates sync live to Public Pricing &amp; Enroll pages. Caregiver payouts and VACS margins remain strictly internal.
+                </p>
+              </div>
+              <Button
+                type="button"
+                disabled={isSaving}
+                onClick={handleSaveRateCard}
+                className="rounded-xl text-sm font-semibold h-11 px-6 shrink-0"
+              >
+                {isSaving ? "Publishing..." : "Save & Publish Rate Card"}
+              </Button>
+            </div>
+
+            {/* Tiers 1-4 Base Monthly Rates + Rank Multipliers */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
+                <h4 className="text-sm font-bold text-[#0F4C5C]">
+                  Tiers 1–4 Base Monthly Rates (₦ NGN)
+                </h4>
+                <div className="space-y-3">
+                  {(["TIER_1", "TIER_2", "TIER_3", "TIER_4"] as ServiceTierId[]).map((tid) => {
+                    const tierCfg = rateCardForm.tiers[tid];
+                    return (
+                      <div key={tid} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-[#1E293B]">
+                          {tierCfg.name}
+                        </label>
+                        <input
+                          type="number"
+                          value={tierCfg.baseMonthlyNgn}
+                          onChange={(e) =>
+                            setRateCardForm((prev) => ({
+                              ...prev,
+                              tiers: {
+                                ...prev.tiers,
+                                [tid]: {
+                                  ...prev.tiers[tid],
+                                  baseMonthlyNgn: Number(e.target.value) || 0,
+                                },
+                              },
+                            }))
+                          }
+                          className="w-full sm:w-44 h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
+                <h4 className="text-sm font-bold text-[#0F4C5C]">
+                  Caregiver Rank Rate Multipliers (HCA I – SCA II)
+                </h4>
+                <div className="space-y-3">
+                  {CAREGIVER_RANKS.map((r) => (
+                    <div key={r.code} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-[#1E293B]">{r.label}</p>
+                        <p className="text-xs text-[#475569]">
+                          {r.tier5SurgeEligible ? "Tier 5 Surge Eligible" : "Standard Tiers Only"}
+                        </p>
+                      </div>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={rateCardForm.rankMultipliers[r.code as CaregiverRankCode]}
+                        onChange={(e) =>
+                          setRateCardForm((prev) => ({
+                            ...prev,
+                            rankMultipliers: {
+                              ...prev.rankMultipliers,
+                              [r.code]: Number(e.target.value) || 1.0,
+                            },
+                          }))
+                        }
+                        className="w-full sm:w-32 h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Tier 5 Call-In Standby & Surge Splits */}
+            <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-bold text-[#0F4C5C]">
+                  Tier 5 — Call In ? (Episodic Standby &amp; 24-Hr Live-In Surge) Splits
+                </h4>
+                <span className="text-xs font-semibold text-[#475569]">
+                  Mandatory 7-Day Rotation · 2–4 Hr Deployment Window
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
+                  <p className="text-xs font-bold text-[#1E293B]">Monthly Standby Retainer</p>
+                  <label className="block text-xs text-[#475569]">Client Retainer (₦/mo)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.standbyRetainerMonthlyNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, standbyRetainerMonthlyNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                  <label className="block text-xs text-[#475569]">Caregiver Payout (₦/mo)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.standbyCaregiverPayoutNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, standbyCaregiverPayoutNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                </div>
+
+                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
+                  <p className="text-xs font-bold text-[#1E293B]">Daily 24-Hr Surge Rate</p>
+                  <label className="block text-xs text-[#475569]">Client Rate (₦/day)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.surgeDailyClientNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, surgeDailyClientNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                  <label className="block text-xs text-[#475569]">Caregiver Share (₦/day)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.surgeDailyCaregiverPayoutNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, surgeDailyCaregiverPayoutNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                </div>
+
+                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
+                  <p className="text-xs font-bold text-[#1E293B]">3-Day Minimum Call-Out</p>
+                  <label className="block text-xs text-[#475569]">Client Block (₦)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.minCallOutClientNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, minCallOutClientNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                  <label className="block text-xs text-[#475569]">Caregiver Share (₦)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.minCallOutCaregiverPayoutNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, minCallOutCaregiverPayoutNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                </div>
+
+                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
+                  <p className="text-xs font-bold text-[#1E293B]">7-Day Weekly Live-In Block</p>
+                  <label className="block text-xs text-[#475569]">Client Block (₦)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.weeklyBlockClientNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, weeklyBlockClientNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                  <label className="block text-xs text-[#475569]">Caregiver Share (₦)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.weeklyBlockCaregiverPayoutNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, weeklyBlockCaregiverPayoutNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                </div>
+
+                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
+                  <p className="text-xs font-bold text-[#1E293B]">14-Day Full Episode (2×7d)</p>
+                  <label className="block text-xs text-[#475569]">Client Block (₦)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.fullEpisodeClientNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, fullEpisodeClientNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                  <label className="block text-xs text-[#475569]">Caregiver Share (₦)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.tier5.fullEpisodeCaregiverPayoutNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        tier5: { ...prev.tier5, fullEpisodeCaregiverPayoutNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                </div>
+
+                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
+                  <p className="text-xs font-bold text-[#1E293B]">Subsistence &amp; Billing Policy</p>
+                  <label className="block text-xs text-[#475569]">Feeding Allowance (₦/day, 100% pass-through)</label>
+                  <input
+                    type="number"
+                    value={rateCardForm.subsistence.dailyFeedingAllowanceNgn}
+                    onChange={(e) =>
+                      setRateCardForm((prev) => ({
+                        ...prev,
+                        subsistence: { ...prev.subsistence, dailyFeedingAllowanceNgn: Number(e.target.value) || 0 },
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                  />
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div>
+                      <label className="block text-xs text-[#475569]">Suspend (Hrs)</label>
+                      <input
+                        type="number"
+                        value={rateCardForm.billingPolicy.overdueSuspensionHours}
+                        onChange={(e) =>
+                          setRateCardForm((prev) => ({
+                            ...prev,
+                            billingPolicy: {
+                              ...prev.billingPolicy,
+                              overdueSuspensionHours: Number(e.target.value) || 12,
+                            },
+                          }))
+                        }
+                        className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-[#475569]">Late Fee (%)</label>
+                      <input
+                        type="number"
+                        value={rateCardForm.billingPolicy.monthlyLateSurchargePct}
+                        onChange={(e) =>
+                          setRateCardForm((prev) => ({
+                            ...prev,
+                            billingPolicy: {
+                              ...prev.billingPolicy,
+                              monthlyLateSurchargePct: Number(e.target.value) || 5,
+                            },
+                          }))
+                        }
+                        className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Internal Margin Verification Table */}
+              <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] uppercase tracking-wider">
+                      <th className="p-3">Tier 5 Option</th>
+                      <th className="p-3">Client Rate</th>
+                      <th className="p-3">Caregiver Payout</th>
+                      <th className="p-3">VACS Margin</th>
+                      <th className="p-3">Margin %</th>
+                      <th className="p-3">Feeding Pass-Through</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
+                    {(["STANDBY_ONLY", "SURGE_3_DAY", "SURGE_7_DAY", "SURGE_14_DAY"] as const).map((blk) => {
+                      const q = calcTier5EpisodeQuote(blk, "FEEDING_ALLOWANCE", rateCardForm);
+                      return (
+                        <tr key={blk} className="font-medium text-[#1E293B]">
+                          <td className="p-3 font-bold">{q.label}</td>
+                          <td className="p-3 font-bold">{formatNaira(q.careClientNgn)}</td>
+                          <td className="p-3 text-[#0F4C5C] font-semibold">{formatNaira(q.caregiverPayoutNgn)}</td>
+                          <td className="p-3 text-[#065F46] font-bold">{formatNaira(q.vacsMarginNgn)}</td>
+                          <td className="p-3 font-bold">{q.marginPct.toFixed(1)}%</td>
+                          <td className="p-3 text-[#475569]">
+                            {q.feedingAllowanceNgn > 0 ? `+${formatNaira(q.feedingAllowanceNgn)} (100% pass-through)` : "₦0"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {activeTab === "branding" && (
           <div className="space-y-5 max-w-2xl">
             <div>

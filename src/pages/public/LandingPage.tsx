@@ -46,12 +46,18 @@ export default function LandingPage() {
               <span className="text-blue-600 bg-clip-text">{cmsData?.heroTitle?.split(' ').slice(-1)[0] || "Accountable"}</span> Care.
             </h1>
             <p className="text-lg md:text-xl text-slate-500 mb-10 max-w-lg leading-relaxed font-medium">
-              {cmsData?.heroDescription || "VACS provides clinical-grade non-medical home care, ensuring quality through rigorous RN auditing and tiered caregiver expertise."}
+              {cmsData?.heroDescription || "VACS provides warm, RN-supervised non-medical home care in Nigeria — including 24-hour episodic live-in support with 7-day caregiver rotation."}
             </p>
-            <div className="flex flex-wrap gap-5">
+            <div className="flex flex-wrap gap-4">
               <Button size="lg" className="h-14 px-8 md:px-10 rounded-full text-[10px] md:text-xs font-black uppercase tracking-[0.2em] shadow-2xl shadow-blue-500/20" onClick={() => setIsDiscoveryOpen(true)}>Start Application</Button>
+              <Link to="/enroll">
+                <Button variant="outline" size="lg" className="h-14 px-8 rounded-full text-[10px] md:text-xs font-black uppercase tracking-[0.2em] border-slate-300 text-slate-800 hover:border-[#0F4C5C]">Enroll for Care</Button>
+              </Link>
               <Link to="/careers">
-                <Button variant="ghost" size="lg" className="h-14 px-8 md:px-10 rounded-full text-[10px] md:text-xs font-black uppercase tracking-[0.2em] text-slate-400 hover:text-slate-900 border border-transparent hover:border-slate-200">Careers</Button>
+                <Button variant="ghost" size="lg" className="h-14 px-6 rounded-full text-[10px] md:text-xs font-black uppercase tracking-[0.2em] text-slate-700 hover:text-slate-900 border border-slate-200">Careers</Button>
+              </Link>
+              <Link to="/portals">
+                <Button variant="ghost" size="lg" className="h-14 px-6 rounded-full text-[10px] md:text-xs font-black uppercase tracking-[0.2em] text-slate-500 hover:text-slate-900 border border-transparent hover:border-slate-200">Portals</Button>
               </Link>
             </div>
             
@@ -128,25 +134,25 @@ export default function LandingPage() {
               <div className="space-y-4">
                 <DiscoveryOption 
                    icon={<Heart className="text-rose-500" />}
-                   title="Client Admission"
-                   description="Secure clinical-grade home care. Start with a RN-led assessment."
-                   path="/register/client"
+                   title="Client Care Enrollment"
+                   description="Request non-medical home care for a loved one, reviewed by an RN Supervisor."
+                   path="/enroll"
                    color="bg-rose-50/50 border-rose-100 hover:bg-rose-50"
                    accent="rose"
                 />
                 <DiscoveryOption 
                    icon={<Stethoscope className="text-blue-500" />}
-                   title="Clinical RN Program"
-                   description="Join our medical oversight board through competitive recruitment."
-                   path="/register/rn"
+                   title="Careers: RN Supervisor"
+                   description="Apply as a Registered Nurse Supervisor through VACS Careers."
+                   path="/careers/apply?role=RN"
                    color="bg-blue-50/50 border-blue-100 hover:bg-blue-50"
                    accent="blue"
                 />
                 <DiscoveryOption 
                    icon={<UserPlus className="text-emerald-500" />}
-                   title="HCA/SCA Registry"
-                   description="Enlist as a caregiver. Access the VACS certification academy."
-                   path="/register/caregiver"
+                   title="Careers: HCA / SCA Caregiver"
+                   description="Apply as a caregiver with Nigerian KYC, Bank & Guarantor details."
+                   path="/careers/apply?role=HCA"
                    color="bg-emerald-50/50 border-emerald-100 hover:bg-emerald-50"
                    accent="emerald"
                 />

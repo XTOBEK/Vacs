@@ -560,6 +560,19 @@ function CaregiverHome({
                 >
                   KYC &amp; Bank Profile: {kycStats.pct}% Complete →
                 </Link>
+
+                {(activeShift?.isEpisodicLiveIn || activeShift?.serviceTier === "TIER_5") && (
+                  <span
+                    className={cn(
+                      "inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap tabular-nums",
+                      (activeShift?.rotationDay || 1) >= 7
+                        ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                        : "bg-[#E0F2FE] text-[#0F4C5C] border-[#BAE6FD]"
+                    )}
+                  >
+                    Live-In Rotation: Day {activeShift?.rotationDay || 1} of {activeShift?.rotationCycleDays || 7}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -835,7 +848,7 @@ function CaregiverHome({
             <div className="flex items-center gap-3 min-w-0">
               <div className="p-1.5 bg-white rounded-lg border border-[#E2E8F0] shrink-0">
                 <QRCodeSVG
-                  value={`${window.location.origin}/apply?ref=VACS-${fullName.split(" ")[0].toUpperCase()}-2026`}
+                  value={`${window.location.origin}/careers/apply?ref=VACS-${fullName.split(" ")[0].toUpperCase()}-2026`}
                   size={48}
                   level="M"
                 />
@@ -900,7 +913,7 @@ function MedicalKitVerification({ user }: any) {
         fullName: user.fullName || user.full_name || "Caregiver",
         email: user.email,
         role: user.role || "CAREGIVER",
-        kitStatus: "VERIFIED",
+        kitStatus: user.kitStatus === "VERIFIED" ? "VERIFIED" : "PENDING",
         kitVerifiedAt: new Date().toISOString(),
         kitVerifiedAtWat: capturedAtWat || undefined,
       });
@@ -995,7 +1008,16 @@ function MedicalKitVerification({ user }: any) {
             className="py-10 space-y-5"
           >
             <CheckCircle2 size={52} className="text-[#065F46] mx-auto" />
-            <h3 className="text-xl font-bold text-[#1E293B]">Care Kit Approved</h3>
+            <h3 className="text-xl font-bold text-[#1E293B]">
+              {user?.kitStatus === "VERIFIED"
+                ? "Care Kit Photo Updated"
+                : "Care Kit Submitted for Review"}
+            </h3>
+            <p className="text-xs text-[#475569] max-w-sm mx-auto">
+              {user?.kitStatus === "VERIFIED"
+                ? "Your Care Kit readiness record has been updated."
+                : "Your live Care Kit check is Pending RN Supervisor or Super Admin approval."}
+            </p>
             <Link to="/caregiver">
               <Button>Return to Overview</Button>
             </Link>

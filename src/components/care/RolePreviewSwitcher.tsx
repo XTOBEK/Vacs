@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ShieldCheck, Stethoscope, UserCheck, Users } from "lucide-react";
+import { Building2, ShieldCheck, Stethoscope, UserCheck, Users } from "lucide-react";
 import { cn } from "../../lib/utils";
 import {
   DemoCaregiverPersonaKey,
@@ -30,12 +30,13 @@ export default function RolePreviewSwitcher({
     });
   }, []);
 
+  // STRICT ROLE LOCK: Only verified Super Admins see the Demo Audit Switcher.
+  // Caregivers, RN Supervisors, Branch Coordinators, and Clients never see a portal switcher.
   const isSuper =
     user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     user?.isSuper === true;
-  const isCaregiver = user?.role === "CAREGIVER";
 
-  if (!isSuper && !isCaregiver) return null;
+  if (!isSuper) return null;
 
   const isCaregiverActive =
     location.pathname.startsWith("/caregiver") ||
@@ -43,9 +44,10 @@ export default function RolePreviewSwitcher({
   const isRnActive =
     location.pathname.startsWith("/rn") ||
     location.pathname.startsWith("/RN");
-  const isSuperActive =
-    location.pathname.startsWith("/superadmin") ||
-    location.pathname.startsWith("/admin");
+  const isCoordinatorActive =
+    location.pathname.startsWith("/admin") &&
+    !location.pathname.startsWith("/superadmin");
+  const isSuperActive = location.pathname.startsWith("/superadmin");
 
   const switchCaregiverPersona = (next: DemoCaregiverPersonaKey) => {
     setActiveDemoCaregiverPersona(next);
@@ -57,7 +59,7 @@ export default function RolePreviewSwitcher({
   return (
     <div
       className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] max-w-full overflow-x-auto"
-      aria-label="Preview role switcher"
+      aria-label="Super Admin demo audit switcher"
     >
       <button
         type="button"
@@ -87,38 +89,47 @@ export default function RolePreviewSwitcher({
         <span>{compact ? "Caregiver B (HCA)" : "Caregiver B — Chinedu (HCA)"}</span>
       </button>
 
-      {isSuper && (
-        <>
-          <button
-            type="button"
-            onClick={() => navigate("/rn")}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
-              isRnActive
-                ? "bg-[#0F4C5C] text-white shadow-sm"
-                : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
-            )}
-          >
-            <Stethoscope size={14} className="shrink-0" />
-            <span>{compact ? "RN" : "RN Supervisor"}</span>
-          </button>
+      <button
+        type="button"
+        onClick={() => navigate("/rn")}
+        className={cn(
+          "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
+          isRnActive
+            ? "bg-[#0F4C5C] text-white shadow-sm"
+            : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
+        )}
+      >
+        <Stethoscope size={14} className="shrink-0" />
+        <span>{compact ? "RN" : "RN Supervisor"}</span>
+      </button>
 
-          <button
-            type="button"
-            onClick={() => navigate("/superadmin")}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
-              isSuperActive
-                ? "bg-[#0F4C5C] text-white shadow-sm"
-                : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
-            )}
-          >
-            <ShieldCheck size={14} className="shrink-0" />
-            <span>Super Admin</span>
-          </button>
-        </>
-      )}
+      <button
+        type="button"
+        onClick={() => navigate("/admin")}
+        className={cn(
+          "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
+          isCoordinatorActive
+            ? "bg-[#0F4C5C] text-white shadow-sm"
+            : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
+        )}
+      >
+        <Building2 size={14} className="shrink-0" />
+        <span>{compact ? "Coordinator" : "Branch Coordinator"}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => navigate("/superadmin")}
+        className={cn(
+          "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
+          isSuperActive
+            ? "bg-[#0F4C5C] text-white shadow-sm"
+            : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
+        )}
+      >
+        <ShieldCheck size={14} className="shrink-0" />
+        <span>Super Admin</span>
+      </button>
     </div>
   );
 }
-

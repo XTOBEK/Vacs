@@ -412,13 +412,75 @@ export async function releaseLockViaHandoverAtomic(params: {
   return { ok: true, lock: updated };
 }
 
+export async function requestClientUnlockAtomic(params: {
+  clientId: string;
+  clientName?: string;
+  requesterId: string;
+  requesterName: string;
+  requesterRole: "COORDINATOR" | "RN" | "SUPERADMIN";
+  reason: string;
+}): Promise<{ ok: boolean; message?: string }> {
+  const cleanReason = params.reason.trim();
+  if (cleanReason.length < 6) {
+    return {
+      ok: false,
+      message: "Enter a clear reason (minimum 6 characters) to request a Super Admin unlock.",
+    };
+  }
+
+  try {
+    const resp = await fetch("/api/shift-locks/request-unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      return { ok: false, message: data?.message || "Could not send unlock request." };
+    }
+    await refreshShiftLocksFromServer();
+    return {
+      ok: true,
+      message: data?.message || "Unlock request sent to Super Admin.",
+    };
+  } catch {
+    // local fallback audit log
+  }
+
+  const snap = readLocalSnapshot();
+  const existing = snap.locks[params.clientId];
+  const nowIso = getWatNowIso();
+  const nowWat = formatWatTime(nowIso, false);
+  snap.audits.unshift({
+    id: `LOCK-AUD-REQ-${Date.now()}`,
+    clientId: params.clientId,
+    clientName: params.clientName || existing?.clientName || params.clientId,
+    action: "UNLOCK_REQUESTED",
+    actorId: params.requesterId,
+    actorName: params.requesterName,
+    actorRole: params.requesterRole,
+    reason: `Unlock requested for ${existing?.activeStaffName || "active shift"} at ${nowWat}. Reason: ${cleanReason}`,
+    timestampIso: nowIso,
+    timestampWat: nowWat,
+  });
+  writeLocalSnapshot(snap);
+  return { ok: true, message: "Unlock request logged for Super Admin review." };
+}
+
 export async function forceReleaseClientLockAtomic(params: {
   clientId: string;
   reviewerId: string;
   reviewerName: string;
-  reviewerRole: "RN" | "SUPERADMIN" | "ADMIN";
+  reviewerRole: "SUPERADMIN";
   reason: string;
 }): Promise<{ ok: boolean; lock?: ActiveShiftLockRecord; message?: string }> {
+  if (params.reviewerRole !== "SUPERADMIN") {
+    return {
+      ok: false,
+      message: "Only Super Admin can force-release an active client shift lock.",
+    };
+  }
+
   const cleanReason = params.reason.trim();
   if (cleanReason.length < 6) {
     return {
@@ -430,7 +492,10 @@ export async function forceReleaseClientLockAtomic(params: {
   try {
     const resp = await fetch("/api/shift-locks/force-release", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-vacs-role": params.reviewerRole,
+      },
       body: JSON.stringify(params),
     });
     const data = await resp.json();

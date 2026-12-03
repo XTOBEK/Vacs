@@ -25,7 +25,7 @@ export const AUTO_USERS: Record<string, any> = {
   "caregiver@vacs.test": {
     role: "CAREGIVER",
     fullName: "Amaka Okafor",
-    rank: "Senior Care Assistant (SCA)",
+    rank: "Senior Care Assistant I (SCA I)",
     dispatchedBy: "VACS Central Dispatch — Owerri / RN Chidinma Eze",
     availabilityState: "Available / Between Visits",
     status: "active",
@@ -102,7 +102,7 @@ export const AUTO_USERS: Record<string, any> = {
     uid: "caregiver-b-chinedu",
     role: "CAREGIVER",
     fullName: "Chinedu Eze",
-    rank: "Home Care Assistant (HCA)",
+    rank: "Home Care Assistant II (HCA II)",
     dispatchedBy: "VACS Central Dispatch — Owerri / RN Chidinma Eze",
     availabilityState: "Available / Between Visits",
     status: "active",
@@ -225,10 +225,12 @@ export function isValidEmailFormat(email: string): boolean {
 
 export function formatCaregiverRank(rank?: string, tier?: string): string {
   const raw = (rank || tier || "").trim();
-  if (!raw) return "Home Care Assistant (HCA)";
-  const upper = raw.toUpperCase();
-  if (upper === "SCA") return "Senior Care Assistant (SCA)";
-  if (upper === "HCA") return "Home Care Assistant (HCA)";
+  if (!raw) return "Home Care Assistant I (HCA I)";
+  const upper = raw.toUpperCase().replace(/[\s-]+/g, "_");
+  if (upper === "SCA_II" || upper === "SCA2") return "Senior Care Assistant II (SCA II)";
+  if (upper === "SCA_I" || upper === "SCA1" || upper === "SCA") return "Senior Care Assistant I (SCA I)";
+  if (upper === "HCA_II" || upper === "HCA2") return "Home Care Assistant II (HCA II)";
+  if (upper === "HCA_I" || upper === "HCA1" || upper === "HCA") return "Home Care Assistant I (HCA I)";
   return raw;
 }
 
@@ -278,39 +280,74 @@ export function resolveDemoCaregiverProfile(
   baseUser: any,
   persona: DemoCaregiverPersonaKey
 ) {
-  if (persona === "CAREGIVER_B") {
+  const isSuperAudit =
+    baseUser?.isSuper === true ||
+    baseUser?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com";
+
+  if (isSuperAudit) {
+    if (persona === "CAREGIVER_B") {
+      return {
+        ...AUTO_USERS["caregiver2@vacs.test"],
+        uid: DEMO_CAREGIVER_IDS.CAREGIVER_B,
+        email: "caregiver2@vacs.test",
+        isDemoPersona: true,
+        demoPersonaKey: "CAREGIVER_B" as const,
+        isSuper: true,
+      };
+    }
+    const cgADefaults = AUTO_USERS["caregiver@vacs.test"];
     return {
-      ...AUTO_USERS["caregiver2@vacs.test"],
-      uid: DEMO_CAREGIVER_IDS.CAREGIVER_B,
-      email: "caregiver2@vacs.test",
+      ...cgADefaults,
+      uid: DEMO_CAREGIVER_IDS.CAREGIVER_A,
+      email: "caregiver@vacs.test",
       isDemoPersona: true,
-      demoPersonaKey: "CAREGIVER_B" as const,
-      isSuper: baseUser?.isSuper,
+      demoPersonaKey: "CAREGIVER_A" as const,
+      isSuper: true,
     };
   }
-  const cgADefaults = AUTO_USERS["caregiver@vacs.test"];
-  const isNativeCaregiverA =
-    baseUser?.role === "CAREGIVER" &&
-    baseUser?.email?.toLowerCase().trim() !== "caregiver2@vacs.test";
+
+  const normEmail = (baseUser?.email || "").toLowerCase().trim();
+  if (normEmail === "caregiver2@vacs.test") {
+    return {
+      ...AUTO_USERS["caregiver2@vacs.test"],
+      ...baseUser,
+      uid: DEMO_CAREGIVER_IDS.CAREGIVER_B,
+      email: "caregiver2@vacs.test",
+      isDemoPersona: false,
+      demoPersonaKey: "CAREGIVER_B" as const,
+      isSuper: false,
+    };
+  }
+
+  if (normEmail === "caregiver@vacs.test") {
+    const cgADefaults = AUTO_USERS["caregiver@vacs.test"];
+    return {
+      ...cgADefaults,
+      ...baseUser,
+      uid: DEMO_CAREGIVER_IDS.CAREGIVER_A,
+      fullName:
+        baseUser?.fullName &&
+        baseUser.fullName !== "Standard Caregiver (Test)" &&
+        baseUser.fullName !== "care giver"
+          ? baseUser.fullName
+          : cgADefaults.fullName,
+      rank: baseUser?.rank || cgADefaults.rank,
+      dispatchedBy: baseUser?.dispatchedBy || cgADefaults.dispatchedBy,
+      email: "caregiver@vacs.test",
+      isDemoPersona: false,
+      demoPersonaKey: "CAREGIVER_A" as const,
+      isSuper: false,
+    };
+  }
+
   return {
-    ...cgADefaults,
-    ...(isNativeCaregiverA ? baseUser : {}),
-    uid: DEMO_CAREGIVER_IDS.CAREGIVER_A,
-    fullName:
-      isNativeCaregiverA &&
-      baseUser?.fullName &&
-      baseUser.fullName !== "Standard Caregiver (Test)" &&
-      baseUser.fullName !== "care giver"
-        ? baseUser.fullName
-        : cgADefaults.fullName,
-    rank: isNativeCaregiverA && baseUser?.rank ? baseUser.rank : cgADefaults.rank,
+    ...baseUser,
+    uid: baseUser?.uid || baseUser?.id,
+    rank: baseUser?.rank || "Home Care Assistant (HCA)",
     dispatchedBy:
-      isNativeCaregiverA && baseUser?.dispatchedBy
-        ? baseUser.dispatchedBy
-        : cgADefaults.dispatchedBy,
-    email: isNativeCaregiverA ? baseUser?.email : "caregiver@vacs.test",
-    isDemoPersona: true,
-    demoPersonaKey: "CAREGIVER_A" as const,
-    isSuper: baseUser?.isSuper,
+      baseUser?.dispatchedBy ||
+      `VACS Central Dispatch — ${(baseUser?.branchId || "Owerri").toUpperCase()}`,
+    isDemoPersona: false,
+    isSuper: false,
   };
 }

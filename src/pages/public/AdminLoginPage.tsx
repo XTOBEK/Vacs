@@ -115,15 +115,23 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
           navigate("/superadmin");
         } else {
           await auth.signOut();
-          throw new Error("Access Denied: Sovereign credentials required for Super Gate.");
+          throw new Error("Access Denied: Super Admin credentials are required for /login/superadmin.");
         }
       } else {
         const isSuperCheck = userEmail === "princewill.iwuoha@gmail.com" || userData?.isSuper === true;
-        if (isSuperCheck || userData?.role === "ADMIN" || userEmail === "coordinator@vacs.test") {
-          navigate("/admin");
+        if (userData?.status === "pending_review" || userData?.status === "PENDING_REVIEW") {
+          await auth.signOut();
+          throw new Error("Your coordinator account is Pending Review by Super Admin.");
+        }
+        if (userData?.role === "ADMIN" || userEmail === "coordinator@vacs.test") {
+          if (isSuperCheck) {
+            navigate("/superadmin");
+          } else {
+            navigate("/admin");
+          }
         } else {
           await auth.signOut();
-          throw new Error("Access Denied: This terminal is restricted to authorized branch coordinators only.");
+          throw new Error("Access Denied: This portal (/login/coordinator) is restricted to Branch Coordinators. Visit /portals for Caregiver or RN login.");
         }
       }
     } catch (err: any) {
@@ -244,14 +252,16 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
           </form>
 
           <div className="mt-10 pt-8 border-t border-white/5 flex flex-col items-center gap-4">
-            <div className="flex items-center gap-4 text-[10px] font-black uppercase tracking-widest text-slate-400">
+            <div className="flex flex-wrap items-center justify-center gap-3 text-[10px] font-black uppercase tracking-widest text-slate-400">
               {isSuper ? (
-                <Link to="/admin" className="hover:text-white transition-colors">Branch Coordinator Gate</Link>
+                <Link to="/login/coordinator" className="hover:text-white transition-colors">Branch Coordinator Portal</Link>
               ) : (
-                <Link to="/superadmin" className="hover:text-white transition-colors">Sovereign Super Gate</Link>
+                <Link to="/login/superadmin" className="hover:text-white transition-colors">Super Admin Portal</Link>
               )}
               <span>•</span>
-              <Link to="/login" className="hover:text-white transition-colors">Staff / Client Login</Link>
+              <Link to="/portals" className="hover:text-white transition-colors">All Portals Directory</Link>
+              <span>•</span>
+              <Link to="/careers" className="hover:text-white transition-colors">Staff Careers</Link>
             </div>
             <div className="flex items-center gap-3 text-slate-500">
               <Activity size={14} className={isSuper ? "text-rose-500" : "text-emerald-500"} />

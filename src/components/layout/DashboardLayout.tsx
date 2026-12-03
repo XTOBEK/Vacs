@@ -119,10 +119,8 @@ export default function DashboardLayout({
   const isSuper =
     displayUser?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     displayUser?.isSuper === true;
-  const canSwitchRoleOrPersona = isSuper || displayUser?.role === "CAREGIVER";
-  const isViewingSuperAdminRoute =
-    location.pathname.startsWith("/superadmin") ||
-    location.pathname.startsWith("/admin");
+  const canSwitchRoleOrPersona = isSuper;
+  const isViewingSuperAdminRoute = location.pathname.startsWith("/superadmin");
 
   if (!displayUser) return null;
 
@@ -339,11 +337,11 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        {/* Responsive Role Preview Strip on Mobile/Tablet (prevents top-bar crowding) */}
+        {/* Responsive Demo Audit Switcher on Mobile/Tablet (Super Admin ONLY) */}
         {canSwitchRoleOrPersona && (
           <div className="xl:hidden bg-white border-b border-[#E2E8F0] px-4 md:px-6 py-2 flex items-center justify-between gap-3 shrink-0">
             <span className="text-xs font-semibold text-[#475569] shrink-0 hidden sm:inline">
-              {isSuper ? "Role Preview:" : "Staff Switcher:"}
+              Demo Audit Switcher:
             </span>
             <RolePreviewSwitcher user={displayUser} compact />
           </div>

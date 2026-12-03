@@ -9,6 +9,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Unlock,
   Upload,
   UserCheck,
   Users,
@@ -32,7 +33,7 @@ import {
 
 interface ProfileKycModuleProps {
   user: any;
-  mode: "CAREGIVER" | "SUPERVISOR";
+  mode: "CAREGIVER" | "COORDINATOR" | "RN" | "SUPERADMIN" | "SUPERVISOR";
   initialCaregiverId?: string | null;
 }
 
@@ -66,6 +67,8 @@ function StatusTag({ status }: { status?: string }) {
           ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
           : s === "REJECTED"
           ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+          : s === "DRAFT"
+          ? "bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]"
           : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
       )}
     >
@@ -81,12 +84,33 @@ function StatusTag({ status }: { status?: string }) {
   );
 }
 
+function maskLast4(raw?: string): string {
+  const clean = String(raw || "").trim();
+  if (!clean) return "Not provided";
+  if (clean.length <= 4) return clean;
+  return `${"*".repeat(clean.length - 4)}${clean.slice(-4)}`;
+}
+
 export default function ProfileKycModule({
   user,
   mode,
   initialCaregiverId,
 }: ProfileKycModuleProps) {
-  const isSupervisor = mode === "SUPERVISOR";
+  const effectiveRole: "CAREGIVER" | "COORDINATOR" | "RN" | "SUPERADMIN" =
+    mode === "SUPERVISOR"
+      ? user?.isSuper || user?.email?.toLowerCase() === "princewill.iwuoha@gmail.com"
+        ? "SUPERADMIN"
+        : user?.role === "RN"
+        ? "RN"
+        : "COORDINATOR"
+      : mode;
+
+  const isDirectoryView = effectiveRole !== "CAREGIVER";
+  const isCoordinatorView = effectiveRole === "COORDINATOR";
+  const isRnView = effectiveRole === "RN";
+  const isSuperAdminView = effectiveRole === "SUPERADMIN";
+  const canVerifyKyc = isRnView || isSuperAdminView;
+
   const [caregivers, setCaregivers] = useState<any[]>([]);
   const [selectedCgId, setSelectedCgId] = useState<string>(initialCaregiverId || "");
   const [searchQuery, setSearchQuery] = useState("");
@@ -98,7 +122,7 @@ export default function ProfileKycModule({
 
   // Determine active profile object
   useEffect(() => {
-    if (!isSupervisor) return;
+    if (!isDirectoryView) return;
     const q = query(collection(db, "users"), where("role", "==", "CAREGIVER"));
     const unsub = onSnapshot(
       q,
@@ -112,12 +136,12 @@ export default function ProfileKycModule({
       (err) => console.warn("Staff KYC directory error:", err.message)
     );
     return () => unsub();
-  }, [isSupervisor, initialCaregiverId]);
+  }, [isDirectoryView, initialCaregiverId]);
 
   const targetProfile = useMemo(() => {
-    if (!isSupervisor) return user;
+    if (!isDirectoryView) return user;
     return caregivers.find((c) => c.id === selectedCgId) || caregivers[0] || null;
-  }, [isSupervisor, user, caregivers, selectedCgId]);
+  }, [isDirectoryView, user, caregivers, selectedCgId]);
 
   // Form state synced from targetProfile
   const [fullName, setFullName] = useState("");
@@ -303,6 +327,21 @@ export default function ProfileKycModule({
     return { ...draftProfile, kycCompletionPct: pct };
   };
 
+  const profileLifecycleStatus = String(
+    targetProfile?.verificationStatus || "DRAFT"
+  ).toUpperCase();
+  const caregiverLocked =
+    effectiveRole === "CAREGIVER" &&
+    (profileLifecycleStatus === "PENDING" || profileLifecycleStatus === "VERIFIED");
+
+  const canEditFields =
+    isSuperAdminView ||
+    isRnView ||
+    (effectiveRole === "CAREGIVER" && !caregiverLocked);
+
+  const canEditBankDetails =
+    isSuperAdminView || (effectiveRole === "CAREGIVER" && !caregiverLocked);
+
   const handleSave = async (
     overrides?: Partial<{
       ninStatus: VerificationStatus;
@@ -311,11 +350,28 @@ export default function ProfileKycModule({
       jambStatus: VerificationStatus;
       bankStatus: VerificationStatus;
       guarantorStatus: VerificationStatus;
+      nextLifecycleStatus: VerificationStatus;
     }>,
     customMessage?: string
   ) => {
     const targetUid = targetProfile?.uid || targetProfile?.id;
     if (!targetUid) return;
+
+    if (isCoordinatorView) {
+      setFeedback({
+        type: "err",
+        text: "Coordinator view is read-only. Only RN Supervisors or Super Admin can update credentials.",
+      });
+      return;
+    }
+
+    if (effectiveRole === "CAREGIVER" && caregiverLocked) {
+      setFeedback({
+        type: "err",
+        text: `Your profile is ${profileLifecycleStatus} and locked. Ask Super Admin to unlock it to Draft before making changes.`,
+      });
+      return;
+    }
 
     if (accountNumber && !/^\d{10}$/.test(accountNumber.replace(/\D/g, ""))) {
       setFeedback({ type: "err", text: "Nigerian NUBAN account number must be 10 digits." });
@@ -345,30 +401,37 @@ export default function ProfileKycModule({
         ...payload,
       };
 
-      if (isSupervisor) {
+      if (isRnView) {
+        // RN Supervisors verify credentials & guarantors, never modifying payout bank details
+        delete updateBody.bankInfo;
+      }
+
+      if (canVerifyKyc) {
         updateBody.idVerified =
           payload.kyc.ninStatus === "VERIFIED" && payload.kyc.bvnStatus === "VERIFIED";
         updateBody.verificationStatus =
-          payload.guarantorStatus === "VERIFIED" && payload.kyc.ninStatus === "VERIFIED"
+          overrides?.nextLifecycleStatus ||
+          (payload.guarantorStatus === "VERIFIED" && payload.kyc.ninStatus === "VERIFIED"
             ? "VERIFIED"
-            : "PENDING";
+            : "PENDING");
         updateBody.onboardingUpdatedAt = new Date().toISOString();
         updateBody.onboardingReviewedBy =
-          user?.fullName || auth.currentUser?.email || "RN / Super Admin";
+          user?.fullName || auth.currentUser?.email || (isSuperAdminView ? "Super Admin" : "RN Supervisor");
       } else {
-        // Caregivers cannot self-verify Guarantors; keep existing if VERIFIED, otherwise PENDING
+        const submittedStatus = overrides?.nextLifecycleStatus || "DRAFT";
+        updateBody.verificationStatus = submittedStatus;
         if (targetProfile?.guarantorStatus !== "VERIFIED") {
-          updateBody.guarantorStatus = "PENDING";
+          updateBody.guarantorStatus = submittedStatus === "PENDING" ? "PENDING" : "DRAFT";
         }
       }
 
       await updateDoc(doc(db, "users", targetUid), updateBody);
 
-      if (isSupervisor) {
+      if (canVerifyKyc) {
         await logAudit(
           user?.email || auth.currentUser?.email || "supervisor",
           "CAREGIVER_KYC_UPDATED",
-          `Updated Nigerian KYC & Credential verification for ${payload.fullName} (${targetProfile.email})`,
+          `Updated Nigerian KYC & Credential verification (${updateBody.verificationStatus}) for ${payload.fullName} (${targetProfile.email})`,
           targetProfile.branchId || "owerri"
         );
       }
@@ -379,9 +442,11 @@ export default function ProfileKycModule({
         type: "ok",
         text:
           customMessage ||
-          (isSupervisor
+          (canVerifyKyc
             ? `Saved & synced verification status for ${payload.fullName}.`
-            : "Your Profile & Nigerian KYC records were saved and synced to your Overview."),
+            : overrides?.nextLifecycleStatus === "PENDING"
+            ? "Credentials submitted for RN & Super Admin review. Your profile is now locked."
+            : "Draft saved. You can keep editing until you tap Submit for Review."),
       });
     } catch (err: any) {
       setFeedback({
@@ -393,9 +458,41 @@ export default function ProfileKycModule({
     }
   };
 
+  const handleUnlockToDraft = async () => {
+    const targetUid = targetProfile?.uid || targetProfile?.id;
+    if (!targetUid || !isSuperAdminView) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await updateDoc(doc(db, "users", targetUid), {
+        verificationStatus: "DRAFT",
+        onboardingUpdatedAt: new Date().toISOString(),
+        onboardingReviewedBy: user?.fullName || auth.currentUser?.email || "Super Admin",
+      });
+      await logAudit(
+        user?.email || auth.currentUser?.email || "superadmin",
+        "CAREGIVER_KYC_UNLOCKED",
+        `Unlocked KYC profile back to DRAFT for ${fullName || targetProfile.email}`,
+        targetProfile.branchId || "owerri"
+      );
+      setFeedback({
+        type: "ok",
+        text: `Unlocked ${fullName || targetProfile.email} back to DRAFT so they can update details.`,
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: "err",
+        text: err?.message || "Could not unlock caregiver profile.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const completion = useMemo(() => computeKycCompletion(targetProfile || {}), [targetProfile]);
   const guarantorsLockedForCaregiver =
-    !isSupervisor && targetProfile?.guarantorStatus === "VERIFIED";
+    effectiveRole === "CAREGIVER" &&
+    (caregiverLocked || targetProfile?.guarantorStatus === "VERIFIED");
 
   const filteredCaregivers = useMemo(() => {
     return caregivers.filter((cg) => {
@@ -425,7 +522,9 @@ export default function ProfileKycModule({
             Nigerian Caregiver KYC, Academic &amp; Bank Vault
           </p>
           <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight mt-1 break-words">
-            {isSupervisor
+            {isCoordinatorView
+              ? `Read-Only Status: ${fullName || targetProfile.email}`
+              : isDirectoryView
               ? `Inspect & Verify: ${fullName || targetProfile.email}`
               : "My Profile & Credentials"}
           </h2>
@@ -438,6 +537,10 @@ export default function ProfileKycModule({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#475569] flex items-center gap-2">
+            <span>Profile:</span>
+            <StatusTag status={profileLifecycleStatus} />
+          </div>
           <div className="px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#475569] flex items-center gap-2">
             <span>Guarantors:</span>
             <StatusTag status={guarantorStatus} />
@@ -452,6 +555,34 @@ export default function ProfileKycModule({
           </div>
         </div>
       </div>
+
+      {caregiverLocked && (
+        <div className="p-4 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] flex items-start gap-3 text-sm text-[#1E293B]">
+          <Lock size={18} className="text-[#0F4C5C] shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="font-bold">
+              Profile Locked ({profileLifecycleStatus})
+            </p>
+            <p className="text-xs text-[#475569] mt-0.5">
+              {profileLifecycleStatus === "VERIFIED"
+                ? "Your details are Verified and locked for your protection. Ask Super Admin if you need to unlock them for an update."
+                : "Your credentials are waiting for review and cannot be edited right now. Ask Super Admin if you need to unlock them back to Draft."}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {isCoordinatorView && (
+        <div className="p-4 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] flex items-start gap-3 text-sm text-[#92400E]">
+          <Lock size={18} className="shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="font-bold">Branch Coordinator Read-Only Mode</p>
+            <p className="text-xs mt-0.5">
+              You can check verification statuses here. Sensitive numbers (NIN, BVN, and Bank Account) are masked, and only RN Supervisors or Super Admin can approve or edit KYC records.
+            </p>
+          </div>
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -471,14 +602,16 @@ export default function ProfileKycModule({
         </div>
       )}
 
-      <div className={cn("grid grid-cols-1 gap-6", isSupervisor ? "lg:grid-cols-12" : "")}>
+      <div className={cn("grid grid-cols-1 gap-6", isDirectoryView ? "lg:grid-cols-12" : "")}>
         {/* Supervisor Staff Directory Sidebar */}
-        {isSupervisor && (
+        {isDirectoryView && (
           <div className="lg:col-span-4 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 space-y-4 h-fit min-w-0">
             <div>
               <h3 className="text-base font-bold text-[#1E293B]">Caregiver KYC Directory</h3>
               <p className="text-xs text-[#475569] mt-0.5">
-                Select any SCA or HCA to inspect or verify records.
+                {isCoordinatorView
+                  ? "Select any caregiver to check verification status."
+                  : "Select any SCA or HCA to inspect or verify records."}
               </p>
             </div>
 
@@ -565,7 +698,7 @@ export default function ProfileKycModule({
         <div
           className={cn(
             "bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-6 min-w-0",
-            isSupervisor ? "lg:col-span-8" : ""
+            isDirectoryView ? "lg:col-span-8" : ""
           )}
         >
           {/* Tab Switcher */}
@@ -614,16 +747,18 @@ export default function ProfileKycModule({
                       ? `Uploaded: ${passportFileName}`
                       : "Upload a recent clear headshot for your VACS ID badge."}
                   </p>
-                  <label className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#F1F5F9] hover:bg-slate-200 text-xs font-semibold text-[#1E293B] cursor-pointer">
-                    <Upload size={14} />
-                    <span>Select Passport Photo</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePassportUpload}
-                      className="hidden"
-                    />
-                  </label>
+                  {canEditFields && (
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#F1F5F9] hover:bg-slate-200 text-xs font-semibold text-[#1E293B] cursor-pointer">
+                      <Upload size={14} />
+                      <span>Select Passport Photo</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handlePassportUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
                 </div>
               </div>
 
@@ -634,9 +769,10 @@ export default function ProfileKycModule({
                   </label>
                   <input
                     type="text"
+                    disabled={!canEditFields}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                   />
                 </div>
                 <div>
@@ -645,10 +781,11 @@ export default function ProfileKycModule({
                   </label>
                   <input
                     type="text"
+                    disabled={!canEditFields}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+234 803 000 0000"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                   />
                 </div>
                 <div>
@@ -656,9 +793,10 @@ export default function ProfileKycModule({
                     State / LGA
                   </label>
                   <select
+                    disabled={!canEditFields}
                     value={stateLga}
                     onChange={(e) => setStateLga(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                   >
                     {NIGERIAN_STATES_LGA.map((loc) => (
                       <option key={loc} value={loc}>
@@ -673,7 +811,7 @@ export default function ProfileKycModule({
                   </label>
                   <select
                     value={rank}
-                    disabled={!isSupervisor && Boolean(targetProfile.rank)}
+                    disabled={!canVerifyKyc && (Boolean(targetProfile.rank) || !canEditFields)}
                     onChange={(e) => setRank(e.target.value)}
                     className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                   >
@@ -687,22 +825,24 @@ export default function ProfileKycModule({
                   </label>
                   <input
                     type="text"
+                    disabled={!canEditFields}
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="House number, street, area"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                   />
                 </div>
-                {isSupervisor && (
+                {isDirectoryView && (
                   <div className="md:col-span-2">
                     <label className="block text-xs font-semibold text-[#475569] mb-1.5">
                       Dispatched By (Dispatch Desk / RN Supervisor)
                     </label>
                     <input
                       type="text"
+                      disabled={!canVerifyKyc}
                       value={dispatchedBy}
                       onChange={(e) => setDispatchedBy(e.target.value)}
-                      className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                     />
                   </div>
                 )}
@@ -717,7 +857,9 @@ export default function ProfileKycModule({
                 <div className="min-w-0">
                   <h3 className="text-lg font-bold text-[#1E293B]">Nigerian Payout Bank Account</h3>
                   <p className="text-sm text-[#475569]">
-                    Used for weekly/monthly caregiver stipends and transport allowances.
+                    {isRnView
+                      ? "Bank account details are read-only for RN Supervisors; Super Admin handles payout edits."
+                      : "Used for weekly/monthly caregiver stipends and transport allowances."}
                   </p>
                 </div>
                 <StatusTag status={bankStatus} />
@@ -729,9 +871,10 @@ export default function ProfileKycModule({
                     Bank Name
                   </label>
                   <select
+                    disabled={!canEditBankDetails}
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                   >
                     {NIGERIAN_BANKS.map((b) => (
                       <option key={b} value={b}>
@@ -746,12 +889,13 @@ export default function ProfileKycModule({
                   </label>
                   <input
                     type="text"
+                    disabled={!canEditBankDetails}
                     maxLength={10}
                     inputMode="numeric"
-                    value={accountNumber}
+                    value={isCoordinatorView ? maskLast4(accountNumber) : accountNumber}
                     onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
                     placeholder="0123456789"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
                   />
                 </div>
                 <div>
@@ -760,15 +904,16 @@ export default function ProfileKycModule({
                   </label>
                   <input
                     type="text"
+                    disabled={!canEditBankDetails}
                     value={accountName}
                     onChange={(e) => setAccountName(e.target.value)}
                     placeholder="Matches your NIN/BVN name"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                   />
                 </div>
               </div>
 
-              {isSupervisor && (
+              {isSuperAdminView && (
                 <div className="flex flex-wrap gap-2 pt-2">
                   <Button
                     type="button"
@@ -821,32 +966,40 @@ export default function ProfileKycModule({
                     </label>
                     <input
                       type="text"
+                      disabled={!canEditFields}
                       maxLength={11}
                       inputMode="numeric"
-                      value={nin}
+                      value={isCoordinatorView ? maskLast4(nin) : nin}
                       onChange={(e) => setNin(e.target.value.replace(/\D/g, ""))}
                       placeholder="48291038472"
-                      className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#475569] mb-1.5">
                       NIN Slip / Document
                     </label>
-                    <label className="flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] cursor-pointer hover:border-[#0F4C5C]">
+                    <label
+                      className={cn(
+                        "flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]",
+                        canEditFields ? "cursor-pointer hover:border-[#0F4C5C]" : "opacity-70"
+                      )}
+                    >
                       <span className="truncate">{ninSlipName || "Upload NIN slip (PDF/JPG)"}</span>
                       <Upload size={15} className="shrink-0 ml-2 text-[#0F4C5C]" />
-                      <input
-                        type="file"
-                        accept=".pdf,image/*"
-                        onChange={(e) => setNinSlipName(e.target.files?.[0]?.name || ninSlipName)}
-                        className="hidden"
-                      />
+                      {canEditFields && (
+                        <input
+                          type="file"
+                          accept=".pdf,image/*"
+                          onChange={(e) => setNinSlipName(e.target.files?.[0]?.name || ninSlipName)}
+                          className="hidden"
+                        />
+                      )}
                     </label>
                   </div>
                 </div>
 
-                {isSupervisor && (
+                {canVerifyKyc && (
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -891,21 +1044,24 @@ export default function ProfileKycModule({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                      Enter 11-Digit BVN {bvnMasked ? "(Update)" : ""}
-                    </label>
-                    <input
-                      type="password"
-                      maxLength={11}
-                      inputMode="numeric"
-                      value={bvnInput}
-                      onChange={(e) => setBvnInput(e.target.value.replace(/\D/g, ""))}
-                      placeholder={bvnMasked || "22190483912"}
-                      className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
-                    />
-                  </div>
-                  <div>
+                  {!isCoordinatorView && (
+                    <div>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                        Enter 11-Digit BVN {bvnMasked ? "(Update)" : ""}
+                      </label>
+                      <input
+                        type="password"
+                        disabled={!canEditFields}
+                        maxLength={11}
+                        inputMode="numeric"
+                        value={bvnInput}
+                        onChange={(e) => setBvnInput(e.target.value.replace(/\D/g, ""))}
+                        placeholder={bvnMasked || "22190483912"}
+                        className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
+                      />
+                    </div>
+                  )}
+                  <div className={isCoordinatorView ? "md:col-span-2" : ""}>
                     <label className="block text-xs font-semibold text-[#475569] mb-1.5">
                       Stored Masked Reference
                     </label>
@@ -915,7 +1071,7 @@ export default function ProfileKycModule({
                   </div>
                 </div>
 
-                {isSupervisor && (
+                {canVerifyKyc && (
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -970,9 +1126,10 @@ export default function ProfileKycModule({
                       Exam Body
                     </label>
                     <select
+                      disabled={!canEditFields}
                       value={oLevelBody}
                       onChange={(e) => setOLevelBody(e.target.value)}
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-semibold text-[#1E293B]"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                     >
                       <option value="WAEC">WAEC</option>
                       <option value="NECO">NECO</option>
@@ -985,11 +1142,12 @@ export default function ProfileKycModule({
                     </label>
                     <input
                       type="text"
+                      disabled={!canEditFields}
                       maxLength={4}
                       value={oLevelYear}
                       onChange={(e) => setOLevelYear(e.target.value)}
                       placeholder="2019"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div>
@@ -998,10 +1156,11 @@ export default function ProfileKycModule({
                     </label>
                     <input
                       type="text"
+                      disabled={!canEditFields}
                       value={oLevelExamNumber}
                       onChange={(e) => setOLevelExamNumber(e.target.value)}
                       placeholder="4250918273"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div className="md:col-span-2">
@@ -1010,32 +1169,40 @@ export default function ProfileKycModule({
                     </label>
                     <input
                       type="text"
+                      disabled={!canEditFields}
                       value={oLevelGrades}
                       onChange={(e) => setOLevelGrades(e.target.value)}
                       placeholder="English (B3), Maths (C4), Biology (B2)"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-semibold text-[#1E293B]"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-semibold text-[#1E293B] disabled:opacity-70"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#475569] mb-1.5">
                       Result Certificate
                     </label>
-                    <label className="flex items-center justify-between h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] cursor-pointer">
+                    <label
+                      className={cn(
+                        "flex items-center justify-between h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]",
+                        canEditFields ? "cursor-pointer" : "opacity-70"
+                      )}
+                    >
                       <span className="truncate">{oLevelCertName || "Upload Result"}</span>
                       <Upload size={15} className="shrink-0 ml-1 text-[#0F4C5C]" />
-                      <input
-                        type="file"
-                        accept=".pdf,image/*"
-                        onChange={(e) =>
-                          setOLevelCertName(e.target.files?.[0]?.name || oLevelCertName)
-                        }
-                        className="hidden"
-                      />
+                      {canEditFields && (
+                        <input
+                          type="file"
+                          accept=".pdf,image/*"
+                          onChange={(e) =>
+                            setOLevelCertName(e.target.files?.[0]?.name || oLevelCertName)
+                          }
+                          className="hidden"
+                        />
+                      )}
                     </label>
                   </div>
                 </div>
 
-                {isSupervisor && (
+                {canVerifyKyc && (
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -1084,10 +1251,11 @@ export default function ProfileKycModule({
                     </label>
                     <input
                       type="text"
+                      disabled={!canEditFields}
                       value={jambReg}
                       onChange={(e) => setJambReg(e.target.value.toUpperCase())}
                       placeholder="202091847215CA"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B]"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] disabled:opacity-70"
                     />
                   </div>
                   <div>
@@ -1096,11 +1264,12 @@ export default function ProfileKycModule({
                     </label>
                     <input
                       type="text"
+                      disabled={!canEditFields}
                       maxLength={4}
                       value={jambYear}
                       onChange={(e) => setJambYear(e.target.value)}
                       placeholder="2020"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div>
@@ -1109,32 +1278,40 @@ export default function ProfileKycModule({
                     </label>
                     <input
                       type="text"
+                      disabled={!canEditFields}
                       maxLength={3}
                       value={jambScore}
                       onChange={(e) => setJambScore(e.target.value.replace(/\D/g, ""))}
                       placeholder="248"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div className="md:col-span-4">
-                    <label className="flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] cursor-pointer">
+                    <label
+                      className={cn(
+                        "flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]",
+                        canEditFields ? "cursor-pointer" : "opacity-70"
+                      )}
+                    >
                       <span className="truncate">
                         {jambSlipName || "Upload JAMB Original Result Slip (PDF/JPG)"}
                       </span>
                       <Upload size={15} className="shrink-0 ml-2 text-[#0F4C5C]" />
-                      <input
-                        type="file"
-                        accept=".pdf,image/*"
-                        onChange={(e) =>
-                          setJambSlipName(e.target.files?.[0]?.name || jambSlipName)
-                        }
-                        className="hidden"
-                      />
+                      {canEditFields && (
+                        <input
+                          type="file"
+                          accept=".pdf,image/*"
+                          onChange={(e) =>
+                            setJambSlipName(e.target.files?.[0]?.name || jambSlipName)
+                          }
+                          className="hidden"
+                        />
+                      )}
                     </label>
                   </div>
                 </div>
 
-                {isSupervisor && (
+                {canVerifyKyc && (
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -1176,7 +1353,7 @@ export default function ProfileKycModule({
                   </h3>
                   <p className="text-sm text-[#475569]">
                     {guarantorsLockedForCaregiver
-                      ? "Guarantors are VERIFIED and locked. Contact your RN Supervisor or Super Admin for updates."
+                      ? "Guarantors are locked right now. Contact Super Admin if you need to unlock your profile."
                       : "Submitting updates Guarantors status on your Overview card automatically."}
                   </p>
                 </div>
@@ -1186,7 +1363,7 @@ export default function ProfileKycModule({
               {guarantorsLockedForCaregiver && (
                 <div className="p-3.5 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-sm font-semibold text-[#065F46] flex items-center gap-2">
                   <Lock size={16} className="shrink-0" />
-                  <span>Verified Guarantor records are read-only for caregivers.</span>
+                  <span>Guarantor records are read-only while {profileLifecycleStatus}.</span>
                 </div>
               )}
 
@@ -1204,7 +1381,7 @@ export default function ProfileKycModule({
                     </p>
                     <input
                       type="text"
-                      disabled={guarantorsLockedForCaregiver}
+                      disabled={!canEditFields || guarantorsLockedForCaregiver}
                       value={block.state.fullName}
                       onChange={(e) =>
                         block.setter({ ...block.state, fullName: e.target.value })
@@ -1214,7 +1391,7 @@ export default function ProfileKycModule({
                     />
                     <input
                       type="text"
-                      disabled={guarantorsLockedForCaregiver}
+                      disabled={!canEditFields || guarantorsLockedForCaregiver}
                       value={block.state.phone}
                       onChange={(e) => block.setter({ ...block.state, phone: e.target.value })}
                       placeholder="Phone Number (+234...)"
@@ -1222,7 +1399,7 @@ export default function ProfileKycModule({
                     />
                     <input
                       type="text"
-                      disabled={guarantorsLockedForCaregiver}
+                      disabled={!canEditFields || guarantorsLockedForCaregiver}
                       value={block.state.occupation || ""}
                       onChange={(e) =>
                         block.setter({ ...block.state, occupation: e.target.value })
@@ -1232,7 +1409,7 @@ export default function ProfileKycModule({
                     />
                     <input
                       type="text"
-                      disabled={guarantorsLockedForCaregiver}
+                      disabled={!canEditFields || guarantorsLockedForCaregiver}
                       value={block.state.relationship}
                       onChange={(e) =>
                         block.setter({ ...block.state, relationship: e.target.value })
@@ -1242,7 +1419,7 @@ export default function ProfileKycModule({
                     />
                     <input
                       type="text"
-                      disabled={guarantorsLockedForCaregiver}
+                      disabled={!canEditFields || guarantorsLockedForCaregiver}
                       value={block.state.address}
                       onChange={(e) =>
                         block.setter({ ...block.state, address: e.target.value })
@@ -1251,7 +1428,7 @@ export default function ProfileKycModule({
                       className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B] disabled:opacity-70"
                     />
                     <select
-                      disabled={guarantorsLockedForCaregiver}
+                      disabled={!canEditFields || guarantorsLockedForCaregiver}
                       value={block.state.idType || GUARANTOR_ID_TYPES[0]}
                       onChange={(e) =>
                         block.setter({ ...block.state, idType: e.target.value })
@@ -1268,7 +1445,7 @@ export default function ProfileKycModule({
                 ))}
               </div>
 
-              {isSupervisor && (
+              {canVerifyKyc && (
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
@@ -1315,7 +1492,7 @@ export default function ProfileKycModule({
           )}
 
           {/* Supervisor Note + Save Action Bar */}
-          {isSupervisor && (
+          {canVerifyKyc && (
             <div className="pt-4 border-t border-[#E2E8F0]">
               <label className="block text-xs font-semibold text-[#475569] mb-1.5">
                 Supervisor Verification Notes
@@ -1338,7 +1515,20 @@ export default function ProfileKycModule({
               </span>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              {isSupervisor && (
+              {isSuperAdminView && profileLifecycleStatus !== "DRAFT" && (
+                <Button
+                  type="button"
+                  disabled={saving}
+                  variant="outline"
+                  onClick={handleUnlockToDraft}
+                  className="h-11 px-4 rounded-xl text-sm font-semibold border-[#FDE68A] text-[#92400E] bg-[#FEF3C7]/50 hover:bg-[#FEF3C7] gap-2"
+                >
+                  <Unlock size={15} />
+                  Unlock Profile to Draft
+                </Button>
+              )}
+
+              {canVerifyKyc && (
                 <Button
                   type="button"
                   disabled={saving}
@@ -1348,7 +1538,9 @@ export default function ProfileKycModule({
                     setBvnStatus("VERIFIED");
                     setOLevelStatus("VERIFIED");
                     setJambStatus("VERIFIED");
-                    setBankStatus("VERIFIED");
+                    if (isSuperAdminView) {
+                      setBankStatus("VERIFIED");
+                    }
                     setGuarantorStatus("VERIFIED");
                     handleSave(
                       {
@@ -1356,8 +1548,9 @@ export default function ProfileKycModule({
                         bvnStatus: "VERIFIED",
                         oLevelStatus: "VERIFIED",
                         jambStatus: "VERIFIED",
-                        bankStatus: "VERIFIED",
+                        ...(isSuperAdminView ? { bankStatus: "VERIFIED" } : {}),
                         guarantorStatus: "VERIFIED",
+                        nextLifecycleStatus: "VERIFIED",
                       },
                       `All Nigerian KYC & Guarantor items verified for ${fullName}.`
                     );
@@ -1368,14 +1561,63 @@ export default function ProfileKycModule({
                   Verify All KYC &amp; Guarantors
                 </Button>
               )}
-              <Button
-                type="button"
-                disabled={saving}
-                onClick={() => handleSave()}
-                className="h-11 px-6 rounded-xl text-sm font-semibold"
-              >
-                {saving ? "Saving..." : isSupervisor ? "Save Profile Changes" : "Save & Sync Profile"}
-              </Button>
+
+              {canVerifyKyc && (
+                <Button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSave()}
+                  className="h-11 px-6 rounded-xl text-sm font-semibold"
+                >
+                  {saving ? "Saving..." : "Save Profile Changes"}
+                </Button>
+              )}
+
+              {effectiveRole === "CAREGIVER" && !caregiverLocked && (
+                <>
+                  <Button
+                    type="button"
+                    disabled={saving}
+                    variant="outline"
+                    onClick={() =>
+                      handleSave(
+                        { nextLifecycleStatus: "DRAFT" },
+                        "Saved as Draft. You can update details anytime before submitting."
+                      )
+                    }
+                    className="h-11 px-5 rounded-xl text-sm font-semibold border-[#CBD5E1]"
+                  >
+                    {saving ? "Saving..." : "Save Draft"}
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      handleSave(
+                        { nextLifecycleStatus: "PENDING" },
+                        "Submitted for review. Your details are now locked while awaiting verification."
+                      )
+                    }
+                    className="h-11 px-6 rounded-xl text-sm font-semibold"
+                  >
+                    {saving ? "Submitting..." : "Submit for Review"}
+                  </Button>
+                </>
+              )}
+
+              {effectiveRole === "CAREGIVER" && caregiverLocked && (
+                <span className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] text-xs font-semibold text-[#475569]">
+                  <Lock size={14} />
+                  Locked ({profileLifecycleStatus})
+                </span>
+              )}
+
+              {isCoordinatorView && (
+                <span className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] text-xs font-semibold text-[#475569]">
+                  <Lock size={14} />
+                  Coordinator Read-Only View
+                </span>
+              )}
             </div>
           </div>
         </div>

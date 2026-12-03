@@ -1,4 +1,4 @@
-export type VerificationStatus = "PENDING" | "VERIFIED" | "REJECTED";
+export type VerificationStatus = "DRAFT" | "PENDING" | "VERIFIED" | "REJECTED";
 
 export interface GuarantorRecord {
   fullName: string;
@@ -120,6 +120,8 @@ export interface ShiftHandoverRecord {
   acknowledgedByRole?: string;
   acknowledgedAtIso?: string;
   acknowledgedAtWat?: string;
+  isDay7RotationHandover?: boolean;
+  rotationDay?: number | null;
 }
 
 export type ActiveShiftLockStatus = "ACTIVE" | "HANDOVER_PENDING" | "COMPLETED";
@@ -138,6 +140,8 @@ export interface ActiveShiftLockRecord {
   handoverSubmitted?: boolean;
   handoverId?: string | null;
   shiftStatus: ActiveShiftLockStatus;
+  adminHold?: boolean;
+  adminHoldReason?: string | null;
   forceReleasedBy?: string | null;
   forceReleaseReason?: string | null;
   updatedAtIso: string;
@@ -153,6 +157,7 @@ export interface ShiftLockAuditRecord {
     | "CLOCK_IN_BLOCKED_CONFLICT"
     | "SIGN_OUT_PENDING_HANDOVER"
     | "HANDOVER_LOCK_RELEASED"
+    | "UNLOCK_REQUESTED"
     | "FORCE_RELEASE_OVERRIDE";
   actorId: string;
   actorName: string;
@@ -560,3 +565,636 @@ export function computeKycCompletion(profile: any): {
 
   return { pct, completedCount, totalCount, blockers };
 }
+
+// ============================================================================
+// 2026 NIGERIA SERVICE TIERS, RANKS, TIER 5 EPISODIC LIVE-IN & RATE CARD
+// ============================================================================
+
+export type CaregiverRankCode = "HCA_I" | "HCA_II" | "SCA_I" | "SCA_II";
+export type ServiceTierId = "TIER_1" | "TIER_2" | "TIER_3" | "TIER_4" | "TIER_5";
+export type PreActivationStatus =
+  | "PENDING_PRE_ACTIVATION"
+  | "READY_FOR_STANDBY"
+  | "ACTIVE_SURGE";
+export type SubsistenceOption = "HOUSEHOLD_MEALS" | "FEEDING_ALLOWANCE";
+export type Tier5BlockOption =
+  | "STANDBY_ONLY"
+  | "SURGE_3_DAY"
+  | "SURGE_7_DAY"
+  | "SURGE_14_DAY";
+
+export type BillingCategory =
+  | "STANDBY_RETAINER"
+  | "ACTIVE_CARE_CRISIS"
+  | "FEEDING_AND_ERRAND_ALLOWANCE"
+  | "ACTIVE_DEPLOYMENT_BALANCE"
+  | "MONTHLY_CARE_PLAN";
+
+export type DebtRecoveryStage =
+  | "NONE"
+  | "INFORMAL_7_DAY"
+  | "FORMAL_DEMAND"
+  | "LEGAL_IMO_STATE";
+
+export interface InvoiceLineItem {
+  itemNo: number;
+  description: string;
+  detail?: string;
+  quantityLabel: string;
+  unitRateNgn: number;
+  amountNgn: number;
+  optionalNotice?: string;
+}
+
+export interface PreActivationChecklistState {
+  addressAndLandmarksConfirmed: boolean;
+  soloMoveInDateConfirmed: boolean;
+  preferredHospitalConfirmed: boolean;
+  personalNurseAndDieticianConfirmed: boolean;
+  spareKeyOrPasscodeHandedOver: boolean;
+  initialStandbyRetainerPaid: boolean;
+}
+
+export const PRE_ACTIVATION_CHECKLIST_ITEMS: {
+  key: keyof PreActivationChecklistState;
+  label: string;
+  helper: string;
+}[] = [
+  {
+    key: "addressAndLandmarksConfirmed",
+    label: "Confirmed residential address & landmarks",
+    helper: "Verified residential location and gate directions for dispatch",
+  },
+  {
+    key: "soloMoveInDateConfirmed",
+    label: "Confirmed solo living / care start date",
+    helper: "Start or move-in date recorded on client file",
+  },
+  {
+    key: "preferredHospitalConfirmed",
+    label: "Preferred hospital / clinic on file",
+    helper: "Emergency transfer hospital name & phone documented",
+  },
+  {
+    key: "personalNurseAndDieticianConfirmed",
+    label: "Personal Nurse & Dietician contacts documented",
+    helper: "Hospital-run nurse and meal-plan dietician numbers saved",
+  },
+  {
+    key: "spareKeyOrPasscodeHandedOver",
+    label: "Spare key / door passcode handover completed",
+    helper: "Home entry key or passcode lodged with VACS or emergency NOK",
+  },
+  {
+    key: "initialStandbyRetainerPaid",
+    label: "Initial standby / advance invoice paid",
+    helper: "Zero-debt prepaid settlement cleared before standby activation",
+  },
+];
+
+export const BILLING_CATEGORY_META: Record<
+  BillingCategory,
+  {
+    label: string;
+    dueTiming: string;
+    enforcementRule: string;
+  }
+> = {
+  STANDBY_RETAINER: {
+    label: "Standby Retainer",
+    dueTiming: "Monthly in advance (1st of month or prior to activation)",
+    enforcementRule: "Profile activation held until receipt",
+  },
+  ACTIVE_CARE_CRISIS: {
+    label: "Active Care / Crisis",
+    dueTiming: "Upfront or upon deployment confirmation (3-day minimum)",
+    enforcementRule: "Deployment on hold until cleared",
+  },
+  FEEDING_AND_ERRAND_ALLOWANCE: {
+    label: "Daily Feeding & Errand Allowance",
+    dueTiming: "Funded in advance or immediately upon log presentation",
+    enforcementRule: "Errand service paused until replenished",
+  },
+  ACTIVE_DEPLOYMENT_BALANCE: {
+    label: "Active Deployment Balances",
+    dueTiming: "Due within 24 hours of invoice issuance",
+    enforcementRule: "Automatic transition to Grace Period",
+  },
+  MONTHLY_CARE_PLAN: {
+    label: "Monthly Home Care Plan",
+    dueTiming: "Monthly 100% in advance (1st of month or prior to start)",
+    enforcementRule: "Caregiver roster held until cleared",
+  },
+};
+
+export interface CaregiverRankDefinition {
+  code: CaregiverRankCode;
+  shortLabel: string;
+  label: string;
+  multiplier: number;
+  tier5SurgeEligible: boolean;
+  summary: string;
+}
+
+export interface ServiceTierDefinition {
+  id: ServiceTierId;
+  code: string;
+  name: string;
+  shortName: string;
+  tagline: string;
+  scheduleLabel: string;
+  minRank: CaregiverRankCode;
+  baseMonthlyNgn: number;
+  caregiverMonthlyPayNgn?: number;
+  rnOversightAllocationNgn?: number;
+  popular?: boolean;
+  isEpisodic?: boolean;
+  highlights: string[];
+}
+
+export interface RateCardConfig {
+  currency: "NGN";
+  symbol: "₦";
+  updatedAt: string;
+  updatedBy?: string;
+  benchmarks?: {
+    federalMinWageNgn: number;
+    imoStatePublicBenchmarkNgn: number;
+    liveInMarketMinNgn: number;
+    liveInMarketMaxNgn: number;
+    targetGrossMarginMinPct: number;
+    targetGrossMarginMaxPct: number;
+  };
+  rankMultipliers: Record<CaregiverRankCode, number>;
+  tiers: Record<
+    ServiceTierId,
+    {
+      id: ServiceTierId;
+      name: string;
+      shortName: string;
+      baseMonthlyNgn: number;
+      caregiverMonthlyPayNgn?: number;
+      rnOversightAllocationNgn?: number;
+      scheduleLabel: string;
+      minRank: CaregiverRankCode;
+      popular?: boolean;
+    }
+  >;
+  tier5: {
+    standbyRetainerMonthlyNgn: number;
+    standbyCaregiverPayoutNgn: number;
+    standbyVacsReserveNgn: number;
+    surgeDailyClientNgn: number;
+    surgeDailyCaregiverPayoutNgn: number;
+    surgeDailyVacsMarginNgn: number;
+    minCallOutDays: number;
+    minCallOutClientNgn: number;
+    minCallOutCaregiverPayoutNgn: number;
+    minCallOutVacsMarginNgn: number;
+    weeklyBlockDays: number;
+    weeklyBlockClientNgn: number;
+    weeklyBlockCaregiverPayoutNgn: number;
+    weeklyBlockVacsMarginNgn: number;
+    fullEpisodeDays: number;
+    fullEpisodeClientNgn: number;
+    fullEpisodeCaregiverPayoutNgn: number;
+    fullEpisodeVacsMarginNgn: number;
+    emergencyDeploymentWindow: string;
+    rotationCycleDays: number;
+  };
+  subsistence: {
+    dailyFeedingAllowanceNgn: number;
+    weeklyFeedingAllowanceNgn?: number;
+    requiresPrivateRestingSpace: boolean;
+  };
+  billingPolicy: {
+    advanceSettlementPct: number;
+    activeBalanceDueHours: number;
+    maxGraceCalendarDays: number;
+    overdueSuspensionHours: number;
+    monthlyLateSurchargePct: number;
+    informalResolutionDays: number;
+    jurisdiction: string;
+    guarantorEnforcementActive: boolean;
+  };
+}
+
+export const CAREGIVER_RANKS: CaregiverRankDefinition[] = [
+  {
+    code: "HCA_I",
+    shortLabel: "HCA I",
+    label: "Home Care Assistant I (HCA I)",
+    multiplier: 1.0,
+    tier5SurgeEligible: false,
+    summary: "Trained entry-level caregiver for companionship, light housekeeping, meals, and daily check-ins.",
+  },
+  {
+    code: "HCA_II",
+    shortLabel: "HCA II",
+    label: "Home Care Assistant II (HCA II)",
+    multiplier: 1.15,
+    tier5SurgeEligible: true,
+    summary: "Experienced caregiver certified for safe mobility transfers, daily wellness logs, and Tier 5 Surge relief.",
+  },
+  {
+    code: "SCA_I",
+    shortLabel: "SCA I",
+    label: "Senior Care Assistant I (SCA I)",
+    multiplier: 1.3,
+    tier5SurgeEligible: true,
+    summary: "Senior field assistant experienced in extended shifts, 24-hour live-in rotation, and flare-up home support.",
+  },
+  {
+    code: "SCA_II",
+    shortLabel: "SCA II",
+    label: "Senior Care Assistant II (SCA II)",
+    multiplier: 1.45,
+    tier5SurgeEligible: true,
+    summary: "Highest caregiver rank for high-dependency 24/7 non-medical care, live-in lead rotation, and family liaison.",
+  },
+];
+
+export const DEFAULT_RATE_CARD: RateCardConfig = {
+  currency: "NGN",
+  symbol: "₦",
+  updatedAt: "2026-11-29T00:00:00.000Z",
+  updatedBy: "VACS Super Admin",
+  benchmarks: {
+    federalMinWageNgn: 70000,
+    imoStatePublicBenchmarkNgn: 104000,
+    liveInMarketMinNgn: 120000,
+    liveInMarketMaxNgn: 250000,
+    targetGrossMarginMinPct: 30.0,
+    targetGrossMarginMaxPct: 38.1,
+  },
+  rankMultipliers: {
+    HCA_I: 1.0,
+    HCA_II: 1.15,
+    SCA_I: 1.3,
+    SCA_II: 1.45,
+  },
+  tiers: {
+    TIER_1: {
+      id: "TIER_1",
+      name: "Tier 1 — Companionship & Errands (Live-Out)",
+      shortName: "Tier 1: Companionship",
+      baseMonthlyNgn: 100000,
+      caregiverMonthlyPayNgn: 65000,
+      rnOversightAllocationNgn: 5000,
+      scheduleLabel: "Live-Out Daily Companionship & Errands",
+      minRank: "HCA_I",
+      popular: false,
+    },
+    TIER_2: {
+      id: "TIER_2",
+      name: "Tier 2 — Assisted Daily Living & Mobility (Live-Out)",
+      shortName: "Tier 2: Assisted Living",
+      baseMonthlyNgn: 140000,
+      caregiverMonthlyPayNgn: 90000,
+      rnOversightAllocationNgn: 8000,
+      scheduleLabel: "8-Hour Daytime Live-Out Support",
+      minRank: "HCA_II",
+      popular: true,
+    },
+    TIER_3: {
+      id: "TIER_3",
+      name: "Tier 3 — Intensive Non-Medical Care (Daily / Extended)",
+      shortName: "Tier 3: Intensive Care",
+      baseMonthlyNgn: 185000,
+      caregiverMonthlyPayNgn: 120000,
+      rnOversightAllocationNgn: 10000,
+      scheduleLabel: "12-Hour Day or Extended Shift Coverage",
+      minRank: "SCA_I",
+      popular: false,
+    },
+    TIER_4: {
+      id: "TIER_4",
+      name: "Tier 4 — Continuous 24/7 Live-In Support (Monthly)",
+      shortName: "Tier 4: Live-In 24/7",
+      baseMonthlyNgn: 240000,
+      caregiverMonthlyPayNgn: 155000,
+      rnOversightAllocationNgn: 12000,
+      scheduleLabel: "Full Monthly 24-Hour Live-In Care",
+      minRank: "SCA_I",
+      popular: false,
+    },
+    TIER_5: {
+      id: "TIER_5",
+      name: "Tier 5 — Call In ? (On-Call / Episodic 24-Hr Live-In)",
+      shortName: "Tier 5: Episodic Surge",
+      baseMonthlyNgn: 25000,
+      caregiverMonthlyPayNgn: 0,
+      rnOversightAllocationNgn: 0,
+      scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Surge",
+      minRank: "HCA_II",
+      popular: false,
+    },
+  },
+  tier5: {
+    standbyRetainerMonthlyNgn: 25000,
+    standbyCaregiverPayoutNgn: 0,
+    standbyVacsReserveNgn: 25000,
+    surgeDailyClientNgn: 10500,
+    surgeDailyCaregiverPayoutNgn: 6500,
+    surgeDailyVacsMarginNgn: 4000,
+    minCallOutDays: 3,
+    minCallOutClientNgn: 31500,
+    minCallOutCaregiverPayoutNgn: 19500,
+    minCallOutVacsMarginNgn: 12000,
+    weeklyBlockDays: 7,
+    weeklyBlockClientNgn: 70000,
+    weeklyBlockCaregiverPayoutNgn: 45500,
+    weeklyBlockVacsMarginNgn: 24500,
+    fullEpisodeDays: 14,
+    fullEpisodeClientNgn: 140000,
+    fullEpisodeCaregiverPayoutNgn: 91000,
+    fullEpisodeVacsMarginNgn: 49000,
+    emergencyDeploymentWindow: "2 to 4 hours",
+    rotationCycleDays: 7,
+  },
+  subsistence: {
+    dailyFeedingAllowanceNgn: 2500,
+    weeklyFeedingAllowanceNgn: 17500,
+    requiresPrivateRestingSpace: true,
+  },
+  billingPolicy: {
+    advanceSettlementPct: 100,
+    activeBalanceDueHours: 24,
+    maxGraceCalendarDays: 3,
+    overdueSuspensionHours: 24,
+    monthlyLateSurchargePct: 5,
+    informalResolutionDays: 7,
+    jurisdiction: "Courts of Imo State, Nigeria",
+    guarantorEnforcementActive: true,
+  },
+};
+
+export const SERVICE_TIERS: ServiceTierDefinition[] = [
+  {
+    id: "TIER_1",
+    code: "Tier 1",
+    name: "Tier 1 — Companionship & Errands (Live-Out)",
+    shortName: "Companionship & Errands",
+    tagline: "Warm companionship, light chores, errands, and daily household check-ins for independent older adults.",
+    scheduleLabel: "Live-Out Daily Visits (HCA I)",
+    minRank: "HCA_I",
+    baseMonthlyNgn: 100000,
+    caregiverMonthlyPayNgn: 65000,
+    rnOversightAllocationNgn: 5000,
+    highlights: [
+      "Friendly companionship & Mind Jog activities",
+      "Meal reheating, hydration checks & light errands",
+      "Medication reminders (non-administering)",
+      "RN Supervisor oversight & Care Log review",
+    ],
+  },
+  {
+    id: "TIER_2",
+    code: "Tier 2",
+    name: "Tier 2 — Assisted Daily Living & Mobility (Live-Out)",
+    shortName: "Assisted Daily Living",
+    tagline: "Hands-on daytime support for bathing, safe home transfers, guided walks, and wellness tracking.",
+    scheduleLabel: "8-Hour Daytime Live-Out Support (HCA II)",
+    minRank: "HCA_II",
+    baseMonthlyNgn: 140000,
+    caregiverMonthlyPayNgn: 90000,
+    rnOversightAllocationNgn: 8000,
+    popular: true,
+    highlights: [
+      "Safe transfer, standing & indoor walking assistance",
+      "Personal hygiene, bathing & dressing support",
+      "Daily Temp, BP, Heart Rate & SpO2 wellness logging",
+      "RN Supervisor review of out-of-range wellness entries",
+    ],
+  },
+  {
+    id: "TIER_3",
+    code: "Tier 3",
+    name: "Tier 3 — Intensive Non-Medical Care (Daily / Extended)",
+    shortName: "Intensive Non-Medical Care",
+    tagline: "Extended 12-hour day or night presence for clients who should not be left alone for long periods.",
+    scheduleLabel: "12-Hour Extended Shift (Senior Care Assistant)",
+    minRank: "SCA_I",
+    baseMonthlyNgn: 185000,
+    caregiverMonthlyPayNgn: 120000,
+    rnOversightAllocationNgn: 10000,
+    highlights: [
+      "Dedicated Senior Care Assistant (SCA I or II)",
+      "12-hour continuous non-medical safety companionship",
+      "Dietician coordination & reheating ready-to-eat meals",
+      "Mandatory digital Shift Handover & RN log sign-off",
+    ],
+  },
+  {
+    id: "TIER_4",
+    code: "Tier 4",
+    name: "Tier 4 — Continuous 24/7 Live-In Support (Monthly)",
+    shortName: "Continuous 24/7 Live-In",
+    tagline: "Continuous round-the-clock live-in home care with scheduled 7-day caregiver rotation.",
+    scheduleLabel: "24-Hour Live-In Care (SCA / HCA II)",
+    minRank: "SCA_I",
+    baseMonthlyNgn: 240000,
+    caregiverMonthlyPayNgn: 155000,
+    rnOversightAllocationNgn: 12000,
+    highlights: [
+      "24/7 live-in presence with mandatory Day-7 caregiver rotation",
+      "Full ADL support: bathing, reheated meals, mobility, cleaning",
+      "Direct escalation path to family, Personal Nurse & Hospital",
+      "Private resting space + household meals or ₦2,500/day feeding",
+    ],
+  },
+  {
+    id: "TIER_5",
+    code: "Tier 5",
+    name: "Tier 5 — Call In ? (On-Call / Episodic 24-Hr Live-In)",
+    shortName: "Call In ? Episodic Live-In",
+    tagline: "Built for solo-living clients who stay independent normally but face sudden mobility or standing flare-ups.",
+    scheduleLabel: "₦25,000/mo Standby + 2–4 Hr Emergency Dispatch",
+    minRank: "HCA_II",
+    baseMonthlyNgn: 25000,
+    caregiverMonthlyPayNgn: 0,
+    rnOversightAllocationNgn: 0,
+    isEpisodic: true,
+    highlights: [
+      "Low monthly Standby Retainer keeps file & key protocol active",
+      "2 to 4 hour emergency live-in dispatch upon flare-up call-in",
+      "Qualified HCA II, SCA I, or SCA II with 7-day rotation rule",
+      "Pre-agreed escalation to Personal Nurse, Dietician & Hospital",
+    ],
+  },
+];
+
+export function formatNaira(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return `₦${safe.toLocaleString("en-NG")}`;
+}
+
+export function getRankDefinition(rankCode?: string): CaregiverRankDefinition {
+  const norm = String(rankCode || "").toUpperCase().replace(/[\s-]+/g, "_");
+  return (
+    CAREGIVER_RANKS.find((r) => r.code === norm) ||
+    (norm.includes("SCA_II")
+      ? CAREGIVER_RANKS[3]
+      : norm.includes("SCA")
+        ? CAREGIVER_RANKS[2]
+        : norm.includes("HCA_II")
+          ? CAREGIVER_RANKS[1]
+          : CAREGIVER_RANKS[0])
+  );
+}
+
+export function isRankEligibleForTier5Surge(rankCode?: string): boolean {
+  return getRankDefinition(rankCode).tier5SurgeEligible;
+}
+
+export function calcTier5EpisodeQuote(
+  blockOption: Tier5BlockOption,
+  subsistenceOption: SubsistenceOption,
+  rateCard: RateCardConfig = DEFAULT_RATE_CARD
+) {
+  const t5 = rateCard.tier5 || DEFAULT_RATE_CARD.tier5;
+  const sub = rateCard.subsistence || DEFAULT_RATE_CARD.subsistence;
+
+  let days = 0;
+  let careClientNgn = t5.standbyRetainerMonthlyNgn;
+  let caregiverPayoutNgn = t5.standbyCaregiverPayoutNgn;
+  let vacsMarginNgn = t5.standbyVacsReserveNgn;
+  let label = "Monthly Standby Retainer Only";
+
+  if (blockOption === "SURGE_3_DAY") {
+    days = t5.minCallOutDays || 3;
+    careClientNgn = t5.minCallOutClientNgn;
+    caregiverPayoutNgn = t5.minCallOutCaregiverPayoutNgn;
+    vacsMarginNgn = t5.minCallOutVacsMarginNgn;
+    label = "3-Day Minimum Surge Call-Out";
+  } else if (blockOption === "SURGE_7_DAY") {
+    days = t5.weeklyBlockDays || 7;
+    careClientNgn = t5.weeklyBlockClientNgn;
+    caregiverPayoutNgn = t5.weeklyBlockCaregiverPayoutNgn;
+    vacsMarginNgn = t5.weeklyBlockVacsMarginNgn;
+    label = "7-Day Weekly Live-In Block";
+  } else if (blockOption === "SURGE_14_DAY") {
+    days = t5.fullEpisodeDays || 14;
+    careClientNgn = t5.fullEpisodeClientNgn;
+    caregiverPayoutNgn = t5.fullEpisodeCaregiverPayoutNgn;
+    vacsMarginNgn = t5.fullEpisodeVacsMarginNgn;
+    label = "14-Day Full Episode (2 × 7-Day Rotations)";
+  }
+
+  const feedingAllowanceNgn =
+    days > 0 && subsistenceOption === "FEEDING_ALLOWANCE"
+      ? days * (sub.dailyFeedingAllowanceNgn || 2500)
+      : 0;
+
+  const totalClientNgn = careClientNgn + feedingAllowanceNgn;
+  const marginPct =
+    careClientNgn > 0 ? Number(((vacsMarginNgn / careClientNgn) * 100).toFixed(1)) : 0;
+
+  return {
+    label,
+    days,
+    standbyRetainerMonthlyNgn: t5.standbyRetainerMonthlyNgn,
+    careClientNgn,
+    feedingAllowanceNgn,
+    totalClientNgn,
+    caregiverPayoutNgn,
+    rnOversightAllocationNgn: 0,
+    caregiverTotalWithFeedingNgn: caregiverPayoutNgn + feedingAllowanceNgn,
+    vacsMarginNgn,
+    marginPct,
+    effectiveDailyNgn: days > 0 ? Math.round(careClientNgn / days) : t5.standbyRetainerMonthlyNgn,
+  };
+}
+
+export function calcCareQuote(params: {
+  tierId: ServiceTierId;
+  rankCode: CaregiverRankCode;
+  tier5Block?: Tier5BlockOption;
+  subsistenceOption?: SubsistenceOption;
+  rateCard?: RateCardConfig;
+}) {
+  const rateCard = params.rateCard || DEFAULT_RATE_CARD;
+  const tierId = params.tierId || "TIER_2";
+  const subsistence = params.subsistenceOption || "HOUSEHOLD_MEALS";
+
+  if (tierId === "TIER_5") {
+    const t5 = calcTier5EpisodeQuote(
+      params.tier5Block || "STANDBY_ONLY",
+      subsistence,
+      rateCard
+    );
+    const effectiveRank: CaregiverRankCode = isRankEligibleForTier5Surge(params.rankCode)
+      ? params.rankCode
+      : "HCA_II";
+    return {
+      tierId,
+      rankCode: effectiveRank,
+      rankMultiplier: rateCard.rankMultipliers[effectiveRank] ?? 1.15,
+      baseClientNgn: t5.careClientNgn,
+      feedingAllowanceNgn: t5.feedingAllowanceNgn,
+      totalClientNgn: t5.totalClientNgn,
+      standbyRetainerNgn: t5.standbyRetainerMonthlyNgn,
+      days: t5.days,
+      caregiverPayoutNgn: t5.caregiverPayoutNgn,
+      rnOversightAllocationNgn: 0,
+      vacsMarginNgn: t5.vacsMarginNgn,
+      marginPct: t5.marginPct,
+      periodLabel:
+        t5.days > 0
+          ? `${t5.days}-day active live-in surge`
+          : "per month (standby readiness)",
+    };
+  }
+
+  const tierCfg = rateCard.tiers[tierId] || rateCard.tiers.TIER_2;
+  const defaultTierCfg = DEFAULT_RATE_CARD.tiers[tierId] || DEFAULT_RATE_CARD.tiers.TIER_2;
+  const minRankMult = rateCard.rankMultipliers[tierCfg.minRank] ?? 1.0;
+  const selectedRankMult = rateCard.rankMultipliers[params.rankCode] ?? minRankMult;
+  const relativeScale =
+    params.rankCode === tierCfg.minRank || minRankMult <= 0
+      ? 1.0
+      : Math.max(0.85, selectedRankMult / minRankMult);
+
+  const baseClientNgn = Math.round(tierCfg.baseMonthlyNgn * relativeScale);
+  const baseCgPay =
+    tierCfg.caregiverMonthlyPayNgn ?? defaultTierCfg.caregiverMonthlyPayNgn ?? Math.round(tierCfg.baseMonthlyNgn * 0.65);
+  const baseRnAlloc =
+    tierCfg.rnOversightAllocationNgn ?? defaultTierCfg.rnOversightAllocationNgn ?? 0;
+
+  const caregiverPayoutNgn = Math.round(baseCgPay * relativeScale);
+  const rnOversightAllocationNgn = Math.round(baseRnAlloc);
+  const vacsMarginNgn = Math.max(0, baseClientNgn - caregiverPayoutNgn - rnOversightAllocationNgn);
+  const marginPct =
+    baseClientNgn > 0 ? Number(((vacsMarginNgn / baseClientNgn) * 100).toFixed(1)) : 0;
+
+  const feedingAllowanceNgn =
+    tierId === "TIER_4" && subsistence === "FEEDING_ALLOWANCE"
+      ? 30 * (rateCard.subsistence?.dailyFeedingAllowanceNgn || 2500)
+      : 0;
+  const totalClientNgn = baseClientNgn + feedingAllowanceNgn;
+
+  return {
+    tierId,
+    rankCode: params.rankCode,
+    rankMultiplier: selectedRankMult,
+    baseClientNgn,
+    feedingAllowanceNgn,
+    totalClientNgn,
+    standbyRetainerNgn: 0,
+    days: 30,
+    caregiverPayoutNgn,
+    rnOversightAllocationNgn,
+    vacsMarginNgn,
+    marginPct,
+    periodLabel: "per month",
+  };
+}
+
+export function isPreActivationChecklistComplete(
+  checklist?: Partial<PreActivationChecklistState> | null
+): boolean {
+  if (!checklist) return false;
+  return PRE_ACTIVATION_CHECKLIST_ITEMS.every((item) => Boolean(checklist[item.key]));
+}
+
+

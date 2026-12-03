@@ -30,6 +30,7 @@ import {
   forceReleaseClientLockAtomic,
   getLocalShiftLockSnapshot,
   refreshShiftLocksFromServer,
+  requestClientUnlockAtomic,
   resetDemoShiftLockScenario,
   subscribeShiftLocks,
 } from "../../lib/shiftLocks";
@@ -38,7 +39,7 @@ import EmergencyBroadcastModal from "./EmergencyBroadcastModal";
 
 interface SecurityDeskModuleProps {
   user: any;
-  roleMode: "CAREGIVER" | "RN" | "SUPERADMIN";
+  roleMode: "CAREGIVER" | "COORDINATOR" | "RN" | "SUPERADMIN";
   shifts?: any[];
   onInspectKyc?: (caregiverId: string) => void;
 }
@@ -117,7 +118,11 @@ export default function SecurityDeskModule({
     );
 
     let unsubCg: (() => void) | undefined;
-    if (roleMode === "RN" || roleMode === "SUPERADMIN") {
+    if (
+      roleMode === "COORDINATOR" ||
+      roleMode === "RN" ||
+      roleMode === "SUPERADMIN"
+    ) {
       unsubCg = onSnapshot(
         query(collection(db, "users"), where("role", "==", "CAREGIVER")),
         (snap) => {
@@ -261,7 +266,15 @@ export default function SecurityDeskModule({
     [lockSnapshot.locks]
   );
 
-  const handleForceReleaseLock = async (clientId: string, clientName: string) => {
+  const handleForceReleaseLock = async (clientId: string, targetClientName: string) => {
+    if (!showSuperAdminCommand) {
+      setFeedback({
+        type: "err",
+        text: "Access Restricted: Only Super Admin can force-release an active client shift lock.",
+      });
+      return;
+    }
+
     const reason = (forceReasonMap[clientId] || "").trim();
     if (reason.length < 6) {
       setFeedback({
@@ -270,16 +283,15 @@ export default function SecurityDeskModule({
       });
       return;
     }
+
     setReleasingClientId(clientId);
     const reviewerName =
-      user?.fullName ||
-      auth.currentUser?.email ||
-      (roleMode === "RN" ? "RN Supervisor" : "Super Admin");
+      user?.fullName || auth.currentUser?.email || "Super Admin";
     const res = await forceReleaseClientLockAtomic({
       clientId,
-      reviewerId: uid || "supervisor",
+      reviewerId: uid || "superadmin",
       reviewerName,
-      reviewerRole: roleMode === "RN" ? "RN" : "SUPERADMIN",
+      reviewerRole: "SUPERADMIN",
       reason,
     });
     setReleasingClientId(null);
@@ -292,18 +304,81 @@ export default function SecurityDeskModule({
     await logAudit(
       user?.email || auth.currentUser?.email || reviewerName,
       "SHIFT_LOCK_FORCE_RELEASED",
-      `Force-released ${clientName} (${clientId}) lock at ${res.lock?.signOutTimeWAT || formatWatTime(undefined, false)}. Reason: ${reason}`,
+      `Force-released ${targetClientName} (${clientId}) lock at ${res.lock?.signOutTimeWAT || formatWatTime(undefined, false)} by Super Admin. Reason: ${reason}`,
       user?.branchId || "owerri"
     );
 
     setForceReasonMap((prev) => ({ ...prev, [clientId]: "" }));
     setFeedback({
       type: "ok",
-      text: `Lock force-released for ${clientName} at ${res.lock?.signOutTimeWAT}. Incoming caregiver can now clock in.`,
+      text: `Lock force-released for ${targetClientName} at ${res.lock?.signOutTimeWAT}. Incoming caregiver can now clock in.`,
+    });
+  };
+
+  const handleRequestUnlock = async (clientId: string, targetClientName: string) => {
+    const reason = (forceReasonMap[clientId] || "").trim();
+    if (reason.length < 6) {
+      setFeedback({
+        type: "err",
+        text: "Enter a clear reason (minimum 6 characters) before requesting a Super Admin unlock.",
+      });
+      return;
+    }
+
+    setReleasingClientId(clientId);
+    const requesterName =
+      user?.fullName ||
+      auth.currentUser?.email ||
+      (roleMode === "COORDINATOR" ? "Branch Coordinator" : "RN Supervisor");
+
+    const res = await requestClientUnlockAtomic({
+      clientId,
+      clientName: targetClientName,
+      requesterId: uid || "coordinator",
+      requesterName,
+      requesterRole: roleMode === "COORDINATOR" ? "COORDINATOR" : "RN",
+      reason,
+    });
+    setReleasingClientId(null);
+
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.message || "Could not send unlock request." });
+      return;
+    }
+
+    try {
+      await addDoc(collection(db, "notifications"), {
+        type: "SHIFT_LOCK_UNLOCK_REQUEST",
+        severity: "HIGH",
+        title: `Unlock Requested: ${targetClientName}`,
+        message: `${requesterName} requested Super Admin unlock for ${targetClientName}. Reason: ${reason}`,
+        text: `Unlock request for ${targetClientName}: ${reason}`,
+        audience: "SUPERADMIN",
+        recipientRole: "SUPERADMIN",
+        branchId: user?.branchId || "owerri",
+        read: false,
+        resolved: false,
+        createdAt: new Date().toISOString(),
+      });
+      await logAudit(
+        user?.email || auth.currentUser?.email || requesterName,
+        "SHIFT_LOCK_UNLOCK_REQUESTED",
+        `Requested Super Admin unlock for ${targetClientName} (${clientId}). Reason: ${reason}`,
+        user?.branchId || "owerri"
+      );
+    } catch {
+      // audit log & API request remain recorded
+    }
+
+    setForceReasonMap((prev) => ({ ...prev, [clientId]: "" }));
+    setFeedback({
+      type: "ok",
+      text: `Unlock request sent to Super Admin for ${targetClientName}.`,
     });
   };
 
   const handleRestoreDemoLock = async () => {
+    if (!showSuperAdminCommand) return;
     setRestoringDemoLock(true);
     await resetDemoShiftLockScenario();
     setRestoringDemoLock(false);
@@ -612,10 +687,10 @@ export default function SecurityDeskModule({
         </div>
       )}
 
-      {/* RN SUPERVISOR & SUPER ADMIN MONITORING VIEWS */}
-      {(roleMode === "RN" || roleMode === "SUPERADMIN") && (
+      {/* COORDINATOR, RN SUPERVISOR & SUPER ADMIN MONITORING VIEWS */}
+      {(roleMode === "COORDINATOR" || roleMode === "RN" || roleMode === "SUPERADMIN") && (
         <div className="space-y-6">
-          {/* Active Client Shift Locks & Emergency Force-Release Override */}
+          {/* Active Client Shift Locks & Super Admin Force-Release */}
           <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
               <div className="flex items-start gap-3 min-w-0">
@@ -624,10 +699,16 @@ export default function SecurityDeskModule({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-lg font-bold text-[#1E293B] break-words">
-                    Active Client Shift Locks &amp; Force-Release Override
+                    {showSuperAdminCommand
+                      ? "Active Client Shift Locks & Force-Release Override"
+                      : "Active Client Shift Locks (Read-Only Monitor)"}
                   </h3>
                   <p className="text-sm text-[#475569] mt-0.5">
-                    Enforces single-staff-per-client protection. Use Force-Release only if an outgoing caregiver&apos;s phone died or they forgot to sign out before leaving.
+                    {showSuperAdminCommand
+                      ? "Enforces single-staff-per-client protection. Super Admin can force-release stuck locks with an audit trail."
+                      : roleMode === "COORDINATOR"
+                      ? "Track live client shift locks across your branch. Need an emergency unlock? Send a request to Super Admin."
+                      : "Live shift lock status. Only Super Admin can force-release locks; RN Supervisors manage early-release or extra-hours reviews in Shift Oversight."}
                   </p>
                 </div>
               </div>
@@ -635,16 +716,18 @@ export default function SecurityDeskModule({
                 <span className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-mono font-semibold text-[#1E293B] tabular-nums">
                   {activeLocksList.length} Active Locks
                 </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={restoringDemoLock}
-                  onClick={handleRestoreDemoLock}
-                  className="text-xs"
-                >
-                  {restoringDemoLock ? "Restoring..." : "Restore Caregiver A Demo Lock"}
-                </Button>
+                {showSuperAdminCommand && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={restoringDemoLock}
+                    onClick={handleRestoreDemoLock}
+                    className="text-xs"
+                  >
+                    {restoringDemoLock ? "Restoring..." : "Restore Caregiver A Demo Lock"}
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -687,31 +770,66 @@ export default function SecurityDeskModule({
                       </span>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={forceReasonMap[lock.clientId] || ""}
-                        onChange={(e) =>
-                          setForceReasonMap((prev) => ({
-                            ...prev,
-                            [lock.clientId]: e.target.value,
-                          }))
-                        }
-                        placeholder="Mandatory audit reason (e.g., Caregiver phone battery died after relief arrival)..."
-                        className="flex-1 h-11 px-3.5 rounded-xl border border-[#FDE68A] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
-                      />
-                      <Button
-                        type="button"
-                        variant="danger"
-                        disabled={releasingClientId === lock.clientId}
-                        onClick={() => handleForceReleaseLock(lock.clientId, lock.clientName)}
-                        className="h-11 px-4 rounded-xl text-xs sm:text-sm font-semibold shrink-0"
-                      >
-                        {releasingClientId === lock.clientId
-                          ? "Releasing..."
-                          : "Force-Release Lock"}
-                      </Button>
-                    </div>
+                    {showSuperAdminCommand ? (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={forceReasonMap[lock.clientId] || ""}
+                          onChange={(e) =>
+                            setForceReasonMap((prev) => ({
+                              ...prev,
+                              [lock.clientId]: e.target.value,
+                            }))
+                          }
+                          placeholder="Mandatory audit reason (e.g., Caregiver phone battery died after relief arrival)..."
+                          className="flex-1 h-11 px-3.5 rounded-xl border border-[#FDE68A] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+                        />
+                        <Button
+                          type="button"
+                          variant="danger"
+                          disabled={releasingClientId === lock.clientId}
+                          onClick={() => handleForceReleaseLock(lock.clientId, lock.clientName)}
+                          className="h-11 px-4 rounded-xl text-xs sm:text-sm font-semibold shrink-0"
+                        >
+                          {releasingClientId === lock.clientId
+                            ? "Releasing..."
+                            : "Force-Release Lock"}
+                        </Button>
+                      </div>
+                    ) : roleMode === "COORDINATOR" ? (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={forceReasonMap[lock.clientId] || ""}
+                          onChange={(e) =>
+                            setForceReasonMap((prev) => ({
+                              ...prev,
+                              [lock.clientId]: e.target.value,
+                            }))
+                          }
+                          placeholder="Why does Super Admin need to unlock this shift? (min 6 chars)..."
+                          className="flex-1 h-11 px-3.5 rounded-xl border border-[#FDE68A] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={releasingClientId === lock.clientId}
+                          onClick={() => handleRequestUnlock(lock.clientId, lock.clientName)}
+                          className="h-11 px-4 rounded-xl text-xs sm:text-sm font-semibold border-[#F59E0B] text-[#92400E] hover:bg-[#FEF3C7] shrink-0"
+                        >
+                          {releasingClientId === lock.clientId
+                            ? "Sending..."
+                            : "Request Unlock"}
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-white/80 border border-[#FDE68A] text-xs font-semibold text-[#92400E] flex items-center gap-2">
+                        <Lock size={14} className="shrink-0" />
+                        <span>
+                          Read-only lock status. Only Super Admin can force-release an active client shift lock.
+                        </span>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -844,50 +962,67 @@ export default function SecurityDeskModule({
               </p>
             ) : (
               <div className="space-y-3">
-                {incidents.map((inc) => (
-                  <div
-                    key={inc.id}
-                    className={cn(
-                      "p-4 rounded-xl border space-y-2.5",
-                      inc.status === "RESOLVED"
-                        ? "bg-[#F8FAFC] border-[#E2E8F0]"
-                        : "bg-[#FEF2F2] border-[#FECACA]"
-                    )}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-[#1E293B] break-words min-w-0">
-                        {inc.category} — {inc.clientName}
-                      </span>
-                      <span
-                        className={cn(
-                          "text-xs font-semibold px-2.5 py-1 rounded-md border shrink-0",
-                          inc.status === "RESOLVED"
-                            ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                            : "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
-                        )}
-                      >
-                        {inc.status}
-                      </span>
-                    </div>
-                    <p className="text-sm text-[#1E293B] break-words">{inc.description}</p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
-                      <span className="min-w-0 break-words">
-                        By {inc.reporterName} · {inc.location}
-                      </span>
-                      {inc.status !== "RESOLVED" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="success"
-                          onClick={() => handleResolveIncident(inc)}
-                          className="h-10 px-4 rounded-xl text-xs font-semibold shrink-0"
-                        >
-                          Mark Resolved
-                        </Button>
+                {incidents.map((inc) => {
+                  const isLogisticsIncident =
+                    inc.category === "Dispatch Issue" ||
+                    inc.category === "Care Kit Issue";
+                  const canResolveThisIncident =
+                    showSuperAdminCommand ||
+                    (roleMode === "RN" && !isLogisticsIncident) ||
+                    (roleMode === "COORDINATOR" && isLogisticsIncident);
+
+                  return (
+                    <div
+                      key={inc.id}
+                      className={cn(
+                        "p-4 rounded-xl border space-y-2.5",
+                        inc.status === "RESOLVED"
+                          ? "bg-[#F8FAFC] border-[#E2E8F0]"
+                          : "bg-[#FEF2F2] border-[#FECACA]"
                       )}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[#1E293B] break-words min-w-0">
+                          {inc.category} — {inc.clientName}
+                        </span>
+                        <span
+                          className={cn(
+                            "text-xs font-semibold px-2.5 py-1 rounded-md border shrink-0",
+                            inc.status === "RESOLVED"
+                              ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                              : "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                          )}
+                        >
+                          {inc.status}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#1E293B] break-words">{inc.description}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+                        <span className="min-w-0 break-words">
+                          By {inc.reporterName} · {inc.location}
+                        </span>
+                        {inc.status !== "RESOLVED" && canResolveThisIncident && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="success"
+                            onClick={() => handleResolveIncident(inc)}
+                            className="h-10 px-4 rounded-xl text-xs font-semibold shrink-0"
+                          >
+                            Mark Resolved
+                          </Button>
+                        )}
+                        {inc.status !== "RESOLVED" && !canResolveThisIncident && (
+                          <span className="px-2.5 py-1 rounded-md bg-white border border-[#E2E8F0] text-xs font-semibold text-[#475569] shrink-0">
+                            {isLogisticsIncident
+                              ? "Branch Dispatch Queue"
+                              : "RN Clinical Review Only"}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

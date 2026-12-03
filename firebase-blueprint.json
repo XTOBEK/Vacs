@@ -9,7 +9,14 @@
         "fullName": { "type": "string" },
         "email": { "type": "string", "format": "email" },
         "role": { "type": "string", "enum": ["ADMIN", "RN", "CAREGIVER", "CLIENT"] },
-        "status": { "type": "string", "enum": ["PENDING", "ACTIVE", "SUSPENDED", "active"] },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "ACTIVE", "SUSPENDED", "active", "pending_review", "locked_pending_review", "permanently_terminated"]
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["DRAFT", "PENDING", "VERIFIED", "REJECTED", "BLOCKED", "TERMINATED"]
+        },
         "rank": { "type": "string", "maxLength": 80 },
         "dispatchedBy": { "type": "string", "maxLength": 120 },
         "availabilityState": { "type": "string", "maxLength": 60 },
@@ -90,6 +97,10 @@
       "type": "object",
       "properties": {
         "shiftId": { "type": "string" },
+        "caregiverId": { "type": "string" },
+        "caregiverName": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
         "timestamp": { "type": "string", "format": "date-time" },
         "vitals": {
           "type": "object",
@@ -101,7 +112,11 @@
             "oxygen": { "type": "number" }
           }
         },
-        "notes": { "type": "string" }
+        "notes": { "type": "string" },
+        "rnNote": { "type": "string", "maxLength": 2000 },
+        "flaggedToRn": { "type": "boolean" },
+        "rnReviewed": { "type": "boolean" },
+        "rnReviewedBy": { "type": "string" }
       }
     },
     "AppSetting": {
@@ -140,15 +155,44 @@
     },
     "Invoice": {
       "title": "Billing Invoice",
-      "description": "Financial demand for care services.",
+      "description": "Financial demand for care services under VACS Zero-Debt & 2026 Nigeria Rate Card policy.",
       "type": "object",
       "properties": {
-        "clientId": { "type": "string" },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientRecordId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "clientPhone": { "type": "string", "maxLength": 60 },
+        "serviceLocation": { "type": "string", "maxLength": 200 },
+        "servicePackage": { "type": "string", "maxLength": 160 },
+        "billingCategory": {
+          "type": "string",
+          "enum": ["STANDBY_RETAINER", "ACTIVE_CARE_CRISIS", "FEEDING_AND_ERRAND_ALLOWANCE", "ACTIVE_DEPLOYMENT_BALANCE", "MONTHLY_CARE_PLAN"]
+        },
         "amount": { "type": "number" },
-        "status": { "type": "string", "enum": ["PENDING", "PAID", "FAILED", "PARTIAL"] },
-        "dueDate": { "type": "string", "format": "date-time" },
-        "items": { "type": "array", "items": { "type": "object" } },
-        "paymentReference": { "type": "string" }
+        "subtotal": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "originalAmount": { "type": "number" },
+        "lateSurchargePct": { "type": "number" },
+        "lateSurchargeAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "GRACE_PERIOD", "OVERDUE_SUSPENDED", "VOIDED", "FAILED", "PARTIAL"] },
+        "dueDate": { "type": "string", "maxLength": 120 },
+        "dueTimingNote": { "type": "string", "maxLength": 160 },
+        "items": { "type": "string", "maxLength": 1000 },
+        "lineItems": { "type": "array", "items": { "type": "object" } },
+        "guarantorName": { "type": "string", "maxLength": 120 },
+        "guarantorPhone": { "type": "string", "maxLength": 60 },
+        "secondaryContactName": { "type": "string", "maxLength": 120 },
+        "secondaryContactPhone": { "type": "string", "maxLength": 60 },
+        "gracePeriodGranted": { "type": "boolean" },
+        "gracePeriodDays": { "type": "number" },
+        "gracePeriodUntilIso": { "type": "string", "maxLength": 64 },
+        "writtenCreditException": { "type": "boolean" },
+        "errandAllowancePaused": { "type": "boolean" },
+        "safeHandoverNotifiedAt": { "type": "string", "maxLength": 64 },
+        "recoveryStage": { "type": "string", "enum": ["NONE", "INFORMAL_7_DAY", "FORMAL_DEMAND", "LEGAL_IMO_STATE"] },
+        "paymentReference": { "type": "string", "maxLength": 160 },
+        "branchId": { "type": "string", "maxLength": 60 }
       }
     },
     "Payout": {
@@ -289,6 +333,138 @@
         "updatedAtWat": { "type": "string", "maxLength": 64 }
       },
       "required": ["clientId", "clientName", "activeStaffId", "activeStaffName", "shiftStatus"]
+    },
+    "Application": {
+      "title": "Staff & Caregiver Enrollment Application",
+      "description": "Submitted enrollment record with Nigerian KYC, bank details, and two guarantors awaiting Super Admin or Coordinator review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "applicantUid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "stateLga": { "type": "string", "maxLength": 120 },
+        "requestedRank": { "type": "string", "maxLength": 80 },
+        "rankLabel": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN", "RN", "CAREGIVER", "CLIENT"] },
+        "dispatchedBy": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["PENDING", "PENDING_REVIEW", "APPROVED", "REJECTED"] },
+        "guarantorStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "kycStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "bankInfo": { "type": "object" },
+        "kyc": { "type": "object" },
+        "guarantors": { "type": "array", "items": { "type": "object" } },
+        "rnQualificationStatus": { "type": "string", "enum": ["RECOMMENDED", "NEEDS_FOLLOWUP", "NOT_QUALIFIED"] },
+        "rnQualificationNote": { "type": "string", "maxLength": 1000 },
+        "rnReviewedBy": { "type": "string", "maxLength": 200 },
+        "rnReviewedAt": { "type": "string", "maxLength": 64 },
+        "reviewedBy": { "type": "string", "maxLength": 200 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "email", "status"]
+    },
+    "ClientEnrollment": {
+      "title": "Client Care Enrollment Application",
+      "description": "Family or client request for non-medical home care services overseen by RN Supervisor and approved by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "clientAge": { "type": "string", "maxLength": 20 },
+        "clientGender": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 250 },
+        "landmark": { "type": "string", "maxLength": 160 },
+        "stateLga": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "dispatchedBy": { "type": "string", "maxLength": 120 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "contactRelationship": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsappOrEmail": { "type": "string", "maxLength": 200 },
+        "preferredSchedule": { "type": "string", "maxLength": 120 },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "moveInDate": { "type": "string", "maxLength": 40 },
+        "serviceTier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
+        "preferredRank": { "type": "string", "enum": ["HCA_I", "HCA_II", "SCA_I", "SCA_II"] },
+        "preActivationStatus": {
+          "type": "string",
+          "enum": ["PENDING_PRE_ACTIVATION", "READY_FOR_STANDBY", "ACTIVE_SURGE"]
+        },
+        "preActivationChecklist": { "type": "object" },
+        "subsistenceOption": { "type": "string", "enum": ["HOUSEHOLD_MEALS", "FEEDING_ALLOWANCE"] },
+        "episodeBlock": {
+          "type": "string",
+          "enum": ["STANDBY_ONLY", "SURGE_3_DAY", "SURGE_7_DAY", "SURGE_14_DAY"]
+        },
+        "estimatedQuoteNgn": { "type": "number" },
+        "advancePaymentStatus": { "type": "string", "enum": ["UNPAID", "PAID", "OVERDUE_SUSPENDED"] },
+        "rotationCycleDays": { "type": "number" },
+        "secondaryContact": { "type": "object" },
+        "accessProtocol": { "type": "object" },
+        "externalContacts": { "type": "object" },
+        "privateRestingSpaceConfirmed": { "type": "boolean" },
+        "agreements": { "type": "object" },
+        "branchDispatchNote": { "type": "string", "maxLength": 500 },
+        "requestedActivities": { "type": "array", "items": { "type": "string" } },
+        "homeNotes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["PENDING", "PENDING_REVIEW", "APPROVED", "REJECTED"] },
+        "assessmentStatus": {
+          "type": "string",
+          "enum": ["PENDING_CARE_ASSESSMENT", "READY_FOR_CARE", "HOME_VISIT_NEEDED", "SPECIAL_SUPPORT_NEEDED"]
+        },
+        "recommendedTier": { "type": "string", "maxLength": 60 },
+        "rnAssessmentNote": { "type": "string", "maxLength": 1000 },
+        "rnReviewedBy": { "type": "string", "maxLength": 200 },
+        "rnReviewedAt": { "type": "string", "maxLength": 64 },
+        "approvedClientId": { "type": "string", "maxLength": 128 },
+        "assignedCaregiverId": { "type": "string", "maxLength": 128 },
+        "assignedCaregiverName": { "type": "string", "maxLength": 120 },
+        "reviewedBy": { "type": "string", "maxLength": 200 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientName", "address", "contactName", "phone", "preferredSchedule", "status"]
+    },
+    "AuditLog": {
+      "title": "Immutable Audit Log",
+      "description": "Append-only operational and security audit event readable by Super Admin.",
+      "type": "object",
+      "properties": {
+        "admin": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["admin", "action", "details"]
+    },
+    "ClientAgreement": {
+      "title": "Client Care Plan, Retainer & Indemnity Agreement",
+      "description": "Tracks execution of the Episodic Client Care Plan & Standby Retainer Agreement and Master Payment Enforcement & Client Indemnity Agreement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "enrollmentId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "clientPhone": { "type": "string", "maxLength": 60 },
+        "serviceAddress": { "type": "string", "maxLength": 250 },
+        "serviceTier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
+        "agreementType": { "type": "string", "maxLength": 80 },
+        "effectiveDate": { "type": "string", "maxLength": 40 },
+        "guarantorName": { "type": "string", "maxLength": 120 },
+        "guarantorPhone": { "type": "string", "maxLength": 60 },
+        "preActivationChecklist": { "type": "object" },
+        "clientSigned": { "type": "boolean" },
+        "guarantorSigned": { "type": "boolean" },
+        "superAdminSigned": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["DRAFT", "PENDING_COUNTERSIGN", "EXECUTED"] }
+      },
+      "required": ["clientName", "agreementType", "status"]
     }
   },
   "firestore": {
@@ -342,7 +518,11 @@
     },
     "/applications/{applicationId}": {
       "schema": "Application",
-      "description": "Applicant submissions"
+      "description": "Careers staff & caregiver applicant submissions"
+    },
+    "/client_enrollments/{enrollmentId}": {
+      "schema": "ClientEnrollment",
+      "description": "Client and family home care service enrollment requests"
     },
     "/invoices/{invoiceId}": {
       "schema": "Invoice",
@@ -351,6 +531,10 @@
     "/payouts/{payoutId}": {
       "schema": "Payout",
       "description": "Caregiver payout registry"
+    },
+    "/client_agreements/{agreementId}": {
+      "schema": "ClientAgreement",
+      "description": "Client Care Plan, Retainer, Payment Enforcement & Indemnity Agreements"
     },
     "/clients/{clientId}": {
       "schema": "Client",
@@ -363,6 +547,10 @@
     "/notifications/{notificationId}": {
       "schema": "Notification",
       "description": "Real-time clinical and scheduling alerts"
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Immutable Super Admin audit trail"
     }
   }
 }
