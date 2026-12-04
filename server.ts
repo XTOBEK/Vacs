@@ -1065,7 +1065,7 @@ async function startServer() {
       String(sanitized.stateLga || ""),
       String(sanitized.requestedRank || "HCA"),
       String(sanitized.role || "CAREGIVER"),
-      String(sanitized.dispatchedBy || "VACS Central Dispatch — Owerri"),
+      String(sanitized.dispatchedBy || "VACS Central Dispatch: Owerri"),
       String(sanitized.branchId || "owerri").toLowerCase(),
       "PENDING_REVIEW",
       "PENDING",
@@ -1215,7 +1215,7 @@ async function startServer() {
       landmark: row.landmark || "",
       stateLga: row.state_lga || "",
       branchId: row.branch_id || "owerri",
-      dispatchedBy: row.dispatched_by || "VACS Central Dispatch — Owerri",
+      dispatchedBy: row.dispatched_by || "VACS Central Dispatch: Owerri",
       contactName: row.contact_name,
       contactRelationship: row.contact_relationship || "",
       phone: row.phone,
@@ -1313,7 +1313,7 @@ async function startServer() {
     const id = String(body.id || `CL-APP-${Date.now()}`).replace(/[^a-zA-Z0-9_\-]/g, "");
     const nowIso = new Date().toISOString();
     const branchId = String(body.branchId || "owerri").trim().toLowerCase();
-    const dispatchedBy = String(body.dispatchedBy || "VACS Central Dispatch — Owerri").trim();
+    const dispatchedBy = String(body.dispatchedBy || "VACS Central Dispatch: Owerri").trim();
 
     const sanitizedPayload = {
       id,
@@ -1322,7 +1322,7 @@ async function startServer() {
       clientGender: String(body.clientGender || "").trim(),
       address,
       landmark: String(body.landmark || "").trim(),
-      stateLga: String(body.stateLga || "Imo State — Owerri Municipal").trim(),
+      stateLga: String(body.stateLga || "Imo State: Owerri Municipal").trim(),
       branchId,
       dispatchedBy,
       contactName,
@@ -1373,10 +1373,25 @@ async function startServer() {
               nonMedicalScopeAccepted: Boolean(body.agreements.nonMedicalScopeAccepted),
             }
           : null,
+      careAssessment:
+        body.careAssessment && typeof body.careAssessment === "object"
+          ? {
+              livingSituation: String(body.careAssessment.livingSituation || "").trim(),
+              livingSituationLabel: String(body.careAssessment.livingSituationLabel || "").trim(),
+              mobilityLevel: String(body.careAssessment.mobilityLevel || "").trim(),
+              mobilityLevelLabel: String(body.careAssessment.mobilityLevelLabel || "").trim(),
+              flareUpFrequency: String(body.careAssessment.flareUpFrequency || "").trim(),
+              flareUpFrequencyLabel: String(body.careAssessment.flareUpFrequencyLabel || "").trim(),
+              suggestedTier: String(body.careAssessment.suggestedTier || serviceTier).trim(),
+            }
+          : null,
       requestedActivities,
       homeNotes: String(body.homeNotes || "").trim(),
       status: "PENDING_REVIEW",
-      assessmentStatus: "PENDING_CARE_ASSESSMENT",
+      assessmentStatus:
+        String(body.assessmentStatus || "").toUpperCase() === "ASSESSMENT_PENDING_RN_REVIEW"
+          ? "ASSESSMENT_PENDING_RN_REVIEW"
+          : "PENDING_CARE_ASSESSMENT",
       preActivationStatus: "PENDING_PRE_ACTIVATION",
       advancePaymentStatus: "UNPAID",
       createdAt: String(body.createdAt || nowIso),
@@ -1411,7 +1426,7 @@ async function startServer() {
       JSON.stringify(requestedActivities),
       sanitizedPayload.homeNotes,
       "PENDING_REVIEW",
-      "PENDING_CARE_ASSESSMENT",
+      sanitizedPayload.assessmentStatus,
       serviceTier,
       preferredRank,
       "PENDING_PRE_ACTIVATION",
@@ -1958,7 +1973,7 @@ async function startServer() {
     remittanceBankName: "To Be Provided on Official Invoice",
     remittanceAccountName: "Visiting Angels Caregivers Solutions",
     remittanceAccountNumber: "Pending Confirmation",
-    settlementWhatsappPhone: "+234 (0) 803 000 0000",
+    settlementWhatsappPhone: "+234 806 214 6613",
     agencyAddress: "Owerri, Imo State, Nigeria",
     agencyWebsite: "visitingangels.com.ng",
     paystackKey: "",
@@ -2010,7 +2025,7 @@ async function startServer() {
       clientName: row.client_name || extra.clientName || "Client",
       clientPhone: row.client_phone || extra.clientPhone || "",
       serviceLocation: row.service_location || extra.serviceLocation || "Pending Confirmation Prior to Activation",
-      servicePackage: row.service_package || extra.servicePackage || "Tier 5 — On-Call / Episodic 24-Hour Live-In Care",
+      servicePackage: row.service_package || extra.servicePackage || "Tier 5: On-Call / Episodic 24-Hour Live-In Care",
       billingCategory: row.billing_category || extra.billingCategory || "STANDBY_RETAINER",
       amount: Number(row.amount || 0),
       subtotal: Number(row.subtotal ?? row.original_amount ?? row.amount ?? 0),
@@ -2169,7 +2184,7 @@ async function startServer() {
       clientName,
       clientPhone: String(body.clientPhone || "").trim(),
       serviceLocation: String(body.serviceLocation || "Pending Confirmation Prior to Activation").trim(),
-      servicePackage: String(body.servicePackage || "Tier 5 — On-Call / Episodic 24-Hour Live-In Care").trim(),
+      servicePackage: String(body.servicePackage || "Tier 5: On-Call / Episodic 24-Hour Live-In Care").trim(),
       billingCategory,
       lineItems,
       itemsSummary,
@@ -2631,7 +2646,7 @@ async function startServer() {
     tiers: {
       TIER_1: {
         id: "TIER_1",
-        name: "Tier 1 — Companionship & Errands (Live-Out)",
+        name: "Tier 1: Companionship & Errands (Live-Out)",
         shortName: "Tier 1: Companionship",
         baseMonthlyNgn: 100000,
         caregiverMonthlyPayNgn: 65000,
@@ -2642,7 +2657,7 @@ async function startServer() {
       },
       TIER_2: {
         id: "TIER_2",
-        name: "Tier 2 — Assisted Daily Living & Mobility (Live-Out)",
+        name: "Tier 2: Assisted Daily Living & Mobility (Live-Out)",
         shortName: "Tier 2: Assisted Living",
         baseMonthlyNgn: 140000,
         caregiverMonthlyPayNgn: 90000,
@@ -2653,7 +2668,7 @@ async function startServer() {
       },
       TIER_3: {
         id: "TIER_3",
-        name: "Tier 3 — Intensive Non-Medical Care (Daily / Extended)",
+        name: "Tier 3: Intensive Non-Medical Care (Daily / Extended)",
         shortName: "Tier 3: Intensive Care",
         baseMonthlyNgn: 185000,
         caregiverMonthlyPayNgn: 120000,
@@ -2664,7 +2679,7 @@ async function startServer() {
       },
       TIER_4: {
         id: "TIER_4",
-        name: "Tier 4 — Continuous 24/7 Live-In Support (Monthly)",
+        name: "Tier 4: Continuous 24/7 Live-In Support (Monthly)",
         shortName: "Tier 4: Live-In 24/7",
         baseMonthlyNgn: 240000,
         caregiverMonthlyPayNgn: 155000,
@@ -2675,12 +2690,12 @@ async function startServer() {
       },
       TIER_5: {
         id: "TIER_5",
-        name: "Tier 5 — Call In ? (On-Call / Episodic 24-Hr Live-In)",
-        shortName: "Tier 5: Episodic Surge",
+        name: "Tier 5: On-Call Crisis Care (Episodic 24-Hr Live-In)",
+        shortName: "Tier 5: On-Call Crisis Care",
         baseMonthlyNgn: 25000,
         caregiverMonthlyPayNgn: 0,
         rnOversightAllocationNgn: 0,
-        scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Surge",
+        scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Care",
         minRank: "HCA_II",
         popular: false,
       },
@@ -2836,7 +2851,7 @@ async function startServer() {
       ('admin-1', 'princewill.iwuoha@gmail.com', 'Mastersafe@2027', 'ADMIN', 'Princewill Iwuoha (Super Admin)', 'ACTIVE'),
       ('rn-1', 'rn@vacs.test', 'Mastersafe@2027', 'RN', 'Specialized RN', 'ACTIVE'),
       ('caregiver-1', 'caregiver@vacs.test', 'Mastersafe@2027', 'CAREGIVER', 'Standard Caregiver', 'ACTIVE'),
-      ('client-1', 'client@vacs.test', 'Mastersafe@2027', 'CLIENT', 'Patient Client', 'ACTIVE')
+      ('client-1', 'client@vacs.test', 'Mastersafe@2027', 'CLIENT', 'Care Client', 'ACTIVE')
     `).run();
   }
 
@@ -2852,6 +2867,26 @@ async function startServer() {
     db.prepare("INSERT INTO referrals (id, referrer_id, code) VALUES (?, ?, ?)")
       .run(id, referrer_id, code);
     res.json({ success: true, id });
+  });
+
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `).run();
+
+  app.post("/api/newsletter", (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: "Please enter a valid email address." });
+    }
+    const id = `sub-${Date.now()}`;
+    db.prepare(
+      "INSERT OR IGNORE INTO newsletter_subscribers (id, email, created_at) VALUES (?, ?, ?)"
+    ).run(id, email, new Date().toISOString());
+    res.json({ success: true, email });
   });
 
   // Vite middleware for development

@@ -40,14 +40,14 @@ export default function ShiftChecklist({
             Daily Care Routine Checklist
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            {clientName} · <span className="font-mono tabular-nums font-semibold text-[#0F3D4C]">{completedCount} of {tasks.length}</span> routines completed
+            {clientName} · <span className="font-mono tabular-nums font-semibold text-[#212E61]">{completedCount} of {tasks.length}</span> routines completed
           </p>
         </div>
 
         <div className="w-full sm:w-40">
           <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#0F3D4C] transition-all duration-300"
+              className="h-full bg-[#212E61] transition-[width] duration-150"
               style={{
                 width: `${tasks.length ? Math.round((completedCount / tasks.length) * 100) : 0}%`,
               }}
@@ -65,8 +65,8 @@ export default function ShiftChecklist({
             onClick={() => setSelectedCategory(category)}
             className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               selectedCategory === category
-                ? "bg-[#0F3D4C] text-white"
-                : "bg-[#F6F7F5] text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+                ? "bg-[#212E61] text-white"
+                : "bg-[#F7F8FA] text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
             }`}
           >
             {category}
@@ -90,14 +90,14 @@ export default function ShiftChecklist({
               className={`w-full text-left py-4 px-2 sm:px-3 min-h-[60px] flex items-start gap-3.5 rounded-xl transition-colors ${
                 disabled
                   ? "opacity-60 cursor-not-allowed"
-                  : "hover:bg-[#F6F7F5]/80 active:bg-slate-100 cursor-pointer"
+                  : "hover:bg-[#F7F8FA]/80 active:bg-slate-100 cursor-pointer"
               }`}
             >
               <span
                 aria-hidden="true"
                 className={`mt-0.5 w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
                   task.completed
-                    ? "bg-[#0F3D4C] border-[#0F3D4C] text-white"
+                    ? "bg-[#212E61] border-[#212E61] text-white"
                     : "bg-white border-slate-300 text-transparent"
                 }`}
               >

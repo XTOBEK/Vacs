@@ -2,7 +2,7 @@ import * as React from "react";
 import { cn } from "../../lib/utils";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger" | "success";
+  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger" | "success" | "gold";
   size?: "sm" | "md" | "lg" | "icon";
 }
 
@@ -10,13 +10,15 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "primary", size = "md", ...props }, ref) => {
     const variants = {
       primary:
-        "bg-[#0F4C5C] text-white hover:bg-[#0B3945] shadow-sm active:scale-[0.98]",
+        "bg-[#212E61] text-white hover:bg-[#18234C] shadow-sm active:scale-[0.98]",
       secondary:
-        "bg-[#1E293B] text-white hover:bg-slate-800 shadow-sm active:scale-[0.98]",
+        "bg-[#263044] text-white hover:bg-[#1E2637] shadow-sm active:scale-[0.98]",
+      gold:
+        "bg-[#CEA663] text-[#212E61] hover:bg-[#C1964F] font-semibold shadow-sm active:scale-[0.98]",
       outline:
-        "border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-[#1E293B] active:scale-[0.98]",
+        "border border-[#E6EAF0] bg-white hover:bg-[#F7F8FA] text-[#212E61] hover:border-[#212E61]/35 active:scale-[0.98]",
       ghost:
-        "bg-transparent hover:bg-slate-100 text-[#475569] hover:text-[#1E293B]",
+        "bg-transparent hover:bg-[#EEF6F6] text-[#667085] hover:text-[#212E61]",
       danger:
         "bg-[#991B1B] text-white hover:bg-[#7F1D1D] shadow-sm active:scale-[0.98]",
       success:
@@ -34,7 +36,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         className={cn(
-          "inline-flex items-center justify-center rounded-xl transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C5C] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer",
+          "inline-flex items-center justify-center rounded-xl transition-all duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#212E61] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer",
           variants[variant],
           sizes[size],
           className

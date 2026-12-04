@@ -384,7 +384,7 @@ export default function SecurityDeskModule({
     setRestoringDemoLock(false);
     setFeedback({
       type: "ok",
-      text: "Restored Caregiver A (Amaka Okafor — SCA) active lock on Mrs. Adaeze Adebayo for concurrency testing.",
+      text: "Restored Caregiver A (Amaka Okafor, SCA) active lock on Mrs. Adaeze Adebayo for concurrency testing.",
     });
   };
 
@@ -393,16 +393,16 @@ export default function SecurityDeskModule({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-12 h-12 rounded-xl bg-[#0F4C5C] text-white flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-[#212E61] text-white flex items-center justify-center shrink-0">
             <ShieldCheck size={24} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#0F4C5C] uppercase tracking-wider">
+            <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wider">
               VACS Safety, Compliance &amp; Dispatch Protection
             </p>
-            <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight break-words">
+            <h2 className="text-2xl font-bold text-[#263044] tracking-tight break-words">
               Security Desk
             </h2>
           </div>
@@ -442,7 +442,7 @@ export default function SecurityDeskModule({
 
       {/* SUPER ADMIN EXCLUSIVE EMERGENCY COMMAND */}
       {showSuperAdminCommand && (
-        <div className="bg-[#FEF2F2] text-[#1E293B] rounded-2xl p-4 sm:p-6 border border-[#FECACA] flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="bg-[#FEF2F2] text-[#263044] rounded-2xl p-4 sm:p-6 border border-[#FECACA] flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA] text-xs font-semibold">
@@ -453,10 +453,10 @@ export default function SecurityDeskModule({
                 Emergency Command Console
               </span>
             </div>
-            <h3 className="text-lg font-bold text-[#1E293B] tracking-tight">
+            <h3 className="text-lg font-bold text-[#263044] tracking-tight">
               Agency-Wide Emergency Notification Broadcast
             </h3>
-            <p className="text-sm text-[#475569] max-w-2xl leading-relaxed">
+            <p className="text-sm text-[#667085] max-w-2xl leading-relaxed">
               Send targeted high-priority alerts to All Staff, Active Caregivers, or RN Supervisors. All recipients must tap &quot;Acknowledge Alert&quot; and timestamps are logged to the audit trail.
             </p>
           </div>
@@ -477,12 +477,12 @@ export default function SecurityDeskModule({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 space-y-6 min-w-0">
             {/* Safe Check-In Toggle */}
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
               <div>
-                <h3 className="text-lg font-bold text-[#1E293B]">Safe Check-In Status</h3>
-                <p className="text-xs font-medium text-[#475569] mt-0.5">
+                <h3 className="text-lg font-bold text-[#263044]">Safe Check-In Status</h3>
+                <p className="text-xs font-medium text-[#667085] mt-0.5">
                   Current status:{" "}
-                  <span className="font-semibold text-[#0F4C5C]">{safeStatus}</span>
+                  <span className="font-semibold text-[#212E61]">{safeStatus}</span>
                 </p>
               </div>
               <div className="grid gap-2.5">
@@ -502,7 +502,7 @@ export default function SecurityDeskModule({
                       "w-full px-4 py-3 rounded-xl border text-sm font-semibold text-left flex items-center justify-between transition-colors cursor-pointer min-h-[44px]",
                       safeStatus === label
                         ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                        : "bg-[#F8FAFC] border-[#E2E8F0] text-[#1E293B] hover:bg-white"
+                        : "bg-[#F7F8FA] border-[#E6EAF0] text-[#263044] hover:bg-white"
                     )}
                   >
                     <span className="min-w-0 break-words">{label}</span>
@@ -513,15 +513,15 @@ export default function SecurityDeskModule({
             </div>
 
             {/* Shift Arrival / Departure Log */}
-            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-3">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-3">
               <div className="flex items-center gap-2">
-                <Clock size={18} className="text-[#0F4C5C] shrink-0" />
-                <h3 className="text-lg font-bold text-[#1E293B]">
+                <Clock size={18} className="text-[#212E61] shrink-0" />
+                <h3 className="text-lg font-bold text-[#263044]">
                   Shift Arrival &amp; Departure Log
                 </h3>
               </div>
               {shifts.length === 0 ? (
-                <p className="text-sm text-[#475569] py-4">
+                <p className="text-sm text-[#667085] py-4">
                   No recorded clock-in logs yet. Clock In on Overview to record an arrival.
                 </p>
               ) : (
@@ -529,13 +529,13 @@ export default function SecurityDeskModule({
                   {shifts.slice(0, 5).map((s) => (
                     <div
                       key={s.id}
-                      className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#1E293B] break-words">
+                        <p className="text-sm font-bold text-[#263044] break-words">
                           {s.clientName || "Assigned Client"}
                         </p>
-                        <p className="text-xs font-mono font-medium text-[#475569] tabular-nums mt-0.5">
+                        <p className="text-xs font-mono font-medium text-[#667085] tabular-nums mt-0.5">
                           {s.clockedInAt
                             ? `In: ${formatWatTime(s.clockedInAt, false)}`
                             : `${s.date || "Today"} · ${formatWatScheduleSlot(
@@ -562,12 +562,12 @@ export default function SecurityDeskModule({
           </div>
 
           {/* Field Incident / Safety Report Form */}
-          <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5 min-w-0">
+          <div className="lg:col-span-7 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5 min-w-0">
             <div>
-              <h3 className="text-lg font-bold text-[#1E293B]">
+              <h3 className="text-lg font-bold text-[#263044]">
                 Field Incident / Safety Report
               </h3>
-              <p className="text-sm text-[#475569] mt-0.5">
+              <p className="text-sm text-[#667085] mt-0.5">
                 Report client falls, unsafe home hazards, or dispatch concerns directly to your RN Supervisor and Super Admin.
               </p>
             </div>
@@ -575,13 +575,13 @@ export default function SecurityDeskModule({
             <form onSubmit={handleSubmitIncident} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Incident Category
                   </label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                   >
                     <option value="Client Fall">Client Fall</option>
                     <option value="Unsafe Home Hazard">Unsafe Home Hazard</option>
@@ -591,13 +591,13 @@ export default function SecurityDeskModule({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Priority Level
                   </label>
                   <select
                     value={severity}
                     onChange={(e) => setSeverity(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                   >
                     <option value="LOW">Low Priority</option>
                     <option value="MEDIUM">Medium Priority</option>
@@ -605,7 +605,7 @@ export default function SecurityDeskModule({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Client Name (Optional)
                   </label>
                   <input
@@ -613,11 +613,11 @@ export default function SecurityDeskModule({
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
                     placeholder="e.g. Mrs. Adebayo"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Location / Area
                   </label>
                   <input
@@ -625,13 +625,13 @@ export default function SecurityDeskModule({
                     value={locationText}
                     onChange={(e) => setLocationText(e.target.value)}
                     placeholder="e.g. Ikenegbu Layout, Owerri"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Safety Description &amp; Immediate Actions Taken
                 </label>
                 <textarea
@@ -640,7 +640,7 @@ export default function SecurityDeskModule({
                   onChange={(e) => setDescription(e.target.value)}
                   required
                   placeholder="Describe what happened clearly so RN Supervision can support you..."
-                  className="w-full p-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#1E293B]"
+                  className="w-full p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#263044]"
                 />
               </div>
 
@@ -654,20 +654,20 @@ export default function SecurityDeskModule({
             </form>
 
             {incidents.length > 0 && (
-              <div className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
-                <p className="text-xs font-semibold text-[#475569] uppercase tracking-wider">
+              <div className="pt-4 border-t border-[#E6EAF0] space-y-2.5">
+                <p className="text-xs font-semibold text-[#667085] uppercase tracking-wider">
                   Your Recent Reports
                 </p>
                 {incidents.slice(0, 4).map((inc) => (
                   <div
                     key={inc.id}
-                    className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2"
+                    className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-[#1E293B] break-words">
+                      <p className="text-sm font-bold text-[#263044] break-words">
                         {inc.category} · {inc.clientName}
                       </p>
-                      <p className="text-xs text-[#475569] break-words mt-0.5">{inc.description}</p>
+                      <p className="text-xs text-[#667085] break-words mt-0.5">{inc.description}</p>
                     </div>
                     <span
                       className={cn(
@@ -691,19 +691,19 @@ export default function SecurityDeskModule({
       {(roleMode === "COORDINATOR" || roleMode === "RN" || roleMode === "SUPERADMIN") && (
         <div className="space-y-6">
           {/* Active Client Shift Locks & Super Admin Force-Release */}
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] text-[#92400E] flex items-center justify-center shrink-0">
                   <Lock size={20} />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-lg font-bold text-[#1E293B] break-words">
+                  <h3 className="text-lg font-bold text-[#263044] break-words">
                     {showSuperAdminCommand
                       ? "Active Client Shift Locks & Force-Release Override"
                       : "Active Client Shift Locks (Read-Only Monitor)"}
                   </h3>
-                  <p className="text-sm text-[#475569] mt-0.5">
+                  <p className="text-sm text-[#667085] mt-0.5">
                     {showSuperAdminCommand
                       ? "Enforces single-staff-per-client protection. Super Admin can force-release stuck locks with an audit trail."
                       : roleMode === "COORDINATOR"
@@ -713,7 +713,7 @@ export default function SecurityDeskModule({
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-mono font-semibold text-[#1E293B] tabular-nums">
+                <span className="px-2.5 py-1 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-mono font-semibold text-[#263044] tabular-nums">
                   {activeLocksList.length} Active Locks
                 </span>
                 {showSuperAdminCommand && (
@@ -745,13 +745,13 @@ export default function SecurityDeskModule({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#1E293B] break-words">
+                        <p className="text-sm font-bold text-[#263044] break-words">
                           {lock.clientName} ({lock.clientId}) ·{" "}
-                          <span className="text-[#0F4C5C]">
+                          <span className="text-[#212E61]">
                             {lock.activeStaffName} ({lock.activeStaffRank})
                           </span>
                         </p>
-                        <p className="text-xs text-[#475569] tabular-nums mt-0.5">
+                        <p className="text-xs text-[#667085] tabular-nums mt-0.5">
                           Clocked In: {lock.clockInTimeWAT}
                           {lock.signOutTimeWAT ? ` · Signed Out: ${lock.signOutTimeWAT}` : ""}
                         </p>
@@ -766,7 +766,7 @@ export default function SecurityDeskModule({
                       >
                         {lock.shiftStatus === "HANDOVER_PENDING"
                           ? "Sign-Out Pending Handover"
-                          : "Occupied — Active Caregiver on Duty"}
+                          : "Occupied: Active Caregiver on Duty"}
                       </span>
                     </div>
 
@@ -782,7 +782,7 @@ export default function SecurityDeskModule({
                             }))
                           }
                           placeholder="Mandatory audit reason (e.g., Caregiver phone battery died after relief arrival)..."
-                          className="flex-1 h-11 px-3.5 rounded-xl border border-[#FDE68A] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+                          className="flex-1 h-11 px-3.5 rounded-xl border border-[#FDE68A] bg-white text-sm text-[#263044] outline-none focus:border-[#212E61]"
                         />
                         <Button
                           type="button"
@@ -808,7 +808,7 @@ export default function SecurityDeskModule({
                             }))
                           }
                           placeholder="Why does Super Admin need to unlock this shift? (min 6 chars)..."
-                          className="flex-1 h-11 px-3.5 rounded-xl border border-[#FDE68A] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+                          className="flex-1 h-11 px-3.5 rounded-xl border border-[#FDE68A] bg-white text-sm text-[#263044] outline-none focus:border-[#212E61]"
                         />
                         <Button
                           type="button"
@@ -836,20 +836,20 @@ export default function SecurityDeskModule({
             )}
 
             {lockSnapshot.audits.length > 0 && (
-              <div className="pt-3 border-t border-[#E2E8F0] space-y-2">
-                <p className="text-xs font-semibold text-[#475569] uppercase tracking-wider">
+              <div className="pt-3 border-t border-[#E6EAF0] space-y-2">
+                <p className="text-xs font-semibold text-[#667085] uppercase tracking-wider">
                   Shift Lock &amp; Override Audit Log (AM/PM WAT)
                 </p>
                 <div className="space-y-1.5">
                   {lockSnapshot.audits.slice(0, 6).map((a) => (
                     <div
                       key={a.id}
-                      className="px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs flex flex-wrap items-center justify-between gap-2"
+                      className="px-3.5 py-2.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs flex flex-wrap items-center justify-between gap-2"
                     >
-                      <span className="font-semibold text-[#1E293B] min-w-0 break-words">
+                      <span className="font-semibold text-[#263044] min-w-0 break-words">
                         [{a.action}] {a.clientName}: {a.reason} (by {a.actorName})
                       </span>
-                      <span className="font-mono text-[#475569] tabular-nums shrink-0">
+                      <span className="font-mono text-[#667085] tabular-nums shrink-0">
                         {a.timestampWat}
                       </span>
                     </div>
@@ -861,11 +861,11 @@ export default function SecurityDeskModule({
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Compliance Gate */}
-          <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
+          <div className="lg:col-span-6 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Lock size={18} className="text-[#92400E] shrink-0" />
-                <h3 className="text-lg font-bold text-[#1E293B] break-words">
+                <h3 className="text-lg font-bold text-[#263044] break-words">
                   Dispatch Compliance Gate
                 </h3>
               </div>
@@ -873,7 +873,7 @@ export default function SecurityDeskModule({
                 {complianceBlocked.length} Held
               </span>
             </div>
-            <p className="text-sm text-[#475569]">
+            <p className="text-sm text-[#667085]">
               Caregivers below have PENDING or REJECTED Nigerian KYC (NIN, BVN, O&apos;Level, JAMB) or Guarantor records.
             </p>
 
@@ -890,7 +890,7 @@ export default function SecurityDeskModule({
                     className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-wrap items-center justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-[#1E293B] break-words">
+                      <p className="text-sm font-bold text-[#263044] break-words">
                         {cg.fullName || cg.email}
                       </p>
                       <p className="text-xs font-medium text-[#92400E] mt-0.5 break-words">
@@ -913,27 +913,27 @@ export default function SecurityDeskModule({
             )}
 
             {/* Live Safe Check-In Monitor */}
-            <div className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
+            <div className="pt-4 border-t border-[#E6EAF0] space-y-2.5">
               <div className="flex items-center gap-2">
-                <UserCheck size={16} className="text-[#0F4C5C] shrink-0" />
-                <h4 className="text-sm font-bold text-[#1E293B]">
+                <UserCheck size={16} className="text-[#212E61] shrink-0" />
+                <h4 className="text-sm font-bold text-[#263044]">
                   Live Safe Check-In Monitor
                 </h4>
               </div>
               {caregivers.slice(0, 6).map((cg) => (
                 <div
                   key={cg.id}
-                  className="px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2"
+                  className="px-3.5 py-2.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#1E293B] break-words">
+                    <p className="text-sm font-bold text-[#263044] break-words">
                       {cg.fullName || cg.email}
                     </p>
-                    <p className="text-xs text-[#475569] break-words">
+                    <p className="text-xs text-[#667085] break-words">
                       {cg.safeCheckIn?.locationNote || cg.stateLga || "Owerri"}
                     </p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-md bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0F4C5C] shrink-0">
+                  <span className="px-2.5 py-1 rounded-md bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] shrink-0">
                     {cg.safeCheckIn?.statusLabel ||
                       (cg.shiftStatus === "ONGOING" ? "On Active Visit" : "Standby")}
                   </span>
@@ -943,21 +943,21 @@ export default function SecurityDeskModule({
           </div>
 
           {/* Field Incident Resolution Queue */}
-          <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
+          <div className="lg:col-span-6 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <AlertTriangle size={18} className="text-[#991B1B] shrink-0" />
-                <h3 className="text-lg font-bold text-[#1E293B] break-words">
+                <h3 className="text-lg font-bold text-[#263044] break-words">
                   Field Incident Resolution Queue
                 </h3>
               </div>
-              <span className="px-2.5 py-1 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-mono font-semibold text-[#1E293B] tabular-nums shrink-0">
+              <span className="px-2.5 py-1 rounded-md bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-mono font-semibold text-[#263044] tabular-nums shrink-0">
                 {incidents.filter((i) => i.status !== "RESOLVED").length} Open
               </span>
             </div>
 
             {incidents.length === 0 ? (
-              <p className="text-sm text-[#475569] py-8 text-center">
+              <p className="text-sm text-[#667085] py-8 text-center">
                 No safety incidents reported. Active visits are clear.
               </p>
             ) : (
@@ -977,13 +977,13 @@ export default function SecurityDeskModule({
                       className={cn(
                         "p-4 rounded-xl border space-y-2.5",
                         inc.status === "RESOLVED"
-                          ? "bg-[#F8FAFC] border-[#E2E8F0]"
+                          ? "bg-[#F7F8FA] border-[#E6EAF0]"
                           : "bg-[#FEF2F2] border-[#FECACA]"
                       )}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-[#1E293B] break-words min-w-0">
-                          {inc.category} — {inc.clientName}
+                        <span className="text-sm font-bold text-[#263044] break-words min-w-0">
+                          {inc.category}: {inc.clientName}
                         </span>
                         <span
                           className={cn(
@@ -996,8 +996,8 @@ export default function SecurityDeskModule({
                           {inc.status}
                         </span>
                       </div>
-                      <p className="text-sm text-[#1E293B] break-words">{inc.description}</p>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+                      <p className="text-sm text-[#263044] break-words">{inc.description}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#667085]">
                         <span className="min-w-0 break-words">
                           By {inc.reporterName} · {inc.location}
                         </span>
@@ -1013,10 +1013,10 @@ export default function SecurityDeskModule({
                           </Button>
                         )}
                         {inc.status !== "RESOLVED" && !canResolveThisIncident && (
-                          <span className="px-2.5 py-1 rounded-md bg-white border border-[#E2E8F0] text-xs font-semibold text-[#475569] shrink-0">
+                          <span className="px-2.5 py-1 rounded-md bg-white border border-[#E6EAF0] text-xs font-semibold text-[#667085] shrink-0">
                             {isLogisticsIncident
                               ? "Branch Dispatch Queue"
-                              : "RN Clinical Review Only"}
+                              : "RN Nurse Review Only"}
                           </span>
                         )}
                       </div>
@@ -1028,19 +1028,19 @@ export default function SecurityDeskModule({
 
             {/* Super Admin Audit Trail Preview */}
             {showSuperAdminCommand && auditLogs.length > 0 && (
-              <div className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
-                <p className="text-xs font-semibold text-[#475569] uppercase tracking-wider">
+              <div className="pt-4 border-t border-[#E6EAF0] space-y-2.5">
+                <p className="text-xs font-semibold text-[#667085] uppercase tracking-wider">
                   Recent Security &amp; Broadcast Audit Trail
                 </p>
                 {auditLogs.slice(0, 5).map((log) => (
                   <div
                     key={log.id}
-                    className="px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs flex items-center justify-between gap-3"
+                    className="px-3.5 py-2.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs flex items-center justify-between gap-3"
                   >
-                    <span className="truncate font-semibold text-[#1E293B] min-w-0">
+                    <span className="truncate font-semibold text-[#263044] min-w-0">
                       {log.action}: {log.details}
                     </span>
-                    <span className="text-xs font-mono text-[#475569] shrink-0 tabular-nums">
+                    <span className="text-xs font-mono text-[#667085] shrink-0 tabular-nums">
                       {log.timestamp ? formatWatTime(toMs(log.timestamp), false) : ""}
                     </span>
                   </div>
@@ -1053,13 +1053,13 @@ export default function SecurityDeskModule({
       )}
 
       {/* Account 2FA Settings (Optional Toggle) */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="text-base font-bold text-[#1E293B]">
+            <h3 className="text-base font-bold text-[#263044]">
               Account Authenticator Security (2FA)
             </h3>
-            <p className="text-sm text-[#475569]">
+            <p className="text-sm text-[#667085]">
               Manage authenticator app verification and backup recovery codes.
             </p>
           </div>
@@ -1073,7 +1073,7 @@ export default function SecurityDeskModule({
           </Button>
         </div>
         {show2FA && (
-          <div className="mt-6 pt-6 border-t border-[#E2E8F0]">
+          <div className="mt-6 pt-6 border-t border-[#E6EAF0]">
             <SecuritySettings currentUserProfile={user} />
           </div>
         )}

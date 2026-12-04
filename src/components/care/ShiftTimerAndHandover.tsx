@@ -74,15 +74,15 @@ export function WatLiveClockBadge({ compact = false }: { compact?: boolean }) {
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#1E293B] tabular-nums shrink-0",
+        "inline-flex items-center gap-2 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-[#263044] tabular-nums shrink-0",
         compact ? "px-2.5 py-1.5 text-xs" : "px-3.5 py-2 text-xs sm:text-sm"
       )}
       title={`${syncInfo.label} · Timezone: Africa/Lagos (UTC+1)`}
     >
-      <Globe size={14} className="text-[#0F4C5C] shrink-0" />
+      <Globe size={14} className="text-[#212E61] shrink-0" />
       <span className="font-mono font-bold whitespace-nowrap">{timeText}</span>
       {!compact && (
-        <span className="text-xs font-medium text-[#475569] hidden md:inline whitespace-nowrap">
+        <span className="text-xs font-medium text-[#667085] hidden md:inline whitespace-nowrap">
           · Africa/Lagos ({syncInfo.label})
         </span>
       )}
@@ -510,7 +510,7 @@ export function ActiveShiftTimerPanel({
   const statusBadge = useMemo(() => {
     if (conflictLock) {
       return {
-        label: "Occupied — Active Caregiver on Duty",
+        label: "Occupied: Active Caregiver on Duty",
         cls: "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]",
       };
     }
@@ -528,7 +528,7 @@ export function ActiveShiftTimerPanel({
     }
     if (shiftStatus === "ONGOING" && timing.isWindowReached) {
       return {
-        label: "Shift Window Reached — Handover / Clock-Out Required",
+        label: "Shift Window Reached: Handover or Clock-Out Required",
         cls: "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]",
       };
     }
@@ -547,12 +547,12 @@ export function ActiveShiftTimerPanel({
     if (shiftStatus === "COMPLETED" || shiftStatus === "COMPLETED_AUTHORIZED_EARLY") {
       return {
         label: "Shift Completed (WAT Verified)",
-        cls: "bg-slate-100 text-[#475569] border-[#E2E8F0]",
+        cls: "bg-slate-100 text-[#667085] border-[#E6EAF0]",
       };
     }
     return {
       label: "Scheduled · Ready for WAT Clock-In",
-      cls: "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]",
+      cls: "bg-[#F7F8FA] text-[#667085] border-[#E6EAF0]",
     };
   }, [shiftStatus, timing, conflictLock]);
 
@@ -560,14 +560,14 @@ export function ActiveShiftTimerPanel({
     lockConflictError || (conflictLock ? buildClockInBlockedBannerText(conflictLock) : null);
 
   return (
-    <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
+    <section className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5">
       {/* Header + Live WAT Badge */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
         <div className="min-w-0 space-y-1">
-          <h3 className="text-lg font-bold text-[#1E293B] tracking-tight">
+          <h3 className="text-lg font-bold text-[#263044] tracking-tight">
             Live Schedule, WAT Shift Timer &amp; Anti-Shortchange Guard
           </h3>
-          <p className="text-xs sm:text-sm text-[#475569]">
+          <p className="text-xs sm:text-sm text-[#667085]">
             All visit start, break, and sign-out records anchor to Nigeria World Time (Africa/Lagos · AM/PM WAT) with one caregiver per client at a time.
           </p>
         </div>
@@ -594,7 +594,7 @@ export function ActiveShiftTimerPanel({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-bold">
-                Occupied — Active Caregiver on Duty
+                Occupied: Active Caregiver on Duty
               </span>
               {conflictLock && (
                 <span className="px-2 py-0.5 rounded-md bg-white/80 border border-[#FECACA] text-xs font-semibold tabular-nums">
@@ -620,8 +620,7 @@ export function ActiveShiftTimerPanel({
               Signed out at{" "}
               {activeClientLock?.signOutTimeWAT ||
                 displayedShift?.completedAtWat ||
-                formatWatTime(watNowMs, false)}{" "}
-              — Submit Shift Handover to Release Client Lock
+                formatWatTime(watNowMs, false)}: Submit Shift Handover to Release Client Lock
             </p>
             <p className="text-xs sm:text-sm font-medium leading-relaxed">
               {clientLabel} remains locked to your session until you submit the Shift Handover form below so the incoming caregiver has full continuity notes.
@@ -658,7 +657,7 @@ export function ActiveShiftTimerPanel({
             "p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs",
             (displayedShift?.rotationDay || 1) >= 7
               ? "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]"
-              : "bg-[#E0F2FE]/70 border-[#BAE6FD] text-[#0F4C5C]"
+              : "bg-[#EEF6F6]/70 border-[#A3C7CF] text-[#212E61]"
           )}
         >
           <div className="space-y-0.5 min-w-0">
@@ -682,43 +681,43 @@ export function ActiveShiftTimerPanel({
       )}
 
       {/* Primary Shift Summary Strip */}
-      <div className="p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
+      <div className="p-4 sm:p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#475569]">Assigned Client</p>
-            <p className="text-base font-bold text-[#1E293B] mt-0.5 break-words">
+            <p className="text-xs font-semibold text-[#667085]">Assigned Client</p>
+            <p className="text-base font-bold text-[#263044] mt-0.5 break-words">
               {clientLabel}
             </p>
-            <p className="text-xs text-[#475569] mt-0.5 break-words">{clientArea}</p>
+            <p className="text-xs text-[#667085] mt-0.5 break-words">{clientArea}</p>
           </div>
 
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#475569]">VACS Shift Schedule</p>
-            <p className="text-sm font-bold text-[#1E293B] mt-0.5 tabular-nums">
+            <p className="text-xs font-semibold text-[#667085]">VACS Shift Schedule</p>
+            <p className="text-sm font-bold text-[#263044] mt-0.5 tabular-nums">
               {scheduleLabel}
             </p>
-            <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+            <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
               Scheduled: {formatHmLabel(timing.scheduledDurationMins)} · Grace:{" "}
               {timing.handoverGraceMins}m
             </p>
           </div>
 
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#475569]">Active Work Timer (WAT)</p>
-            <p className="text-lg font-mono font-bold text-[#0F4C5C] mt-0.5 tabular-nums">
+            <p className="text-xs font-semibold text-[#667085]">Active Work Timer (WAT)</p>
+            <p className="text-lg font-mono font-bold text-[#212E61] mt-0.5 tabular-nums">
               {shiftStatus === "ONGOING"
                 ? formatHmsDuration(timing.activeElapsedMs)
                 : activeShift?.actualActiveMins != null
                 ? formatHmLabel(activeShift.actualActiveMins)
                 : "00:00:00"}
             </p>
-            <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+            <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
               Break logged: {formatHmLabel(Math.floor(timing.totalBreakMs / 60_000))}
             </p>
           </div>
 
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#475569]">
+            <p className="text-xs font-semibold text-[#667085]">
               {timing.isWindowReached
                 ? "Extra Time Beyond Window"
                 : "Remaining Scheduled Time"}
@@ -726,14 +725,14 @@ export function ActiveShiftTimerPanel({
             <p
               className={cn(
                 "text-lg font-mono font-bold mt-0.5 tabular-nums",
-                timing.isWindowReached ? "text-[#991B1B]" : "text-[#1E293B]"
+                timing.isWindowReached ? "text-[#991B1B]" : "text-[#263044]"
               )}
             >
               {timing.isWindowReached
                 ? `+${formatHmLabel(timing.overtimeMins)}`
                 : formatHmsDuration(timing.remainingScheduledMs)}
             </p>
-            <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+            <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
               Payable cap:{" "}
               {timing.overtimeApproved
                 ? "Overtime Approved"
@@ -749,7 +748,7 @@ export function ActiveShiftTimerPanel({
               <AlertTriangle size={18} className="shrink-0 mt-0.5" />
               <div className="min-w-0 space-y-1">
                 <p className="text-sm font-bold">
-                  Shift Window Reached — Handover / Clock-Out Required
+                  Shift Window Reached: Handover or Clock-Out Required
                 </p>
                 <p className="text-xs font-medium leading-relaxed">
                   Scheduled VACS shift ended at{" "}
@@ -772,7 +771,7 @@ export function ActiveShiftTimerPanel({
                   value={overtimeReason}
                   onChange={(e) => setOvertimeReason(e.target.value)}
                   placeholder="Optional: state reason if incoming relief is delayed or extra care is needed..."
-                  className="flex-1 h-11 px-3.5 rounded-xl border border-[#FECACA] bg-white text-xs sm:text-sm text-[#1E293B] outline-none"
+                  className="flex-1 h-11 px-3.5 rounded-xl border border-[#FECACA] bg-white text-xs sm:text-sm text-[#263044] outline-none"
                 />
                 <Button
                   type="button"
@@ -807,7 +806,7 @@ export function ActiveShiftTimerPanel({
         )}
 
         {/* Shift Action Buttons */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E6EAF0]">
           {shiftStatus === "ONGOING" ? (
             <>
               <div className="flex flex-wrap items-center gap-2">
@@ -816,7 +815,7 @@ export function ActiveShiftTimerPanel({
                     value={breakReason}
                     onChange={(e) => setBreakReason(e.target.value)}
                     aria-label="Break reason"
-                    className="h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                    className="h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
                   >
                     <option value="Short Rest / Hydration">Short Rest / Hydration</option>
                     <option value="Lunch Break">Lunch Break</option>
@@ -846,7 +845,7 @@ export function ActiveShiftTimerPanel({
             </>
           ) : (
             <div className="w-full flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-medium text-[#475569]">
+              <p className="text-xs font-medium text-[#667085]">
                 {conflictLock
                   ? `Blocked: ${conflictLock.activeStaffName} (${conflictLock.activeStaffRank}) is on duty since ${conflictLock.clockInTimeWAT}.`
                   : shiftStatus === "HANDOVER_PENDING"
@@ -865,7 +864,7 @@ export function ActiveShiftTimerPanel({
               >
                 {conflictLock ? <Lock size={15} /> : <Play size={15} />}
                 {conflictLock
-                  ? "Clock In (Blocked — Occupied)"
+                  ? "Clock In (Blocked: Occupied)"
                   : clockingIn
                   ? "Syncing WAT & GPS..."
                   : "Clock In (WAT)"}
@@ -881,7 +880,7 @@ export function ActiveShiftTimerPanel({
               <ShieldAlert size={20} className="shrink-0 mt-0.5" />
               <div className="space-y-1 min-w-0">
                 <p className="text-sm font-bold">
-                  Early Clock-Out Blocked — Full-Shift Credit Protected
+                  Early Clock-Out Blocked: Full-Shift Credit Protected
                 </p>
                 <p className="text-xs font-medium leading-relaxed">
                   You still have{" "}
@@ -908,7 +907,7 @@ export function ActiveShiftTimerPanel({
               value={earlyExitReason}
               onChange={(e) => setEarlyExitReason(e.target.value)}
               placeholder="If leaving early due to a client request or urgent issue, enter the exact reason for RN Supervisor review..."
-              className="w-full p-3 rounded-xl border border-[#FDE68A] bg-white text-xs sm:text-sm text-[#1E293B] outline-none"
+              className="w-full p-3 rounded-xl border border-[#FDE68A] bg-white text-xs sm:text-sm text-[#263044] outline-none"
             />
 
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -938,8 +937,8 @@ export function ActiveShiftTimerPanel({
       {/* Upcoming Visits List */}
       {shifts.length > 0 && (
         <div className="space-y-3">
-          <h4 className="text-sm font-bold text-[#1E293B]">
-            Assigned Visit Schedule (Nigeria Time — AM/PM WAT)
+          <h4 className="text-sm font-bold text-[#263044]">
+            Assigned Visit Schedule (Nigeria Time, AM/PM WAT)
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {shifts.slice(0, 4).map((s: any) => {
@@ -967,16 +966,16 @@ export function ActiveShiftTimerPanel({
                   className={cn(
                     "p-4 rounded-xl bg-white border flex flex-col gap-3 min-w-0 transition-colors cursor-pointer",
                     isSelected
-                      ? "border-[#0F4C5C] ring-1 ring-[#0F4C5C]/25"
-                      : "border-[#E2E8F0] hover:border-[#CBD5E1]"
+                      ? "border-[#212E61] ring-1 ring-[#212E61]/25"
+                      : "border-[#E6EAF0] hover:border-[#CBD5E1]"
                   )}
                 >
                   <div className="flex items-start justify-between gap-3 min-w-0">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-[#1E293B] truncate">
+                      <p className="text-sm font-bold text-[#263044] truncate">
                         {s.clientName || "Client Visit"}
                       </p>
-                      <p className="text-xs font-medium text-[#475569] mt-0.5 tabular-nums">
+                      <p className="text-xs font-medium text-[#667085] mt-0.5 tabular-nums">
                         {s.date || "Today"} ·{" "}
                         {formatWatScheduleRange(s.startTime || "08:00", s.endTime || "16:00")}
                       </p>
@@ -986,7 +985,7 @@ export function ActiveShiftTimerPanel({
                         </p>
                       )}
                       {(s.isEpisodicLiveIn || s.serviceTier === "TIER_5") && (
-                        <p className="text-xs font-semibold text-[#0F4C5C] mt-1 tabular-nums">
+                        <p className="text-xs font-semibold text-[#212E61] mt-1 tabular-nums">
                           24-Hr Live-In · Day {s.rotationDay || 1} of {s.rotationCycleDays || 7}
                         </p>
                       )}
@@ -1003,12 +1002,12 @@ export function ActiveShiftTimerPanel({
                           : s.status === "INCOMPLETE_DISCREPANCY"
                           ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
                           : s.status?.startsWith("COMPLETED")
-                          ? "bg-slate-100 text-[#475569] border-[#E2E8F0]"
+                          ? "bg-slate-100 text-[#667085] border-[#E6EAF0]"
                           : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
                       )}
                     >
                       {isCardOccupiedByOther
-                        ? "Occupied — Active Caregiver on Duty"
+                        ? "Occupied: Active Caregiver on Duty"
                         : s.status === "HANDOVER_PENDING"
                         ? "Handover Pending"
                         : s.status === "INCOMPLETE_DISCREPANCY"
@@ -1018,7 +1017,7 @@ export function ActiveShiftTimerPanel({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9]">
-                    <span className="text-xs font-medium text-[#475569]">
+                    <span className="text-xs font-medium text-[#667085]">
                       {isSelected ? "Selected in Shift Timer" : "Tap to view in Shift Timer"}
                     </span>
                     <Button
@@ -1237,7 +1236,7 @@ export function ShiftHandoverPanel({
     setPendingItems("");
     setSubmitting(false);
     setFeedback(
-      `Shift handover submitted at ${nowWat}. Client lock released for ${clientName} — the incoming caregiver can now clock in.`
+      `Shift handover submitted at ${nowWat}. Client lock released for ${clientName}. The incoming caregiver can now clock in.`
     );
     setTimeout(() => setFeedback(null), 7000);
   };
@@ -1296,22 +1295,22 @@ export function ShiftHandoverPanel({
   };
 
   return (
-    <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+    <section className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#0F4C5C]/10 text-[#0F4C5C] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#212E61]/10 text-[#212E61] flex items-center justify-center shrink-0">
             <ArrowRightLeft size={20} />
           </div>
           <div className="min-w-0">
-            <h3 className="text-lg font-bold text-[#1E293B] tracking-tight">
+            <h3 className="text-lg font-bold text-[#263044] tracking-tight">
               Shift Handover &amp; Continuity Log
             </h3>
-            <p className="text-xs sm:text-sm text-[#475569]">
+            <p className="text-xs sm:text-sm text-[#667085]">
               Structured outgoing summary &amp; incoming caregiver / RN acknowledgment anchored to WAT.
             </p>
           </div>
         </div>
-        <span className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] tabular-nums shrink-0">
+        <span className="px-3 py-1.5 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#263044] tabular-nums shrink-0">
           {handovers.filter((h) => h.status === "SUBMITTED").length} Pending Acknowledgment
         </span>
       </div>
@@ -1327,34 +1326,34 @@ export function ShiftHandoverPanel({
       {roleMode !== "COORDINATOR" ? (
       <form
         onSubmit={handleSubmitHandover}
-        className="p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4"
+        className="p-4 sm:p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-bold text-[#1E293B]">
-            Outgoing Shift Handover Submission — {clientName}
+          <p className="text-sm font-bold text-[#263044]">
+            Outgoing Shift Handover Submission: {clientName}
           </p>
-          <span className="text-xs font-semibold text-[#0F4C5C] inline-flex items-center gap-1">
+          <span className="text-xs font-semibold text-[#212E61] inline-flex items-center gap-1">
             <Lock size={13} /> Auto-locked with WAT timestamp &amp; identity
           </span>
         </div>
 
         {/* Auto-synced Completed vs Pending Activities Summary */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="p-3.5 rounded-xl bg-white border border-[#E2E8F0]">
+          <div className="p-3.5 rounded-xl bg-white border border-[#E6EAF0]">
             <p className="text-xs font-semibold text-[#065F46] mb-1.5">
               Completed This Cycle ({completedList.length})
             </p>
-            <p className="text-xs text-[#1E293B] leading-relaxed">
+            <p className="text-xs text-[#263044] leading-relaxed">
               {completedList.length > 0
                 ? completedList.join(" · ")
                 : "No activities logged yet in current cycle."}
             </p>
           </div>
-          <div className="p-3.5 rounded-xl bg-white border border-[#E2E8F0]">
+          <div className="p-3.5 rounded-xl bg-white border border-[#E6EAF0]">
             <p className="text-xs font-semibold text-[#92400E] mb-1.5">
               Pending for Next Shift ({pendingList.length})
             </p>
-            <p className="text-xs text-[#475569] leading-relaxed">
+            <p className="text-xs text-[#667085] leading-relaxed">
               {pendingList.length > 0
                 ? pendingList.join(" · ")
                 : "All 8 core activities completed."}
@@ -1364,7 +1363,7 @@ export function ShiftHandoverPanel({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#475569]">
+            <label className="block text-xs font-semibold text-[#667085]">
               Client Mood at Handover
             </label>
             <div className="flex gap-2">
@@ -1376,8 +1375,8 @@ export function ShiftHandoverPanel({
                   className={cn(
                     "flex-1 min-h-[44px] rounded-xl text-xs font-semibold border cursor-pointer",
                     clientMood === m
-                      ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                      : "bg-white text-[#475569] border-[#E2E8F0]"
+                      ? "bg-[#212E61] text-white border-[#212E61]"
+                      : "bg-white text-[#667085] border-[#E6EAF0]"
                   )}
                 >
                   {m}
@@ -1386,7 +1385,7 @@ export function ShiftHandoverPanel({
             </div>
           </div>
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#475569]">
+            <label className="block text-xs font-semibold text-[#667085]">
               Client Appetite at Handover
             </label>
             <div className="flex gap-2">
@@ -1398,8 +1397,8 @@ export function ShiftHandoverPanel({
                   className={cn(
                     "flex-1 min-h-[44px] rounded-xl text-xs font-semibold border cursor-pointer",
                     clientAppetite === a
-                      ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                      : "bg-white text-[#475569] border-[#E2E8F0]"
+                      ? "bg-[#212E61] text-white border-[#212E61]"
+                      : "bg-white text-[#667085] border-[#E6EAF0]"
                   )}
                 >
                   {a}
@@ -1413,7 +1412,7 @@ export function ShiftHandoverPanel({
           <div>
             <label
               htmlFor="handover-summary"
-              className="block text-xs font-semibold text-[#475569] mb-1.5"
+              className="block text-xs font-semibold text-[#667085] mb-1.5"
             >
               Handover Summary Notes
             </label>
@@ -1423,13 +1422,13 @@ export function ShiftHandoverPanel({
               value={summaryNotes}
               onChange={(e) => setSummaryNotes(e.target.value)}
               placeholder="Summarize client comfort, rest, meals, hydration, and any updates..."
-              className="w-full p-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+              className="w-full p-3 rounded-xl border border-[#E6EAF0] bg-white text-sm text-[#263044] outline-none focus:border-[#212E61]"
             />
           </div>
           <div>
             <label
               htmlFor="handover-pending"
-              className="block text-xs font-semibold text-[#475569] mb-1.5"
+              className="block text-xs font-semibold text-[#667085] mb-1.5"
             >
               Pending Items for Incoming Caregiver
             </label>
@@ -1439,19 +1438,19 @@ export function ShiftHandoverPanel({
               value={pendingItems}
               onChange={(e) => setPendingItems(e.target.value)}
               placeholder="e.g., Afternoon walk, medication reminder at 06:00 PM WAT, dinner prep..."
-              className="w-full p-3 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+              className="w-full p-3 rounded-xl border border-[#E6EAF0] bg-white text-sm text-[#263044] outline-none focus:border-[#212E61]"
             />
           </div>
         </div>
 
-        <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#E2E8F0] cursor-pointer">
+        <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-[#E6EAF0] cursor-pointer">
           <input
             type="checkbox"
             checked={isDay7RotationHandover}
             onChange={(e) => setIsDay7RotationHandover(e.target.checked)}
-            className="w-4 h-4 mt-0.5 accent-[#0F4C5C]"
+            className="w-4 h-4 mt-0.5 accent-[#212E61]"
           />
-          <span className="text-xs font-semibold text-[#1E293B]">
+          <span className="text-xs font-semibold text-[#263044]">
             Day-7 Caregiver Rotation Handover (Mandatory 7-day live-in relief swap for incoming HCA II / SCA caregiver)
           </span>
         </label>
@@ -1471,28 +1470,28 @@ export function ShiftHandoverPanel({
 
       {/* Handover Feed & Incoming Acknowledgment */}
       <div className="space-y-3">
-        <h4 className="text-sm font-bold text-[#1E293B]">
+        <h4 className="text-sm font-bold text-[#263044]">
           Recent Shift Handovers ({handovers.length})
         </h4>
         <div className="space-y-3">
           {handovers.slice(0, 5).map((ho) => (
             <div
               key={ho.id}
-              className="p-4 rounded-xl border border-[#E2E8F0] bg-white space-y-3"
+              className="p-4 rounded-xl border border-[#E6EAF0] bg-white space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-bold text-[#1E293B] break-words">
+                    <p className="text-sm font-bold text-[#263044] break-words">
                       {ho.clientName} · From {ho.outgoingCaregiverName}
                     </p>
                     {ho.isDay7RotationHandover && (
-                      <span className="px-2 py-0.5 rounded-md bg-[#E0F2FE] border border-[#BAE6FD] text-[#0F4C5C] text-xs font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-[#EEF6F6] border border-[#A3C7CF] text-[#212E61] text-xs font-semibold">
                         Day-7 Rotation Handover
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#475569] font-mono tabular-nums mt-0.5">
+                  <p className="text-xs text-[#667085] font-mono tabular-nums mt-0.5">
                     Submitted: {ho.submittedAtWat} · Mood: {ho.clientMood} · Appetite:{" "}
                     {ho.clientAppetite}
                   </p>
@@ -1511,12 +1510,12 @@ export function ShiftHandoverPanel({
                 </span>
               </div>
 
-              <p className="text-sm text-[#1E293B] leading-relaxed break-words">
+              <p className="text-sm text-[#263044] leading-relaxed break-words">
                 {ho.summaryNotes}
               </p>
 
-              <p className="text-xs text-[#475569] bg-[#F8FAFC] p-3 rounded-lg border border-[#E2E8F0] break-words">
-                <strong className="text-[#1E293B]">Next Shift Items:</strong>{" "}
+              <p className="text-xs text-[#667085] bg-[#F7F8FA] p-3 rounded-lg border border-[#E6EAF0] break-words">
+                <strong className="text-[#263044]">Next Shift Items:</strong>{" "}
                 {ho.pendingItemsForNextShift}
               </p>
 
@@ -1671,19 +1670,19 @@ export function ShiftOversightQueue({
   };
 
   return (
-    <section className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden">
-      <div className="p-4 sm:p-6 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+    <section className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+      <div className="p-4 sm:p-6 border-b border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#0F4C5C]/10 text-[#0F4C5C] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#212E61]/10 text-[#212E61] flex items-center justify-center shrink-0">
             <Clock size={20} />
           </div>
           <div className="min-w-0">
-            <h3 className="text-lg font-bold text-[#1E293B]">
+            <h3 className="text-lg font-bold text-[#263044]">
               {isCoordinator
                 ? "Live WAT Shift Monitor & Unlock Requests"
                 : "Live WAT Shift Timers, Discrepancies & Overtime Control"}
             </h3>
-            <p className="text-xs sm:text-sm text-[#475569]">
+            <p className="text-xs sm:text-sm text-[#667085]">
               {isCoordinator
                 ? "Track active visit timers and send Super Admin unlock requests when needed."
                 : "Enforce anti-shortchange early-exit rules and authorize or cap extra hours beyond scheduled shift windows."}
@@ -1701,7 +1700,7 @@ export function ShiftOversightQueue({
 
       <div className="p-4 sm:p-6 space-y-3">
         {monitoredShifts.length === 0 ? (
-          <div className="p-6 text-center rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm text-[#475569]">
+          <div className="p-6 text-center rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#667085]">
             No active visits, time discrepancies, or pending overtime reviews right now.
           </div>
         ) : (
@@ -1722,18 +1721,18 @@ export function ShiftOversightQueue({
                     ? "bg-[#FEF2F2] border-[#FECACA]"
                     : needsOvertimeDecision
                     ? "bg-[#FFFBEB] border-[#FDE68A]"
-                    : "bg-[#F8FAFC] border-[#E2E8F0]"
+                    : "bg-[#F7F8FA] border-[#E6EAF0]"
                 )}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#1E293B]">
+                    <p className="text-sm font-bold text-[#263044]">
                       {s.clientName || "Client Visit"} ·{" "}
-                      <span className="text-[#0F4C5C]">
+                      <span className="text-[#212E61]">
                         {s.caregiverName || "Assigned Caregiver"}
                       </span>
                     </p>
-                    <p className="text-xs text-[#475569] tabular-nums mt-0.5">
+                    <p className="text-xs text-[#667085] tabular-nums mt-0.5">
                       Schedule: {formatWatScheduleRange(s.startTime || "08:00", s.endTime || "16:00")} ·
                       Elapsed:{" "}
                       {s.status === "ONGOING"
@@ -1777,7 +1776,7 @@ export function ShiftOversightQueue({
                         }))
                       }
                       placeholder="Documented override reason (e.g., family request / verified emergency)..."
-                      className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                      className="flex-1 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs text-[#263044]"
                     />
                     <div className="flex flex-wrap gap-2 shrink-0">
                       <Button
@@ -1821,7 +1820,7 @@ export function ShiftOversightQueue({
                         }))
                       }
                       placeholder="Reason for Super Admin unlock request (if stuck)..."
-                      className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                      className="flex-1 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs text-[#263044]"
                     />
                     <Button
                       type="button"

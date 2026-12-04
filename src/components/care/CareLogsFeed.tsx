@@ -102,41 +102,41 @@ export default function CareLogsFeed({
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-sm font-medium text-[#475569] bg-white rounded-2xl border border-[#E2E8F0]">
+      <div className="p-8 text-center text-sm font-medium text-[#667085] bg-white rounded-2xl border border-[#E6EAF0]">
         Loading shift logs &amp; wellness readings...
       </div>
     );
   }
 
   return (
-    <section className="bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden">
-      <div className="p-4 sm:p-6 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+    <section className="bg-white rounded-2xl border border-[#E6EAF0] overflow-hidden">
+      <div className="p-4 sm:p-6 border-b border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#0F4C5C]/10 text-[#0F4C5C] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[#212E61]/10 text-[#212E61] flex items-center justify-center shrink-0">
             <Activity size={20} />
           </div>
           <div className="min-w-0">
-            <h3 className="text-lg font-bold text-[#1E293B] tracking-tight">
+            <h3 className="text-lg font-bold text-[#263044] tracking-tight">
               Shift Logs &amp; Wellness Readings Feed
             </h3>
-            <p className="text-xs sm:text-sm text-[#475569]">
+            <p className="text-xs sm:text-sm text-[#667085]">
               {effectiveRole === "COORDINATOR"
                 ? "Read-only branch submission timestamps and activity summary"
                 : "Live caregiver wellness entries, daily activity counts, and RN notes"}
             </p>
           </div>
         </div>
-        <span className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold tabular-nums shrink-0">
+        <span className="px-3 py-1.5 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold tabular-nums shrink-0">
           {logs.length} Entries
         </span>
       </div>
 
       {logs.length === 0 ? (
-        <div className="p-10 text-center text-sm text-[#475569]">
+        <div className="p-10 text-center text-sm text-[#667085]">
           No shift wellness readings or activity logs have been submitted yet.
         </div>
       ) : (
-        <div className="divide-y divide-[#E2E8F0]">
+        <div className="divide-y divide-[#E6EAF0]">
           {logs.slice(0, maxItems).map((log) => {
             const vitals = log.vitals || {};
             const hasOutOfRange =
@@ -160,16 +160,16 @@ export default function CareLogsFeed({
               >
                 <div className="space-y-2.5 flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-base font-bold text-[#1E293B]">
+                    <span className="text-base font-bold text-[#263044]">
                       {log.clientName || "Client Visit"}
                     </span>
-                    <span className="text-xs text-[#475569]" aria-hidden="true">
+                    <span className="text-xs text-[#667085]" aria-hidden="true">
                       ·
                     </span>
-                    <span className="text-sm font-semibold text-[#0F4C5C]">
+                    <span className="text-sm font-semibold text-[#212E61]">
                       {log.caregiverName || "Caregiver"}
                     </span>
-                    <span className="text-xs font-medium text-[#475569] tabular-nums">
+                    <span className="text-xs font-medium text-[#667085] tabular-nums">
                       {timeStr}
                     </span>
                     {(hasOutOfRange || log.flaggedToRn) && (
@@ -187,22 +187,22 @@ export default function CareLogsFeed({
                   {/* Wellness readings */}
                   <div className="flex flex-wrap gap-2 text-xs tabular-nums">
                     {vitals.temp != null && (
-                      <span className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-medium text-[#1E293B]">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] font-medium text-[#263044]">
                         Temp: <strong>{vitals.temp} °C</strong>
                       </span>
                     )}
                     {vitals.hr != null && (
-                      <span className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-medium text-[#1E293B]">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] font-medium text-[#263044]">
                         HR: <strong>{vitals.hr} bpm</strong>
                       </span>
                     )}
                     {vitals.glucose != null && (
-                      <span className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-medium text-[#1E293B]">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] font-medium text-[#263044]">
                         Glucose: <strong>{vitals.glucose} mg/dL</strong>
                       </span>
                     )}
                     {(vitals.sys != null || vitals.dia != null) && (
-                      <span className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-medium text-[#1E293B]">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] font-medium text-[#263044]">
                         BP:{" "}
                         <strong>
                           {vitals.sys ?? "--"}/{vitals.dia ?? "--"} mmHg
@@ -210,12 +210,12 @@ export default function CareLogsFeed({
                       </span>
                     )}
                     {vitals.o2 != null && (
-                      <span className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-medium text-[#1E293B]">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] font-medium text-[#263044]">
                         SpO2: <strong>{vitals.o2}%</strong>
                       </span>
                     )}
                     {log.mood && (
-                      <span className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] font-medium text-[#0F4C5C]">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] font-medium text-[#212E61]">
                         Mood: {log.mood} · Appetite: {log.appetite || "Good"}
                       </span>
                     )}
@@ -229,8 +229,8 @@ export default function CareLogsFeed({
 
                   {Array.isArray(log.activities) &&
                     log.activities.length > 0 && (
-                      <p className="text-xs sm:text-sm text-[#475569] break-words">
-                        <span className="font-semibold text-[#1E293B]">
+                      <p className="text-xs sm:text-sm text-[#667085] break-words">
+                        <span className="font-semibold text-[#263044]">
                           Activities:
                         </span>{" "}
                         {log.activities.join(", ")}
@@ -238,29 +238,29 @@ export default function CareLogsFeed({
                     )}
 
                   {log.notes && (
-                    <p className="text-sm text-[#475569] bg-[#F8FAFC] px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] break-words">
+                    <p className="text-sm text-[#667085] bg-[#F7F8FA] px-3.5 py-2.5 rounded-xl border border-[#E6EAF0] break-words">
                       "{log.notes}"
                     </p>
                   )}
 
                   {log.rnNote && (
-                    <p className="text-xs sm:text-sm text-[#0F4C5C] bg-[#0F4C5C]/5 px-3.5 py-2 rounded-xl border border-[#0F4C5C]/20 font-medium break-words">
+                    <p className="text-xs sm:text-sm text-[#212E61] bg-[#212E61]/5 px-3.5 py-2 rounded-xl border border-[#212E61]/20 font-medium break-words">
                       <strong>RN Note:</strong> {log.rnNote}
                     </p>
                   )}
 
                   {log.proofPhotoUrl && (
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
                       <img
                         src={log.proofPhotoUrl}
                         alt={`${log.activityKey || "Activity"} live camera proof`}
-                        className="w-full sm:w-36 h-24 object-cover rounded-lg border border-[#E2E8F0] shrink-0"
+                        className="w-full sm:w-36 h-24 object-cover rounded-lg border border-[#E6EAF0] shrink-0"
                       />
                       <div className="min-w-0 space-y-1">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] text-xs font-semibold">
                           <Camera size={12} /> Live Camera Proof
                         </span>
-                        <p className="text-xs font-semibold text-[#1E293B]">
+                        <p className="text-xs font-semibold text-[#263044]">
                           {log.activityKey || "Daily Care Activity"} ·{" "}
                           <span className="font-mono tabular-nums">
                             {log.capturedAtWat || timeStr}
@@ -282,7 +282,7 @@ export default function CareLogsFeed({
                           }))
                         }
                         placeholder="Add RN review note (optional)..."
-                        className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-xs text-[#1E293B]"
+                        className="flex-1 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs text-[#263044]"
                       />
                       <Button
                         type="button"

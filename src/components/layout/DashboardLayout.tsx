@@ -124,33 +124,42 @@ export default function DashboardLayout({
 
   if (!displayUser) return null;
 
-  const activeNavItem =
-    menuItems.find((m: any) => m.path === location.pathname) || menuItems[0];
+  const fullNameText =
+    displayUser.full_name || displayUser.fullName || "Team Member";
   const initials =
-    displayUser.full_name
+    fullNameText
       ?.split(" ")
       .map((n: string) => n[0])
-      .join("") ||
-    displayUser.fullName
-      ?.split(" ")
-      .map((n: string) => n[0])
-      .join("") ||
-    "V";
+      .join("") || "V";
+
+  const greetingSubject = isSuper
+    ? "Administrator"
+    : displayUser.role === "ADMIN"
+    ? "Coordinator"
+    : fullNameText.split(" ")[0] || "Team Member";
+
+  const shortBadgeLabel = isSuper
+    ? "Admin"
+    : displayUser.role === "ADMIN"
+    ? "Coordinator"
+    : displayUser.role === "RN"
+    ? "RN"
+    : fullNameText.split(" ")[0] || "Portal";
 
   return (
-    <div className="flex h-screen bg-[#F8FAFC] text-[#1E293B] overflow-hidden font-sans">
+    <div className="flex h-screen bg-[#F7F8FA] text-[#263044] overflow-hidden font-sans">
       {/* Mobile Sidebar Backdrop */}
       {isMobileSidebarOpen && (
         <div
           onClick={() => setIsMobileSidebarOpen(false)}
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 md:hidden"
+          className="fixed inset-0 bg-[#212E61]/50 backdrop-blur-xs z-40 md:hidden"
         />
       )}
 
-      {/* Responsive Navigation Rail / Sidebar (Mobile drawer | Tablet 88px rail | Desktop 256px sidebar) */}
+      {/* Responsive Navigation Rail / Sidebar (Mobile drawer | Tablet 80px rail | Desktop 256px sidebar) */}
       <aside
         className={cn(
-          "fixed md:static inset-y-0 left-0 bg-[#0F4C5C] text-white flex flex-col shrink-0 transition-all duration-200 z-50 border-r border-[#0B3945]",
+          "fixed md:static inset-y-0 left-0 bg-[#212E61] text-white flex flex-col shrink-0 transition-all duration-200 z-50 border-r border-white/10",
           isMobileSidebarOpen
             ? "w-64 translate-x-0"
             : "-translate-x-full md:translate-x-0",
@@ -158,7 +167,7 @@ export default function DashboardLayout({
         )}
       >
         <div className="h-16 px-4 border-b border-white/15 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+          <Link to="/" className="flex items-center gap-2.5 min-w-0">
             <Logo size="sm" inverted />
             <div
               className={cn(
@@ -166,25 +175,25 @@ export default function DashboardLayout({
                 isSidebarExpanded ? "flex md:hidden lg:flex" : "hidden"
               )}
             >
-              <span className="text-sm font-bold tracking-tight text-white truncate">
-                VACS Staff
+              <span className="text-xs font-extrabold tracking-tight uppercase text-white truncate">
+                Visiting Angels<sup className="text-[0.6em] ml-0.5">&reg;</sup>
               </span>
-              <span className="text-xs text-teal-100 truncate">
-                Home Care Operations
+              <span className="text-[11px] font-semibold text-[#CEA663] truncate">
+                Caregivers Solutions
               </span>
             </div>
-          </div>
+          </Link>
 
           <button
             type="button"
             onClick={() => setIsSidebarExpanded(!isSidebarExpanded)}
             aria-label={isSidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
-            className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-lg text-teal-100 hover:bg-white/10 hover:text-white cursor-pointer shrink-0"
+            className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg text-[#A3C7CF] hover:bg-white/10 hover:text-white cursor-pointer shrink-0"
           >
             {isSidebarExpanded ? (
-              <ChevronLeft size={18} />
+              <ChevronLeft size={17} />
             ) : (
-              <ChevronRight size={18} />
+              <ChevronRight size={17} />
             )}
           </button>
 
@@ -192,7 +201,7 @@ export default function DashboardLayout({
             type="button"
             onClick={() => setIsMobileSidebarOpen(false)}
             aria-label="Close navigation menu"
-            className="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-teal-100 hover:bg-white/10"
+            className="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[#A3C7CF] hover:bg-white/10"
           >
             <X size={20} />
           </button>
@@ -213,8 +222,8 @@ export default function DashboardLayout({
                     ? "md:justify-center lg:justify-start"
                     : "md:justify-center",
                   isActive
-                    ? "bg-white text-[#0F4C5C] font-semibold shadow-sm"
-                    : "text-teal-50 hover:text-white hover:bg-white/10"
+                    ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
+                    : "text-[#E6EAF0]/90 hover:text-white hover:bg-white/10"
                 )}
               >
                 <item.icon size={18} className="shrink-0" />
@@ -234,7 +243,7 @@ export default function DashboardLayout({
         <div className="p-3 border-t border-white/15 shrink-0">
           <div className="bg-white/10 rounded-xl p-3 border border-white/10">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-white text-[#0F4C5C] flex items-center justify-center text-xs font-bold shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#CEA663] text-[#212E61] flex items-center justify-center text-xs font-bold shrink-0">
                 {initials.slice(0, 2)}
               </div>
               <div
@@ -244,9 +253,9 @@ export default function DashboardLayout({
                 )}
               >
                 <p className="text-sm font-semibold text-white truncate">
-                  {displayUser.full_name || displayUser.fullName}
+                  {fullNameText}
                 </p>
-                <p className="text-xs text-teal-100 truncate">
+                <p className="text-xs text-[#A3C7CF] truncate">
                   {isSuper
                     ? "Super Admin"
                     : displayUser.role?.replace("_", " ")}
@@ -257,12 +266,12 @@ export default function DashboardLayout({
               type="button"
               onClick={() => onLogout()}
               className={cn(
-                "w-full mt-3 min-h-[40px] px-2.5 rounded-lg text-xs font-semibold text-teal-50 hover:text-white hover:bg-white/10 flex items-center gap-2 transition-colors cursor-pointer",
+                "w-full mt-3 min-h-[40px] px-2.5 rounded-lg text-xs font-semibold text-[#E6EAF0] hover:text-white hover:bg-white/10 flex items-center gap-2 transition-colors cursor-pointer",
                 isSidebarExpanded
                   ? "justify-start md:justify-center lg:justify-start"
                   : "justify-center"
               )}
-              title="Sign Out"
+              title="Logout"
             >
               <LogOut size={15} className="shrink-0" />
               <span
@@ -270,7 +279,7 @@ export default function DashboardLayout({
                   isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
                 )}
               >
-                Sign Out
+                Logout
               </span>
             </button>
           </div>
@@ -279,24 +288,24 @@ export default function DashboardLayout({
 
       {/* Main Content Workspace */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-        {/* Top Bar Contract: Compact single row */}
-        <header className="h-16 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-3 px-4 md:px-6 shrink-0 z-20">
+        {/* Top Bar Contract: Compact single row matching Dashboard Reference */}
+        <header className="h-16 bg-white border-b border-[#E6EAF0] flex items-center justify-between gap-3 px-4 md:px-6 shrink-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(true)}
-              className="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-[#1E293B] hover:bg-slate-100 shrink-0"
+              className="md:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-[#212E61] hover:bg-[#F7F8FA] shrink-0"
               aria-label="Open navigation menu"
             >
               <Menu size={20} />
             </button>
-            <h1 className="text-lg sm:text-xl font-bold text-[#1E293B] tracking-tight truncate min-w-0">
-              {activeNavItem?.label || "Overview"}
+            <h1 className="text-base sm:text-lg font-bold text-[#212E61] tracking-tight truncate min-w-0">
+              Welcome back, {greetingSubject}!
             </h1>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden sm:block">
+            <div className="hidden md:block">
               <WatLiveClockBadge compact />
             </div>
 
@@ -309,7 +318,7 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={() => setIsNotifOpen(true)}
-              className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-[#1E293B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+              className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-[#212E61] bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl hover:bg-[#EEF6F6] transition-colors cursor-pointer"
               aria-label="Open notifications"
             >
               <Bell size={18} />
@@ -319,6 +328,15 @@ export default function DashboardLayout({
                 </span>
               )}
             </button>
+
+            <div className="hidden sm:flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+              <div className="w-7 h-7 rounded-full bg-[#212E61] text-[#CEA663] flex items-center justify-center text-xs font-bold shrink-0">
+                {initials.slice(0, 2)}
+              </div>
+              <span className="text-xs font-bold text-[#212E61]">
+                {shortBadgeLabel}
+              </span>
+            </div>
 
             {/* STRICT VISIBILITY RULE: Emergency Broadcast button ONLY visible to Super Admin in Super Admin view */}
             {isSuper && isViewingSuperAdminRoute && (
@@ -372,7 +390,7 @@ export default function DashboardLayout({
         {/* Mobile Bottom Navigation - Compact Thumb Friendly Bar (12px labels, >=44px targets) */}
         <nav
           aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-[#E2E8F0] grid grid-cols-5 items-center px-1 z-40 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+          className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-[#E6EAF0] grid grid-cols-5 items-center px-1 z-40 shadow-[0_-4px_16px_rgba(33,46,97,0.06)]"
         >
           {menuItems.slice(0, 4).map((item: any) => {
             const isActive = location.pathname === item.path;
@@ -382,7 +400,7 @@ export default function DashboardLayout({
                 to={item.path}
                 className={cn(
                   "flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl transition-colors min-w-0",
-                  isActive ? "text-[#0F4C5C] font-semibold" : "text-[#475569]"
+                  isActive ? "text-[#212E61] font-bold" : "text-[#667085]"
                 )}
               >
                 <item.icon size={18} />
@@ -395,7 +413,7 @@ export default function DashboardLayout({
           <button
             type="button"
             onClick={() => setIsMobileSidebarOpen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[#475569] cursor-pointer"
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 rounded-xl text-[#667085] cursor-pointer"
           >
             <Menu size={18} />
             <span className="text-[12px] leading-tight">More</span>
@@ -424,21 +442,21 @@ export default function DashboardLayout({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setIsNotifOpen(false)}
-                className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-[100]"
+                className="fixed inset-0 bg-[#212E61]/40 backdrop-blur-xs z-[100]"
               />
               <motion.div
                 initial={{ x: "100%" }}
                 animate={{ x: 0 }}
                 exit={{ x: "100%" }}
                 transition={{ type: "spring", damping: 28, stiffness: 260 }}
-                className="fixed right-0 top-0 bottom-0 w-full max-w-sm bg-white shadow-2xl z-[101] flex flex-col border-l border-[#E2E8F0]"
+                className="fixed right-0 top-0 bottom-0 w-full max-w-sm bg-white shadow-2xl z-[101] flex flex-col border-l border-[#E6EAF0]"
               >
-                <div className="p-5 bg-[#0F4C5C] text-white flex items-center justify-between gap-3">
+                <div className="p-5 bg-[#212E61] text-white flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-lg font-bold tracking-tight">
                       Care Notifications
                     </h3>
-                    <p className="text-xs text-teal-100 mt-0.5">
+                    <p className="text-xs text-[#A3C7CF] mt-0.5">
                       Live care updates and alerts
                     </p>
                   </div>
@@ -452,16 +470,16 @@ export default function DashboardLayout({
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F8FAFC]">
-                  <div className="p-4 bg-white rounded-xl border border-[#E2E8F0]">
-                    <div className="flex items-center gap-2 mb-1.5 text-[#0F4C5C]">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F7F8FA]">
+                  <div className="p-4 bg-white rounded-xl border border-[#E6EAF0]">
+                    <div className="flex items-center gap-2 mb-1.5 text-[#212E61]">
                       <ShieldAlert size={16} />
                       <span className="text-xs font-semibold">
                         Care Quality Standard
                       </span>
                     </div>
-                    <p className="text-sm text-[#475569] leading-relaxed">
-                      Confirm hand hygiene and review the client’s Daily Care Routine before beginning each visit.
+                    <p className="text-sm text-[#667085] leading-relaxed">
+                      Confirm hand hygiene and review the client&apos;s Daily Care Routine before beginning each visit.
                     </p>
                   </div>
 
@@ -471,27 +489,27 @@ export default function DashboardLayout({
                       className={cn(
                         "p-4 bg-white rounded-xl border transition-colors",
                         n.read
-                          ? "border-[#E2E8F0] opacity-80"
-                          : "border-[#0F4C5C]/40"
+                          ? "border-[#E6EAF0] opacity-80"
+                          : "border-[#212E61]/40"
                       )}
                     >
                       <div className="flex gap-3 min-w-0">
-                        <div className="shrink-0 w-9 h-9 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F4C5C]">
+                        <div className="shrink-0 w-9 h-9 rounded-xl bg-[#EEF6F6] border border-[#E6EAF0] flex items-center justify-center text-[#212E61]">
                           <Info size={16} />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-xs font-semibold text-[#475569] truncate">
+                            <span className="text-xs font-semibold text-[#667085] truncate">
                               {n.type || "Update"}
                             </span>
-                            <span className="text-xs text-[#475569] tabular-nums shrink-0">
+                            <span className="text-xs text-[#667085] tabular-nums shrink-0">
                               {n.time || "Now"}
                             </span>
                           </div>
-                          <h4 className="text-sm font-bold text-[#1E293B] break-words mb-1">
+                          <h4 className="text-sm font-bold text-[#212E61] break-words mb-1">
                             {n.title}
                           </h4>
-                          <p className="text-sm text-[#475569] leading-relaxed break-words">
+                          <p className="text-sm text-[#667085] leading-relaxed break-words">
                             {n.text}
                           </p>
                         </div>

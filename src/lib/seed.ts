@@ -1,119 +1,254 @@
-import { db } from './firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { db } from "./firebase";
+import { doc, setDoc } from "firebase/firestore";
+import { DEFAULT_RATE_CARD } from "./vacsTypes";
 
 export async function seedDatabase() {
   try {
-    // 1. Seed CMS Pages cleanly (preserving schema expected by public & admin CMS pages)
-    await setDoc(doc(db, "cms", "branding"), {
-      name: "Visiting Angels Caregivers Solutions",
-      tagline: "Safe. Dignified. Accountable Home Care.",
-      primaryColor: "#0B1D45",
-      secondaryColor: "#C5A069"
-    }, { merge: true });
+    // 1. Seed CMS Pages cleanly using canonical VACS Owerri HQ details and plain language
+    await setDoc(
+      doc(db, "cms", "branding"),
+      {
+        name: "Visiting Angels Caregivers Solutions",
+        tagline: "Warm, nurse supervised home care for families across Nigeria.",
+        primaryColor: "#212E61",
+        secondaryColor: "#CEA663",
+      },
+      { merge: true }
+    );
 
-    await setDoc(doc(db, "cms", "landing"), {
-      hero_title: "Dignified Clinical Home Care",
-      hero_subtitle: "Professional home care supervised by Registered Nurses, with verified caregivers and live family updates."
-    }, { merge: true });
+    await setDoc(
+      doc(db, "cms", "landing"),
+      {
+        heroBadge: "Nurse Supervised Home Care",
+        heroTitle: "",
+        heroDescription:
+          "VACS provides warm, nurse supervised home care across Nigeria. Stay safe and comfortable at home with trusted daily support.",
+      },
+      { merge: true }
+    );
 
-    await setDoc(doc(db, "cms", "about"), {
-      title: "About Visiting Angels Caregivers Solutions",
-      hero_title: "About Visiting Angels Caregivers Solutions",
-      tagline: "Raising the Standard of Non-Medical & Nurse-Supervised Home Care",
-      hero_subtitle: "Raising the Standard of Non-Medical & Nurse-Supervised Home Care",
-      description: "VACS connects families with trained, background-verified caregivers supervised by experienced Registered Nurses across our branches.",
-      missionText: "VACS connects families with trained, background-verified caregivers supervised by experienced Registered Nurses across our branches.",
-      mission_statement: "To keep every loved one safe, respected, and cared for at home.",
-      vision_statement: "A trusted care network in every neighborhood."
-    }, { merge: true });
+    await setDoc(
+      doc(db, "cms", "about"),
+      {
+        title: "Warm, Trusted Home Care Across Nigeria",
+        hero_title: "Warm, Trusted Home Care Across Nigeria",
+        tagline: "The VACS Standard",
+        hero_subtitle: "The VACS Standard",
+        description:
+          "Trained caregivers and Registered Nurses work together to keep your loved ones safe at home.",
+        missionText:
+          "Give every family peace of mind through kind, nurse supervised care at home.",
+        mission_statement:
+          "Give every family peace of mind through kind, nurse supervised care at home.",
+        integrityText:
+          "Every visit update and wellness reading is time-stamped and checked by a Registered Nurse.",
+      },
+      { merge: true }
+    );
 
-    await setDoc(doc(db, "cms", "services"), {
-      items: [
-        {
-          id: "svc-companion",
-          title: "Elderly Companion Care",
-          category: "Daily Support",
-          description: "Warm daily companionship, meal preparation, light housekeeping, and safe mobility support.",
-          price: "₦180,000 / mo",
-          features: ["Bathing & Grooming", "Meal Preparation", "Mobility Support", "Daily Family Updates"]
-        },
-        {
-          id: "svc-rn-oversight",
-          title: "Nurse-Supervised Recovery",
-          category: "Clinical Oversight",
-          description: "Dedicated caregiver visits guided by a Registered Nurse with daily health metric checks.",
-          price: "₦280,000 / mo",
-          features: ["RN Care Plan", "Vital Signs Tracking", "Medication Reminders", "Priority Escalation"]
-        },
-        {
-          id: "svc-memory",
-          title: "Dementia & Memory Care",
-          category: "Specialized",
-          description: "Structured routines and calm personal support for clients experiencing memory loss.",
-          price: "₦320,000 / mo",
-          features: ["Trained Specialists", "Routine Continuity", "Safety Monitoring", "25% Hospital Standby"]
-        }
-      ]
-    }, { merge: true });
+    const servicesList = [
+      {
+        id: "svc-companion",
+        title: "Senior Companion Care",
+        category: "Daily Support",
+        desc: "Warm daily help with meals, friendly conversation, errands, and safe walks at home.",
+        description:
+          "Warm daily help with meals, friendly conversation, errands, and safe walks at home.",
+        icon: "Users",
+        price: "₦100,000 / mo",
+        features: [
+          "Meal Prep & Reheating",
+          "Medication Reminders",
+          "Guided Walks",
+          "Light Housekeeping",
+        ],
+        status: true,
+      },
+      {
+        id: "svc-comfort",
+        title: "Home Return & Comfort Care",
+        category: "Nurse Oversight",
+        desc: "Helpful daily support after a hospital stay or sudden weakness at home.",
+        description:
+          "Helpful daily support after a hospital stay or sudden weakness at home.",
+        icon: "Zap",
+        price: "₦140,000 / mo",
+        features: [
+          "Safe Standing & Walking",
+          "Daily Wellness Checks",
+          "Bathing & Dressing",
+          "Nurse Check In Summary",
+        ],
+        status: true,
+      },
+      {
+        id: "svc-wellness",
+        title: "Daily Wellness Checks",
+        category: "Daily Tracking",
+        desc: "Regular home checks for temperature, pulse, blood pressure, and blood sugar.",
+        description:
+          "Regular home checks for temperature, pulse, blood pressure, and blood sugar.",
+        icon: "Activity",
+        price: "₦185,000 / mo",
+        features: [
+          "Blood Sugar Tracking",
+          "BP & Pulse Checks",
+          "Appetite & Mood Notes",
+          "Hospital Escalation",
+        ],
+        status: true,
+      },
+      {
+        id: "svc-memory",
+        title: "Memory & Routine Support",
+        category: "Personal Care",
+        desc: "Calm, gentle caregivers who guide daily routines and give family members rest.",
+        description:
+          "Calm, gentle caregivers who guide daily routines and give family members rest.",
+        icon: "Shield",
+        price: "₦240,000 / mo",
+        features: [
+          "Home Safety Checks",
+          "Gentle Mind Activities",
+          "Family Relief Support",
+          "7-Day Caregiver Rotation",
+        ],
+        status: true,
+      },
+    ];
 
-    await setDoc(doc(db, "cms", "plans"), {
-      items: [
-        {
-          id: "plan-essential",
-          name: "Essential Care",
-          badge: "Day Support",
-          price: "180000",
-          description: "Daytime non-medical care support with live visit tracking.",
-          features: ["8 Hours Daily Visit", "Verified Caregiver", "Digital Care Log", "RN Monthly Review"]
-        },
-        {
-          id: "plan-premier",
-          name: "Premier Clinical Shield",
-          badge: "Most Popular",
-          price: "280000",
-          description: "Full daily home care with continuous RN supervision and hospital standby protection.",
-          features: ["Dedicated Caregiver", "Weekly RN Review", "25% Hospital Standby Rate", "Live Vital Updates"]
-        },
-        {
-          id: "plan-247",
-          name: "24/7 Live-In Protection",
-          badge: "Full Coverage",
-          price: "420000",
-          description: "Round-the-clock care coverage with two alternating certified specialists.",
-          features: ["24/7 Continuous Coverage", "Dual Caregiver Team", "Priority Nurse Dispatch", "Family Ledger Access"]
-        }
-      ]
-    }, { merge: true });
+    await setDoc(
+      doc(db, "cms", "services"),
+      {
+        list: servicesList,
+        items: servicesList,
+      },
+      { merge: true }
+    );
 
-    await setDoc(doc(db, "cms", "faq"), {
-      items: [
-        {
-          question: "How are VACS caregivers verified?",
-          answer: "Every caregiver completes identity verification, guarantor checks, academy training, and care kit verification before client assignment."
-        },
-        {
-          question: "What is the Hospital Standby Rate?",
-          answer: "If a client is admitted to the hospital, families can activate Hospital Standby to drop ongoing billing to 25% while keeping their assigned caregiver reserved."
-        },
-        {
-          question: "How do families monitor daily visits?",
-          answer: "Families log into the Client Portal to view caregiver check-ins, health vitals, completed activities, and invoices in real time."
-        }
-      ]
-    }, { merge: true });
+    const plansList = [
+      {
+        id: "plan-tier1",
+        name: "Tier 1: Companionship & Errands",
+        badge: "HCA I",
+        price: "₦100,000",
+        period: "per month base",
+        desc: "Friendly visits, fresh meals, errands, and daily household check-ins.",
+        description: "Friendly visits, fresh meals, errands, and daily household check-ins.",
+        features: [
+          "Verified Caregiver",
+          "Meal & Med Reminders",
+          "Digital Care Log",
+          "Weekly Nurse Review",
+        ],
+        popular: false,
+        status: true,
+      },
+      {
+        id: "plan-tier2",
+        name: "Tier 2: Assisted Daily Living",
+        badge: "Most Chosen",
+        price: "₦140,000",
+        period: "per month base",
+        desc: "Daytime hands-on support for bathing, safe walking, and daily wellness logs.",
+        description:
+          "Daytime hands-on support for bathing, safe walking, and daily wellness logs.",
+        features: [
+          "Safe Mobility Help",
+          "Daily Temp, BP & SpO2 Logs",
+          "RN Nurse Review",
+          "Structured Shift Handovers",
+        ],
+        popular: true,
+        status: true,
+      },
+      {
+        id: "plan-tier5",
+        name: "Tier 5: On Call Crisis Care",
+        badge: "Live-In Standby",
+        price: "₦25,000",
+        period: "per month standby + ₦10,500/day active care",
+        desc: "Stay independent with fast 2 to 4 hour caregiver arrival when needed.",
+        description:
+          "Stay independent with fast 2 to 4 hour caregiver arrival when needed.",
+        features: [
+          "2 to 4 Hour Dispatch",
+          "7-Day Caregiver Rotation",
+          "₦31.5k 3-Day / ₦70k Week / ₦140k 14-Day",
+          "Preferred Hospital Escalation",
+        ],
+        popular: false,
+        status: true,
+      },
+    ];
 
-    await setDoc(doc(db, "cms", "contact"), {
-      phone: "+234 800 VACS CARE",
-      email: "ops@vacscare.com",
-      address: "Owerri & Lagos Regional Hubs, Nigeria",
-      emergency: "+234 900 EMERGENCY"
-    }, { merge: true });
+    await setDoc(
+      doc(db, "cms", "plans"),
+      {
+        list: plansList,
+        items: plansList,
+      },
+      { merge: true }
+    );
+
+    const faqList = [
+      {
+        question: "What is VACS and how does home care work?",
+        answer:
+          "Visiting Angels Caregivers Solutions (VACS) pairs trained non-medical caregivers with Registered Nurse supervision. Families receive daily activity notes, wellness readings, and quick escalation when needed.",
+        category: "Care",
+        sort_order: 1,
+      },
+      {
+        question: "What care plans and rates does VACS offer in Nigeria?",
+        answer:
+          "VACS offers regular monthly home care across Tiers 1 to 4 (₦100,000 to ₦240,000 per month base rates), plus Tier 5 On Call Crisis Care (₦25,000 monthly standby retainer and ₦10,500 per day active 24-hour live-in care).",
+        category: "Billing",
+        sort_order: 2,
+      },
+      {
+        question: "Do you give injections, IV drips, or hospital treatments?",
+        answer:
+          "No. VACS is strictly a non-medical home care service. Caregivers assist with bathing, meals, mobility, medication reminders, laundry, cleaning, and wellness readings. Urgent medical issues go straight to your Personal Nurse or Preferred Hospital.",
+        category: "General",
+        sort_order: 3,
+      },
+      {
+        question: "How do you screen caregivers and handle 24-hour live-in rotation?",
+        answer:
+          "Every caregiver passes Nigerian identity verification (NIN, masked BVN, school credentials, bank account, and 2 verified guarantors) plus a Care Kit check. For 24-hour live-in care, VACS enforces a 7-day caregiver rotation.",
+        category: "Standard",
+        sort_order: 4,
+      },
+    ];
+
+    await setDoc(
+      doc(db, "cms", "faq"),
+      {
+        list: faqList,
+        items: faqList,
+      },
+      { merge: true }
+    );
+
+    await setDoc(
+      doc(db, "cms", "contact"),
+      {
+        phone: "+234 806 214 6613",
+        email: "info@visitingangels.com.ng",
+        address: "Owerri, Imo State, Nigeria",
+        emergency: "+234 806 214 6613",
+      },
+      { merge: true }
+    );
+
+    await setDoc(doc(db, "cms", "rate_card"), DEFAULT_RATE_CARD, { merge: true });
 
     // 2. Seed Clients Collection (idempotent)
     const clients = [
-      { id: "VAC-CL-101", fullName: "Chief Olumide", tier: "Tier 4 (Palliative)", status: "HOSPITALIZED", health: 15, branchId: "owerri" },
-      { id: "VAC-CL-112", fullName: "Mrs. Adebayo", tier: "Tier 3 (Cognitive)", status: "ACTIVE", health: 85, branchId: "owerri" },
-      { id: "VAC-CL-205", fullName: "Dr. Ibrahim", tier: "Tier 2 (Physical)", status: "ACTIVE", health: 92, branchId: "lagos" }
+      { id: "VAC-CL-101", fullName: "Chief Olumide", tier: "Tier 4 (24/7 Live-In)", status: "HOSPITALIZED", health: 15, branchId: "owerri" },
+      { id: "VAC-CL-112", fullName: "Mrs. Adebayo", tier: "Tier 3 (Intensive Care)", status: "ACTIVE", health: 85, branchId: "owerri" },
+      { id: "VAC-CL-205", fullName: "Dr. Ibrahim", tier: "Tier 2 (Assisted Living)", status: "ACTIVE", health: 92, branchId: "owerri" },
     ];
 
     for (const c of clients) {
@@ -125,21 +260,31 @@ export async function seedDatabase() {
       {
         id: "rule-1-timeliness",
         title: "Care Principle 1: Visit Timeliness & Check-In",
-        description: "Accurate arrival windows, GPS verification, and notifying families before visit changes.",
+        description: "Accurate arrival windows, location check-in, and notifying families before visit changes.",
         isPublished: true,
         passingScore: 80,
         questions: [
           {
             question: "What is the required first step when arriving at a client's home?",
-            options: ["Wait until the visit ends", "Start the visit with Location Check in the Caregiver Portal", "Text from personal social media", "Ask the client to pay cash"],
-            correct: 1
+            options: [
+              "Wait until the visit ends",
+              "Start the visit with Location Check in the Caregiver Portal",
+              "Text from personal social media",
+              "Ask the client to pay cash",
+            ],
+            correct: 1,
           },
           {
             question: "Why does VACS record exact visit check-in times?",
-            options: ["To keep families informed and confirm reliable care", "Only for marketing", "To replace nurse reviews", "It is optional"],
-            correct: 0
-          }
-        ]
+            options: [
+              "To keep families informed and confirm reliable care",
+              "Only for marketing",
+              "To replace nurse reviews",
+              "It is optional",
+            ],
+            correct: 0,
+          },
+        ],
       },
       {
         id: "rule-2-geofence",
@@ -149,16 +294,26 @@ export async function seedDatabase() {
         passingScore: 80,
         questions: [
           {
-            question: "What must be verified before starting specialized care visits?",
-            options: ["Your Care Kit photo approval", "Your personal vacation calendar", "A paper receipt", "Nothing is required"],
-            correct: 0
+            question: "What must be verified before starting personal care visits?",
+            options: [
+              "Your Care Kit photo approval",
+              "Your personal vacation calendar",
+              "A paper receipt",
+              "Nothing is required",
+            ],
+            correct: 0,
           },
           {
             question: "If a medical emergency happens during a visit, what should you use immediately?",
-            options: ["Wait until next week", "The Emergency Report button in the Caregiver Portal", "Ignore it", "Delete the visit log"],
-            correct: 1
-          }
-        ]
+            options: [
+              "Wait until next week",
+              "The Emergency Report button in the Caregiver Portal",
+              "Ignore it",
+              "Delete the visit log",
+            ],
+            correct: 1,
+          },
+        ],
       },
       {
         id: "rule-3-privacy",
@@ -168,17 +323,27 @@ export async function seedDatabase() {
         passingScore: 80,
         questions: [
           {
-            question: "Where should client vital signs and daily activities be recorded?",
-            options: ["In a personal notebook", "Only inside the secure VACS Daily Care Log", "On a public chat", "Nowhere"],
-            correct: 1
+            question: "Where should client wellness readings and daily activities be recorded?",
+            options: [
+              "In a personal notebook",
+              "Only inside the secure VACS Daily Care Log",
+              "On a public chat",
+              "Nowhere",
+            ],
+            correct: 1,
           },
           {
             question: "Are caregivers allowed to accept private side payments from clients?",
-            options: ["Yes, on weekends", "No, all payments must go through VACS", "Only in cash", "Only with verbal approval"],
-            correct: 1
-          }
-        ]
-      }
+            options: [
+              "Yes, on weekends",
+              "No, all payments must go through VACS",
+              "Only in cash",
+              "Only with verbal approval",
+            ],
+            correct: 1,
+          },
+        ],
+      },
     ];
 
     for (const exam of exams) {
@@ -186,36 +351,53 @@ export async function seedDatabase() {
     }
 
     // 4. Seed Templates, Assets & Global Settings
-    await setDoc(doc(db, "templates", "caregiver_assignment"), {
-      title: "Caregiver Assignment Notice",
-      body: "You have been assigned to a new client care schedule. Please review the visit details in your Caregiver Portal."
-    }, { merge: true });
+    await setDoc(
+      doc(db, "templates", "caregiver_assignment"),
+      {
+        title: "Caregiver Assignment Notice",
+        subject: "Caregiver Assignment Notice",
+        body: "You have been assigned to a new client care schedule. Please review the visit details in your Caregiver Portal.",
+      },
+      { merge: true }
+    );
 
-    await setDoc(doc(db, "assets", "asset-hca-kit"), {
-      name: "Standard VACS Care Kit #101",
-      category: "Medical Kit",
-      serialNumber: "VACS-KIT-101",
-      status: "AVAILABLE",
-      branchId: "owerri",
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
+    await setDoc(
+      doc(db, "assets", "asset-hca-kit"),
+      {
+        name: "Standard VACS Care Kit #101",
+        category: "Care Kit",
+        serialNumber: "VACS-KIT-101",
+        status: "AVAILABLE",
+        branchId: "owerri",
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
 
-    await setDoc(doc(db, "assets", "asset-rn-bag"), {
-      name: "RN Clinical Oversight Bag #204",
-      category: "RN Diagnostic",
-      serialNumber: "VACS-RN-204",
-      status: "DEPLOYED",
-      branchId: "owerri",
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
+    await setDoc(
+      doc(db, "assets", "asset-rn-bag"),
+      {
+        name: "RN Wellness Check Kit #204",
+        category: "RN Care Bag",
+        serialNumber: "VACS-RN-204",
+        status: "DEPLOYED",
+        branchId: "owerri",
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
 
-    await setDoc(doc(db, "settings", "global"), {
-      paystackEnabled: true,
-      flutterwaveEnabled: true,
-      currency: "NGN",
-      hospitalStandbyRatePercent: 25,
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
+    await setDoc(
+      doc(db, "settings", "global"),
+      {
+        paystackEnabled: true,
+        flutterwaveEnabled: true,
+        currency: "NGN",
+        hospitalStandbyRatePercent: 25,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
 
     return true;
   } catch (error) {

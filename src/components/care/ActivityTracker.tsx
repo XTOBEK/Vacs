@@ -323,20 +323,20 @@ export default function ActivityTracker({
   );
 
   return (
-    <section className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-6 space-y-5">
+    <section className="bg-white rounded-2xl border border-[#E6EAF0] p-4 sm:p-6 space-y-5">
       {/* Header + 12:00 PM WAT Auto-Reset Banner */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E6EAF0] pb-4">
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-[#065F46] bg-[#D1FAE5] border border-[#A7F3D0] px-2.5 py-1 rounded-lg">
               Live Camera Proof Required
             </span>
-            <span className="text-xs font-semibold text-[#1E293B] bg-[#F8FAFC] border border-[#E2E8F0] px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5 tabular-nums">
-              <Clock size={14} className="text-[#0F4C5C] shrink-0" />
+            <span className="text-xs font-semibold text-[#263044] bg-[#F7F8FA] border border-[#E6EAF0] px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5 tabular-nums">
+              <Clock size={14} className="text-[#212E61] shrink-0" />
               <span>Auto-resets daily at 12:00 PM WAT ({countdownText})</span>
             </span>
           </div>
-          <h3 className="text-lg sm:text-xl font-bold text-[#1E293B] tracking-tight tabular-nums">
+          <h3 className="text-lg sm:text-xl font-bold text-[#263044] tracking-tight tabular-nums">
             Daily Care Activities ({completedCategories}/8 categories · {totalTaps} actions)
           </h3>
         </div>
@@ -383,14 +383,14 @@ export default function ActivityTracker({
       <div className="p-3.5 rounded-xl bg-[#FEF3C7]/70 border border-[#FDE68A] text-[#92400E] flex items-start sm:items-center gap-2.5">
         <ShieldCheck size={18} className="shrink-0 mt-0.5 sm:mt-0" />
         <p className="text-xs font-semibold leading-relaxed">
-          Live Camera Capture Only — Gallery &amp; file uploads disabled to ensure authentic proof of service.
+          Live Camera Capture Only: Gallery &amp; file uploads disabled to keep proof accurate.
         </p>
       </div>
 
       {/* Progress bar */}
       <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
         <div
-          className="h-full bg-[#0F4C5C] rounded-full transition-all duration-300"
+          className="h-full bg-[#212E61] rounded-full transition-[width] duration-150"
           style={{ width: `${Math.round((completedCategories / 8) * 100)}%` }}
         />
       </div>
@@ -416,7 +416,7 @@ export default function ActivityTracker({
                 "rounded-xl border p-3.5 sm:p-4 flex flex-col justify-between gap-3 min-w-0 transition-colors",
                 active
                   ? "bg-[#D1FAE5]/35 border-[#10B981]"
-                  : "bg-[#F8FAFC] border-[#E2E8F0]"
+                  : "bg-[#F7F8FA] border-[#E6EAF0]"
               )}
             >
               <div className="min-w-0 space-y-2">
@@ -429,17 +429,17 @@ export default function ActivityTracker({
                       "min-w-[30px] h-7 px-2 rounded-lg text-xs font-mono font-bold inline-flex items-center justify-center tabular-nums shrink-0",
                       active
                         ? "bg-[#065F46] text-white"
-                        : "bg-white text-[#475569] border border-[#E2E8F0]"
+                        : "bg-white text-[#667085] border border-[#E6EAF0]"
                     )}
                   >
                     {count}
                   </span>
                 </div>
-                <p className="text-sm sm:text-base font-bold text-[#1E293B] break-words">
+                <p className="text-sm sm:text-base font-bold text-[#263044] break-words">
                   {item.label}
                 </p>
-                <p className="text-xs text-[#475569] leading-snug">
-                  Live Camera Capture Only — Gallery &amp; file uploads disabled to ensure authentic proof of service.
+                <p className="text-xs text-[#667085] leading-snug">
+                  Live Camera Capture Only: Gallery &amp; file uploads disabled.
                 </p>
                 {latestProof && (
                   <p className="text-xs font-semibold text-[#065F46] tabular-nums truncate">
@@ -448,13 +448,13 @@ export default function ActivityTracker({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 pt-2 border-t border-[#E2E8F0]">
+              <div className="flex items-center gap-2 pt-2 border-t border-[#E6EAF0]">
                 <button
                   type="button"
                   onClick={() => decrementCount(item.key)}
                   disabled={count === 0}
                   aria-label={`Decrease ${item.label} count`}
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-white border border-[#E2E8F0] text-[#1E293B] flex items-center justify-center disabled:opacity-40 hover:bg-slate-100 cursor-pointer shrink-0"
+                  className="min-h-[44px] min-w-[44px] rounded-xl bg-white border border-[#E6EAF0] text-[#263044] flex items-center justify-center disabled:opacity-40 hover:bg-slate-100 cursor-pointer shrink-0"
                 >
                   <Minus size={16} />
                 </button>
@@ -464,7 +464,7 @@ export default function ActivityTracker({
                     setCameraTarget({ key: item.key, label: item.label })
                   }
                   aria-label={`Capture live camera proof for ${item.label}`}
-                  className="flex-1 min-h-[44px] px-2.5 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+                  className="flex-1 min-h-[44px] px-2.5 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
                 >
                   <Camera size={15} className="shrink-0" />
                   <Plus size={14} className="shrink-0" />
@@ -478,9 +478,9 @@ export default function ActivityTracker({
 
       {/* Live Camera Proofs Captured This Cycle */}
       {proofs.length > 0 && (
-        <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+        <div className="pt-4 border-t border-[#E6EAF0] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-bold text-[#1E293B]">
+            <h4 className="text-sm font-bold text-[#263044]">
               Timestamped Live Camera Proofs ({proofs.length})
             </h4>
             <span className="text-xs font-semibold text-[#065F46]">
@@ -491,7 +491,7 @@ export default function ActivityTracker({
             {proofs.slice(0, 8).map((proof) => (
               <div
                 key={proof.id}
-                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden flex flex-col"
+                className="rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] overflow-hidden flex flex-col"
               >
                 <img
                   src={proof.photoDataUrl}
@@ -500,17 +500,17 @@ export default function ActivityTracker({
                 />
                 <div className="p-3 space-y-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#1E293B] truncate">
+                    <span className="text-xs font-bold text-[#263044] truncate">
                       {proof.activityKey}
                     </span>
                     <span className="text-xs font-semibold text-[#065F46] shrink-0">
                       Live
                     </span>
                   </div>
-                  <p className="text-xs font-mono text-[#475569] tabular-nums truncate">
+                  <p className="text-xs font-mono text-[#667085] tabular-nums truncate">
                     {proof.capturedAtWat}
                   </p>
-                  <p className="text-xs text-[#475569] truncate">
+                  <p className="text-xs text-[#667085] truncate">
                     Shift: {proof.shiftId}
                   </p>
                 </div>
@@ -523,19 +523,19 @@ export default function ActivityTracker({
       {/* CMS / RN Assigned Client Care Routine Tasks */}
       {Array.isArray(assignedClient?.routineTasks) &&
         assignedClient.routineTasks.length > 0 && (
-          <div className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
-            <p className="text-xs font-semibold text-[#475569]">
+          <div className="pt-4 border-t border-[#E6EAF0] space-y-2.5">
+            <p className="text-xs font-semibold text-[#667085]">
               RN-Assigned Daily Care Routine for {assignedClient.fullName || "Client"}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {assignedClient.routineTasks.map((task: string, idx: number) => (
                 <div
                   key={idx}
-                  className="px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-sm font-medium text-[#1E293B] flex items-start gap-2 min-w-0"
+                  className="px-3.5 py-2.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm font-medium text-[#263044] flex items-start gap-2 min-w-0"
                 >
                   <CheckCircle2
                     size={16}
-                    className="text-[#0F4C5C] shrink-0 mt-0.5"
+                    className="text-[#212E61] shrink-0 mt-0.5"
                   />
                   <span className="min-w-0 break-words">{task}</span>
                 </div>

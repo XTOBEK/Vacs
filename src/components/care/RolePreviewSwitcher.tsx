@@ -58,7 +58,7 @@ export default function RolePreviewSwitcher({
 
   return (
     <div
-      className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] max-w-full overflow-x-auto"
+      className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-[#E6EAF0] max-w-full overflow-x-auto"
       aria-label="Super Admin demo audit switcher"
     >
       <button
@@ -67,12 +67,12 @@ export default function RolePreviewSwitcher({
         className={cn(
           "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
           isCaregiverActive && persona === "CAREGIVER_A"
-            ? "bg-[#0F4C5C] text-white shadow-sm"
-            : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
+            ? "bg-[#212E61] text-white shadow-sm"
+            : "text-[#667085] hover:text-[#263044] hover:bg-white"
         )}
       >
         <UserCheck size={14} className="shrink-0" />
-        <span>{compact ? "Caregiver A (SCA)" : "Caregiver A — Amaka (SCA)"}</span>
+        <span>{compact ? "Caregiver A (SCA)" : "Caregiver A: Amaka (SCA)"}</span>
       </button>
 
       <button
@@ -81,12 +81,12 @@ export default function RolePreviewSwitcher({
         className={cn(
           "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
           isCaregiverActive && persona === "CAREGIVER_B"
-            ? "bg-[#0F4C5C] text-white shadow-sm"
-            : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
+            ? "bg-[#212E61] text-white shadow-sm"
+            : "text-[#667085] hover:text-[#263044] hover:bg-white"
         )}
       >
         <Users size={14} className="shrink-0" />
-        <span>{compact ? "Caregiver B (HCA)" : "Caregiver B — Chinedu (HCA)"}</span>
+        <span>{compact ? "Caregiver B (HCA)" : "Caregiver B: Chinedu (HCA)"}</span>
       </button>
 
       <button
@@ -95,8 +95,8 @@ export default function RolePreviewSwitcher({
         className={cn(
           "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
           isRnActive
-            ? "bg-[#0F4C5C] text-white shadow-sm"
-            : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
+            ? "bg-[#212E61] text-white shadow-sm"
+            : "text-[#667085] hover:text-[#263044] hover:bg-white"
         )}
       >
         <Stethoscope size={14} className="shrink-0" />
@@ -109,8 +109,8 @@ export default function RolePreviewSwitcher({
         className={cn(
           "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
           isCoordinatorActive
-            ? "bg-[#0F4C5C] text-white shadow-sm"
-            : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
+            ? "bg-[#212E61] text-white shadow-sm"
+            : "text-[#667085] hover:text-[#263044] hover:bg-white"
         )}
       >
         <Building2 size={14} className="shrink-0" />
@@ -123,8 +123,8 @@ export default function RolePreviewSwitcher({
         className={cn(
           "inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0",
           isSuperActive
-            ? "bg-[#0F4C5C] text-white shadow-sm"
-            : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
+            ? "bg-[#212E61] text-white shadow-sm"
+            : "text-[#667085] hover:text-[#263044] hover:bg-white"
         )}
       >
         <ShieldCheck size={14} className="shrink-0" />

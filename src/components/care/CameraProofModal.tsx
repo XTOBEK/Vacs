@@ -249,7 +249,7 @@ export default function CameraProofModal({
     const watStamp = formatWatTime(nowMs, true);
     const isoStamp = new Date(nowMs).toISOString();
 
-    ctx.fillStyle = "rgba(15, 76, 92, 0.88)";
+    ctx.fillStyle = "rgba(33, 46, 97, 0.90)";
     ctx.fillRect(0, h - 42, w, 42);
     ctx.fillStyle = "#FFFFFF";
     ctx.font = "bold 13px sans-serif";
@@ -259,7 +259,7 @@ export default function CameraProofModal({
       h - 24
     );
     ctx.font = "600 12px monospace";
-    ctx.fillStyle = "#CCFBF1";
+    ctx.fillStyle = "#A3C7CF";
     ctx.fillText(`${watStamp} · Shift ${shiftId}`, 12, h - 8);
 
     const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
@@ -307,19 +307,19 @@ export default function CameraProofModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-[#1E293B]/75 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white w-full max-w-lg rounded-2xl border border-[#E2E8F0] shadow-2xl overflow-hidden my-6">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-[#263044]/75 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white w-full max-w-lg rounded-2xl border border-[#E6EAF0] shadow-2xl overflow-hidden my-6">
         {/* Header */}
-        <div className="bg-[#0F4C5C] text-white p-5 flex items-center justify-between gap-3">
+        <div className="bg-[#212E61] text-white p-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
               <Camera size={20} />
             </div>
             <div className="min-w-0">
               <h3 className="text-base sm:text-lg font-bold truncate">
-                Live Camera Proof — {activityLabel}
+                Live Camera Proof: {activityLabel}
               </h3>
-              <p className="text-xs text-[#CCFBF1] truncate">
+              <p className="text-xs text-[#A3C7CF] truncate">
                 Client: {clientName} · WAT Timestamped
               </p>
             </div>
@@ -339,7 +339,7 @@ export default function CameraProofModal({
           <div className="p-3.5 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-start gap-2.5">
             <ShieldCheck size={18} className="shrink-0 mt-0.5" />
             <p className="text-xs font-semibold leading-relaxed">
-              Live Camera Capture Only — Gallery &amp; file uploads disabled to ensure authentic proof of service.
+              Live Camera Only: Gallery and file uploads are disabled to verify real visit care.
             </p>
           </div>
 
@@ -353,7 +353,7 @@ export default function CameraProofModal({
           {/* Captured Preview */}
           {capturedUrl ? (
             <div className="space-y-3">
-              <div className="rounded-xl overflow-hidden border border-[#E2E8F0] bg-slate-900">
+              <div className="rounded-xl overflow-hidden border border-[#E6EAF0] bg-slate-900">
                 <img
                   src={capturedUrl}
                   alt={`Live proof for ${activityLabel}`}
@@ -374,7 +374,7 @@ export default function CameraProofModal({
               <div
                 className={
                   cameraState === "LIVE"
-                    ? "relative rounded-xl overflow-hidden border border-[#E2E8F0] bg-slate-950 aspect-video flex items-center justify-center"
+                    ? "relative rounded-xl overflow-hidden border border-[#E6EAF0] bg-slate-950 aspect-video flex items-center justify-center"
                     : "hidden"
                 }
               >
@@ -386,7 +386,7 @@ export default function CameraProofModal({
                   onLoadedMetadata={() => videoRef.current?.play().catch(() => {})}
                   className="w-full h-full object-cover"
                 />
-                <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[#0F4C5C]/90 text-white text-xs font-semibold tabular-nums">
+                <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[#212E61]/90 text-white text-xs font-semibold tabular-nums">
                   LIVE CAMERA · {formatWatTime(getWatNowMs(), false)}
                 </span>
                 <button
@@ -405,7 +405,7 @@ export default function CameraProofModal({
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor="camera-device-select"
-                        className="text-xs font-semibold text-[#475569] shrink-0"
+                        className="text-xs font-semibold text-[#667085] shrink-0"
                       >
                         Camera:
                       </label>
@@ -417,7 +417,7 @@ export default function CameraProofModal({
                           setSelectedDeviceId(nextId);
                           startCamera(facingMode, nextId);
                         }}
-                        className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#1E293B]"
+                        className="flex-1 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-semibold text-[#263044]"
                       >
                         {videoDevices.map((dev, idx) => (
                           <option key={dev.deviceId} value={dev.deviceId}>
@@ -441,10 +441,10 @@ export default function CameraProofModal({
               )}
 
               {cameraState !== "LIVE" && (
-                <div className="p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center space-y-4">
-                  <Camera size={36} className="text-[#0F4C5C] mx-auto" />
+                <div className="p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-center space-y-4">
+                  <Camera size={36} className="text-[#212E61] mx-auto" />
                   <div className="space-y-1.5">
-                    <p className="text-sm font-bold text-[#1E293B]">
+                    <p className="text-sm font-bold text-[#263044]">
                       {cameraState === "INITIALIZING"
                         ? "Connecting to Device Camera..."
                         : "Live Camera Access Needed"}
@@ -454,7 +454,7 @@ export default function CameraProofModal({
                         {cameraError}
                       </p>
                     )}
-                    <p className="text-xs text-[#475569]">
+                    <p className="text-xs text-[#667085]">
                       Gallery pickers and saved file uploads are disabled. Tap below to grant direct camera access.
                     </p>
                   </div>
@@ -478,7 +478,7 @@ export default function CameraProofModal({
           <div>
             <label
               htmlFor="proof-note"
-              className="block text-xs font-semibold text-[#475569] mb-1.5"
+              className="block text-xs font-semibold text-[#667085] mb-1.5"
             >
               Brief Service Note (Optional)
             </label>
@@ -489,11 +489,11 @@ export default function CameraProofModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={`e.g., Completed ${activityLabel} safely with client comfort checked`}
-              className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+              className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#263044] outline-none focus:border-[#212E61]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E6EAF0]">
             {capturedUrl ? (
               <Button
                 type="button"

@@ -29,46 +29,46 @@ interface PortalCardInfo {
 const PORTALS: PortalCardInfo[] = [
   {
     id: "caregiver",
-    title: "Caregiver Portal (SCA / HCA)",
-    subtitle: "Field Staff Workspace",
+    title: "Caregiver Portal",
+    subtitle: "For Caregivers & Assistants",
     routePath: "/login/caregiver",
-    roleScope: "Locked strictly to Caregivers (SCA / HCA). No admin or supervisor switching.",
+    roleScope: "Private workspace for verified VACS caregivers.",
     permissionsSummary:
-      "Clock in/out in Nigeria time (WAT), log Daily Care Activities & Wellness Readings, complete Shift Handovers, study VACS Academy courses, and manage your Profile & KYC.",
-    accentClass: "bg-[#E0F2FE] text-[#0F4C5C] border-[#BAE6FD]",
+      "Clock in and out in Nigeria time. Log daily meals, wellness readings, and shift handovers.",
+    accentClass: "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]/50",
     icon: UserCheck,
   },
   {
     id: "rn",
     title: "RN Supervisor Portal",
-    subtitle: "Care Quality & Log Oversight",
+    subtitle: "Nurse Supervision & Reviews",
     routePath: "/login/rn-supervisor",
-    roleScope: "Locked to Registered Nurse Supervisors. Cannot trigger Super Admin broadcasts.",
+    roleScope: "Dedicated portal for Registered Nurse Supervisors.",
     permissionsSummary:
-      "Review Care Logs and flagged Wellness Readings, verify caregiver KYC & Guarantors, manage client daily routines, and sign off shift handovers.",
-    accentClass: "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]",
+      "Check daily care logs, review client assessments, verify staff IDs, and estimate client bills.",
+    accentClass: "bg-[#EEF6F6] text-[#065F46] border-[#A7F3D0]",
     icon: Stethoscope,
   },
   {
     id: "coordinator",
     title: "Branch Coordinator Portal",
-    subtitle: "Regional Operations & Dispatch",
+    subtitle: "Local Scheduling & Support",
     routePath: "/login/coordinator",
-    roleScope: "Scoped to assigned regional branch (e.g., Owerri or Lagos). No Super Admin system privileges.",
+    roleScope: "Regional access for Owerri, Lagos, and Abuja hubs.",
     permissionsSummary:
-      "Coordinate branch dispatch, shift coverage, client visit assignments, local staff readiness, and branch onboarding reviews.",
-    accentClass: "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]",
+      "Schedule caregiver shifts, manage local client requests, and coordinate 7-day caregiver rotations.",
+    accentClass: "bg-[#F7F0E4] text-[#86602B] border-[#CEA663]/50",
     icon: Building2,
   },
   {
     id: "superadmin",
     title: "Super Admin Portal",
-    subtitle: "Agency-Wide Oversight & Governance",
+    subtitle: "Agency Management",
     routePath: "/login/superadmin",
-    roleScope: "Exclusive Super Admin command deck with Demo Audit Switcher.",
+    roleScope: "Full agency oversight for senior leadership.",
     permissionsSummary:
-      "Approve or reject staff enrollments, trigger the Emergency Notification System, manage VACS CMS & permissions, and inspect system-wide audits.",
-    accentClass: "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]",
+      "Approve new staff, set Care Plan prices, update website content, and manage billing.",
+    accentClass: "bg-[#F7F0E4] text-[#212E61] border-[#CEA663]/50",
     icon: ShieldCheck,
   },
 ];
@@ -91,18 +91,18 @@ export default function PortalDirectoryPage() {
 
   return (
     <MainLayout>
-      <div className="pt-28 pb-20 px-4 sm:px-6 max-w-6xl mx-auto space-y-10 font-sans">
+      <div className="pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-10 font-sans">
         {/* Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#E0F2FE] text-[#0F4C5C] border border-[#BAE6FD] text-xs font-semibold">
+        <div className="text-center max-w-3xl mx-auto space-y-3">
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#86602B]">
             <Lock size={14} />
-            <span>Dedicated Role-Locked VACS Portals</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-bold text-[#1E293B] tracking-tight">
-            Choose Your Visiting Angels Portal
+            <span>VACS Team Sign-In Links</span>
+          </p>
+          <h1 className="text-[clamp(1.85rem,3.6vw,2.75rem)] font-extrabold text-[#212E61] tracking-tight break-words">
+            Choose Your VACS Portal
           </h1>
-          <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-            Each VACS role uses its own dedicated sign-in link with Username and Password authentication. Select your portal below or copy the direct link for your team.
+          <p className="text-sm sm:text-base text-[#667085] leading-relaxed">
+            Pick your role below to sign in. You can also copy the direct link for your team.
           </p>
         </div>
 
@@ -116,26 +116,24 @@ export default function PortalDirectoryPage() {
             return (
               <div
                 key={portal.id}
-                className="bg-white border border-[#E2E8F0] rounded-2xl p-6 flex flex-col justify-between gap-5 shadow-sm hover:border-[#0F4C5C] transition-colors min-w-0"
+                className="bg-white border border-[#E6EAF0] rounded-2xl p-6 flex flex-col justify-between gap-5 shadow-sm hover:border-[#212E61]/40 transition-colors min-w-0"
               >
                 <div className="space-y-4 min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-xl bg-[#0F4C5C] text-white flex items-center justify-center shrink-0">
-                        <Icon size={22} />
-                      </div>
-                      <div className="min-w-0">
-                        <h2 className="text-lg font-bold text-[#1E293B] break-words">
-                          {portal.title}
-                        </h2>
-                        <p className="text-xs font-semibold text-[#475569]">
-                          {portal.subtitle}
-                        </p>
-                      </div>
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-12 h-12 rounded-xl bg-[#212E61] text-white flex items-center justify-center shrink-0">
+                      <Icon size={22} />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-bold text-[#212E61] break-words">
+                        {portal.title}
+                      </h2>
+                      <p className="text-xs font-semibold text-[#667085]">
+                        {portal.subtitle}
+                      </p>
                     </div>
                   </div>
 
-                  <p className="text-sm text-[#475569] leading-relaxed">
+                  <p className="text-sm text-[#667085] leading-relaxed">
                     {portal.permissionsSummary}
                   </p>
 
@@ -144,19 +142,19 @@ export default function PortalDirectoryPage() {
                   </div>
 
                   {/* Dedicated Link Box */}
-                  <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2 min-w-0">
+                  <div className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-2 min-w-0">
                     <div className="min-w-0 flex-1">
-                      <p className="text-[12px] font-semibold text-[#475569]">
+                      <p className="text-xs font-semibold text-[#667085]">
                         Dedicated Portal Link
                       </p>
-                      <p className="text-xs font-mono font-semibold text-[#0F4C5C] truncate">
+                      <p className="text-xs font-mono font-semibold text-[#212E61] truncate">
                         {fullUrl}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleCopyLink(portal)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] hover:bg-slate-100 cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:bg-[#EEF6F6] cursor-pointer shrink-0"
                     >
                       {isCopied ? (
                         <>
@@ -174,7 +172,7 @@ export default function PortalDirectoryPage() {
                 </div>
 
                 <Link to={portal.routePath} className="block">
-                  <Button className="w-full h-11 rounded-xl text-sm font-semibold justify-between px-4">
+                  <Button className="w-full rounded-xl justify-between px-4">
                     <span>Open {portal.title}</span>
                     <ArrowRight size={16} />
                   </Button>
@@ -186,50 +184,54 @@ export default function PortalDirectoryPage() {
 
         {/* Client & Enrollment Secondary Strip */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
-              <div className="w-11 h-11 rounded-xl bg-[#FEE2E2] text-[#991B1B] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-[#F7F0E4] text-[#86602B] flex items-center justify-center shrink-0">
                 <Heart size={20} />
               </div>
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-[#1E293B]">
+                <h3 className="text-base font-bold text-[#212E61]">
                   Client &amp; Family Portal
                 </h3>
-                <p className="text-sm text-[#475569] mt-0.5">
+                <p className="text-sm text-[#667085] mt-0.5">
                   View loved one care updates, invoices, and RN supervision reports.
                 </p>
               </div>
             </div>
             <Link to="/client-login" className="shrink-0">
-              <Button variant="outline" className="h-11 px-5 rounded-xl text-xs font-semibold">
+              <Button variant="gold" className="rounded-xl">
                 Client Sign In
               </Button>
             </Link>
           </div>
 
-          <div className="bg-[#0F4C5C] text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-[#212E61] text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
-              <div className="w-11 h-11 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
                 <UserPlus size={20} />
               </div>
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-white">
-                  Applying as a Caregiver or Staff? Visit Careers
+                  New Care Request or Job Application?
                 </h3>
-                <p className="text-sm text-teal-100 mt-0.5">
-                  Apply for HCA, SCA, RN Supervisor, or Coordinator roles, or enroll a loved one for care.
+                <p className="text-sm text-[#E6EAF0]/80 mt-0.5">
+                  Apply for Caregiver or RN roles, or start a client care assessment.
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
               <Link to="/careers">
-                <Button className="h-11 px-5 rounded-xl bg-white text-[#0F4C5C] hover:bg-slate-100 text-xs font-semibold">
+                <Button variant="gold" size="sm" className="rounded-xl">
                   Go to Careers
                 </Button>
               </Link>
               <Link to="/enroll">
-                <Button variant="outline" className="h-11 px-5 rounded-xl border-white/40 text-white hover:bg-white/10 text-xs font-semibold">
-                  Enroll a Client
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-xl border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                >
+                  Care Assessment
                 </Button>
               </Link>
             </div>

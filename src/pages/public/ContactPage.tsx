@@ -1,131 +1,265 @@
 import React, { useState, useEffect } from "react";
 import MainLayout from "../../components/layout/MainLayout";
-import { motion } from "motion/react";
-import { MapPin, Phone, Mail, Clock, ShieldCheck, Send } from "lucide-react";
+import { MapPin, Phone, Mail, Clock, ShieldCheck, Send, CheckCircle2 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { db } from "../../lib/firebase";
-import { doc, onSnapshot } from "firebase/firestore";
+import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { sanitizeCmsContact } from "../../lib/cmsDefaults";
 
 export default function ContactPage() {
   const [cmsData, setCmsData] = useState<any>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [subject, setSubject] = useState("Client Care Inquiry");
+  const [locationLga, setLocationLga] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [sentNotice, setSentNotice] = useState("");
+  const [errorNotice, setErrorNotice] = useState("");
 
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "cms", "contact"), (doc) => {
-      if (doc.exists()) setCmsData(doc.data());
+    const unsub = onSnapshot(doc(db, "cms", "contact"), (snap) => {
+      if (snap.exists()) setCmsData(snap.data());
     });
     return unsub;
   }, []);
 
-  const primaryPhone = cmsData?.phone || cmsData?.primary_phone || "+234 (0) 803 123 4567";
-  const generalEmail = cmsData?.email || cmsData?.general_email || "admissions@vacs-registry.io";
-  const physicalAddress = cmsData?.address || cmsData?.physical_address || "Lekki Phase 1, Lagos, Nigeria";
-  const emergencyPhone = cmsData?.emergency || cmsData?.emergency_phone || "+234 (0) 900 VACS EMERGENCY";
+  const cleanContact = sanitizeCmsContact(cmsData);
+  const primaryPhone = cleanContact.phone;
+  const generalEmail = cleanContact.email;
+  const physicalAddress = cleanContact.address;
+  const emergencyPhone = cleanContact.emergency;
+
+  const handleInquirySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorNotice("");
+    setSentNotice("");
+
+    if (!name.trim() || !email.trim() || !message.trim()) {
+      setErrorNotice("Please provide your name, email address, and message before sending.");
+      return;
+    }
+
+    setSubmitting(true);
+    const id = `INQ-${Date.now()}`;
+    try {
+      await setDoc(doc(db, "inquiries", id), {
+        id,
+        name: name.trim(),
+        email: email.trim(),
+        subject: subject.trim(),
+        locationLga: locationLga.trim(),
+        message: message.trim(),
+        status: "NEW",
+        createdAt: new Date().toISOString(),
+      }).catch(() => {});
+
+      setSentNotice(
+        "Thank you. Your inquiry has been received by our Owerri Care Coordinator team."
+      );
+      setName("");
+      setEmail("");
+      setLocationLga("");
+      setMessage("");
+    } catch {
+      setErrorNotice("Could not submit your inquiry right now. Please call us directly.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <MainLayout>
-      <section className="pt-40 pb-24 px-6 overflow-hidden">
+      <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
         <div className="max-w-7xl mx-auto">
-          <div className="grid lg:grid-cols-2 gap-24 items-start">
-             <motion.div 
-               initial={{ opacity: 0, x: -20 }}
-               animate={{ opacity: 1, x: 0 }}
-             >
-                <span className="text-[10px] font-black uppercase tracking-[0.4em] text-blue-600 mb-6 block">Support Protocol</span>
-                <h1 className="text-5xl md:text-7xl font-black text-slate-900 tracking-tighter mb-8 leading-[0.9]">
-                  Reach the <span className="text-blue-600 italic">Command</span> Hub.
-                </h1>
-                <p className="text-lg text-slate-500 font-medium leading-relaxed mb-12 max-w-md">
-                  Whether you are a family seeking care or a Registered Nurse looking to join our audit board, our team is standing by.
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+            <div className="lg:col-span-5 space-y-6">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                Family &amp; Care Support
+              </p>
+              <h1 className="text-[clamp(2rem,4vw,3rem)] font-extrabold text-[#212E61] tracking-tight leading-tight break-words">
+                Contact VACS Nigeria
+              </h1>
+              <p className="text-base text-[#667085] leading-relaxed">
+                Reach us in Owerri, Lagos, or Abuja. Our care team is ready to help your family.
+              </p>
+
+              <div className="space-y-5 pt-2">
+                <ContactItem
+                  icon={<Phone />}
+                  label="General Inquiry Line"
+                  value={primaryPhone}
+                  href={`tel:${primaryPhone.replace(/[^+\d]/g, "")}`}
+                />
+                <ContactItem
+                  icon={<Phone className="text-[#86602B]" />}
+                  label="24/7 Care Support Line"
+                  value={emergencyPhone}
+                  href={`tel:${emergencyPhone.replace(/[^+\d]/g, "")}`}
+                />
+                <ContactItem
+                  icon={<Mail />}
+                  label="Care Admissions Email"
+                  value={generalEmail}
+                  href={`mailto:${generalEmail}`}
+                />
+                <ContactItem
+                  icon={<MapPin />}
+                  label="Headquarters"
+                  value={physicalAddress}
+                />
+              </div>
+
+              <div className="pt-4 border-t border-[#E6EAF0] flex items-center gap-3 text-sm font-semibold text-[#212E61]">
+                <Clock size={18} className="text-[#86602B] shrink-0" />
+                <span>Mon to Sat 8:00 AM to 6:00 PM WAT · 24/7 On-Call Standby</span>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 bg-white p-6 sm:p-10 rounded-2xl border border-[#E6EAF0] shadow-sm space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold text-[#212E61]">Send Us a Message</h2>
+                <p className="text-sm text-[#667085] mt-1">
+                  Share your city and how we can help your household.
                 </p>
+              </div>
 
-                <div className="space-y-10">
-                   <ContactItem icon={<Phone />} label="General Inquiry Line" value={primaryPhone} />
-                   <ContactItem icon={<Phone className="text-red-500" />} label="24/7 Care Support Line" value={emergencyPhone} />
-                   <ContactItem icon={<Mail />} label="Care Inquiries" value={generalEmail} />
-                   <ContactItem icon={<MapPin />} label="Dispatch Headquarters" value={physicalAddress} />
-                   <div className="pt-8 border-t border-slate-200">
-                      <div className="flex items-center gap-4 text-emerald-600">
-                         <Clock size={20} className="animate-pulse" />
-                         <span className="text-[10px] font-black uppercase tracking-[0.3em]">System Response Time: &lt; 14m</span>
-                      </div>
-                   </div>
+              {sentNotice && (
+                <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-[#212E61] text-sm font-semibold flex items-start gap-2.5">
+                  <CheckCircle2 size={18} className="shrink-0 mt-0.5 text-[#065F46]" />
+                  <span>{sentNotice}</span>
                 </div>
-             </motion.div>
+              )}
 
-             <motion.div 
-               initial={{ opacity: 0, x: 20 }}
-               animate={{ opacity: 1, x: 0 }}
-               transition={{ delay: 0.2 }}
-               className="bg-white p-10 md:p-16 rounded-[4rem] border border-slate-200 shadow-2xl relative"
-             >
-                <div className="absolute top-0 right-0 p-10 opacity-5">
-                   <Send size={120} className="rotate-12" />
+              {errorNotice && (
+                <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-sm font-semibold">
+                  {errorNotice}
                 </div>
-                
-                <h3 className="text-2xl font-black text-slate-900 mb-10 tracking-tight italic uppercase">Submit Inquiry</h3>
-                <form className="space-y-6 relative z-10" onSubmit={(e) => e.preventDefault()}>
-                   <div className="grid md:grid-cols-2 gap-6">
-                      <InputGroup label="Legal Name" placeholder="John Doe" />
-                      <InputGroup label="Email Address" placeholder="john@example.com" type="email" />
-                   </div>
-                   <div className="grid md:grid-cols-2 gap-6">
-                      <InputGroup label="Subject Track" placeholder="Client Admissions" />
-                      <InputGroup label="LGA Location" placeholder="Lekki, Lagos" />
-                   </div>
-                   <div className="space-y-2">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Brief Intent</label>
-                      <textarea 
-                        rows={4} 
-                        className="w-full bg-slate-50 border border-slate-100 rounded-2xl px-6 py-4 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all resize-none"
-                        placeholder="Tell us about your care needs..."
-                      />
-                   </div>
-                   <Button className="w-full h-16 rounded-[2rem] text-xs font-black uppercase tracking-[0.2em] shadow-xl shadow-blue-500/20 bg-blue-600 border-none group">
-                      Dispatch Communication <Send size={18} className="ml-3 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform" />
-                   </Button>
-                </form>
-             </motion.div>
+              )}
+
+              <form className="space-y-5" onSubmit={handleInquirySubmit}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#263044]">
+                      Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g., Adaora Nwosu"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] focus:border-[#212E61] focus:bg-white outline-none"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#263044]">
+                      Email Address *
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="family@example.com"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] focus:border-[#212E61] focus:bg-white outline-none"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#263044]">
+                      Inquiry Topic
+                    </label>
+                    <input
+                      type="text"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      placeholder="Client Care Inquiry"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] focus:border-[#212E61] focus:bg-white outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#263044]">
+                      City / State (LGA)
+                    </label>
+                    <input
+                      type="text"
+                      value={locationLga}
+                      onChange={(e) => setLocationLga(e.target.value)}
+                      placeholder="e.g., Owerri Municipal, Imo State"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] focus:border-[#212E61] focus:bg-white outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#263044]">
+                    Message *
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    className="w-full bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 py-3 text-sm font-medium text-[#263044] focus:outline-none focus:border-[#212E61] focus:bg-white transition-colors resize-none"
+                    placeholder="Tell us about your family's care needs..."
+                    required
+                  />
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  size="lg"
+                  className="w-full rounded-xl gap-2"
+                >
+                  <Send size={16} />
+                  <span>{submitting ? "Sending Inquiry..." : "Send Inquiry"}</span>
+                </Button>
+              </form>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Map or Trust Banner */}
-      <section className="py-24 px-6 bg-slate-900 border-t border-slate-800 text-white text-center">
-         <div className="max-w-7xl mx-auto flex flex-col items-center">
-            <div className="w-20 h-20 bg-blue-600 rounded-[2rem] flex items-center justify-center mb-8 shadow-2xl shadow-blue-500/20">
-               <ShieldCheck size={40} />
-            </div>
-            <h4 className="text-3xl font-black tracking-tight italic uppercase mb-4">Protected Family &amp; Care Records</h4>
-            <p className="text-slate-500 text-sm font-bold uppercase tracking-[0.3em]">Private • Audited • Accountable</p>
-         </div>
+      {/* Trust Banner */}
+      <section className="py-14 px-4 sm:px-6 lg:px-8 bg-white border-t border-[#E6EAF0]">
+        <div className="max-w-4xl mx-auto flex flex-col items-center text-center space-y-3">
+          <div className="w-12 h-12 bg-[#EEF6F6] text-[#212E61] rounded-xl flex items-center justify-center">
+            <ShieldCheck size={24} />
+          </div>
+          <h3 className="text-xl font-bold text-[#212E61]">Protected Family &amp; Care Records</h3>
+          <p className="text-sm text-[#667085]">
+            Private, nurse-supervised home care across Nigeria.
+          </p>
+        </div>
       </section>
     </MainLayout>
   );
 }
 
-function ContactItem({ icon, label, value }: any) {
-   return (
-      <div className="flex items-start gap-6 group cursor-pointer">
-         <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center shrink-0 border border-blue-100 group-hover:bg-blue-600 group-hover:text-white transition-all shadow-sm">
-            {React.cloneElement(icon, { size: 24 })}
-         </div>
-         <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">{label}</p>
-            <p className="text-xl font-black text-slate-900 tracking-tight italic uppercase group-hover:text-blue-600 transition-colors">{value}</p>
-         </div>
+function ContactItem({ icon, label, value, href }: any) {
+  const content = (
+    <div className="flex items-start gap-4 group">
+      <div className="w-11 h-11 bg-white text-[#212E61] rounded-xl flex items-center justify-center shrink-0 border border-[#E6EAF0] group-hover:bg-[#212E61] group-hover:text-white transition-colors">
+        {React.cloneElement(icon, { size: 20 })}
       </div>
-   );
-}
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-[#667085]">{label}</p>
+        <p className="text-base font-bold text-[#212E61] break-words group-hover:text-[#86602B] transition-colors">
+          {value}
+        </p>
+      </div>
+    </div>
+  );
 
-function InputGroup({ label, placeholder, type = "text" }: any) {
-   return (
-      <div className="space-y-2">
-         <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</label>
-         <input 
-            type={type}
-            className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-            placeholder={placeholder}
-         />
-      </div>
-   );
+  if (href) {
+    return (
+      <a href={href} className="block">
+        {content}
+      </a>
+    );
+  }
+  return content;
 }

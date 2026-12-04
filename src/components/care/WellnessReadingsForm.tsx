@@ -106,7 +106,7 @@ export function evaluateOutOfRange(values: WellnessValues): string[] {
     if (Number.isNaN(num)) return;
     if (num < f.minNormal || num > f.maxNormal) {
       flags.push(
-        `${f.label}: ${num} ${f.unit} (normal ${f.minNormal}–${f.maxNormal} ${f.unit})`
+        `${f.label}: ${num} ${f.unit} (normal ${f.minNormal} to ${f.maxNormal} ${f.unit})`
       );
     }
   });
@@ -271,17 +271,17 @@ export default function WellnessReadingsForm({
   return (
     <form
       onSubmit={handleSaveReadings}
-      className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-6 space-y-6"
+      className="bg-white rounded-2xl border border-[#E6EAF0] p-4 sm:p-6 space-y-6"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#0F4C5C]">
+          <p className="text-xs font-semibold text-[#212E61]">
             Manual Wellness Readings
           </p>
-          <h3 className="text-lg sm:text-xl font-bold text-[#1E293B] mt-0.5 tracking-tight break-words">
-            Client Wellness Check — {clientName}
+          <h3 className="text-lg sm:text-xl font-bold text-[#263044] mt-0.5 tracking-tight break-words">
+            Client Wellness Check: {clientName}
           </h3>
-          <p className="text-sm text-[#475569] mt-0.5">
+          <p className="text-sm text-[#667085] mt-0.5">
             Enter numeric readings manually. Out-of-range readings notify your RN Supervisor.
           </p>
         </div>
@@ -301,12 +301,12 @@ export default function WellnessReadingsForm({
             <span>Reading Outside Typical Comfort Range</span>
           </div>
           <p className="text-xs sm:text-sm font-medium break-words">
-            {outOfRangeFlags.join(" · ")} — Saving will notify your RN Supervisor.
+            {outOfRangeFlags.join(" · ")}. Saving will notify your RN Supervisor.
           </p>
         </div>
       )}
 
-      {/* 6 Numeric Manual Input Cards (14px labels, 44–48px inputs, aligned unit tags) */}
+      {/* 6 Numeric Manual Input Cards (14px labels, 44 to 48px inputs, aligned unit tags) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {WELLNESS_FIELDS.map((field) => {
           const Icon = field.icon;
@@ -324,16 +324,16 @@ export default function WellnessReadingsForm({
                 "rounded-xl border p-4 transition-colors space-y-2 min-w-0",
                 isAlert
                   ? "border-[#F59E0B] bg-[#FEF3C7]/40"
-                  : "border-[#E2E8F0] bg-white"
+                  : "border-[#E6EAF0] bg-white"
               )}
             >
               <label
                 htmlFor={`wellness-${field.key}`}
-                className="text-sm font-semibold text-[#1E293B] flex items-center gap-2"
+                className="text-sm font-semibold text-[#263044] flex items-center gap-2"
               >
                 <Icon
                   size={16}
-                  className={isAlert ? "text-[#92400E]" : "text-[#0F4C5C]"}
+                  className={isAlert ? "text-[#92400E]" : "text-[#212E61]"}
                 />
                 <span>
                   {field.label} ({field.unit})
@@ -342,10 +342,10 @@ export default function WellnessReadingsForm({
 
               <div
                 className={cn(
-                  "h-12 px-3.5 rounded-xl border bg-[#F8FAFC] focus-within:bg-white flex items-center gap-2 transition-colors",
+                  "h-12 px-3.5 rounded-xl border bg-[#F7F8FA] focus-within:bg-white flex items-center gap-2 transition-colors",
                   isAlert
                     ? "border-[#F59E0B] focus-within:border-[#92400E]"
-                    : "border-[#E2E8F0] focus-within:border-[#0F4C5C]"
+                    : "border-[#E6EAF0] focus-within:border-[#212E61]"
                 )}
               >
                 <input
@@ -361,15 +361,15 @@ export default function WellnessReadingsForm({
                     }))
                   }
                   placeholder={field.placeholder}
-                  className="w-full min-w-0 bg-transparent text-base font-bold text-[#1E293B] tabular-nums outline-none placeholder:text-slate-400"
+                  className="w-full min-w-0 bg-transparent text-base font-bold text-[#263044] tabular-nums outline-none placeholder:text-slate-400"
                 />
-                <span className="text-xs font-semibold text-[#475569] shrink-0 whitespace-nowrap">
+                <span className="text-xs font-semibold text-[#667085] shrink-0 whitespace-nowrap">
                   {field.unit}
                 </span>
               </div>
 
-              <p className="text-xs text-[#475569] tabular-nums">
-                Typical: {field.minNormal}–{field.maxNormal} {field.unit}
+              <p className="text-xs text-[#667085] tabular-nums">
+                Typical: {field.minNormal} to {field.maxNormal} {field.unit}
               </p>
             </div>
           );
@@ -378,8 +378,8 @@ export default function WellnessReadingsForm({
 
       {/* Mood, Appetite & Observation Notes */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
-          <p className="text-xs font-semibold text-[#475569]">
+        <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
+          <p className="text-xs font-semibold text-[#667085]">
             Client Mood Today
           </p>
           <div className="flex gap-2">
@@ -391,8 +391,8 @@ export default function WellnessReadingsForm({
                 className={cn(
                   "flex-1 min-h-[44px] rounded-xl text-sm font-semibold border transition-colors cursor-pointer",
                   mood === opt
-                    ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                    : "bg-white text-[#475569] border-[#E2E8F0] hover:text-[#1E293B]"
+                    ? "bg-[#212E61] text-white border-[#212E61]"
+                    : "bg-white text-[#667085] border-[#E6EAF0] hover:text-[#263044]"
                 )}
               >
                 {opt}
@@ -401,8 +401,8 @@ export default function WellnessReadingsForm({
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
-          <p className="text-xs font-semibold text-[#475569]">Client Appetite</p>
+        <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
+          <p className="text-xs font-semibold text-[#667085]">Client Appetite</p>
           <div className="flex gap-2">
             {(["Good", "Fair", "Low"] as const).map((opt) => (
               <button
@@ -412,8 +412,8 @@ export default function WellnessReadingsForm({
                 className={cn(
                   "flex-1 min-h-[44px] rounded-xl text-sm font-semibold border transition-colors cursor-pointer",
                   appetite === opt
-                    ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                    : "bg-white text-[#475569] border-[#E2E8F0] hover:text-[#1E293B]"
+                    ? "bg-[#212E61] text-white border-[#212E61]"
+                    : "bg-white text-[#667085] border-[#E6EAF0] hover:text-[#263044]"
                 )}
               >
                 {opt}
@@ -426,7 +426,7 @@ export default function WellnessReadingsForm({
       <div>
         <label
           htmlFor="care-notes"
-          className="block text-sm font-semibold text-[#1E293B] mb-2"
+          className="block text-sm font-semibold text-[#263044] mb-2"
         >
           Daily Care Observations &amp; Comfort Notes
         </label>
@@ -437,7 +437,7 @@ export default function WellnessReadingsForm({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Note how the client rested, ate, walked, or any helpful updates for family & RN Supervisor..."
-          className="w-full p-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white text-sm text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+          className="w-full p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] focus:bg-white text-sm text-[#263044] outline-none focus:border-[#212E61]"
         />
       </div>
 

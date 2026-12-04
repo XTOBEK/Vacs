@@ -203,11 +203,11 @@ export default function SchedulingManager() {
   };
 
   return (
-    <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      <div className="bg-[#0B1D45] rounded-[3rem] p-10 text-white relative overflow-hidden shadow-2xl border border-white/5">
+    <div className="space-y-12">
+      <div className="bg-[#212E61] rounded-[3rem] p-10 text-white relative overflow-hidden shadow-2xl border border-white/5">
          <div className="relative z-10">
             <div className="flex items-center gap-3 mb-6">
-                <div className="w-12 h-12 bg-[#C5A069] rounded-2xl flex items-center justify-center text-[#0B1D45] shadow-lg shadow-[#C5A069]/20">
+                <div className="w-12 h-12 bg-[#CEA663] rounded-2xl flex items-center justify-center text-[#212E61] shadow-lg shadow-[#CEA663]/20">
                     <Calendar size={24} />
                 </div>
                 <div>
@@ -238,7 +238,7 @@ export default function SchedulingManager() {
                         setIsEpisodicLiveIn(true);
                       }
                     }}
-                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
+                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
                   >
                      {SERVICE_TIERS.map(t => (
                        <option key={t.id} value={t.id}>{t.name}</option>
@@ -251,7 +251,7 @@ export default function SchedulingManager() {
                   <select 
                     value={selectedCaregiver} 
                     onChange={(e) => setSelectedCaregiver(e.target.value)}
-                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
+                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
                   >
                      <option value="">Select Caregiver...</option>
                      {caregivers.map(c => {
@@ -259,7 +259,7 @@ export default function SchedulingManager() {
                        const ineligible = (serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(rankCode);
                        return (
                          <option key={c.id} value={c.id} disabled={ineligible}>
-                           {c.fullName || c.full_name} ({getRankDefinition(rankCode).shortLabel}){ineligible ? " — Not Tier 5 Eligible" : ""}
+                           {c.fullName || c.full_name} ({getRankDefinition(rankCode).shortLabel}){ineligible ? " (Not Tier 5 Eligible)" : ""}
                          </option>
                        );
                      })}
@@ -271,7 +271,7 @@ export default function SchedulingManager() {
                   <select 
                     value={selectedClient} 
                     onChange={(e) => setSelectedClient(e.target.value)}
-                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
+                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
                   >
                      <option value="">Select Client...</option>
                      {clients.map(c => (
@@ -286,14 +286,14 @@ export default function SchedulingManager() {
                        type="checkbox"
                        checked={isEpisodicLiveIn}
                        onChange={(e) => setIsEpisodicLiveIn(e.target.checked)}
-                       className="w-4 h-4 accent-[#0F4C5C]"
+                       className="w-4 h-4 accent-[#212E61]"
                      />
                      <span>24-Hr Live-In / 7-Day Rotation Shift</span>
                   </label>
                   {isEpisodicLiveIn && (
                     <div className="grid grid-cols-2 gap-3 pt-1">
                       <div>
-                        <label className="block text-[9px] font-black uppercase text-slate-500 mb-1">Rotation Day (1–7)</label>
+                        <label className="block text-[9px] font-black uppercase text-slate-500 mb-1">Rotation Day (1 to 7)</label>
                         <select
                           value={rotationDay}
                           onChange={(e) => setRotationDay(Number(e.target.value))}
@@ -327,7 +327,7 @@ export default function SchedulingManager() {
                     type="date" 
                     value={shiftDate}
                     onChange={(e) => setShiftDate(e.target.value)}
-                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
+                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
                   />
                </div>
 
@@ -338,7 +338,7 @@ export default function SchedulingManager() {
                         type="time" 
                         value={startTime}
                         onChange={(e) => setStartTime(e.target.value)}
-                        className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
+                        className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
                      />
                   </div>
                   <div className="space-y-2">
@@ -347,7 +347,7 @@ export default function SchedulingManager() {
                         type="time" 
                         value={endTime}
                         onChange={(e) => setEndTime(e.target.value)}
-                        className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
+                        className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
                      />
                   </div>
                </div>
@@ -361,7 +361,7 @@ export default function SchedulingManager() {
                <Button 
                 type="submit" 
                 disabled={isAssigning}
-                className="w-full h-16 rounded-full bg-[#0B1D45] text-white border-none text-[10px] font-black uppercase tracking-widest gap-3 shadow-xl hover:bg-[#1a2e5a] transition-all"
+                className="w-full h-16 rounded-full bg-[#212E61] text-white border-none text-[10px] font-black uppercase tracking-widest gap-3 shadow-xl hover:bg-[#1A2550] transition-colors duration-150"
                >
                   {isAssigning ? "Scheduling visit..." : "Confirm Schedule"}
                </Button>
@@ -373,14 +373,14 @@ export default function SchedulingManager() {
             <div className="flex items-center justify-between">
                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Current Schedule Feed</h4>
                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
+                  <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
                   <span className="text-[9px] font-black uppercase tracking-widest text-emerald-500">Live Feed</span>
                </div>
             </div>
 
             <div className="space-y-4">
                {loading ? (
-                 <div className="py-20 text-center animate-pulse text-[10px] font-black uppercase tracking-widest text-slate-300">Updating schedule...</div>
+                 <div className="py-20 text-center text-xs font-semibold uppercase tracking-widest text-slate-400">Updating schedule...</div>
                ) : shifts.length === 0 ? (
                  <div className="py-20 text-center border-2 border-dashed border-slate-50 rounded-[2rem]">
                     <Clock size={48} className="mx-auto text-slate-100 mb-4" />
@@ -388,9 +388,9 @@ export default function SchedulingManager() {
                  </div>
                ) : (
                  shifts.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()).map(shift => (
-                   <div key={shift.id} className="p-6 bg-slate-50 border border-slate-100 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-6 group hover:bg-white hover:border-[#C5A069]/30 transition-all">
+                   <div key={shift.id} className="p-6 bg-slate-50 border border-slate-100 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-6 group hover:bg-white hover:border-[#CEA663]/30 transition-colors duration-150">
                       <div className="flex items-center gap-6 w-full md:w-auto">
-                         <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-[#0B1D45] shadow-sm border border-slate-100 group-hover:bg-[#0B1D45] group-hover:text-white transition-colors">
+                         <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-[#212E61] shadow-sm border border-slate-100 group-hover:bg-[#212E61] group-hover:text-white transition-colors">
                             <Clock size={20} />
                          </div>
                          <div className="min-w-0">
@@ -408,7 +408,7 @@ export default function SchedulingManager() {
                                     ? "bg-amber-50 border-amber-200 text-amber-800"
                                     : "bg-sky-50 border-sky-200 text-sky-900"
                                 )}>
-                                  Day {shift.rotationDay || 1} of {shift.rotationCycleDays || 7} — Rotation Due Day 7
+                                  Day {shift.rotationDay || 1} of {shift.rotationCycleDays || 7}: Rotation Due Day 7
                                 </span>
                                 <span className="px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-white border border-slate-200 text-slate-700">
                                   {shift.subsistenceOption === "FEEDING_ALLOWANCE"

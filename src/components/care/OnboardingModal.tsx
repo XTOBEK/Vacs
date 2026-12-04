@@ -52,7 +52,7 @@ export default function OnboardingModal({
     caregiver?.rank || "Senior Care Assistant (SCA)"
   );
   const [dispatchedBy, setDispatchedBy] = useState(
-    caregiver?.dispatchedBy || "VACS Central Dispatch — Owerri / RN Supervisor"
+    caregiver?.dispatchedBy || "VACS Central Dispatch: Owerri / RN Supervisor"
   );
   const [kitStatus, setKitStatus] = useState(caregiver?.kitStatus || "PENDING");
   const [verificationStatus, setVerificationStatus] = useState(
@@ -94,7 +94,7 @@ export default function OnboardingModal({
       const updatePayload: Record<string, any> = isCoordinator
         ? {
             branchId,
-            dispatchedBy: dispatchedBy.trim() || "VACS Central Dispatch — Owerri",
+            dispatchedBy: dispatchedBy.trim() || "VACS Central Dispatch: Owerri",
             onboardingUpdatedAt: nowIso,
             onboardingReviewedBy:
               editorUser?.fullName || auth.currentUser?.email || "Branch Coordinator",
@@ -108,7 +108,7 @@ export default function OnboardingModal({
             address: address.trim(),
             branchId,
             rank,
-            dispatchedBy: dispatchedBy.trim() || "VACS Central Dispatch — Owerri",
+            dispatchedBy: dispatchedBy.trim() || "VACS Central Dispatch: Owerri",
             kitStatus,
             kitVerifiedAt: kitStatus === "VERIFIED" ? caregiver.kitVerifiedAt || nowIso : null,
             verificationStatus,
@@ -147,9 +147,9 @@ export default function OnboardingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-[#1E293B]/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-[#E2E8F0] overflow-hidden my-6">
-        <div className="bg-[#0F4C5C] text-white p-5 sm:p-6 flex items-center justify-between gap-4">
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-[#263044]/60 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-[#E6EAF0] overflow-hidden my-6">
+        <div className="bg-[#212E61] text-white p-5 sm:p-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-white/15 border border-white/20 text-white flex items-center justify-center shrink-0">
               <UserCheck size={20} />
@@ -158,7 +158,7 @@ export default function OnboardingModal({
               <h3 className="text-lg font-bold tracking-tight truncate">
                 {isCoordinator ? "Caregiver Dispatch & Status" : "Caregiver Onboarding & Guarantors"}
               </h3>
-              <p className="text-xs font-medium text-[#CCFBF1] truncate">
+              <p className="text-xs font-medium text-[#A3C7CF] truncate">
                 {caregiver.email} •{" "}
                 {isCoordinator
                   ? "Branch Coordinator: Dispatch Only (Verification Read-Only)"
@@ -192,7 +192,7 @@ export default function OnboardingModal({
           {/* Core Profile & Dispatch */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Caregiver Full Name
               </label>
               <input
@@ -201,37 +201,37 @@ export default function OnboardingModal({
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#212E61]/25 focus:border-[#212E61]"
               />
             </div>
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Caregiver Rank
               </label>
               <select
                 disabled={isCoordinator}
                 value={rank}
                 onChange={(e) => setRank(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#212E61]/25 focus:border-[#212E61]"
               >
                 <option value="Senior Care Assistant (SCA)">Senior Care Assistant (SCA)</option>
                 <option value="Home Care Assistant (HCA)">Home Care Assistant (HCA)</option>
               </select>
             </div>
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Dispatched By
               </label>
               <input
                 type="text"
                 value={dispatchedBy}
                 onChange={(e) => setDispatchedBy(e.target.value)}
-                placeholder="VACS Central Dispatch — Owerri"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                placeholder="VACS Central Dispatch: Owerri"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] focus:outline-none focus:ring-2 focus:ring-[#212E61]/25 focus:border-[#212E61]"
               />
             </div>
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Phone Number
               </label>
               <input
@@ -239,12 +239,12 @@ export default function OnboardingModal({
                 disabled={isCoordinator}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+234 800 000 0000"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] tabular-nums disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                placeholder="e.g., +234 803 123 4567"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] tabular-nums disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#212E61]/25 focus:border-[#212E61]"
               />
             </div>
             <div className="sm:col-span-2 min-w-0">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Residential Address
               </label>
               <input
@@ -253,50 +253,50 @@ export default function OnboardingModal({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Street, Area, City"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#0F4C5C]/25 focus:border-[#0F4C5C]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#212E61]/25 focus:border-[#212E61]"
               />
             </div>
           </div>
 
           {/* Compliance & Approvals */}
-          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Guarantors Status
               </label>
               <select
                 disabled={!canVerifyOnboarding}
                 value={guarantorStatus}
                 onChange={(e) => setGuarantorStatus(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] disabled:opacity-70"
+                className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044] disabled:opacity-70"
               >
                 <option value="PENDING">PENDING</option>
                 <option value="VERIFIED">VERIFIED</option>
               </select>
             </div>
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Care Kit Approval
               </label>
               <select
                 disabled={!canVerifyOnboarding}
                 value={kitStatus}
                 onChange={(e) => setKitStatus(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] disabled:opacity-70"
+                className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044] disabled:opacity-70"
               >
                 <option value="VERIFIED">VACS Approved (VERIFIED)</option>
                 <option value="MISSING">Pending Inspection</option>
               </select>
             </div>
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Background Clearance
               </label>
               <select
                 disabled={!canVerifyOnboarding}
                 value={verificationStatus}
                 onChange={(e) => setVerificationStatus(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B] disabled:opacity-70"
+                className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044] disabled:opacity-70"
               >
                 <option value="DRAFT">DRAFT</option>
                 <option value="VERIFIED">VERIFIED</option>
@@ -307,13 +307,13 @@ export default function OnboardingModal({
             </div>
 
             <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-2">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E293B] cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#263044] cursor-pointer">
                 <input
                   type="checkbox"
                   disabled={!canVerifyOnboarding}
                   checked={idVerified}
                   onChange={(e) => setIdVerified(e.target.checked)}
-                  className="w-4 h-4 accent-[#0F4C5C] disabled:opacity-60"
+                  className="w-4 h-4 accent-[#212E61] disabled:opacity-60"
                 />
                 <ShieldCheck size={16} className="text-[#065F46] shrink-0" />
                 <span>National ID / Identity Document Verified</span>
@@ -321,7 +321,7 @@ export default function OnboardingModal({
               <select
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
-                className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
               >
                 <option value="owerri">Owerri Hub</option>
                 <option value="lagos">Lagos Hub</option>
@@ -337,10 +337,10 @@ export default function OnboardingModal({
           ].map((item) => (
             <div
               key={item.title}
-              className="p-4 rounded-xl border border-[#E2E8F0] space-y-3 bg-white"
+              className="p-4 rounded-xl border border-[#E6EAF0] space-y-3 bg-white"
             >
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#1E293B]">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#263044]">
                   {item.title}
                 </h4>
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#065F46] cursor-pointer">
@@ -365,7 +365,7 @@ export default function OnboardingModal({
                   onChange={(e) =>
                     item.setter({ ...item.data, fullName: e.target.value })
                   }
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                  className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] disabled:opacity-70"
                 />
                 <input
                   type="text"
@@ -375,7 +375,7 @@ export default function OnboardingModal({
                   onChange={(e) =>
                     item.setter({ ...item.data, phone: e.target.value })
                   }
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] tabular-nums disabled:opacity-70"
+                  className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] tabular-nums disabled:opacity-70"
                 />
                 <input
                   type="text"
@@ -385,7 +385,7 @@ export default function OnboardingModal({
                   onChange={(e) =>
                     item.setter({ ...item.data, relationship: e.target.value })
                   }
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                  className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] disabled:opacity-70"
                 />
                 <input
                   type="text"
@@ -395,25 +395,25 @@ export default function OnboardingModal({
                   onChange={(e) =>
                     item.setter({ ...item.data, address: e.target.value })
                   }
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                  className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] disabled:opacity-70"
                 />
               </div>
             </div>
           ))}
 
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-[#E2E8F0]">
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-[#E6EAF0]">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
-              className="rounded-xl px-5 h-11 text-sm font-semibold border-[#E2E8F0]"
+              className="rounded-xl px-5 h-11 text-sm font-semibold border-[#E6EAF0]"
             >
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={saving}
-              className="rounded-xl px-6 h-11 text-sm font-semibold bg-[#0F4C5C] hover:bg-[#0B3945] text-white border-none gap-2"
+              className="rounded-xl px-6 h-11 text-sm font-semibold bg-[#212E61] hover:bg-[#1A2550] text-white border-none gap-2"
             >
               <CheckCircle2 size={16} />
               {saving

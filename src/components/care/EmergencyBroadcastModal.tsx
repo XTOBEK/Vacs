@@ -160,13 +160,13 @@ export default function EmergencyBroadcastModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Target Staff
               </label>
               <select
                 value={targetAudience}
                 onChange={(e) => setTargetAudience(e.target.value as any)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] outline-none focus:border-[#991B1B]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] outline-none focus:border-[#991B1B]"
               >
                 <option value="ALL_STAFF">All Staff (Caregivers &amp; RNs)</option>
                 <option value="ACTIVE_CAREGIVERS">Active Caregivers Only</option>
@@ -174,29 +174,29 @@ export default function EmergencyBroadcastModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Severity Level
               </label>
               <select
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value as any)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] outline-none focus:border-[#991B1B]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] outline-none focus:border-[#991B1B]"
               >
-                <option value="CRITICAL">CRITICAL — Immediate Action</option>
-                <option value="HIGH">HIGH — Urgent Priority</option>
+                <option value="CRITICAL">CRITICAL: Immediate Action</option>
+                <option value="HIGH">HIGH: Urgent Priority</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Broadcast Type
               </label>
               <select
                 value={category}
                 onChange={(e) => handleCategoryChange(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] outline-none focus:border-[#991B1B]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] outline-none focus:border-[#991B1B]"
               >
                 {ALERT_TEMPLATES.map((t) => (
                   <option key={t.category} value={t.category}>
@@ -206,13 +206,13 @@ export default function EmergencyBroadcastModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Dispatch Region
               </label>
               <select
                 value={branchScope}
                 onChange={(e) => setBranchScope(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] outline-none focus:border-[#991B1B]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] outline-none focus:border-[#991B1B]"
               >
                 <option value="all">All VACS Hubs</option>
                 <option value="owerri">Owerri Hub</option>
@@ -223,7 +223,7 @@ export default function EmergencyBroadcastModal({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+            <label className="block text-xs font-semibold text-[#667085] mb-1.5">
               Alert Headline
             </label>
             <input
@@ -231,13 +231,13 @@ export default function EmergencyBroadcastModal({
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
               maxLength={100}
-              className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] outline-none focus:border-[#991B1B]"
+              className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] outline-none focus:border-[#991B1B]"
               required
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+            <label className="block text-xs font-semibold text-[#667085] mb-1.5">
               Emergency Instructions
             </label>
             <textarea
@@ -246,7 +246,7 @@ export default function EmergencyBroadcastModal({
               onChange={(e) => setMessage(e.target.value)}
               maxLength={600}
               placeholder="Write clear instructions for staff..."
-              className="w-full p-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#1E293B] outline-none focus:border-[#991B1B]"
+              className="w-full p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#263044] outline-none focus:border-[#991B1B]"
               required
             />
           </div>

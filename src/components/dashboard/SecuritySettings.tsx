@@ -187,12 +187,12 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
     <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 md:p-10 shadow-sm space-y-8 font-sans">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h3 className="text-xl font-black text-[#0B1D45] tracking-tight uppercase italic flex items-center gap-2">
-            <KeyRound size={20} className="text-[#C5A069]" />
-            Two-Factor Protection Nodes
+          <h3 className="text-xl font-black text-[#212E61] tracking-tight uppercase italic flex items-center gap-2">
+            <KeyRound size={20} className="text-[#86602B]" />
+            Two-Step Verification
           </h3>
-          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">
-            Standard cryptographic app-based login shielding
+          <p className="text-[10px] text-[#667085] font-bold uppercase tracking-widest mt-1">
+            Extra sign-in protection using an authenticator app
           </p>
         </div>
         <div className="flex items-center">
@@ -201,7 +201,7 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
               <ShieldCheck size={12} strokeWidth={3} /> Activated
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-4 h-9 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-50 text-rose-600 border border-rose-100 animate-pulse">
+            <span className="inline-flex items-center gap-1.5 px-4 h-9 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-50 text-rose-600 border border-rose-100">
               <ShieldAlert size={12} strokeWidth={3} /> Disabled
             </span>
           )}
@@ -217,54 +217,54 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
 
       {!showSetup && !twoFactorEnabled && (
         <div className="space-y-6">
-          <p className="text-sm text-slate-500 leading-relaxed font-semibold">
-            Two-Factor Authentication (2FA) inserts an additional verification layer by requiring a dynamic 6-digit credential from your authenticator app (e.g. Google Authenticator) whenever standard credentials are verify-authenticated.
+          <p className="text-sm text-[#667085] leading-relaxed font-semibold">
+            Two-Step Verification protects your account by asking for a 6-digit code from your authenticator app (such as Google Authenticator) whenever you sign in.
           </p>
           <div className="pt-2">
             <Button
               onClick={handleStartSetup}
               disabled={loading}
-              className="px-8 h-12 text-[10px] font-black uppercase tracking-[0.2em] rounded-full bg-[#0B1D45] text-white hover:bg-slate-850 border-none transition-all shadow-md shadow-slate-900/5"
+              className="px-8 h-12 text-[10px] font-black uppercase tracking-[0.2em] rounded-full bg-[#212E61] text-white hover:bg-[#1A2550] border-none transition-colors duration-150 shadow-md shadow-slate-900/5"
             >
-              {loading ? "Preparing Cryptographic Handshake..." : "Configure 2FA State"}
+              {loading ? "Preparing Setup..." : "Turn On Two-Step Verification"}
             </Button>
           </div>
         </div>
       )}
 
       {showSetup && step === "qr" && (
-        <div className="space-y-8 bg-slate-50/70 border border-slate-150 rounded-[2rem] p-8">
+        <div className="space-y-8 bg-[#F7F8FA] border border-[#E6EAF0] rounded-[2rem] p-8">
           <div className="flex flex-col md:flex-row gap-8 items-center">
-            <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm shrink-0">
+            <div className="bg-white p-5 rounded-3xl border border-[#E6EAF0] shadow-sm shrink-0">
               {otpauthUrl ? (
                 <QRCodeSVG value={otpauthUrl} size={160} level="M" />
               ) : (
-                <div className="w-[160px] h-[160px] bg-slate-100 flex items-center justify-center rounded-2xl animate-pulse">
+                <div className="w-[160px] h-[160px] bg-slate-100 flex items-center justify-center rounded-2xl">
                   <QrCode size={40} className="text-slate-300" />
                 </div>
               )}
             </div>
 
             <div className="space-y-4">
-              <h4 className="text-sm font-black text-[#0B1D45] uppercase tracking-wider">
-                1. Link Account QR Node
+              <h4 className="text-sm font-black text-[#212E61] uppercase tracking-wider">
+                1. Scan the QR Code
               </h4>
-              <p className="text-xs text-slate-500 font-semibold leading-relaxed">
-                Scan this barcode utilizing your authenticator application (Google Authenticator, Microsoft Authenticator, Authy, etc.).
+              <p className="text-xs text-[#667085] font-semibold leading-relaxed">
+                Open your authenticator app (Google Authenticator, Microsoft Authenticator, or Authy) and scan this code.
               </p>
-              <div className="py-2 px-3 bg-white rounded-xl border border-slate-200 inline-block">
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Manual Setup Key</p>
-                <p className="text-xs font-mono font-black text-slate-700 tracking-wider mt-0.5 select-all">{secret}</p>
+              <div className="py-2 px-3 bg-white rounded-xl border border-[#E6EAF0] inline-block">
+                <p className="text-[10px] text-[#667085] font-bold uppercase tracking-wider">Manual Setup Key</p>
+                <p className="text-xs font-mono font-black text-[#263044] tracking-wider mt-0.5 select-all">{secret}</p>
               </div>
             </div>
           </div>
 
-          <div className="border-t border-slate-200/60 pt-6 space-y-4">
-            <h4 className="text-sm font-black text-[#0B1D45] uppercase tracking-wider">
-              2. Confirm Security Handshake
+          <div className="border-t border-[#E6EAF0] pt-6 space-y-4">
+            <h4 className="text-sm font-black text-[#212E61] uppercase tracking-wider">
+              2. Enter Your 6-Digit Code
             </h4>
-            <p className="text-xs text-slate-500 font-semibold leading-relaxed">
-              Enter the dynamic 6-digit confirmation code currently displayed inside your auth application to activate.
+            <p className="text-xs text-[#667085] font-semibold leading-relaxed">
+              Type the 6-digit code shown in your authenticator app to finish setup.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 max-w-md">
@@ -274,38 +274,38 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
                 maxLength={6}
                 value={verificationCode}
                 onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ""))}
-                className="flex-1 p-4 bg-white border border-slate-200 rounded-2xl text-center text-sm font-black tracking-[0.4em] outline-none placeholder:tracking-normal focus:border-[#C5A069]"
+                className="flex-1 p-4 bg-white border border-[#E6EAF0] rounded-2xl text-center text-sm font-black tracking-[0.4em] outline-none placeholder:tracking-normal focus:border-[#CEA663]"
               />
               <Button
                 onClick={handleVerifyAndEnable}
                 disabled={loading}
-                className="px-6 h-14 text-[10px] font-black uppercase tracking-[0.2em] rounded-full bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] border-none"
+                className="px-6 h-14 text-[10px] font-black uppercase tracking-[0.2em] rounded-full bg-[#CEA663] text-[#212E61] hover:bg-[#B88F4D] border-none"
               >
-                {loading ? "Verifying..." : "Enable Node 2FA"}
+                {loading ? "Verifying..." : "Activate Protection"}
               </Button>
             </div>
           </div>
 
-          <div className="border-t border-slate-200/60 pt-6 flex justify-end">
+          <div className="border-t border-[#E6EAF0] pt-6 flex justify-end">
             <button
               onClick={handleCancelSetup}
-              className="px-6 py-2.5 text-[9px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors"
+              className="px-6 py-2.5 text-[9px] font-black uppercase tracking-widest text-[#667085] hover:text-[#263044] transition-colors"
             >
-              Skip Setup (Continue to dashboard)
+              Skip Setup (Continue to Dashboard)
             </button>
           </div>
         </div>
       )}
 
       {showSetup && step === "backup" && (
-        <div className="space-y-8 bg-amber-500/[0.03] border border-amber-500/20 rounded-[2rem] p-8">
+        <div className="space-y-8 bg-[#F7F0E4]/50 border border-[#CEA663]/30 rounded-[2rem] p-8">
           <div className="space-y-2">
-            <h4 className="text-sm font-black text-[#0B1D45] uppercase tracking-wider flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
-              Emergency Recovery Backup Keys
+            <h4 className="text-sm font-black text-[#212E61] uppercase tracking-wider flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+              Emergency Recovery Backup Codes
             </h4>
-            <p className="text-xs text-slate-500 font-semibold leading-relaxed">
-              VACS generated **10 emergency alphanumeric backup codes**. If you ever lose your phone or are unable to access your authenticator application, each of these codes can be typed into the passcode field one time to securely authenticate.
+            <p className="text-xs text-[#667085] font-semibold leading-relaxed">
+              VACS created 10 single-use backup codes. Save them safely in case you lose your phone or cannot open your authenticator app.
             </p>
           </div>
 
@@ -314,12 +314,12 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
               <div 
                 key={ind}
                 onClick={() => copyToClipboard(codeText, ind)}
-                className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex items-center justify-between group cursor-pointer hover:border-[#C5A069] transition-all"
+                className="bg-white border border-[#E6EAF0] rounded-xl px-4 py-2.5 flex items-center justify-between group cursor-pointer hover:border-[#CEA663] transition-colors duration-150"
               >
-                <span className="font-mono text-[10px] font-black text-slate-700 tracking-wider">
+                <span className="font-mono text-[10px] font-black text-[#263044] tracking-wider">
                   {codeText}
                 </span>
-                <span className="text-slate-300 group-hover:text-[#C5A069] transition-colors shrink-0">
+                <span className="text-slate-300 group-hover:text-[#86602B] transition-colors shrink-0">
                   {copiedIndex === ind ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
                 </span>
               </div>
@@ -329,16 +329,16 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
           <div className="flex flex-wrap gap-4 pt-2">
             <Button
               onClick={copyAllBackupCodes}
-              className="inline-flex items-center gap-2 px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-slate-100 text-[#0B1D45] hover:bg-slate-200 border-none"
+              className="inline-flex items-center gap-2 px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-slate-100 text-[#212E61] hover:bg-slate-200 border-none"
             >
               {copiedAll ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-              {copiedAll ? "All Codes Copied" : "Copy All Keys"}
+              {copiedAll ? "All Codes Copied" : "Copy All Codes"}
             </Button>
             <Button
               onClick={downloadBackupCodes}
-              className="inline-flex items-center gap-2 px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-slate-100 text-[#0B1D45] hover:bg-slate-200 border-none"
+              className="inline-flex items-center gap-2 px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-slate-100 text-[#212E61] hover:bg-slate-200 border-none"
             >
-              <Download size={12} /> Download Offline Keys Document
+              <Download size={12} /> Download Backup Codes
             </Button>
             <Button
               onClick={() => {
@@ -346,9 +346,9 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
                 setStep("initial");
                 setVerificationCode("");
               }}
-              className="px-8 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-[#0B1D45] text-white hover:bg-slate-850 border-none ml-auto"
+              className="px-8 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-[#212E61] text-white hover:bg-[#1A2550] border-none ml-auto"
             >
-              Exit Verification Setup Gate
+              Finish Setup
             </Button>
           </div>
         </div>
@@ -356,12 +356,12 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
 
       {twoFactorEnabled && step !== "backup" && (
         <div className="space-y-6">
-          <div className="bg-emerald-500/[0.02] border border-emerald-500/10 rounded-[2rem] p-6 space-y-4">
-            <h4 className="text-sm font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
-              <ShieldCheck size={18} className="text-emerald-500" /> Account Authenticator Node Online
+          <div className="bg-[#EEF6F6] border border-[#A3C7CF]/40 rounded-[2rem] p-6 space-y-4">
+            <h4 className="text-sm font-black text-[#212E61] uppercase tracking-wider flex items-center gap-2">
+              <ShieldCheck size={18} className="text-emerald-600" /> Two-Step Verification Is Active
             </h4>
-            <p className="text-xs text-slate-500 leading-relaxed font-semibold">
-              Crypto keys are synchronizing. Every login challenge on secondary devices for caregiver, clinician, or guest sessions now requires interactive verification.
+            <p className="text-xs text-[#667085] leading-relaxed font-semibold">
+              Your account is protected. Signing in from a new device requires a 6-digit verification code.
             </p>
           </div>
 
@@ -370,18 +370,18 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
               onClick={() => {
                 setShowBackupGrid(!showBackupGrid);
               }}
-              className="inline-flex items-center gap-2 px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
+              className="inline-flex items-center gap-2 px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-[#F7F8FA] text-[#263044] hover:bg-slate-100 border border-[#E6EAF0]"
             >
               {showBackupGrid ? <EyeOff size={12} /> : <Eye size={12} />}
-              {showBackupGrid ? "Hide Recovery Keys" : "Audit Access Backup Codes"}
+              {showBackupGrid ? "Hide Recovery Codes" : "View Backup Codes"}
             </Button>
             {!confirmDisable ? (
               <Button
                 onClick={() => setConfirmDisable(true)}
                 disabled={loading}
-                className="px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-250 ml-auto"
+                className="px-6 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 ml-auto"
               >
-                Disable Two-Factor Shield
+                Turn Off Two-Step Verification
               </Button>
             ) : (
               <div className="flex items-center gap-2 ml-auto">
@@ -390,13 +390,13 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
                   disabled={loading}
                   className="px-5 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-rose-600 text-white hover:bg-rose-700 border-none"
                 >
-                  {loading ? "Deactivating..." : "Confirm Disable"}
+                  {loading ? "Turning Off..." : "Confirm Turn Off"}
                 </Button>
                 <Button
                   onClick={() => setConfirmDisable(false)}
                   disabled={loading}
                   variant="ghost"
-                  className="px-4 h-11 text-[9px] font-black uppercase tracking-widest rounded-full border border-slate-200"
+                  className="px-4 h-11 text-[9px] font-black uppercase tracking-widest rounded-full border border-[#E6EAF0]"
                 >
                   Cancel
                 </Button>
@@ -405,15 +405,15 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
           </div>
 
           {showBackupGrid && backupCodes.length > 0 && (
-            <div className="bg-slate-50 border border-slate-150 rounded-[2rem] p-6 space-y-4 animate-fadeIn">
+            <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-[2rem] p-6 space-y-4 animate-fadeIn">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-xs font-black text-[#0B1D45] uppercase tracking-wider">Remaining Unused Recovery Keys ({backupCodes.length})</h4>
-                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-widest mt-0.5">Use keys once if your authentication application is lost</p>
+                  <h4 className="text-xs font-black text-[#212E61] uppercase tracking-wider">Remaining Unused Backup Codes ({backupCodes.length})</h4>
+                  <p className="text-[10px] text-[#667085] font-semibold uppercase tracking-widest mt-0.5">Each code can be used once if you lose your authenticator app</p>
                 </div>
                 <button 
                   onClick={copyAllBackupCodes}
-                  className="text-[10px] text-[#C5A069] hover:underline font-black uppercase tracking-widest"
+                  className="text-[10px] text-[#86602B] hover:underline font-black uppercase tracking-widest"
                 >
                   {copiedAll ? "Copied" : "Copy Codes"}
                 </button>
@@ -424,9 +424,9 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
                   <div 
                     key={index}
                     onClick={() => copyToClipboard(codeText, index)}
-                    className="bg-white border border-slate-200 rounded-xl px-4 py-2 flex items-center justify-between cursor-pointer hover:border-[#C5A069] transition-all"
+                    className="bg-white border border-[#E6EAF0] rounded-xl px-4 py-2 flex items-center justify-between cursor-pointer hover:border-[#CEA663] transition-colors duration-150"
                   >
-                    <span className="font-mono text-[9px] font-black text-slate-600 tracking-wider font-semibold">{codeText}</span>
+                    <span className="font-mono text-[9px] font-black text-[#263044] tracking-wider">{codeText}</span>
                     <span className="text-slate-300">
                       {copiedIndex === index ? <Check size={10} className="text-emerald-500" /> : <Copy size={10} />}
                     </span>

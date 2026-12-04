@@ -1,22 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import React, { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
 import { Button } from "../../components/ui/Button";
 import { db } from "../../lib/firebase";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, setDoc } from "firebase/firestore";
 import {
-  CAREGIVER_RANKS,
   CaregiverRankCode,
-  DEFAULT_RATE_CARD,
   NIGERIAN_STATES_LGA,
-  RateCardConfig,
-  SERVICE_TIERS,
   ServiceTierId,
   SubsistenceOption,
-  Tier5BlockOption,
-  calcCareQuote,
-  formatNaira,
-  isRankEligibleForTier5Surge,
 } from "../../lib/vacsTypes";
 import { CORE_ACTIVITIES } from "../../components/care/ActivityTracker";
 import {
@@ -33,19 +25,67 @@ import {
 } from "lucide-react";
 
 const DISPATCH_BRANCHES = [
-  { id: "owerri", label: "VACS Central Dispatch — Owerri" },
-  { id: "lagos", label: "VACS Lagos Hub — Victoria Island" },
-  { id: "abuja", label: "VACS Abuja Hub — Wuse II" },
+  { id: "owerri", label: "VACS Central Dispatch: Owerri" },
+  { id: "lagos", label: "VACS Lagos Hub: Victoria Island" },
+  { id: "abuja", label: "VACS Abuja Hub: Wuse II" },
   { id: "portharcourt", label: "VACS Port Harcourt Hub" },
 ];
 
 const SCHEDULE_OPTIONS = [
-  "Morning Care · 08:00 AM – 04:00 PM WAT",
-  "Afternoon Support · 12:00 PM – 08:00 PM WAT",
-  "Night Care · 08:00 PM – 06:00 AM WAT",
-  "24-Hour Live-In Care · Full Daily Rotation",
-  "Episodic Call-In Standby (2–4 Hr Emergency Dispatch)",
+  "Morning Care (8:00 AM to 4:00 PM WAT)",
+  "Afternoon Support (12:00 PM to 8:00 PM WAT)",
+  "Night Care (8:00 PM to 6:00 AM WAT)",
+  "24-Hour Live-In Care (Full Daily Rotation)",
+  "On-Call Crisis Standby (2 to 4 Hr Emergency Dispatch)",
   "Custom Hours (Specify in AM/PM WAT)",
+];
+
+const LIVING_SITUATION_OPTIONS = [
+  {
+    id: "SOLO_STANDBY",
+    label: "Lives alone (wants standby backup)",
+    detail: "Mostly independent. Wants fast 24-hour help ready if needed.",
+  },
+  {
+    id: "WITH_FAMILY_PARTTIME",
+    label: "Lives with family (needs daytime help)",
+    detail: "Family is home at night. Needs steady daytime care and company.",
+  },
+  {
+    id: "CONTINUOUS_HOME",
+    label: "Needs full-day or 24-hour home care",
+    detail: "Needs close daily help, safe movement support, or round-the-clock care.",
+  },
+];
+
+const MOBILITY_LEVEL_OPTIONS = [
+  {
+    id: "INDEPENDENT_LIGHT",
+    label: "Walks on their own with light supervision",
+  },
+  {
+    id: "WALKER_ASSISTED",
+    label: "Uses a walker or needs help standing and moving",
+  },
+  {
+    id: "WHEELCHAIR_OR_BED",
+    label: "Uses a wheelchair or stays mostly in bed",
+  },
+];
+
+const FLARE_UP_OPTIONS = [
+  {
+    id: "RARE_ROUTINE",
+    label: "Rarely (steady daily routine is enough)",
+  },
+  {
+    id: "OCCASIONAL_CRISIS",
+    label: "Sometimes (wants on-call standby ready for sudden flare-ups)",
+  },
+  {
+    id: "FREQUENT_INTENSIVE",
+    label: "Often (needs close daily or live-in care every week)",
+  },
 ];
 
 const RELATIONSHIPS = [
@@ -64,31 +104,20 @@ const ACCESS_METHODS = [
   "Client Will Open Door (With Family Emergency Backup)",
 ];
 
+const CLEAN_STATES_LGA = NIGERIAN_STATES_LGA.map((st) =>
+  st.replace(/[—–]/g, ":").replace(/\s+:\s+/g, ": ")
+);
+
 export default function RegistrationPage() {
-  const [searchParams] = useSearchParams();
-  const [rateCard, setRateCard] = useState<RateCardConfig>(DEFAULT_RATE_CARD);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [submittedRecord, setSubmittedRecord] = useState<any | null>(null);
-
-  const initialTier = (searchParams.get("tier") || "TIER_2").toUpperCase() as ServiceTierId;
-  const validTier: ServiceTierId = SERVICE_TIERS.some((t) => t.id === initialTier)
-    ? initialTier
-    : "TIER_2";
-  const initialRankRaw = (searchParams.get("rank") || "HCA_II").toUpperCase() as CaregiverRankCode;
-  const initialRank: CaregiverRankCode = CAREGIVER_RANKS.some((r) => r.code === initialRankRaw)
-    ? validTier === "TIER_5" && !isRankEligibleForTier5Surge(initialRankRaw)
-      ? "HCA_II"
-      : initialRankRaw
-    : validTier === "TIER_5"
-      ? "HCA_II"
-      : "HCA_I";
 
   // Section 1: Care Recipient Details
   const [clientName, setClientName] = useState("");
   const [clientAge, setClientAge] = useState("");
   const [clientGender, setClientGender] = useState("Female");
-  const [stateLga, setStateLga] = useState(NIGERIAN_STATES_LGA[0]);
+  const [stateLga, setStateLga] = useState(CLEAN_STATES_LGA[0]);
   const [branchId, setBranchId] = useState("owerri");
   const [address, setAddress] = useState("");
   const [landmark, setLandmark] = useState("");
@@ -103,23 +132,14 @@ export default function RegistrationPage() {
   const [secondaryRelationship, setSecondaryRelationship] = useState(RELATIONSHIPS[1]);
   const [secondaryPhone, setSecondaryPhone] = useState("");
 
-  // Section 3: Care Tier, Rank, Subsistence & Schedule
-  const [serviceTier, setServiceTier] = useState<ServiceTierId>(validTier);
-  const [preferredRank, setPreferredRank] = useState<CaregiverRankCode>(initialRank);
-  const [tier5Block, setTier5Block] = useState<Tier5BlockOption>(
-    (searchParams.get("block") as Tier5BlockOption) || "STANDBY_ONLY"
-  );
-  const [subsistenceOption, setSubsistenceOption] = useState<SubsistenceOption>(
-    (searchParams.get("subsistence") as SubsistenceOption) || "HOUSEHOLD_MEALS"
-  );
+  // Section 3: Guided Care Assessment
+  const [livingSituation, setLivingSituation] = useState("SOLO_STANDBY");
+  const [mobilityLevel, setMobilityLevel] = useState("WALKER_ASSISTED");
+  const [flareUpFrequency, setFlareUpFrequency] = useState("OCCASIONAL_CRISIS");
+  const [subsistenceOption, setSubsistenceOption] =
+    useState<SubsistenceOption>("HOUSEHOLD_MEALS");
   const [privateRestingSpaceConfirmed, setPrivateRestingSpaceConfirmed] = useState(false);
-  const [scheduleChoice, setScheduleChoice] = useState(
-    validTier === "TIER_5"
-      ? SCHEDULE_OPTIONS[4]
-      : validTier === "TIER_4"
-        ? SCHEDULE_OPTIONS[3]
-        : SCHEDULE_OPTIONS[0]
-  );
+  const [scheduleChoice, setScheduleChoice] = useState(SCHEDULE_OPTIONS[0]);
   const [customSchedule, setCustomSchedule] = useState("");
   const [requestedActivities, setRequestedActivities] = useState<string[]>([
     "Bathing",
@@ -144,54 +164,69 @@ export default function RegistrationPage() {
   const [advancePaymentAccepted, setAdvancePaymentAccepted] = useState(false);
   const [defaultProtectionAccepted, setDefaultProtectionAccepted] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/rate-card")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.rateCard?.tiers) setRateCard((prev) => ({ ...prev, ...data.rateCard }));
-      })
-      .catch(() => {});
-    const unsub = onSnapshot(
-      doc(db, "cms", "rate_card"),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<RateCardConfig>;
-          if (data?.tiers) setRateCard((prev) => ({ ...prev, ...data } as RateCardConfig));
-        }
-      },
-      () => {}
-    );
-    return unsub;
-  }, []);
-
   const branchMeta =
     DISPATCH_BRANCHES.find((b) => b.id === branchId) || DISPATCH_BRANCHES[0];
 
-  const handleTierChange = (nextTier: ServiceTierId) => {
-    setServiceTier(nextTier);
-    if (nextTier === "TIER_5") {
-      if (!isRankEligibleForTier5Surge(preferredRank)) {
-        setPreferredRank("HCA_II");
-      }
-      setScheduleChoice(SCHEDULE_OPTIONS[4]);
-    } else if (nextTier === "TIER_4") {
-      setScheduleChoice(SCHEDULE_OPTIONS[3]);
-    } else if (scheduleChoice === SCHEDULE_OPTIONS[4]) {
-      setScheduleChoice(SCHEDULE_OPTIONS[0]);
+  // Internal preliminary tier suggestion for RN review (not displayed as a self-checkout quote)
+  const preliminaryRecommendation = useMemo<{
+    suggestedTier: ServiceTierId;
+    suggestedRank: CaregiverRankCode;
+    needsLiveInCheck: boolean;
+  }>(() => {
+    if (
+      livingSituation === "CONTINUOUS_HOME" ||
+      scheduleChoice === SCHEDULE_OPTIONS[3] ||
+      (mobilityLevel === "WHEELCHAIR_OR_BED" && flareUpFrequency === "FREQUENT_INTENSIVE")
+    ) {
+      return {
+        suggestedTier: "TIER_4",
+        suggestedRank: "SCA_I",
+        needsLiveInCheck: true,
+      };
     }
-  };
+    if (
+      livingSituation === "SOLO_STANDBY" ||
+      flareUpFrequency === "OCCASIONAL_CRISIS" ||
+      scheduleChoice === SCHEDULE_OPTIONS[4]
+    ) {
+      return {
+        suggestedTier: "TIER_5",
+        suggestedRank: "HCA_II",
+        needsLiveInCheck: true,
+      };
+    }
+    if (
+      mobilityLevel === "WHEELCHAIR_OR_BED" ||
+      flareUpFrequency === "FREQUENT_INTENSIVE" ||
+      requestedActivities.length >= 6
+    ) {
+      return {
+        suggestedTier: "TIER_3",
+        suggestedRank: "SCA_I",
+        needsLiveInCheck: false,
+      };
+    }
+    if (mobilityLevel === "WALKER_ASSISTED" || requestedActivities.length >= 3) {
+      return {
+        suggestedTier: "TIER_2",
+        suggestedRank: "HCA_II",
+        needsLiveInCheck: false,
+      };
+    }
+    return {
+      suggestedTier: "TIER_1",
+      suggestedRank: "HCA_I",
+      needsLiveInCheck: false,
+    };
+  }, [
+    livingSituation,
+    mobilityLevel,
+    flareUpFrequency,
+    scheduleChoice,
+    requestedActivities.length,
+  ]);
 
-  const liveQuote = useMemo(
-    () =>
-      calcCareQuote({
-        tierId: serviceTier,
-        rankCode: preferredRank,
-        tier5Block,
-        subsistenceOption,
-        rateCard,
-      }),
-    [serviceTier, preferredRank, tier5Block, subsistenceOption, rateCard]
-  );
+  const needsLiveInPrep = preliminaryRecommendation.needsLiveInCheck;
 
   const toggleActivity = (key: string) => {
     setRequestedActivities((prev) =>
@@ -203,8 +238,6 @@ export default function RegistrationPage() {
     scheduleChoice === SCHEDULE_OPTIONS[5]
       ? customSchedule.trim() || "Custom Hours (AM/PM WAT)"
       : scheduleChoice;
-
-  const needsLiveInPrep = serviceTier === "TIER_4" || serviceTier === "TIER_5";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -228,19 +261,14 @@ export default function RegistrationPage() {
     if (!phone.trim() || phone.replace(/\D/g, "").length < 10) {
       return setErrorMsg("Please enter a valid Nigerian phone number for the primary contact.");
     }
-    if (serviceTier === "TIER_5" && !isRankEligibleForTier5Surge(preferredRank)) {
-      return setErrorMsg(
-        "Tier 5 Live-In Surge requires an HCA II, SCA I, or SCA II caregiver."
-      );
-    }
     if (needsLiveInPrep && !privateRestingSpaceConfirmed) {
       return setErrorMsg(
-        "Please confirm that a private, safe resting space is available for a live-in caregiver."
+        "Please confirm whether a private resting space is available if live-in or on-call overnight care is needed."
       );
     }
     if (needsLiveInPrep && (!secondaryName.trim() || !secondaryPhone.trim())) {
       return setErrorMsg(
-        "Live-in and Tier 5 Standby care require a Secondary Next-of-Kin name and phone number."
+        "On-call standby and full-time care require a Secondary Next-of-Kin name and phone number."
       );
     }
     if (scheduleChoice === SCHEDULE_OPTIONS[5] && !customSchedule.trim()) {
@@ -251,13 +279,20 @@ export default function RegistrationPage() {
     }
     if (!nonMedicalAccepted || !advancePaymentAccepted || !defaultProtectionAccepted) {
       return setErrorMsg(
-        "Please review and accept all three care, advance payment, and default-protection terms."
+        "Please review and accept all three care, advance payment, and protection terms."
       );
     }
 
     setLoading(true);
     const id = `CL-APP-${Date.now()}`;
     const nowIso = new Date().toISOString();
+
+    const livingLabel =
+      LIVING_SITUATION_OPTIONS.find((o) => o.id === livingSituation)?.label || livingSituation;
+    const mobilityLabel =
+      MOBILITY_LEVEL_OPTIONS.find((o) => o.id === mobilityLevel)?.label || mobilityLevel;
+    const flareLabel =
+      FLARE_UP_OPTIONS.find((o) => o.id === flareUpFrequency)?.label || flareUpFrequency;
 
     const payload = {
       id,
@@ -278,15 +313,25 @@ export default function RegistrationPage() {
         relationship: secondaryRelationship,
         phone: secondaryPhone.trim(),
       },
-      serviceTier,
-      preferredRank: liveQuote.rankCode,
-      episodeBlock: serviceTier === "TIER_5" ? tier5Block : "STANDBY_ONLY",
+      serviceTier: preliminaryRecommendation.suggestedTier,
+      preferredRank: preliminaryRecommendation.suggestedRank,
+      episodeBlock:
+        preliminaryRecommendation.suggestedTier === "TIER_5" ? "STANDBY_ONLY" : "STANDBY_ONLY",
       subsistenceOption,
       moveInDate: moveInDate.trim(),
       startDate: moveInDate.trim(),
-      estimatedQuoteNgn: liveQuote.totalClientNgn,
+      estimatedQuoteNgn: 0,
       rotationCycleDays: 7,
       privateRestingSpaceConfirmed,
+      careAssessment: {
+        livingSituation,
+        livingSituationLabel: livingLabel,
+        mobilityLevel,
+        mobilityLevelLabel: mobilityLabel,
+        flareUpFrequency,
+        flareUpFrequencyLabel: flareLabel,
+        suggestedTier: preliminaryRecommendation.suggestedTier,
+      },
       accessProtocol: {
         method: accessMethod,
         backupHolder: backupKeyHolder.trim(),
@@ -332,13 +377,13 @@ export default function RegistrationPage() {
       if (!apiRes.ok && !firestoreSaved) {
         const errData = await apiRes.json().catch(() => ({}));
         throw new Error(
-          errData?.error || "We could not send your care request right now. Please try again."
+          errData?.error || "We could not send your care assessment right now. Please try again."
         );
       }
 
       setSubmittedRecord(payload);
     } catch (err: any) {
-      setErrorMsg(err?.message || "Something went wrong while sending your care request.");
+      setErrorMsg(err?.message || "Something went wrong while sending your care assessment.");
     } finally {
       setLoading(false);
     }
@@ -347,75 +392,75 @@ export default function RegistrationPage() {
   if (submittedRecord) {
     return (
       <MainLayout>
-        <div className="min-h-screen bg-[#F8FAFC] pt-28 pb-20 px-4 sm:px-6 font-sans">
-          <div className="max-w-2xl mx-auto bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-10 space-y-6 shadow-sm">
+        <div className="min-h-screen bg-[#F7F8FA] pt-28 pb-20 px-4 sm:px-6 font-sans text-[#263044]">
+          <div className="max-w-2xl mx-auto bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-10 space-y-6 shadow-sm">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] flex items-center justify-center shrink-0">
                 <CheckCircle2 size={26} />
               </div>
               <div className="min-w-0">
-                <h1 className="text-2xl font-bold text-[#1E293B] tracking-tight">
-                  Care Enrollment &amp; Pre-Activation File Received
+                <h1 className="text-2xl font-bold text-[#212E61] tracking-tight">
+                  Care Request Received
                 </h1>
-                <p className="text-sm text-[#475569] mt-1">
-                  Thank you, <span className="font-semibold text-[#1E293B]">{submittedRecord.contactName}</span>. Your care request for{" "}
-                  <span className="font-semibold text-[#1E293B]">{submittedRecord.clientName}</span> is now waiting for RN Care Assessment and Super Admin pre-activation.
+                <p className="text-sm text-[#667085] mt-1 leading-relaxed">
+                  Thank you,{" "}
+                  <span className="font-semibold text-[#212E61]">
+                    {submittedRecord.contactName}
+                  </span>
+                  . Our nurse supervisor is reviewing care needs for{" "}
+                  <span className="font-semibold text-[#212E61]">
+                    {submittedRecord.clientName}
+                  </span>
+                  .
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-5 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-5 text-sm">
               <div>
-                <p className="text-xs font-semibold text-[#475569]">Reference Number</p>
-                <p className="font-mono font-bold text-[#1E293B] mt-0.5 tabular-nums">
+                <p className="text-xs font-semibold text-[#667085]">Reference Number</p>
+                <p className="font-mono font-bold text-[#212E61] mt-0.5 tabular-nums">
                   {submittedRecord.id}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#475569]">Pre-Activation Stage</p>
-                <span className="inline-block mt-1 px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold">
-                  PENDING_PRE_ACTIVATION
+                <p className="text-xs font-semibold text-[#667085]">Assessment Status</p>
+                <span className="inline-block mt-1 px-2.5 py-0.5 rounded-md bg-[#F7F0E4] text-[#86602B] border border-[#CEA663]/40 text-xs font-semibold">
+                  Pending RN Care Review
                 </span>
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#475569]">Selected Care Tier &amp; Rank</p>
-                <p className="font-semibold text-[#1E293B] mt-0.5">
-                  {submittedRecord.serviceTier.replace("_", " ")} ·{" "}
-                  {submittedRecord.preferredRank.replace("_", " ")}
+                <p className="text-xs font-semibold text-[#667085]">Living Situation</p>
+                <p className="font-semibold text-[#212E61] mt-0.5">
+                  {submittedRecord.careAssessment?.livingSituationLabel || "Captured on file"}
                 </p>
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#475569]">Estimated Advance Quote</p>
-                <p className="font-bold text-[#0F4C5C] mt-0.5 tabular-nums">
-                  {formatNaira(submittedRecord.estimatedQuoteNgn)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-[#475569]">Dispatch Hub</p>
-                <p className="font-semibold text-[#1E293B] mt-0.5">
+                <p className="text-xs font-semibold text-[#667085]">Dispatch Hub</p>
+                <p className="font-semibold text-[#212E61] mt-0.5">
                   {submittedRecord.dispatchedBy}
                 </p>
               </div>
-              <div>
-                <p className="text-xs font-semibold text-[#475569]">Key &amp; Access Protocol</p>
-                <p className="font-semibold text-[#1E293B] mt-0.5">
+              <div className="sm:col-span-2">
+                <p className="text-xs font-semibold text-[#667085]">Home Access Protocol</p>
+                <p className="font-semibold text-[#212E61] mt-0.5">
                   {submittedRecord.accessProtocol?.method || "Confirmed on File"}
                 </p>
               </div>
             </div>
 
-            <div className="bg-[#E0F2FE]/50 border border-[#BAE6FD] rounded-xl p-4 text-xs sm:text-sm text-[#0F4C5C] font-medium leading-relaxed">
-              Next Step: Our Registered Nurse Supervisor will verify escalation contacts and home readiness, and Super Admin will verify your advance payment to unlock Standby or Active Dispatch.
+            <div className="bg-[#EEF6F6] border border-[#A3C7CF] rounded-xl p-4 text-xs sm:text-sm text-[#212E61] font-medium leading-relaxed">
+              Next step: Our nurse supervisor will check your loved one&apos;s needs and call you. You will receive your care plan and clear bill before care starts.
             </div>
 
             <div className="flex flex-wrap gap-3 pt-1">
               <Link to="/plans">
-                <Button variant="outline" className="h-11 px-5 rounded-xl text-sm font-semibold">
+                <Button variant="outline" className="rounded-xl">
                   View Care Plans
                 </Button>
               </Link>
               <Link to="/">
-                <Button className="h-11 px-5 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-sm font-semibold">
+                <Button className="rounded-xl">
                   Return Home
                 </Button>
               </Link>
@@ -428,31 +473,33 @@ export default function RegistrationPage() {
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-[#F8FAFC] pt-28 pb-20 px-4 sm:px-6 font-sans text-[#1E293B]">
+      <div className="min-h-screen bg-[#F7F8FA] pt-28 pb-20 px-4 sm:px-6 font-sans text-[#263044]">
         <div className="max-w-4xl mx-auto space-y-5">
           {/* Job Seeker Switch Notice */}
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm text-[#475569] font-medium">
-              This form is for <span className="font-semibold text-[#1E293B]">families &amp; clients</span> arranging non-medical home care. Looking to work as a caregiver or RN?
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-[#667085] font-medium">
+              This form is for{" "}
+              <span className="font-semibold text-[#212E61]">families booking home care</span>.
+              Looking for a caregiver or nurse job?
             </p>
             <Link to="/careers" className="shrink-0">
-              <Button variant="outline" className="h-10 px-4 rounded-xl text-xs font-semibold">
+              <Button variant="outline" size="sm" className="rounded-xl">
                 Go to Careers &rarr;
               </Button>
             </Link>
           </div>
 
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-sm">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden shadow-sm">
             {/* Header */}
-            <div className="bg-[#0F4C5C] p-6 sm:p-8 text-white">
-              <p className="text-xs font-semibold uppercase tracking-wider text-teal-100">
-                Visiting Angels Caregivers Solutions · Nigeria Client Intake
+            <div className="bg-[#212E61] p-6 sm:p-8 text-white">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
+                Visiting Angels Caregivers Solutions · Family Care Form
               </p>
               <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight mt-1">
-                Enroll for Home Care &amp; Standby Readiness
+                Tell Us About Your Loved One
               </h1>
-              <p className="text-sm text-teal-100 mt-1.5 max-w-2xl">
-                Complete this form to select your Service Tier (1–5), preferred caregiver rank, key access rules, and emergency escalation contacts.
+              <p className="text-sm text-[#E6EAF0]/90 mt-1.5 max-w-2xl leading-relaxed">
+                Share daily care needs, home details, and family contacts below. A nurse supervisor will review them and recommend the safest care plan.
               </p>
             </div>
 
@@ -466,14 +513,14 @@ export default function RegistrationPage() {
 
               {/* Section 1: Care Recipient */}
               <section className="space-y-4">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <User size={18} />
                   <h2>1. Care Recipient &amp; Residence Details</h2>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Client / Loved One Full Name *
                     </label>
                     <input
@@ -481,12 +528,12 @@ export default function RegistrationPage() {
                       value={clientName}
                       onChange={(e) => setClientName(e.target.value)}
                       placeholder="e.g., Chief Emeka Nwosu"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Age (or Year of Birth) *
                     </label>
                     <input
@@ -494,18 +541,18 @@ export default function RegistrationPage() {
                       value={clientAge}
                       onChange={(e) => setClientAge(e.target.value)}
                       placeholder="e.g., 74 years"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Gender
                     </label>
                     <select
                       value={clientGender}
                       onChange={(e) => setClientGender(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       <option value="Female">Female</option>
                       <option value="Male">Male</option>
@@ -513,13 +560,13 @@ export default function RegistrationPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Nearest VACS Dispatch Hub *
                     </label>
                     <select
                       value={branchId}
                       onChange={(e) => setBranchId(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       {DISPATCH_BRANCHES.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -529,15 +576,15 @@ export default function RegistrationPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       State &amp; LGA *
                     </label>
                     <select
                       value={stateLga}
                       onChange={(e) => setStateLga(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
-                      {NIGERIAN_STATES_LGA.map((st) => (
+                      {CLEAN_STATES_LGA.map((st) => (
                         <option key={st} value={st}>
                           {st}
                         </option>
@@ -545,23 +592,23 @@ export default function RegistrationPage() {
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Home Residential Address *
                     </label>
                     <div className="relative">
-                      <Home size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#475569]" />
+                      <Home size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667085]" />
                       <input
                         type="text"
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
                         placeholder="House number, street, estate, city"
-                        className="w-full h-11 pl-10 pr-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="w-full h-11 pl-10 pr-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                         required
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Nearest Landmark / Gate Directions *
                     </label>
                     <input
@@ -569,34 +616,34 @@ export default function RegistrationPage() {
                       value={landmark}
                       onChange={(e) => setLandmark(e.target.value)}
                       placeholder="e.g., Opposite St. Jude junction, white gate"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                      Solo Move-In Date / Expected Care Start Date
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Expected Care Start Date
                     </label>
                     <input
                       type="date"
                       value={moveInDate}
                       onChange={(e) => setMoveInDate(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                   </div>
                 </div>
               </section>
 
               {/* Section 2: Primary & Secondary Contacts */}
-              <section className="space-y-4 border-t border-[#E2E8F0] pt-6">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+              <section className="space-y-4 border-t border-[#E6EAF0] pt-6">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <Phone size={18} />
                   <h2>2. Primary &amp; Secondary Family Next-of-Kin</h2>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Primary Contact Full Name *
                     </label>
                     <input
@@ -604,18 +651,18 @@ export default function RegistrationPage() {
                       value={contactName}
                       onChange={(e) => setContactName(e.target.value)}
                       placeholder="e.g., Adaora Nwosu"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Relationship *
                     </label>
                     <select
                       value={contactRelationship}
                       onChange={(e) => setContactRelationship(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       {RELATIONSHIPS.map((rel) => (
                         <option key={rel} value={rel}>
@@ -625,20 +672,20 @@ export default function RegistrationPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Primary Phone Number *
                     </label>
                     <input
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+234 803 000 0000"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none tabular-nums"
+                      placeholder="e.g., +234 803 123 4567"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none tabular-nums"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       WhatsApp or Email (Optional)
                     </label>
                     <input
@@ -646,15 +693,18 @@ export default function RegistrationPage() {
                       value={whatsappOrEmail}
                       onChange={(e) => setWhatsappOrEmail(e.target.value)}
                       placeholder="family@example.com or +234..."
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                   </div>
                 </div>
 
                 {/* Secondary NOK */}
-                <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
-                  <p className="text-xs font-bold text-[#1E293B]">
-                    Secondary Next-of-Kin {needsLiveInPrep ? "(Required for Tier 4 / Tier 5)" : "(Recommended)"}
+                <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-3">
+                  <p className="text-xs font-bold text-[#212E61]">
+                    Secondary Next-of-Kin{" "}
+                    {needsLiveInPrep
+                      ? "(Required for On-Call Standby or Live-In Care)"
+                      : "(Recommended)"}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <input
@@ -662,12 +712,12 @@ export default function RegistrationPage() {
                       value={secondaryName}
                       onChange={(e) => setSecondaryName(e.target.value)}
                       placeholder="Secondary NOK Full Name"
-                      className="h-10 px-3 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                     <select
                       value={secondaryRelationship}
                       onChange={(e) => setSecondaryRelationship(e.target.value)}
-                      className="h-10 px-3 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       {RELATIONSHIPS.map((rel) => (
                         <option key={rel} value={rel}>
@@ -680,91 +730,95 @@ export default function RegistrationPage() {
                       value={secondaryPhone}
                       onChange={(e) => setSecondaryPhone(e.target.value)}
                       placeholder="+234 806 000 0000"
-                      className="h-10 px-3 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none tabular-nums"
+                      className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none tabular-nums"
                     />
                   </div>
                 </div>
               </section>
 
-              {/* Section 3: Care Tier, Rank, Subsistence & Daily Activities */}
-              <section className="space-y-4 border-t border-[#E2E8F0] pt-6">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+              {/* Section 3: Guided Care Assessment */}
+              <section className="space-y-5 border-t border-[#E6EAF0] pt-6">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <CalendarClock size={18} />
-                  <h2>3. Service Tier, Caregiver Rank &amp; Daily Activities</h2>
+                  <h2>3. Guided Care Assessment &amp; Daily Support Needs</h2>
+                </div>
+
+                {/* Living Situation */}
+                <div className="space-y-2.5">
+                  <label className="block text-xs font-semibold text-[#667085]">
+                    What best describes your loved one&apos;s living situation? *
+                  </label>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {LIVING_SITUATION_OPTIONS.map((opt) => {
+                      const active = livingSituation === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setLivingSituation(opt.id)}
+                          className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                            active
+                              ? "bg-[#212E61] text-white border-[#212E61]"
+                              : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:border-[#212E61]/40"
+                          }`}
+                        >
+                          <p className="text-xs sm:text-sm font-bold leading-snug">{opt.label}</p>
+                          <p
+                            className={`text-xs mt-1 leading-relaxed ${
+                              active ? "text-[#E6EAF0]/90" : "text-[#667085]"
+                            }`}
+                          >
+                            {opt.detail}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                      Service Tier (1–5) *
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Mobility &amp; Standing Level *
                     </label>
                     <select
-                      value={serviceTier}
-                      onChange={(e) => handleTierChange(e.target.value as ServiceTierId)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      value={mobilityLevel}
+                      onChange={(e) => setMobilityLevel(e.target.value)}
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
-                      {SERVICE_TIERS.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} ({formatNaira(rateCard.tiers[t.id]?.baseMonthlyNgn ?? t.baseMonthlyNgn)}/mo)
+                      {MOBILITY_LEVEL_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
                         </option>
                       ))}
                     </select>
                   </div>
+
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                      Preferred Caregiver Rank *
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Sudden Flare-Ups or Crisis Frequency *
                     </label>
                     <select
-                      value={liveQuote.rankCode}
-                      onChange={(e) => setPreferredRank(e.target.value as CaregiverRankCode)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      value={flareUpFrequency}
+                      onChange={(e) => setFlareUpFrequency(e.target.value)}
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
-                      {CAREGIVER_RANKS.map((r) => {
-                        const disabled = serviceTier === "TIER_5" && !r.tier5SurgeEligible;
-                        return (
-                          <option key={r.code} value={r.code} disabled={disabled}>
-                            {r.label} — {(rateCard.rankMultipliers[r.code] ?? r.multiplier).toFixed(2)}x
-                            {disabled ? " (Not eligible for Tier 5)" : ""}
-                          </option>
-                        );
-                      })}
+                      {FLARE_UP_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
-                  {serviceTier === "TIER_5" && (
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        Tier 5 Enrollment Option *
-                      </label>
-                      <select
-                        value={tier5Block}
-                        onChange={(e) => setTier5Block(e.target.value as Tier5BlockOption)}
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
-                      >
-                        <option value="STANDBY_ONLY">
-                          Standby Retainer Only ({formatNaira(rateCard.tier5.standbyRetainerMonthlyNgn)}/month)
-                        </option>
-                        <option value="SURGE_3_DAY">
-                          Pre-Fund 3-Day Minimum Surge ({formatNaira(rateCard.tier5.minCallOutClientNgn)})
-                        </option>
-                        <option value="SURGE_7_DAY">
-                          Pre-Fund 7-Day Weekly Block ({formatNaira(rateCard.tier5.weeklyBlockClientNgn)})
-                        </option>
-                        <option value="SURGE_14_DAY">
-                          Pre-Fund 14-Day Full Episode ({formatNaira(rateCard.tier5.fullEpisodeClientNgn)})
-                        </option>
-                      </select>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Preferred Care Schedule (WAT) *
                     </label>
                     <select
                       value={scheduleChoice}
                       onChange={(e) => setScheduleChoice(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       {SCHEDULE_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
@@ -776,24 +830,24 @@ export default function RegistrationPage() {
 
                   {scheduleChoice === SCHEDULE_OPTIONS[5] && (
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                         Specify Custom Hours (12-Hour AM/PM WAT) *
                       </label>
                       <input
                         type="text"
                         value={customSchedule}
                         onChange={(e) => setCustomSchedule(e.target.value)}
-                        placeholder="e.g., 09:00 AM – 05:00 PM WAT (Monday to Saturday)"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        placeholder="e.g., 9:00 AM to 5:00 PM WAT (Monday to Saturday)"
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       />
                     </div>
                   )}
                 </div>
 
                 {needsLiveInPrep && (
-                  <div className="p-4 rounded-xl bg-[#E0F2FE]/40 border border-[#BAE6FD] space-y-3">
-                    <p className="text-xs font-bold text-[#0F4C5C]">
-                      Live-In Subsistence &amp; Accommodation Arrangement
+                  <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] space-y-3">
+                    <p className="text-xs font-bold text-[#212E61]">
+                      Home Readiness for Live-In or On-Call Overnight Care
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <button
@@ -801,14 +855,16 @@ export default function RegistrationPage() {
                         onClick={() => setSubsistenceOption("HOUSEHOLD_MEALS")}
                         className={`p-3 rounded-xl border text-left cursor-pointer ${
                           subsistenceOption === "HOUSEHOLD_MEALS"
-                            ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                            : "bg-white text-[#1E293B] border-[#E2E8F0]"
+                            ? "bg-[#212E61] text-white border-[#212E61]"
+                            : "bg-white text-[#263044] border-[#E6EAF0]"
                         }`}
                       >
                         <p className="text-sm font-bold">Household Provides 3 Daily Meals</p>
                         <p
                           className={`text-xs mt-0.5 ${
-                            subsistenceOption === "HOUSEHOLD_MEALS" ? "text-teal-100" : "text-[#475569]"
+                            subsistenceOption === "HOUSEHOLD_MEALS"
+                              ? "text-[#E6EAF0]/90"
+                              : "text-[#667085]"
                           }`}
                         >
                           No daily meal allowance added
@@ -819,56 +875,51 @@ export default function RegistrationPage() {
                         onClick={() => setSubsistenceOption("FEEDING_ALLOWANCE")}
                         className={`p-3 rounded-xl border text-left cursor-pointer ${
                           subsistenceOption === "FEEDING_ALLOWANCE"
-                            ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                            : "bg-white text-[#1E293B] border-[#E2E8F0]"
+                            ? "bg-[#212E61] text-white border-[#212E61]"
+                            : "bg-white text-[#263044] border-[#E6EAF0]"
                         }`}
                       >
-                        <p className="text-sm font-bold">
-                          Pay {formatNaira(rateCard.subsistence.dailyFeedingAllowanceNgn)}/Day Feeding Allowance
-                        </p>
+                        <p className="text-sm font-bold">Include ₦2,500/Day Meal Allowance</p>
                         <p
                           className={`text-xs mt-0.5 ${
-                            subsistenceOption === "FEEDING_ALLOWANCE" ? "text-teal-100" : "text-[#475569]"
+                            subsistenceOption === "FEEDING_ALLOWANCE"
+                              ? "text-[#E6EAF0]/90"
+                              : "text-[#667085]"
                           }`}
                         >
-                          Passed directly to the caregiver
+                          Provided directly for caregiver daily meals
                         </p>
                       </button>
                     </div>
-                    <label className="flex items-start gap-2.5 text-xs sm:text-sm text-[#1E293B] cursor-pointer pt-1">
+                    <label className="flex items-start gap-2.5 text-xs sm:text-sm text-[#263044] cursor-pointer pt-1">
                       <input
                         type="checkbox"
                         checked={privateRestingSpaceConfirmed}
                         onChange={(e) => setPrivateRestingSpaceConfirmed(e.target.checked)}
-                        className="mt-0.5 w-4 h-4 accent-[#0F4C5C]"
+                        className="mt-0.5 w-4 h-4 accent-[#212E61]"
                       />
                       <span>
-                        I confirm that a private, safe resting space will be available for the live-in caregiver during 24-hour shifts (with 7-day caregiver rotation).
+                        A safe, private rest space is ready for overnight care. Caregivers rotate every 7 days.
                       </span>
                     </label>
                   </div>
                 )}
 
-                {/* Live Client Quote Preview */}
-                <div className="p-4 rounded-xl bg-[#0F4C5C] text-white flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-semibold text-teal-100 uppercase tracking-wider">
-                      Estimated Client Plan Quote ({liveQuote.periodLabel})
+                {/* Reassuring RN Assessment Notice */}
+                <div className="p-4 rounded-xl bg-[#212E61] text-white flex items-start gap-3">
+                  <ShieldCheck size={20} className="text-[#CEA663] shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-[#CEA663] uppercase tracking-wider">
+                      Nurse-Guided Plan
                     </p>
-                    <p className="text-sm font-semibold mt-0.5">
-                      {serviceTier.replace("_", " ")} · {liveQuote.rankCode.replace("_", " ")} ({liveQuote.rankMultiplier.toFixed(2)}x)
-                      {liveQuote.feedingAllowanceNgn > 0
-                        ? ` + ${formatNaira(liveQuote.feedingAllowanceNgn)} feeding allowance`
-                        : ""}
+                    <p className="text-xs sm:text-sm text-[#E6EAF0] leading-relaxed">
+                      A registered nurse reviews every form first. You will receive your care plan and clear Naira bill before care begins.
                     </p>
                   </div>
-                  <p className="text-2xl font-bold tabular-nums">
-                    {formatNaira(liveQuote.totalClientNgn)}
-                  </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-2">
+                  <label className="block text-xs font-semibold text-[#667085] mb-2">
                     Select Needed Daily Care Activities *
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -881,8 +932,8 @@ export default function RegistrationPage() {
                           onClick={() => toggleActivity(act.key)}
                           className={`min-h-[48px] px-3 py-2.5 rounded-xl border text-left flex items-center gap-2 transition-colors cursor-pointer ${
                             active
-                              ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                              : "bg-[#F8FAFC] text-[#1E293B] border-[#E2E8F0] hover:border-[#0F4C5C]"
+                              ? "bg-[#212E61] text-white border-[#212E61]"
+                              : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:border-[#212E61]"
                           }`}
                         >
                           <span aria-hidden="true" className="text-base shrink-0">
@@ -898,38 +949,38 @@ export default function RegistrationPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Mobility, Home Setup &amp; Dietary Notes
                   </label>
                   <textarea
                     rows={3}
                     value={homeNotes}
                     onChange={(e) => setHomeNotes(e.target.value)}
-                    placeholder="Share helpful home details (e.g., sudden standing flare-ups, wheelchair or walker use, pre-approved meals to reheat, or best time for an RN call)."
-                    className="w-full p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                    placeholder="Share helpful home details (e.g., sudden standing flare-ups, walker use, meals to reheat, or best time for a nurse phone call)."
+                    className="w-full p-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                   />
                 </div>
               </section>
 
               {/* Section 4: Key & Home Access + External Escalation Contacts */}
-              <section className="space-y-4 border-t border-[#E2E8F0] pt-6">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+              <section className="space-y-4 border-t border-[#E6EAF0] pt-6">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <KeyRound size={18} />
-                  <h2>4. Key &amp; Access Protocol + Medical Escalation Contacts</h2>
+                  <h2>4. Home Access &amp; Medical Escalation Contacts</h2>
                 </div>
-                <p className="text-xs text-[#475569]">
-                  Used during standby or sudden call-in surges so VACS caregivers can reach the client safely and escalate urgent health events without delay.
+                <p className="text-xs text-[#667085]">
+                  Shared only with your care team for safe entry and hospital backup.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Agreed Home Entry Protocol
                     </label>
                     <select
                       value={accessMethod}
                       onChange={(e) => setAccessMethod(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       {ACCESS_METHODS.map((m) => (
                         <option key={m} value={m}>
@@ -939,7 +990,7 @@ export default function RegistrationPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Backup Key Holder / Gate Contact
                     </label>
                     <input
@@ -947,26 +998,26 @@ export default function RegistrationPage() {
                       value={backupKeyHolder}
                       onChange={(e) => setBackupKeyHolder(e.target.value)}
                       placeholder="e.g., Estate Security / Auntie Chioma (+234...)"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                      Gate / Access Instructions (Do NOT enter confidential PINs in public notes; share via RN verification call)
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Gate or Entry Notes (Do not type private PIN codes here)
                     </label>
                     <input
                       type="text"
                       value={accessNotes}
                       onChange={(e) => setAccessNotes(e.target.value)}
-                      placeholder="e.g., Call family contact before gate entry; key lockbox on porch"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      placeholder="e.g., Call family contact before gate entry; spare key on porch"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#1E293B]">
-                    <Stethoscope size={15} className="text-[#0F4C5C]" />
+                <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#212E61]">
+                    <Stethoscope size={15} className="text-[#212E61]" />
                     <span>External Escalation Directory (Personal Nurse, Dietician &amp; Preferred Hospital)</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -975,21 +1026,21 @@ export default function RegistrationPage() {
                       value={personalNurseName}
                       onChange={(e) => setPersonalNurseName(e.target.value)}
                       placeholder="Personal Nurse Name (Optional)"
-                      className="h-10 px-3 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                     <input
                       type="tel"
                       value={personalNursePhone}
                       onChange={(e) => setPersonalNursePhone(e.target.value)}
                       placeholder="Personal Nurse Phone"
-                      className="h-10 px-3 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none tabular-nums"
+                      className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none tabular-nums"
                     />
                     <input
                       type="text"
                       value={dieticianName}
                       onChange={(e) => setDieticianName(e.target.value)}
                       placeholder="Dietician Name / Meal Plan Reference (Optional)"
-                      className="h-10 px-3 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
@@ -997,14 +1048,14 @@ export default function RegistrationPage() {
                         value={preferredHospital}
                         onChange={(e) => setPreferredHospital(e.target.value)}
                         placeholder="Preferred Hospital"
-                        className="h-10 px-3 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       />
                       <input
                         type="tel"
                         value={hospitalPhone}
                         onChange={(e) => setHospitalPhone(e.target.value)}
                         placeholder="Hospital Phone"
-                        className="h-10 px-3 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none tabular-nums"
+                        className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none tabular-nums"
                       />
                     </div>
                   </div>
@@ -1012,65 +1063,66 @@ export default function RegistrationPage() {
               </section>
 
               {/* Section 5: Terms & Agreements */}
-              <section className="space-y-3 border-t border-[#E2E8F0] pt-6">
-                <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-start gap-3">
-                  <ShieldCheck size={20} className="text-[#0F4C5C] shrink-0 mt-0.5" />
-                  <p className="text-xs text-[#475569] leading-relaxed">
-                    VACS provides warm, non-medical home care supervised by Registered Nurses. Caregivers support daily living, meals, mobility, hygiene, and wellness logs — urgent medical care is escalated to your Personal Nurse or Preferred Hospital.
+              <section className="space-y-3 border-t border-[#E6EAF0] pt-6">
+                <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-start gap-3">
+                  <ShieldCheck size={20} className="text-[#212E61] shrink-0 mt-0.5" />
+                  <p className="text-xs text-[#667085] leading-relaxed">
+                    VACS offers nurse-supervised non-medical home care. Caregivers help with bathing, meals, movement, and daily check-ins. Urgent health needs go straight to your Personal Nurse or Preferred Hospital.
                   </p>
                 </div>
 
-                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] cursor-pointer text-xs sm:text-sm text-[#1E293B]">
+                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] cursor-pointer text-xs sm:text-sm text-[#263044]">
                   <input
                     type="checkbox"
                     checked={nonMedicalAccepted}
                     onChange={(e) => setNonMedicalAccepted(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#0F4C5C]"
+                    className="mt-0.5 w-4 h-4 accent-[#212E61]"
                   />
                   <span>
-                    I confirm the care recipient and contact details above are accurate and understand VACS provides non-medical home care supervised by an RN.
+                    I confirm these details are true. I understand VACS provides nurse-supervised non-medical home care.
                   </span>
                 </label>
 
-                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FEF3C7]/40 border border-[#FDE68A] cursor-pointer text-xs sm:text-sm text-[#1E293B]">
+                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F7F0E4]/60 border border-[#CEA663]/40 cursor-pointer text-xs sm:text-sm text-[#263044]">
                   <input
                     type="checkbox"
                     checked={advancePaymentAccepted}
                     onChange={(e) => setAdvancePaymentAccepted(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#0F4C5C]"
+                    className="mt-0.5 w-4 h-4 accent-[#212E61]"
                   />
                   <span>
-                    I agree to VACS <strong className="font-semibold">100% advance settlement</strong> before caregiver dispatch or Tier 5 surge activation.
+                    I agree to <strong className="font-semibold">pay in advance</strong> before caregiver dispatch or standby starts.
                   </span>
                 </label>
 
-                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FEF3C7]/40 border border-[#FDE68A] cursor-pointer text-xs sm:text-sm text-[#1E293B]">
+                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F7F0E4]/60 border border-[#CEA663]/40 cursor-pointer text-xs sm:text-sm text-[#263044]">
                   <input
                     type="checkbox"
                     checked={defaultProtectionAccepted}
                     onChange={(e) => setDefaultProtectionAccepted(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#0F4C5C]"
+                    className="mt-0.5 w-4 h-4 accent-[#212E61]"
                   />
                   <span>
-                    I acknowledge VACS default protection terms: overdue balances trigger a 12-hour service suspension, a 5% monthly late surcharge, and guarantor follow-up.
+                    I accept VACS billing rules: overdue bills pause care after 12 hours with a 5% monthly late fee.
                   </span>
                 </label>
               </section>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E6EAF0]">
                 <Link
                   to="/plans"
-                  className="text-xs font-semibold text-[#475569] hover:text-[#0F4C5C]"
+                  className="text-xs font-semibold text-[#667085] hover:text-[#212E61]"
                 >
-                  &larr; Compare All 5 Care Tiers
+                  &larr; Compare Care Plans
                 </Link>
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="h-12 px-7 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-sm font-semibold gap-2"
+                  size="lg"
+                  className="rounded-xl gap-2"
                 >
                   <ClipboardCheck size={17} />
-                  {loading ? "Submitting Care Request..." : "Submit Care Enrollment"}
+                  {loading ? "Submitting Assessment..." : "Submit Care Assessment"}
                 </Button>
               </div>
             </form>

@@ -1,0 +1,22 @@
+{
+  "short_name": "VACS",
+  "name": "Visiting Angels Caregivers Solutions",
+  "icons": [
+    {
+      "src": "/assets/vacs-icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/assets/vacs-icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#F7F8FA",
+  "display": "standalone",
+  "scope": "/",
+  "theme_color": "#212E61",
+  "description": "Nurse-supervised non-medical home care across Nigeria by Visiting Angels Caregivers Solutions (VACS)."
+}

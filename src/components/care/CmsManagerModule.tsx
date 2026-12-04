@@ -422,12 +422,12 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#0F4C5C] uppercase tracking-wider">
+          <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wider">
             VACS Content Management System (RN Supervisor &amp; Super Admin)
           </p>
-          <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight mt-1 break-words">
+          <h2 className="text-2xl font-bold text-[#263044] tracking-tight mt-1 break-words">
             Academy Courses, SOPs &amp; Care Routines CMS
           </h2>
         </div>
@@ -447,8 +447,8 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                 className={cn(
                   "flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer min-h-[44px] whitespace-nowrap",
                   activeTab === t.id
-                    ? "bg-[#0F4C5C] text-white"
-                    : "text-[#475569] hover:text-[#1E293B]"
+                    ? "bg-[#212E61] text-white"
+                    : "text-[#667085] hover:text-[#263044]"
                 )}
               >
                 <Icon size={15} />
@@ -480,13 +480,13 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
       {/* TAB 1: ACADEMY COURSES */}
       {activeTab === "courses" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
-            <h3 className="text-lg font-bold text-[#1E293B]">
+          <div className="lg:col-span-5 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
+            <h3 className="text-lg font-bold text-[#263044]">
               {editingCourseId ? "Edit Academy Module" : "Create Academy Module"}
             </h3>
             <form onSubmit={handleSaveCourse} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                <label className="block text-xs font-semibold text-[#667085] mb-1">
                   Course Title
                 </label>
                 <input
@@ -495,12 +495,12 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   value={courseTitle}
                   onChange={(e) => setCourseTitle(e.target.value)}
                   required
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1">
                     Category
                   </label>
                   <input
@@ -508,11 +508,11 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                     placeholder="Category"
                     value={courseCategory}
                     onChange={(e) => setCourseCategory(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1">
                     Duration (mins)
                   </label>
                   <input
@@ -520,12 +520,12 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                     placeholder="10"
                     value={courseDuration}
                     onChange={(e) => setCourseDuration(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-mono font-semibold text-[#1E293B] tabular-nums"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-mono font-semibold text-[#263044] tabular-nums"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                <label className="block text-xs font-semibold text-[#667085] mb-1">
                   Short Summary
                 </label>
                 <input
@@ -533,11 +533,11 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   placeholder="Short 1-line summary"
                   value={courseSummary}
                   onChange={(e) => setCourseSummary(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                <label className="block text-xs font-semibold text-[#667085] mb-1">
                   Lesson Guidance
                 </label>
                 <textarea
@@ -546,11 +546,11 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   value={courseContent}
                   onChange={(e) => setCourseContent(e.target.value)}
                   required
-                  className="w-full p-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#1E293B]"
+                  className="w-full p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#263044]"
                 />
               </div>
-              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
-                <p className="text-xs font-semibold text-[#475569]">
+              <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
+                <p className="text-xs font-semibold text-[#667085]">
                   Knowledge Check Question #1
                 </p>
                 <input
@@ -558,30 +558,30 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   placeholder="Quiz question..."
                   value={q1}
                   onChange={(e) => setQ1(e.target.value)}
-                  className="w-full h-11 px-3 rounded-lg border border-[#E2E8F0] bg-white text-sm text-[#1E293B]"
+                  className="w-full h-11 px-3 rounded-lg border border-[#E6EAF0] bg-white text-sm text-[#263044]"
                 />
                 <input
                   type="text"
                   placeholder="Comma-separated options"
                   value={q1Opts}
                   onChange={(e) => setQ1Opts(e.target.value)}
-                  className="w-full h-11 px-3 rounded-lg border border-[#E2E8F0] bg-white text-sm text-[#1E293B]"
+                  className="w-full h-11 px-3 rounded-lg border border-[#E6EAF0] bg-white text-sm text-[#263044]"
                 />
                 <input
                   type="text"
                   placeholder="Exact correct option text"
                   value={q1Ans}
                   onChange={(e) => setQ1Ans(e.target.value)}
-                  className="w-full h-11 px-3 rounded-lg border border-[#E2E8F0] bg-white text-sm text-[#1E293B]"
+                  className="w-full h-11 px-3 rounded-lg border border-[#E6EAF0] bg-white text-sm text-[#263044]"
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 text-sm font-medium text-[#1E293B] cursor-pointer py-1">
+              <label className="flex items-center gap-2.5 text-sm font-medium text-[#263044] cursor-pointer py-1">
                 <input
                   type="checkbox"
                   checked={coursePublished}
                   onChange={(e) => setCoursePublished(e.target.checked)}
-                  className="w-4 h-4 accent-[#0F4C5C]"
+                  className="w-4 h-4 accent-[#212E61]"
                 />
                 <span>Publish immediately to Caregiver Academy</span>
               </label>
@@ -608,9 +608,9 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
             </form>
           </div>
 
-          <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
+          <div className="lg:col-span-7 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-[#1E293B]">
+              <h3 className="text-lg font-bold text-[#263044]">
                 Live Academy Catalog ({courses.length})
               </h3>
               <Button
@@ -626,19 +626,19 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
             </div>
 
             {courses.length === 0 ? (
-              <p className="text-sm text-[#475569] py-8 text-center">
-                No custom Firestore courses yet — Caregivers are using the 5 built-in VACS modules. Click &quot;Load Default 5 Modules&quot; to customize them live.
+              <p className="text-sm text-[#667085] py-8 text-center">
+                No custom Firestore courses yet. Caregivers are using the 5 built-in VACS modules. Click &quot;Load Default 5 Modules&quot; to customize them live.
               </p>
             ) : (
               <div className="space-y-3">
                 {courses.map((c) => (
                   <div
                     key={c.id}
-                    className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="p-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-[#1E293B] break-words">
+                        <span className="text-sm font-bold text-[#263044] break-words">
                           {c.title}
                         </span>
                         <span
@@ -652,7 +652,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                           {c.isPublished !== false ? "Published" : "Draft"}
                         </span>
                       </div>
-                      <p className="text-xs text-[#475569] mt-1 tabular-nums">
+                      <p className="text-xs text-[#667085] mt-1 tabular-nums">
                         {c.category} · {c.durationMins || 10} mins
                       </p>
                     </div>
@@ -660,7 +660,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                       <button
                         type="button"
                         onClick={() => startEditCourse(c)}
-                        className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] text-[#1E293B] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                        className="w-10 h-10 rounded-xl bg-white border border-[#E6EAF0] text-[#263044] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
                         aria-label={`Edit ${c.title}`}
                       >
                         <Edit3 size={15} />
@@ -668,7 +668,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                       <button
                         type="button"
                         onClick={() => handleToggleCoursePublish(c)}
-                        className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] text-[#1E293B] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                        className="w-10 h-10 rounded-xl bg-white border border-[#E6EAF0] text-[#263044] hover:bg-slate-100 flex items-center justify-center cursor-pointer"
                         aria-label={`Toggle publish ${c.title}`}
                       >
                         {c.isPublished !== false ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -695,13 +695,13 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
       {/* TAB 2: SOP GUIDELINES */}
       {activeTab === "sops" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
-            <h3 className="text-lg font-bold text-[#1E293B]">
+          <div className="lg:col-span-5 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
+            <h3 className="text-lg font-bold text-[#263044]">
               {editingSopId ? "Edit SOP Guideline" : "Add Home Care SOP"}
             </h3>
             <form onSubmit={handleSaveSop} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                <label className="block text-xs font-semibold text-[#667085] mb-1">
                   SOP Title
                 </label>
                 <input
@@ -710,11 +710,11 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   value={sopTitle}
                   onChange={(e) => setSopTitle(e.target.value)}
                   required
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                <label className="block text-xs font-semibold text-[#667085] mb-1">
                   Category
                 </label>
                 <input
@@ -722,11 +722,11 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   placeholder="Category (e.g. Visit Operations)"
                   value={sopCategory}
                   onChange={(e) => setSopCategory(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1">
+                <label className="block text-xs font-semibold text-[#667085] mb-1">
                   Steps (One per line)
                 </label>
                 <textarea
@@ -735,7 +735,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   value={sopStepsText}
                   onChange={(e) => setSopStepsText(e.target.value)}
                   required
-                  className="w-full p-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#1E293B]"
+                  className="w-full p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#263044]"
                 />
               </div>
               <Button
@@ -748,18 +748,18 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
             </form>
           </div>
 
-          <div className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-3 min-w-0">
-            <h3 className="text-lg font-bold text-[#1E293B]">
+          <div className="lg:col-span-7 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-3 min-w-0">
+            <h3 className="text-lg font-bold text-[#263044]">
               Published SOP Guidelines ({sops.length})
             </h3>
             {sops.map((s) => (
               <div
                 key={s.id}
-                className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                className="p-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] flex flex-col sm:flex-row sm:items-start justify-between gap-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#1E293B] break-words">
+                    <span className="text-sm font-bold text-[#263044] break-words">
                       {s.title}
                     </span>
                     <span
@@ -773,7 +773,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                       {s.isPublished ? "Published" : "Hidden"}
                     </span>
                   </div>
-                  <p className="text-xs text-[#475569] mt-1 tabular-nums">
+                  <p className="text-xs text-[#667085] mt-1 tabular-nums">
                     {s.category} · {s.steps.length} steps
                   </p>
                 </div>
@@ -786,7 +786,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                       setSopCategory(s.category);
                       setSopStepsText(s.steps.join("\n"));
                     }}
-                    className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] text-[#1E293B] flex items-center justify-center cursor-pointer"
+                    className="w-10 h-10 rounded-xl bg-white border border-[#E6EAF0] text-[#263044] flex items-center justify-center cursor-pointer"
                     aria-label={`Edit ${s.title}`}
                   >
                     <Edit3 size={15} />
@@ -794,7 +794,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   <button
                     type="button"
                     onClick={() => handleToggleSopPublish(s.id)}
-                    className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] text-[#1E293B] flex items-center justify-center cursor-pointer"
+                    className="w-10 h-10 rounded-xl bg-white border border-[#E6EAF0] text-[#263044] flex items-center justify-center cursor-pointer"
                     aria-label={`Toggle publish ${s.title}`}
                   >
                     {s.isPublished ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -819,13 +819,13 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
       {/* TAB 3: DAILY CARE ROUTINE TEMPLATES + CLIENT ROUTINES */}
       {activeTab === "routines" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5 min-w-0">
-            <h3 className="text-lg font-bold text-[#1E293B]">
+          <div className="lg:col-span-6 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5 min-w-0">
+            <h3 className="text-lg font-bold text-[#263044]">
               Daily Care Routine Templates
             </h3>
             <form
               onSubmit={handleSaveTemplate}
-              className="space-y-3 p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"
+              className="space-y-3 p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
@@ -834,14 +834,14 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   value={tplTitle}
                   onChange={(e) => setTplTitle(e.target.value)}
                   required
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B]"
+                  className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044]"
                 />
                 <input
                   type="text"
                   placeholder="Care Level (e.g. Senior Care SCA)"
                   value={tplLevel}
                   onChange={(e) => setTplLevel(e.target.value)}
-                  className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B]"
+                  className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044]"
                 />
               </div>
               <textarea
@@ -850,7 +850,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                 value={tplTasksText}
                 onChange={(e) => setTplTasksText(e.target.value)}
                 required
-                className="w-full p-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#1E293B]"
+                className="w-full p-3.5 rounded-xl border border-[#E6EAF0] bg-white text-sm text-[#263044]"
               />
               <Button
                 type="submit"
@@ -865,12 +865,12 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
               {templates.map((t) => (
                 <div
                   key={t.id}
-                  className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-2"
+                  className="p-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#1E293B] break-words">{t.title}</p>
-                      <p className="text-xs text-[#475569] tabular-nums">
+                      <p className="text-sm font-bold text-[#263044] break-words">{t.title}</p>
+                      <p className="text-xs text-[#667085] tabular-nums">
                         {t.careLevel} · {t.tasks.length} tasks
                       </p>
                     </div>
@@ -888,7 +888,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                       <button
                         type="button"
                         onClick={() => handleToggleTplPublish(t.id)}
-                        className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] text-[#1E293B] flex items-center justify-center cursor-pointer"
+                        className="w-10 h-10 rounded-xl bg-white border border-[#E6EAF0] text-[#263044] flex items-center justify-center cursor-pointer"
                         aria-label={`Toggle publish ${t.title}`}
                       >
                         {t.isPublished ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -911,18 +911,18 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
           </div>
 
           {/* Client Care Routine Customizer */}
-          <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
+          <div className="lg:col-span-6 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
             <div>
-              <h3 className="text-lg font-bold text-[#1E293B]">
+              <h3 className="text-lg font-bold text-[#263044]">
                 Client Active Daily Routine
               </h3>
-              <p className="text-sm text-[#475569]">
+              <p className="text-sm text-[#667085]">
                 Custom tasks assigned here appear directly in the Caregiver&apos;s Care Log.
               </p>
             </div>
 
             {clients.length === 0 ? (
-              <p className="text-sm text-[#475569] py-8 text-center">
+              <p className="text-sm text-[#667085] py-8 text-center">
                 No managed clients in Firestore yet.
               </p>
             ) : (
@@ -930,7 +930,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                 <select
                   value={selectedClient?.id || ""}
                   onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044]"
                 >
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -945,7 +945,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                     value={newTaskText}
                     onChange={(e) => setNewTaskText(e.target.value)}
                     placeholder="Add custom non-medical care task..."
-                    className="flex-1 h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                    className="flex-1 h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
                   />
                   <Button
                     type="submit"
@@ -959,7 +959,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                   {clientTasks.map((task, idx) => (
                     <div
                       key={idx}
-                      className="px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2 text-sm font-medium text-[#1E293B]"
+                      className="px-3.5 py-2.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-2 text-sm font-medium text-[#263044]"
                     >
                       <span className="min-w-0 break-words">{task}</span>
                       <button

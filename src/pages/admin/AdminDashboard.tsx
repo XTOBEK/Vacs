@@ -51,6 +51,7 @@ import SchedulingManager from "./SchedulingManager";
 import LMSManager from "./LMSManager";
 import FinancialManager from "./FinancialManager";
 import CeoTodoList from "../../components/admin/CeoTodoList";
+import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
 import { logAudit } from "../../lib/audit";
 import OnboardingModal from "../../components/care/OnboardingModal";
 import { formatWatDateTime } from "../../lib/nigeriaTime";
@@ -61,6 +62,12 @@ import {
   ShiftHandoverPanel,
   ShiftOversightQueue,
 } from "../../components/care/ShiftTimerAndHandover";
+import {
+  VACS_CANONICAL_BRANDING,
+  sanitizeCmsAbout,
+  sanitizeCmsBranding,
+  sanitizeCmsContact,
+} from "../../lib/cmsDefaults";
 
 const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
   <div className="flex flex-col items-center justify-center p-20 text-center space-y-6">
@@ -76,7 +83,7 @@ const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
       </p>
     </div>
     <Link to="/admin">
-      <Button className="rounded-full bg-[#0B1D45] text-white border-none px-8 font-black uppercase tracking-widest text-[10px] h-12">
+      <Button className="rounded-full bg-[#212E61] text-white border-none px-8 font-black uppercase tracking-widest text-[10px] h-12">
         Sign In as Staff
       </Button>
     </Link>
@@ -85,7 +92,7 @@ const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
 
 export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }: any) {
   const isSuper = propIsSuper ?? (user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com");
-  const branchId = user?.branchId || (user?.email === "coordinator@vacs.test" ? "owerri" : "lagos");
+  const branchId = user?.branchId || "owerri";
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -104,7 +111,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
   const basePath = "/admin";
 
   const allMenuItems = [
-    ...(isSuper ? [{ path: "/superadmin", label: "Sovereign Deck", icon: ShieldCheck }] : []),
+    ...(isSuper ? [{ path: "/superadmin", label: "Super Admin Portal", icon: ShieldCheck }] : []),
     { path: basePath, label: "Overview", icon: LayoutDashboard },
     {
       path: `${basePath}/downloads`,
@@ -182,7 +189,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
     },
   ];
 
-  // Siloed access: Branch Coordinators do not access Sovereign CMS, Access Control, Franchise, or System Audits
+  // Siloed access: Branch Coordinators do not access Super Admin CMS, Access Control, Franchise, or System Audits
   const menuItems = allMenuItems.filter((item) => {
     if (!isSuper) {
       if (
@@ -200,7 +207,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
       {!auth.currentUser && (
-        <div className="bg-amber-500 text-white p-3 text-[9px] font-black uppercase tracking-[0.2em] flex items-center justify-center gap-4 animate-in fade-in slide-in-from-top duration-500">
+        <div className="bg-amber-500 text-white p-3 text-[9px] font-black uppercase tracking-[0.2em] flex items-center justify-center gap-4 animate-in fade-in slide-in-from-top duration-150">
           <ShieldAlert size={14} />
           <span>
             Working in Offline Mode: Please sign in to access live staff
@@ -309,12 +316,88 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
 const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
   const [staff, setStaff] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
+  const [enrollments, setEnrollments] = useState<any[]>([]);
+  const [shifts, setShifts] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const displayedStaff = isSuper ? staff : staff.filter((s: any) => s.branchId === branchId);
   const displayedClients = isSuper ? clients : clients.filter((c: any) => c.branchId === branchId);
-  const displayedNotifications = isSuper ? notifications : notifications.filter((n: any) => n.branchId === branchId || !n.branchId);
+  const displayedEnrollments = isSuper
+    ? enrollments
+    : enrollments.filter((e: any) => e.branchId === branchId);
+  const displayedShifts = isSuper ? shifts : shifts.filter((s: any) => s.branchId === branchId);
+  const displayedNotifications = isSuper
+    ? notifications
+    : notifications.filter((n: any) => n.branchId === branchId || !n.branchId);
+
+  useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
+    const unsubStaff = onSnapshot(
+      collection(db, "users"),
+      (snapshot) => {
+        setStaff(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      (error) => {
+        console.warn("Firestore access restricted:", error.message);
+      }
+    );
+
+    const unsubClients = onSnapshot(
+      collection(db, "clients"),
+      (snapshot) => {
+        setClients(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setLoading(false);
+      },
+      (error) => {
+        console.warn("Firestore access restricted:", error.message);
+        setLoading(false);
+      }
+    );
+
+    const unsubEnroll = onSnapshot(
+      collection(db, "client_enrollments"),
+      (snapshot) => {
+        setEnrollments(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
+
+    const unsubShifts = onSnapshot(
+      collection(db, "shifts"),
+      (snapshot) => {
+        setShifts(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
+
+    const unsubNotes = onSnapshot(
+      collection(db, "notifications"),
+      (snapshot) => {
+        const toMs = (v: any) =>
+          typeof v === "string" ? Date.parse(v) || 0 : v?.seconds ? v.seconds * 1000 : 0;
+        const notes = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setNotifications(
+          notes.sort((a: any, b: any) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 10)
+        );
+      },
+      (error) => {
+        console.warn("Notification stream restricted:", error.message);
+      }
+    );
+
+    return () => {
+      unsubStaff();
+      unsubClients();
+      unsubEnroll();
+      unsubShifts();
+      unsubNotes();
+    };
+  }, [user]);
 
   if (!user) {
     return (
@@ -326,192 +409,83 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
     );
   }
 
-  useEffect(() => {
-    // If not authenticated, we'll just use empty lists or mock data from seed if needed
-    if (!user) {
-      setLoading(false);
-      return;
-    }
+  const caregiversOnly = displayedStaff.filter((s) => s.role === "CAREGIVER");
+  const pendingReviews = displayedStaff.filter((s) => s.kitStatus !== "VERIFIED").length;
+  const pendingEnrollments = displayedEnrollments.filter(
+    (e) => e.status === "PENDING" || e.status === "PENDING_REVIEW"
+  );
+  const activeClients = displayedClients.filter((c) => (c.status || "ACTIVE") === "ACTIVE").length;
+  const completedShifts = displayedShifts.filter((s) => s.status === "COMPLETED").length;
+  const upcomingShifts = displayedShifts.filter(
+    (s) => s.status === "SCHEDULED" || s.status === "PENDING" || s.status === "ONGOING"
+  );
 
-    let unsubStaff = () => {};
-    let unsubClients = () => {};
-    let unsubNotes = () => {};
+  const recentActivities = displayedNotifications.slice(0, 4).map((n: any, idx: number) => ({
+    id: n.id || `note-${idx}`,
+    text: n.title || n.message || n.msg || n.text || "Care branch activity recorded",
+    time: n.createdAt ? formatWatDateTime(n.createdAt) : n.time || "Recent",
+    tone: (idx % 3 === 0 ? "teal" : idx % 3 === 1 ? "navy" : "gold") as "teal" | "navy" | "gold",
+  }));
 
-    unsubStaff = onSnapshot(
-      collection(db, "users"),
-      (snapshot) => {
-        setStaff(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
-      },
-      (error) => {
-        console.warn("Firestore access restricted:", error.message);
-      },
+  const upcomingAppointments =
+    upcomingShifts.length > 0
+      ? upcomingShifts.slice(0, 4).map((s: any) => ({
+          id: s.id,
+          timeLabel: s.startTime ? formatWatDateTime(s.startTime) : s.shiftType || "Scheduled Visit",
+          detail: s.clientName || s.caregiverName || "Home Visit",
+        }))
+      : pendingEnrollments.slice(0, 3).map((e: any) => ({
+          id: e.id,
+          timeLabel: e.preferredSchedule || "Assessment Pending",
+          detail: e.clientName || "Client Request",
+        }));
+
+  if (loading) {
+    return (
+      <div className="p-16 text-center text-sm font-semibold text-[#667085]">
+        Loading VACS Operations Overview...
+      </div>
     );
-    unsubClients = onSnapshot(
-      collection(db, "clients"),
-      (snapshot) => {
-        setClients(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
-        setLoading(false);
-      },
-      (error) => {
-        console.warn("Firestore access restricted:", error.message);
-        setLoading(false);
-      },
-    );
-
-    unsubNotes = onSnapshot(
-      collection(db, "notifications"),
-      (snapshot) => {
-        const toMs = (v: any) => typeof v === "string" ? (Date.parse(v) || 0) : (v?.seconds ? v.seconds * 1000 : 0);
-        const notes = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setNotifications(
-          notes.sort((a: any, b: any) => toMs(b.createdAt) - toMs(a.createdAt)).slice(0, 10),
-        );
-      },
-      (error) => {
-        console.warn("Notification stream restricted:", error.message);
-      },
-    );
-
-    return () => {
-      unsubStaff();
-      unsubClients();
-      unsubNotes();
-    };
-  }, [user]);
-
-  const pendingKitVerifications = displayedStaff.filter((s) => s.kitStatus !== "VERIFIED").length;
+  }
 
   return (
-    <div className="space-y-8">
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-[#E0F2FE] text-[#0F4C5C] border border-[#BAE6FD] text-xs font-semibold mb-2">
-            {isSuper ? "Super Admin Operations View" : `Branch Coordinator — ${branchId.toUpperCase()} Hub`}
-          </span>
-          <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight">
-            Welcome, {user?.fullName || "Branch Coordinator"}
-          </h2>
-          <p className="text-sm text-[#475569] mt-1">
-            Coordinate branch dispatch, shift coverage, client visit assignments, and local staff readiness.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2.5 shrink-0">
-          <Link to="/admin/scheduling">
-            <Button className="h-11 px-4 rounded-xl text-xs font-semibold">Manage Shift Coverage</Button>
-          </Link>
-          <Link to="/admin/applicants">
-            <Button variant="outline" className="h-11 px-4 rounded-xl text-xs font-semibold">Review Enrollments</Button>
-          </Link>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <VacsDashboardOverview
+        title="Dashboard Overview"
+        subtitle={
+          isSuper
+            ? "Super Admin Operations View"
+            : `Branch Coordinator · ${branchId.toUpperCase()} Hub`
+        }
+        clientsCount={displayedClients.length + pendingEnrollments.length}
+        caregiversCount={caregiversOnly.length || displayedStaff.length}
+        activeCarePlansCount={activeClients}
+        upcomingBookingsCount={upcomingShifts.length + pendingEnrollments.length}
+        clientSubtext={`${pendingEnrollments.length} new requests`}
+        caregiverSubtext={`${pendingReviews} reviews pending`}
+        plansSubtext="Active households"
+        bookingsSubtext="Scheduled & pending"
+        recentActivities={recentActivities}
+        carePlanCounts={{
+          active: activeClients,
+          pending: pendingEnrollments.length,
+          completed: completedShifts,
+        }}
+        upcomingAppointments={upcomingAppointments}
+        paths={{
+          clients: "/admin/clients",
+          caregivers: "/admin/staff",
+          plans: "/admin/clients",
+          bookings: "/admin/scheduling",
+          activities: "/admin/care-log",
+          planDetails: "/admin/clients",
+          addNewClient: "/enroll",
+          scheduleCare: "/admin/scheduling",
+          manageContent: isSuper ? "/superadmin/cms" : "/admin/care-log",
+          manageContentLabel: isSuper ? "Manage Content" : "Review Care Logs",
+        }}
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <StatCard
-          title="Total Caregivers"
-          value={displayedStaff.length}
-          trend="Active"
-        />
-        <StatCard
-          title="Registered Clients"
-          value={displayedClients.length}
-          trend="Total"
-        />
-        <StatCard
-          title="Pending Reviews"
-          value={pendingKitVerifications}
-          trend="Priority"
-          isCritical
-        />
-      </div>
-
-      <div className="grid md:grid-cols-2 gap-10">
-        <div className="bg-white p-10 rounded-[3rem] border border-slate-200">
-          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-8">
-            Care Activity Summary
-          </h4>
-          <div className="h-64 flex items-end gap-3 px-4">
-            {[40, 70, 45, 90, 65, 80, 55, 95, 75, 85, 60, 100].map((h, i) => (
-              <div
-                key={i}
-                className="flex-1 bg-blue-600 rounded-t-lg transition-all hover:bg-[#C5A069]"
-                style={{ height: `${h}%` }}
-              ></div>
-            ))}
-          </div>
-          <div className="flex justify-between mt-6 text-[9px] font-black text-slate-300 uppercase tracking-widest">
-            <span>Jan</span>
-            <span>Dec</span>
-          </div>
-        </div>
-        <div className="bg-[#0B1D45] p-10 rounded-[3rem] text-white">
-          <div className="flex items-center justify-between mb-8">
-            <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
-              Live Care Updates
-            </h4>
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 bg-red-500 rounded-full animate-ping"></div>
-              <span className="text-[9px] font-black uppercase tracking-widest text-red-400">
-                Recent Notifications
-              </span>
-            </div>
-          </div>
-          <div className="space-y-6">
-            {displayedNotifications.length > 0
-              ? displayedNotifications.map((log, i) => (
-                  <div
-                    key={log.id || i}
-                    className="flex gap-4 items-start p-4 hover:bg-white/5 rounded-2xl transition-colors"
-                  >
-                    <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-[10px] font-black uppercase tracking-tighter italic shrink-0">
-                      {(log.user || log.author || "S")[0]}
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-slate-300">
-                        {log.msg || log.message}
-                      </p>
-                      <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mt-1">
-                        {log.time}
-                      </p>
-                    </div>
-                  </div>
-                ))
-              : [
-                  {
-                    user: "RN Adeoye",
-                    msg: "Record update needed for Unit #492",
-                    time: "2m ago",
-                  },
-                  {
-                    user: "Agency Hub",
-                    msg: "Monthly payment cycle started",
-                    time: "15m ago",
-                  },
-                  {
-                    user: "System",
-                    msg: "New training certificates issued (12)",
-                    time: "45m ago",
-                  },
-                ].map((log, i) => (
-                  <div
-                    key={i}
-                    className="flex gap-4 items-start p-4 hover:bg-white/5 rounded-2xl transition-colors"
-                  >
-                    <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-[10px] font-black uppercase tracking-tighter italic shrink-0">
-                      {log.user[0]}
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-slate-300">
-                        {log.msg}
-                      </p>
-                      <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mt-1">
-                        {log.time}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-          </div>
-        </div>
-      </div>
       {isSuper && <CeoTodoList />}
     </div>
   );
@@ -532,6 +506,8 @@ function CMSManager({ user }: any) {
   const [cmsData, setCmsData] = useState<any>({});
   const [isSaving, setIsSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [cmsFeedback, setCmsFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ type: "service" | "faq" | "plan"; index: number } | null>(null);
 
   // CRUD Sub-states
   const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
@@ -590,11 +566,14 @@ function CMSManager({ user }: any) {
 
   const handleSave = async (segment: string, data: any) => {
     setIsSaving(true);
+    setCmsFeedback(null);
     try {
       await setDoc(doc(db, "cms", segment), data, { merge: true });
-      alert("Website content saved successfully.");
+      setCmsFeedback({ type: "success", text: "Website content saved." });
+      setTimeout(() => setCmsFeedback(null), 4000);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `cms/${segment}`);
+      setCmsFeedback({ type: "error", text: "Could not save changes. Please try again." });
     } finally {
       setIsSaving(false);
     }
@@ -602,20 +581,18 @@ function CMSManager({ user }: any) {
 
   if (loading)
     return (
-      <div className="p-20 text-center animate-pulse text-[10px] font-black uppercase tracking-[0.4em] text-slate-400 italic">
-        Accessing VACS Core Engine...
+      <div className="p-20 text-center text-xs font-semibold uppercase tracking-widest text-slate-400">
+        Loading Website Content...
       </div>
     );
 
-  // Fallbacks
-  const aboutData = cmsData.about || {
-    title: "Trusted, Accountable Home Care.",
-    tagline: "The VACS Standard",
-    description: "We bring together vetted Nigerian caregivers and Registered Nurse supervision so older adults and solo-living clients stay safe and comfortable at home.",
-    missionText: "To give every family peace of mind through warm, non-medical daily assistance guided by Registered Nurses in the comfort of home.",
-    integrityText: "Every care log, handover, and wellness reading is timestamped in West Africa Time (WAT) and reviewed by a Registered Nurse Supervisor.",
-    bannerUrl: ""
+  // Sanitized fallbacks so legacy placeholder docs never override canonical VACS details
+  const brandingData = {
+    ...sanitizeCmsBranding(cmsData.branding),
+    primaryColor: cmsData.branding?.primaryColor || VACS_CANONICAL_BRANDING.primaryColor,
+    secondaryColor: cmsData.branding?.secondaryColor || VACS_CANONICAL_BRANDING.secondaryColor,
   };
+  const aboutData = sanitizeCmsAbout(cmsData.about);
 
   const servicesList = cmsData.services?.list || [
     {
@@ -641,7 +618,7 @@ function CMSManager({ user }: any) {
     },
     {
       title: "Memory & Cognitive Support",
-      desc: "Calm, patient HCA II and SCA caregivers trained in Mind Jog activities, daily routines, and family relief.",
+      desc: "Calm, gentle HCA II and SCA caregivers trained in Mind Jog activities, daily routines, and family relief.",
       icon: "Shield",
       features: ["Home Safety Checks", "Mind Jog Activities", "Family Respite Support", "24-Hr Rotation Ready"],
       status: true
@@ -657,7 +634,7 @@ function CMSManager({ user }: any) {
     },
     {
       question: "What are the 5 Nigeria Service Tiers (including Tier 5 Call-In Surge)?",
-      answer: "VACS offers Tiers 1–4 for regular monthly home care (₦100,000 to ₦240,000/month base rates across HCA I to SCA II ranks), plus Tier 5 — Call In ? for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour emergency 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
+      answer: "VACS offers Tiers 1 to 4 for regular monthly home care (₦100,000 to ₦240,000/month base rates across HCA I to SCA II ranks), plus Tier 5 On-Call Crisis Care for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour emergency 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
       category: "Billing",
       sort_order: 2
     },
@@ -677,7 +654,7 @@ function CMSManager({ user }: any) {
 
   const plansList = cmsData.plans?.list || [
     {
-      name: "Tier 1 — Companionship & Errands",
+      name: "Tier 1: Companionship & Errands",
       price: "₦100,000",
       period: "per month base (HCA I)",
       desc: "Warm companionship, light chores, errands, and daily household check-ins.",
@@ -686,7 +663,7 @@ function CMSManager({ user }: any) {
       status: true
     },
     {
-      name: "Tier 2 — Assisted Daily Living & Mobility",
+      name: "Tier 2: Assisted Daily Living & Mobility",
       price: "₦140,000",
       period: "per month base (HCA II)",
       desc: "Daytime hands-on support for bathing, safe transfers, walks, and daily wellness logs.",
@@ -695,23 +672,17 @@ function CMSManager({ user }: any) {
       status: true
     },
     {
-      name: "Tier 5 — Call In ? Episodic Live-In",
+      name: "Tier 5: On-Call Live-In Crisis Care",
       price: "₦25,000",
-      period: "per month standby + ₦10,500/day surge",
-      desc: "Low standby retainer with 2–4 hr emergency 24-hr live-in dispatch & 7-day caregiver rotation.",
+      period: "per month standby + ₦10,500/day active care",
+      desc: "Low standby retainer with 2 to 4 hr emergency 24-hr live-in dispatch & 7-day caregiver rotation.",
       features: ["HCA II / SCA I / SCA II Only", "7-Day Caregiver Rotation", "₦31.5k 3-Day / ₦70k 7-Day / ₦140k 14-Day", "Personal Nurse & Hospital Escalation"],
       popular: false,
       status: true
     }
   ];
 
-  const contactData = cmsData.contact || {
-    phone: "+234 (0) 803 123 4567",
-    email: "admissions@vacs-registry.io",
-    address: "Lekki Phase 1, Lagos, Nigeria",
-    emergency: "+234 (0) 900 VACS EMERGENCY",
-    mapsUrl: ""
-  };
+  const contactData = sanitizeCmsContact(cmsData.contact);
 
   // CRUD functions
   const handleAddNewService = () => {
@@ -734,15 +705,15 @@ function CMSManager({ user }: any) {
   };
 
   const handleDeleteService = async (index: number) => {
-    if (!confirm("Are you sure you want to delete this service?")) return;
     const list = [...servicesList];
     list.splice(index, 1);
+    setConfirmDelete(null);
     await handleSave("services", { list });
   };
 
   const handleSaveServiceForm = async () => {
     if (!serviceForm.title || !serviceForm.desc) {
-      alert("Please fill in the service title and description.");
+      setCmsFeedback({ type: "error", text: "Please fill in the service title and description." });
       return;
     }
     const featuresArray = serviceForm.features
@@ -789,15 +760,15 @@ function CMSManager({ user }: any) {
   };
 
   const handleDeleteFaq = async (index: number) => {
-    if (!confirm("Are you sure you want to delete this FAQ?")) return;
     const list = [...faqList];
     list.splice(index, 1);
+    setConfirmDelete(null);
     await handleSave("faq", { list });
   };
 
   const handleSaveFaqForm = async () => {
     if (!faqForm.question || !faqForm.answer) {
-      alert("Please fill in both the FAQ Question and Answer.");
+      setCmsFeedback({ type: "error", text: "Please fill in both the FAQ Question and Answer." });
       return;
     }
     const list = [...faqList];
@@ -841,15 +812,15 @@ function CMSManager({ user }: any) {
   };
 
   const handleDeletePlan = async (index: number) => {
-    if (!confirm("Are you sure you want to delete this Care Plan template?")) return;
     const list = [...plansList];
     list.splice(index, 1);
+    setConfirmDelete(null);
     await handleSave("plans", { list });
   };
 
   const handleSavePlanForm = async () => {
     if (!planForm.name || !planForm.price || !planForm.desc) {
-      alert("Please fill in the tier name, price rates and short description.");
+      setCmsFeedback({ type: "error", text: "Please fill in the plan name, price rates, and short description." });
       return;
     }
     const featuresArray = planForm.features
@@ -881,18 +852,18 @@ function CMSManager({ user }: any) {
 
   return (
     <div className="space-y-10">
-      <div className="bg-[#0B1D45] border border-white/10 text-white p-10 rounded-[3rem] relative overflow-hidden shadow-2xl">
+      <div className="bg-[#212E61] border border-white/10 text-white p-10 rounded-[3rem] relative overflow-hidden shadow-2xl">
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-6">
-            <span className="px-3 py-1 bg-[#C5A069] text-[#0B1D45] text-[10px] font-black rounded-lg uppercase tracking-[0.2em] shadow-lg shadow-[#C5A069]/20 text-[#0B1D45]">
+            <span className="px-3 py-1 bg-[#CEA663] text-[#212E61] text-[10px] font-black rounded-lg uppercase tracking-[0.2em] shadow-lg shadow-[#CEA663]/20">
               VACS Website Control
             </span>
-            <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(16,185,129,0.5)]"></div>
-            <span className="text-slate-550 text-[10px] font-bold uppercase tracking-widest text-[#C5A069]">
-              Super Admin Gateway Locked
+            <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></div>
+            <span className="text-[10px] font-bold uppercase tracking-widest text-[#CEA663]">
+              Super Admin Access
             </span>
           </div>
-          <h3 className="text-5xl font-black mb-4 tracking-tighter italic uppercase underline decoration-[#C5A069]/50 decoration-8 underline-offset-8">
+          <h3 className="text-5xl font-black mb-4 tracking-tighter italic uppercase underline decoration-[#CEA663]/50 decoration-8 underline-offset-8">
             Website CMS Workstation
           </h3>
           <p className="text-slate-400 text-lg max-w-lg font-medium leading-relaxed">
@@ -944,6 +915,18 @@ function CMSManager({ user }: any) {
 
         {/* Editor Panes */}
         <div className="flex-1 bg-white border border-slate-200 rounded-[3rem] p-10 shadow-sm min-h-[600px] relative">
+          {cmsFeedback && (
+            <div
+              className={cn(
+                "mb-6 p-4 rounded-2xl border text-xs font-bold",
+                cmsFeedback.type === "success"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                  : "bg-rose-50 border-rose-200 text-rose-700"
+              )}
+            >
+              {cmsFeedback.text}
+            </div>
+          )}
           
           {/* SEGMENT 1: BRANDING */}
           {activeSegment === "branding" && (
@@ -955,30 +938,25 @@ function CMSManager({ user }: any) {
                   </h4>
                   <CMSField
                     label="Agency Name"
-                    defaultValue={
-                      cmsData.branding?.name ||
-                      "Visiting Angels Caregivers Solutions"
-                    }
+                    defaultValue={brandingData.name}
                     onChange={(val: string) =>
-                      (cmsData.branding = { ...cmsData.branding, name: val })
+                      (cmsData.branding = { ...brandingData, ...cmsData.branding, name: val })
                     }
                   />
                   <CMSField
                     label="Our Care Promise"
-                    defaultValue={
-                      cmsData.branding?.tagline ||
-                      "Safe. Dignified. Accountable."
-                    }
+                    defaultValue={brandingData.tagline}
                     onChange={(val: string) =>
-                      (cmsData.branding = { ...cmsData.branding, tagline: val })
+                      (cmsData.branding = { ...brandingData, ...cmsData.branding, tagline: val })
                     }
                   />
                   <div className="grid grid-cols-2 gap-4">
                     <CMSField
                       label="Primary Color (HEX)"
-                      defaultValue={cmsData.branding?.primaryColor || "#2563eb"}
+                      defaultValue={brandingData.primaryColor}
                       onChange={(val: string) =>
                         (cmsData.branding = {
+                          ...brandingData,
                           ...cmsData.branding,
                           primaryColor: val,
                         })
@@ -986,11 +964,10 @@ function CMSManager({ user }: any) {
                     />
                     <CMSField
                       label="Secondary Color (HEX)"
-                      defaultValue={
-                        cmsData.branding?.secondaryColor || "#0f172a"
-                      }
+                      defaultValue={brandingData.secondaryColor}
                       onChange={(val: string) =>
                         (cmsData.branding = {
+                          ...brandingData,
                           ...cmsData.branding,
                           secondaryColor: val,
                         })
@@ -1002,7 +979,7 @@ function CMSManager({ user }: any) {
                   <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 italic">
                     Agency Logo
                   </h4>
-                  <div className="p-8 border-2 border-dashed border-slate-100 bg-slate-50 rounded-[2rem] text-center group cursor-pointer hover:border-blue-500 transition-all">
+                  <div className="p-8 border-2 border-dashed border-slate-100 bg-slate-50 rounded-[2rem] text-center group cursor-pointer hover:border-blue-500 transition-colors duration-150">
                     <div className="flex items-center justify-center gap-2 mb-6">
                       {cmsData.branding?.logoUrl ? (
                         <img
@@ -1129,9 +1106,16 @@ function CMSManager({ user }: any) {
                           <h4 className="text-base font-black text-slate-800 italic uppercase mb-2">{item.title}</h4>
                           <p className="text-xs text-slate-500 font-medium line-clamp-2">{item.desc}</p>
                         </div>
-                        <div className="flex gap-4 justify-end pt-6">
+                        <div className="flex gap-3 justify-end pt-6 items-center">
                           <button onClick={() => handleEditService(idx)} className="text-[10px] font-black uppercase tracking-wider text-blue-600 hover:text-blue-800">Edit</button>
-                          <button onClick={() => handleDeleteService(idx)} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                          {confirmDelete?.type === "service" && confirmDelete.index === idx ? (
+                            <>
+                              <button onClick={() => handleDeleteService(idx)} className="text-[10px] font-black uppercase tracking-wider text-white bg-red-600 px-2.5 py-1 rounded-md">Confirm Delete</button>
+                              <button onClick={() => setConfirmDelete(null)} className="text-[10px] font-black uppercase tracking-wider text-slate-500">Cancel</button>
+                            </>
+                          ) : (
+                            <button onClick={() => setConfirmDelete({ type: "service", index: idx })} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1235,9 +1219,16 @@ function CMSManager({ user }: any) {
                           </div>
                           <h4 className="text-sm font-black text-slate-800">{item.question}</h4>
                         </div>
-                        <div className="flex gap-4 shrink-0">
+                        <div className="flex gap-3 shrink-0 items-center">
                           <button onClick={() => handleEditFaq(idx)} className="text-[10px] font-black uppercase tracking-wider text-blue-600 hover:text-blue-800">Edit</button>
-                          <button onClick={() => handleDeleteFaq(idx)} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                          {confirmDelete?.type === "faq" && confirmDelete.index === idx ? (
+                            <>
+                              <button onClick={() => handleDeleteFaq(idx)} className="text-[10px] font-black uppercase tracking-wider text-white bg-red-600 px-2.5 py-1 rounded-md">Confirm Delete</button>
+                              <button onClick={() => setConfirmDelete(null)} className="text-[10px] font-black uppercase tracking-wider text-slate-500">Cancel</button>
+                            </>
+                          ) : (
+                            <button onClick={() => setConfirmDelete({ type: "faq", index: idx })} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1335,9 +1326,16 @@ function CMSManager({ user }: any) {
                           <h4 className="text-sm font-black text-slate-800 italic uppercase mb-2">{item.name}</h4>
                           <p className="text-xs text-slate-500 font-medium line-clamp-2">{item.desc}</p>
                         </div>
-                        <div className="flex gap-4 justify-end pt-6">
+                        <div className="flex gap-3 justify-end pt-6 items-center">
                           <button onClick={() => handleEditPlan(idx)} className="text-[10px] font-black uppercase tracking-wider text-blue-600 hover:text-blue-800">Edit</button>
-                          <button onClick={() => handleDeletePlan(idx)} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                          {confirmDelete?.type === "plan" && confirmDelete.index === idx ? (
+                            <>
+                              <button onClick={() => handleDeletePlan(idx)} className="text-[10px] font-black uppercase tracking-wider text-white bg-red-600 px-2.5 py-1 rounded-md">Confirm Delete</button>
+                              <button onClick={() => setConfirmDelete(null)} className="text-[10px] font-black uppercase tracking-wider text-slate-500">Cancel</button>
+                            </>
+                          ) : (
+                            <button onClick={() => setConfirmDelete({ type: "plan", index: idx })} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1366,7 +1364,7 @@ function CMSManager({ user }: any) {
                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Price Rate</label>
                         <input 
                           value={planForm.price}
-                          placeholder="e.g. $480"
+                          placeholder="e.g. ₦140,000"
                           onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })}
                           className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
                         />
@@ -1375,7 +1373,7 @@ function CMSManager({ user }: any) {
                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Rate Period</label>
                         <input 
                           value={planForm.period}
-                          placeholder="e.g. per 8hr session"
+                          placeholder="e.g. per month"
                           onChange={(e) => setPlanForm({ ...planForm, period: e.target.value })}
                           className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
                         />
@@ -1491,9 +1489,9 @@ function CMSNavItem({ active, onClick, label }: any) {
     <button
       onClick={onClick}
       className={cn(
-        "w-full text-left p-6 rounded-2xl border transition-all flex items-center justify-between group",
+        "w-full text-left p-6 rounded-2xl border transition-colors duration-150 flex items-center justify-between group",
         active
-          ? "bg-white border-blue-200 shadow-xl shadow-blue-500/5 text-blue-600 scale-105 z-10"
+          ? "bg-white border-blue-200 shadow-lg shadow-blue-500/5 text-blue-600 z-10"
           : "bg-transparent border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-100/50",
       )}
     >
@@ -1735,13 +1733,13 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search caregiver name or ID..."
-              className="pl-10 pr-4 h-10 bg-white border border-slate-200 rounded-full text-[10px] font-black uppercase tracking-widest w-64 focus:ring-2 focus:ring-[#C5A069] outline-none transition-all"
+              className="pl-10 pr-4 h-10 bg-white border border-slate-200 rounded-full text-[10px] font-black uppercase tracking-widest w-64 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
             />
           </div>
           {isSuper && (
             <Button
               onClick={() => setShowAddForm(!showAddForm)}
-              className="h-10 text-xs font-black uppercase tracking-widest rounded-full shadow-lg shadow-[#C5A069]/10 bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] border-none"
+              className="h-10 text-xs font-black uppercase tracking-widest rounded-full shadow-lg shadow-[#CEA663]/10 bg-[#CEA663] text-[#212E61] hover:bg-[#B88F4D] border-none"
             >
               Register New Caregiver
             </Button>
@@ -1766,7 +1764,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
             <input type="email" required value={newStaffEmail} onChange={(e) => setNewStaffEmail(e.target.value)} placeholder="caregiver@vacs.test" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
           </div>
           <div className="flex gap-2">
-            <Button type="submit" className="h-11 px-6 rounded-xl bg-[#0B1D45] text-white border-none text-[10px] font-black uppercase">Save Caregiver</Button>
+            <Button type="submit" className="h-11 px-6 rounded-xl bg-[#212E61] text-white border-none text-[10px] font-black uppercase">Save Caregiver</Button>
             <Button type="button" variant="outline" onClick={() => setShowAddForm(false)} className="h-11 px-4 rounded-xl text-[10px]">Cancel</Button>
           </div>
         </form>
@@ -1797,7 +1795,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
               Array(3)
                 .fill(0)
                 .map((_, i) => (
-                  <tr key={i} className="animate-pulse">
+                  <tr key={i}>
                     <td
                       colSpan={5}
                       className="px-6 py-8 h-10 bg-slate-100/50"
@@ -1849,7 +1847,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
       <div className="mt-12 bg-white border border-slate-200 rounded-[3rem] overflow-hidden shadow-2xl relative">
         <div className="p-10 border-b border-slate-100 bg-slate-900 text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-6">
-            <div className="w-14 h-14 bg-[#C5A069] rounded-2xl flex items-center justify-center text-[#0B1D45] shadow-xl">
+            <div className="w-14 h-14 bg-[#CEA663] rounded-2xl flex items-center justify-center text-[#212E61] shadow-xl">
               <ShieldAlert size={28} />
             </div>
             <div>
@@ -1865,7 +1863,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
             <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">
               System Status:
             </span>
-            <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(16,185,129,0.5)]"></div>
+            <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
             <span className="text-[9px] font-black uppercase tracking-widest text-emerald-500">
               Monitoring Active
             </span>
@@ -1932,7 +1930,7 @@ function StaffManager({ user, isSuper = false, branchId = "owerri" }: any) {
                         className={cn(
                           "px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
                           agent.status === "locked_pending_review"
-                            ? "bg-rose-50 border-rose-200 text-rose-600 animate-pulse"
+                            ? "bg-rose-50 border-rose-200 text-rose-600"
                             : "bg-blue-50 border-blue-200 text-blue-600",
                         )}
                       >
@@ -2176,7 +2174,7 @@ function StaffRow({
 function RuleInfo({ rule, desc }: any) {
   return (
     <div className="p-8 bg-white/5 border border-white/10 rounded-[2rem] hover:bg-white/10 transition-colors group">
-      <p className="text-[10px] font-black text-[#C5A069] uppercase tracking-[0.2em] mb-4 group-hover:text-[#C5A069]/80 transition-colors">
+      <p className="text-[10px] font-black text-[#CEA663] uppercase tracking-[0.2em] mb-4 group-hover:text-[#CEA663]/80 transition-colors">
         {rule}
       </p>
       <p className="text-[11px] text-slate-300 font-bold leading-relaxed uppercase tracking-wide opacity-80">
@@ -2232,7 +2230,7 @@ function StatCard({ title, value, trend, color, isCritical }: any) {
   return (
     <div
       className={cn(
-        "bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden transition-all hover:border-slate-300",
+        "bg-white p-5 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden transition-colors duration-150 hover:border-slate-300",
         isCritical && "border-l-4 border-l-red-500",
       )}
     >
@@ -2271,13 +2269,13 @@ function CMSField({ label, defaultValue, type = "text", onChange }: any) {
       </label>
       {type === "textarea" ? (
         <textarea
-          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-600 focus:bg-white outline-none min-h-[120px] text-sm font-medium text-slate-700 transition-all"
+          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-600 focus:bg-white outline-none min-h-[120px] text-sm font-medium text-slate-700 transition-colors duration-150"
           defaultValue={defaultValue}
           onChange={(e) => onChange?.(e.target.value)}
         />
       ) : (
         <input
-          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-600 focus:bg-white outline-none text-sm font-medium text-slate-700 transition-all"
+          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-600 focus:bg-white outline-none text-sm font-medium text-slate-700 transition-colors duration-150"
           defaultValue={defaultValue}
           onChange={(e) => onChange?.(e.target.value)}
         />
@@ -2363,7 +2361,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
           <button
             onClick={() => setActiveTab("registry")}
             className={cn(
-              "px-8 py-3 rounded-full text-[10px] font-black uppercase tracking-widest transition-all",
+              "px-8 py-3 rounded-full text-[10px] font-black uppercase tracking-widest transition-colors duration-150",
               activeTab === "registry"
                 ? "bg-slate-900 text-white"
                 : "bg-slate-100 text-slate-400 hover:bg-slate-200",
@@ -2374,7 +2372,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
           <button
             onClick={() => setActiveTab("legal")}
             className={cn(
-              "px-8 py-3 rounded-full text-[10px] font-black uppercase tracking-widest transition-all",
+              "px-8 py-3 rounded-full text-[10px] font-black uppercase tracking-widest transition-colors duration-150",
               activeTab === "legal"
                 ? "bg-red-600 text-white"
                 : "bg-slate-100 text-slate-400 hover:bg-slate-200",
@@ -2389,7 +2387,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
         <div className="grid lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
             {loading ? (
-              <div className="p-20 text-center animate-pulse text-slate-400 text-[10px] font-black uppercase tracking-widest">
+              <div className="p-20 text-center text-slate-400 text-xs font-semibold uppercase tracking-widest">
                 Scanning Registry...
               </div>
             ) : filteredClients.length === 0 ? (
@@ -2400,7 +2398,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
               filteredClients.map((client, i) => (
                 <div
                   key={i}
-                  className="bg-white border border-slate-200 rounded-[2.5rem] p-8 shadow-sm group hover:border-blue-500 transition-all"
+                  className="bg-white border border-slate-200 rounded-[2.5rem] p-8 shadow-sm group hover:border-blue-500 transition-colors duration-150"
                 >
                   <div className="flex items-center justify-between mb-8">
                     <div className="flex items-center gap-6">
@@ -2408,7 +2406,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
                         className={cn(
                           "w-12 h-12 rounded-[1.2rem] flex items-center justify-center text-white",
                           client.status === "HOSPITALIZED"
-                            ? "bg-amber-500 animate-pulse"
+                            ? "bg-amber-500"
                             : "bg-blue-600",
                         )}
                       >
@@ -2459,7 +2457,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
                       <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                         <div
                           className={cn(
-                            "h-full rounded-full transition-all",
+                            "h-full rounded-full transition-[width] duration-150",
                             (client.health || 0) < 20
                               ? "bg-red-500"
                               : "bg-emerald-500",
@@ -2627,7 +2625,7 @@ function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
               {[1].map((i) => (
                 <div
                   key={i}
-                  className="flex items-center justify-between p-8 bg-slate-50 rounded-3xl border border-slate-100 group hover:border-red-500 transition-all"
+                  className="flex items-center justify-between p-8 bg-slate-50 rounded-3xl border border-slate-100 group hover:border-red-500 transition-colors duration-150"
                 >
                   <div className="flex items-center gap-6">
                     <div className="w-14 h-14 bg-red-600 rounded-2xl flex items-center justify-center text-white shadow-xl shadow-red-600/20">
@@ -2689,7 +2687,7 @@ function AcademyManager({ user }: any) {
             <span className="px-3 py-1 bg-white/20 text-[10px] font-black rounded-lg uppercase tracking-widest">
               LMS Control Center
             </span>
-            <div className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></div>
+            <div className="w-1.5 h-1.5 bg-emerald-400 rounded-full"></div>
           </div>
           <h2 className="text-6xl font-black tracking-tighter italic uppercase mb-4">
             VACS Academy Node
@@ -2743,7 +2741,7 @@ function AcademyManager({ user }: any) {
           ].map((track, i) => (
             <div
               key={i}
-              className="bg-white border border-slate-200 rounded-[2.5rem] p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 group hover:border-blue-500 transition-all"
+              className="bg-white border border-slate-200 rounded-[2.5rem] p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 group hover:border-blue-500 transition-colors duration-150"
             >
               <div className="flex items-center gap-6">
                 <div
@@ -2957,7 +2955,7 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
               </p>
             </div>
             <div className="w-12 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-blue-600 transition-all" style={{ width: `${verifiedRate}%` }}></div>
+              <div className="h-full bg-blue-600 transition-[width] duration-150" style={{ width: `${verifiedRate}%` }}></div>
             </div>
           </div>
           <Button onClick={() => setShowProvisionForm(!showProvisionForm)} className="h-16 px-10 rounded-[2rem] bg-blue-600 text-[11px] font-black uppercase tracking-widest shadow-2xl shadow-blue-500/20 border-none">
@@ -2989,7 +2987,7 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
           </div>
           <div className="md:col-span-3 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setShowProvisionForm(false)} className="rounded-xl text-[10px]">Cancel</Button>
-            <Button type="submit" className="rounded-xl bg-[#0B1D45] text-white border-none text-[10px] px-6">Save Equipment</Button>
+            <Button type="submit" className="rounded-xl bg-[#212E61] text-white border-none text-[10px] px-6">Save Equipment</Button>
           </div>
         </form>
       )}
@@ -3107,17 +3105,17 @@ function AuditLogsViewer({ isSuper }: { isSuper: boolean }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-3xl font-black text-slate-900 uppercase italic tracking-tighter">
-          SOVEREIGN IMMUTABLE AUDIT TRAIL
+        <h2 className="text-3xl font-black text-slate-900 uppercase tracking-tight">
+          Agency Audit Trail
         </h2>
         <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">
-          Cryptographically aligned node monitoring log database
+          Timestamped activity record across VACS hubs
         </p>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden shadow-sm">
         <div className="p-8 border-b border-slate-100 bg-slate-900 text-white flex items-center justify-between">
-          <h3 className="text-sm font-black uppercase tracking-widest italic animate-pulse">
+          <h3 className="text-sm font-black uppercase tracking-widest">
             Ledger Audit Stream
           </h3>
           <span className="text-[9px] font-black px-3 py-1 bg-emerald-500/10 text-emerald-400 rounded-full uppercase tracking-widest border border-emerald-500/20">
@@ -3139,8 +3137,8 @@ function AuditLogsViewer({ isSuper }: { isSuper: boolean }) {
             <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-8 py-20 text-center text-slate-400 animate-pulse">
-                    SCANNING LEDGER BACKPLANE...
+                  <td colSpan={5} className="px-8 py-20 text-center text-slate-400">
+                    Loading audit records...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (

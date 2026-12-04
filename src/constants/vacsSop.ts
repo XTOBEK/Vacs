@@ -1,6 +1,6 @@
 export const VACS_SOP = {
   governance: {
-    title: "Governance & Clinical Oversight",
+    title: "Care Quality & Nurse Oversight",
     content: "Initial Assessment: Within 48 hours. Care Plan: Approved by RN. Audit: Monthly spot checks."
   },
   workforce: {

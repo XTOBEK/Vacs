@@ -38,8 +38,11 @@ import {
   Activity,
   BookOpen,
   CreditCard,
+  Calculator,
 } from "lucide-react";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
+import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
+import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
 import { ApplicantManager } from "../admin/ApplicantManager";
 import FinancialManager from "../admin/FinancialManager";
 import { logAudit } from "../../lib/audit";
@@ -66,6 +69,14 @@ import {
   ShiftHandoverPanel,
   ShiftOversightQueue,
 } from "../../components/care/ShiftTimerAndHandover";
+import {
+  VACS_CANONICAL_BRANDING,
+  VACS_CANONICAL_CONTACT,
+  sanitizeCmsAbout,
+  sanitizeCmsBranding,
+  sanitizeCmsContact,
+  sanitizeCmsLanding,
+} from "../../lib/cmsDefaults";
 
 export default function SuperAdminDashboard({ user, onLogout }: any) {
   const navigate = useNavigate();
@@ -76,7 +87,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       logAudit(
         user.email || "unknown_superadmin",
         "SESSION_INITIALIZED",
-        "Sovereign Super Admin workstation dashboard session initialized.",
+        "Super Admin workstation dashboard session initialized.",
         "global"
       );
     }
@@ -85,6 +96,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
   const menuItems = [
     { path: "/superadmin", label: "Overview", icon: LayoutDashboard },
     { path: "/superadmin/enrollments", label: "Clients & Careers Review", icon: UserPlus },
+    { path: "/superadmin/calculator", label: "Bill Calculator", icon: Calculator },
     { path: "/superadmin/care-log", label: "Care Log", icon: Activity },
     { path: "/superadmin/finances", label: "Finance & Invoicing", icon: CreditCard },
     { path: "/superadmin/academy", label: "Academy", icon: GraduationCap },
@@ -103,7 +115,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
           <span>Working in Preview Mode: Sign in with Super Admin credentials to save changes.</span>
           <Link
             to="/superadmin"
-            className="bg-[#0F4C5C] text-white px-3.5 py-1.5 rounded-lg font-semibold text-xs hover:bg-[#0B3945] transition-colors"
+            className="bg-[#212E61] text-white px-3.5 py-1.5 rounded-lg font-semibold text-xs hover:bg-[#1A2550] transition-colors"
           >
             Sign In Now
           </Link>
@@ -113,6 +125,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       <Routes>
         <Route index element={<SuperAdminOverview user={user} />} />
         <Route path="enrollments" element={<ApplicantManager user={user} isSuper={true} viewerRole="SUPERADMIN" />} />
+        <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
         <Route path="finances" element={<FinancialManager isSuper={true} adminEmail={user?.email || ""} branchId="global" />} />
         <Route path="academy" element={<AcademyModule user={user} />} />
@@ -143,10 +156,10 @@ function SuperAdminCareLogPage({ user }: { user: any }) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+          <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
             Care Log &amp; Wellness Oversight
           </h2>
-          <p className="text-sm font-medium text-[#475569] mt-1">
+          <p className="text-sm font-medium text-[#667085] mt-1">
             Agency-wide Wellness Readings, Daily Care Activities, and RN sign-off stream.
           </p>
         </div>
@@ -184,8 +197,8 @@ function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
           className={cn(
             "px-4 py-2.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors min-h-[44px]",
             cmsSection === "academy"
-              ? "bg-[#0F4C5C] text-white"
-              : "text-[#475569] hover:text-[#1E293B]"
+              ? "bg-[#212E61] text-white"
+              : "text-[#667085] hover:text-[#263044]"
           )}
         >
           Academy Courses, SOPs &amp; Care Routines
@@ -196,8 +209,8 @@ function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
           className={cn(
             "px-4 py-2.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors min-h-[44px]",
             cmsSection === "website"
-              ? "bg-[#0F4C5C] text-white"
-              : "text-[#475569] hover:text-[#1E293B]"
+              ? "bg-[#212E61] text-white"
+              : "text-[#667085] hover:text-[#263044]"
           )}
         >
           Public Website &amp; Plans CMS
@@ -219,6 +232,8 @@ function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
 function SuperAdminOverview({ user }: { user: any }) {
   const navigate = useNavigate();
   const [caregivers, setCaregivers] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>([]);
+  const [allClientEnrollments, setAllClientEnrollments] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
   const [careLogs, setCareLogs] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -249,10 +264,11 @@ function SuperAdminOverview({ user }: { user: any }) {
       const merged = new Map<string, any>();
       for (const c of sqlClients) if (c?.id) merged.set(c.id, c);
       for (const c of fsClients) if (c?.id) merged.set(c.id, { ...(merged.get(c.id) || {}), ...c });
-      const pending = Array.from(merged.values()).filter(
-        (c) => c.status === "PENDING" || c.status === "PENDING_REVIEW"
+      const allList = Array.from(merged.values());
+      setAllClientEnrollments(allList);
+      setPendingClientEnrollments(
+        allList.filter((c) => c.status === "PENDING" || c.status === "PENDING_REVIEW")
       );
-      setPendingClientEnrollments(pending);
     };
 
     fetch("/api/applications")
@@ -289,6 +305,14 @@ function SuperAdminOverview({ user }: { user: any }) {
       (snap) => {
         fsClients = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         syncPendingClients();
+      },
+      () => {}
+    );
+
+    const unsubClients = onSnapshot(
+      collection(db, "clients"),
+      (snap) => {
+        setClients(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
       () => {}
     );
@@ -333,6 +357,7 @@ function SuperAdminOverview({ user }: { user: any }) {
     return () => {
       unsubApps();
       unsubClientEnroll();
+      unsubClients();
       unsubUsers();
       unsubShifts();
       unsubLogs();
@@ -375,32 +400,102 @@ function SuperAdminOverview({ user }: { user: any }) {
     return Math.min(100, Math.round((passed / (caregivers.length * coursesCount)) * 100));
   }, [caregivers.length, assessments, coursesCount]);
 
+  const totalClientsCount = useMemo(() => {
+    const approvedEnrollments = allClientEnrollments.filter((c) => c.status === "APPROVED").length;
+    return Math.max(clients.length, approvedEnrollments) + pendingClientEnrollments.length;
+  }, [clients.length, allClientEnrollments, pendingClientEnrollments.length]);
+
+  const carePlanBreakdown = useMemo(() => {
+    const activeClients = clients.filter((c) => (c.status || "ACTIVE") === "ACTIVE").length;
+    const approvedEnrollments = allClientEnrollments.filter((c) => c.status === "APPROVED").length;
+    const active = Math.max(activeClients, approvedEnrollments);
+    const pending = pendingClientEnrollments.length;
+    const completed = shifts.filter((s) => s.status === "COMPLETED").length;
+    return { active, pending, completed };
+  }, [clients, allClientEnrollments, pendingClientEnrollments.length, shifts]);
+
+  const upcomingShiftsList = useMemo(() => {
+    return shifts
+      .filter((s) => s.status === "SCHEDULED" || s.status === "PENDING" || s.status === "ONGOING")
+      .slice(0, 4)
+      .map((s) => ({
+        id: s.id,
+        timeLabel: s.startTime ? formatWatDateTime(s.startTime) : s.shiftType || "Scheduled Visit",
+        detail: s.clientName || s.caregiverName || "Home Visit",
+      }));
+  }, [shifts]);
+
+  const recentActivityList = useMemo(() => {
+    const items = notifications
+      .slice(0, 4)
+      .map((n, idx) => ({
+        id: n.id || `n-${idx}`,
+        text: n.title || n.message || n.text || "System care update",
+        time: n.createdAt ? formatWatDateTime(n.createdAt) : "Recent",
+        tone: (idx % 3 === 0 ? "teal" : idx % 3 === 1 ? "navy" : "gold") as "teal" | "navy" | "gold",
+      }));
+    if (items.length > 0) return items;
+    return careLogs.slice(0, 4).map((l, idx) => ({
+      id: l.id || `log-${idx}`,
+      text: `${l.caregiverName || "Caregiver"} logged care for ${l.clientName || "client"}`,
+      time: l.timestamp ? formatWatDateTime(l.timestamp) : "Recent",
+      tone: (idx % 3 === 0 ? "teal" : idx % 3 === 1 ? "navy" : "gold") as "teal" | "navy" | "gold",
+    }));
+  }, [notifications, careLogs]);
+
   if (loading) {
     return (
-      <div className="p-16 text-center text-sm font-semibold text-[#475569]">
-        Loading VACS Super Admin Deck...
+      <div className="p-16 text-center text-sm font-semibold text-[#667085]">
+        Loading VACS Super Admin Overview...
       </div>
     );
   }
 
   return (
     <div className="space-y-6 font-sans">
-      <div>
-        <h1 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
-          Super Admin Oversight Deck
-        </h1>
-        <p className="text-[#475569] text-sm font-medium mt-1">
-          Visiting Angels Caregivers Solutions · Agency-Wide Control
-        </p>
-      </div>
+      <VacsDashboardOverview
+        title="Dashboard Overview"
+        subtitle="Visiting Angels Caregivers Solutions · Agency-Wide Control"
+        clientsCount={totalClientsCount}
+        caregiversCount={caregivers.length}
+        activeCarePlansCount={carePlanBreakdown.active}
+        upcomingBookingsCount={upcomingShiftsList.length + pendingClientEnrollments.length}
+        clientSubtext={`${pendingClientEnrollments.length} awaiting review`}
+        caregiverSubtext={`${caregivers.filter((c) => c.verificationStatus === "VERIFIED").length} verified`}
+        plansSubtext={`${activeVisitsNow} visits active now`}
+        bookingsSubtext="Scheduled & pending"
+        recentActivities={recentActivityList}
+        carePlanCounts={carePlanBreakdown}
+        upcomingAppointments={
+          upcomingShiftsList.length > 0
+            ? upcomingShiftsList
+            : pendingClientEnrollments.slice(0, 3).map((e) => ({
+                id: e.id,
+                timeLabel: e.preferredSchedule || "Assessment Pending",
+                detail: e.clientName || "New Client",
+              }))
+        }
+        paths={{
+          clients: "/superadmin/enrollments",
+          caregivers: "/superadmin/staff",
+          plans: "/superadmin/calculator",
+          bookings: "/admin/scheduling",
+          activities: "/superadmin/care-log",
+          planDetails: "/superadmin/calculator",
+          addNewClient: "/enroll",
+          scheduleCare: "/admin/scheduling",
+          manageContent: "/superadmin/cms",
+          manageContentLabel: "Manage Content",
+        }}
+      />
 
-      {/* 4 Live Operational KPI Cards */}
+      {/* Secondary Live Operational Health Bar */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         <OverviewCard
           title="Active Visits Now"
           value={activeVisitsNow}
           description="Live caregiver visits in progress"
-          iconBg="bg-[#0F4C5C]/10 text-[#0F4C5C]"
+          iconBg="bg-[#212E61]/10 text-[#212E61]"
           icon={<Activity size={20} />}
           onClick={() => navigate("/superadmin/care-log")}
         />
@@ -430,51 +525,58 @@ function SuperAdminOverview({ user }: { user: any }) {
         />
       </div>
 
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center gap-3.5">
           <div className="w-11 h-11 rounded-xl bg-[#FEE2E2] border border-[#FECACA] flex items-center justify-center text-[#991B1B] shrink-0">
             <Radio size={20} />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-bold text-[#1E293B]">
+              <h3 className="text-lg font-bold text-[#263044]">
                 Super Admin Command &amp; Emergency Alert Dispatch
               </h3>
               <span className="px-2.5 py-0.5 rounded-md bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA] text-xs font-semibold">
                 Super Admin Only
               </span>
             </div>
-            <p className="text-xs text-[#475569] font-medium mt-0.5">
+            <p className="text-xs text-[#667085] font-medium mt-0.5">
               Full Agency Governance, KYC Vault Oversight &amp; Urgent Staff Alerts
             </p>
           </div>
         </div>
-        <p className="text-sm text-[#475569] leading-relaxed max-w-3xl">
+        <p className="text-sm text-[#667085] leading-relaxed max-w-3xl">
           Manage staff role clearances, inspect Nigerian caregiver KYC &amp; Guarantor records, publish VACS Academy courses and Care Routines via CMS, or issue urgent agency-wide emergency broadcasts.
         </p>
         <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
           <div className="flex flex-wrap gap-2.5">
             <Link
+              to="/superadmin/calculator"
+              className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550] transition-colors"
+            >
+              <Calculator size={15} />
+              Care Plan Bill Calculator
+            </Link>
+            <Link
               to="/superadmin/staff"
-              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold hover:bg-[#0B3945] transition-colors"
+              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold hover:bg-slate-100 transition-colors"
             >
               Staff KYC Vault
             </Link>
             <Link
               to="/superadmin/cms"
-              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold hover:bg-slate-100 transition-colors"
             >
               VACS CMS Manager
             </Link>
             <Link
               to="/superadmin/security"
-              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold hover:bg-slate-100 transition-colors"
             >
               Security Desk
             </Link>
             <Link
               to="/admin"
-              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold hover:bg-slate-100 transition-colors"
             >
               Operations Dispatch
             </Link>
@@ -497,7 +599,7 @@ function SuperAdminOverview({ user }: { user: any }) {
         )}
       </div>
 
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center shrink-0">
@@ -505,23 +607,23 @@ function SuperAdminOverview({ user }: { user: any }) {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base sm:text-lg font-bold text-[#1E293B]">
+                <h3 className="text-base sm:text-lg font-bold text-[#263044]">
                   Client Care Requests &amp; Careers Applicants
                 </h3>
-                <span className="px-2.5 py-0.5 rounded-md bg-[#E0F2FE] text-[#0F4C5C] border border-[#BAE6FD] text-xs font-semibold tabular-nums">
+                <span className="px-2.5 py-0.5 rounded-md bg-[#EEF6F6] text-[#212E61] border border-[#A3C7CF] text-xs font-semibold tabular-nums">
                   {pendingClientEnrollments.length} Client Requests
                 </span>
                 <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold tabular-nums">
                   {pendingApplications.length} Careers Applicants
                 </span>
               </div>
-              <p className="text-xs text-[#475569] mt-0.5">
+              <p className="text-xs text-[#667085] mt-0.5">
                 Approve client home care requests, create client profiles, verify KYC/Guarantors, and activate new staff accounts.
               </p>
             </div>
           </div>
           <Link to="/superadmin/enrollments" className="shrink-0">
-            <Button className="h-10 px-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold">
+            <Button className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold">
               Open Enrollment Queue
             </Button>
           </Link>
@@ -532,17 +634,17 @@ function SuperAdminOverview({ user }: { user: any }) {
             {pendingApplications.slice(0, 4).map((app) => (
               <div
                 key={app.id}
-                className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-3"
+                className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#1E293B] truncate">{app.fullName}</p>
-                  <p className="text-xs text-[#475569] truncate">
+                  <p className="text-sm font-bold text-[#263044] truncate">{app.fullName}</p>
+                  <p className="text-xs text-[#667085] truncate">
                     {app.rankLabel || app.requestedRank || app.role} · {app.dispatchedBy || app.branchId}
                   </p>
                 </div>
                 <Link
                   to="/superadmin/enrollments"
-                  className="px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0F4C5C] hover:border-[#0F4C5C] shrink-0"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:border-[#212E61] shrink-0"
                 >
                   Review
                 </Link>
@@ -581,12 +683,12 @@ function OverviewCard({ title, value, description, iconBg, icon, onClick }: any)
       type="button"
       onClick={onClick}
       className={cn(
-        "text-left bg-white border border-[#E2E8F0] rounded-2xl p-5 flex flex-col justify-between transition-colors hover:border-[#0F4C5C] min-w-0",
+        "text-left bg-white border border-[#E6EAF0] rounded-2xl p-5 flex flex-col justify-between transition-colors hover:border-[#212E61] min-w-0",
         onClick && "cursor-pointer"
       )}
     >
       <div className="flex items-center justify-between gap-3 mb-4">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[#475569] min-w-0 break-words">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[#667085] min-w-0 break-words">
           {title}
         </span>
         <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", iconBg)}>
@@ -594,10 +696,10 @@ function OverviewCard({ title, value, description, iconBg, icon, onClick }: any)
         </div>
       </div>
       <div>
-        <h4 className="text-3xl font-bold text-[#1E293B] tracking-tight tabular-nums leading-none mb-2">
+        <h4 className="text-3xl font-bold text-[#263044] tracking-tight tabular-nums leading-none mb-2">
           {value}
         </h4>
-        <p className="text-xs text-[#475569] font-medium leading-relaxed">{description}</p>
+        <p className="text-xs text-[#667085] font-medium leading-relaxed">{description}</p>
       </div>
     </button>
   );
@@ -614,7 +716,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
   
   // Edit Form Fields
   const [targetRole, setTargetRole] = useState("CAREGIVER");
-  const [targetBranch, setTargetBranch] = useState("lagos");
+  const [targetBranch, setTargetBranch] = useState("owerri");
   const [targetStatus, setTargetStatus] = useState("active");
   const [isSaving, setIsSaving] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
@@ -643,7 +745,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
   const handleSelectUser = (u: any) => {
     setSelectedUser(u);
     setTargetRole(u.role || "CAREGIVER");
-    setTargetBranch(u.branchId || "lagos");
+    setTargetBranch(u.branchId || "owerri");
     setTargetStatus(u.status || "active");
     setSuccessMessage("");
   };
@@ -701,10 +803,10 @@ function AccessControlManager({ user: superAdminUser }: any) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+        <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
           Access Control &amp; Staff Roles
         </h2>
-        <p className="text-[#475569] text-sm font-medium mt-1">
+        <p className="text-[#667085] text-sm font-medium mt-1">
           Manage user roles, regional hub assignments, and account verification clearances.
         </p>
       </div>
@@ -712,42 +814,42 @@ function AccessControlManager({ user: superAdminUser }: any) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* User list pane */}
         <div className="lg:col-span-2 space-y-5 min-w-0">
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 space-y-3">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#475569]">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 space-y-3">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#667085]">
               Search Staff Registry
             </label>
             <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#475569]" size={16} />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667085]" size={16} />
               <input
                 type="text"
                 placeholder="Search by name, email, or role..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full h-11 pl-10 pr-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B] outline-none focus:border-[#0F4C5C] transition-colors"
+                className="w-full h-11 pl-10 pr-4 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] outline-none focus:border-[#212E61] transition-colors"
               />
             </div>
           </div>
 
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden">
-            <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex flex-wrap justify-between items-center gap-2 bg-[#F8FAFC]">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#1E293B]">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-[#E6EAF0] flex flex-wrap justify-between items-center gap-2 bg-[#F7F8FA]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#263044]">
                 Staff &amp; User Directory
               </p>
-              <span className="text-xs font-semibold bg-white text-[#0F4C5C] px-3 py-1 rounded-md border border-[#E2E8F0] tabular-nums">
+              <span className="text-xs font-semibold bg-white text-[#212E61] px-3 py-1 rounded-md border border-[#E6EAF0] tabular-nums">
                 {filteredUsers.length} Accounts
               </span>
             </div>
 
             {loading ? (
-              <div className="p-16 text-center text-sm font-medium text-[#475569]">
+              <div className="p-16 text-center text-sm font-medium text-[#667085]">
                 Loading user directory...
               </div>
             ) : filteredUsers.length === 0 ? (
-              <div className="p-16 text-center text-sm font-medium text-[#475569]">
+              <div className="p-16 text-center text-sm font-medium text-[#667085]">
                 No matching accounts in directory.
               </div>
             ) : (
-              <div className="divide-y divide-[#E2E8F0]">
+              <div className="divide-y divide-[#E6EAF0]">
                 {filteredUsers.map((u) => {
                   const isUserSuper =
                     u.isSuper || u.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com";
@@ -761,19 +863,19 @@ function AccessControlManager({ user: superAdminUser }: any) {
                       className={cn(
                         "p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer transition-colors",
                         isUserSelected
-                          ? "bg-[#0F4C5C]/5 ring-1 ring-inset ring-[#0F4C5C]/30"
-                          : "hover:bg-[#F8FAFC]"
+                          ? "bg-[#212E61]/5 ring-1 ring-inset ring-[#212E61]/30"
+                          : "hover:bg-[#F7F8FA]"
                       )}
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-[#0F4C5C] text-white flex items-center justify-center font-bold text-sm uppercase shrink-0">
+                        <div className="w-10 h-10 rounded-full bg-[#212E61] text-white flex items-center justify-center font-bold text-sm uppercase shrink-0">
                           {u.fullName?.[0] || u.full_name?.[0] || "?"}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-[#1E293B] truncate">
+                          <p className="text-sm font-bold text-[#263044] truncate">
                             {u.fullName || u.full_name || "VACS Account"}
                           </p>
-                          <p className="text-xs text-[#475569] truncate mt-0.5">
+                          <p className="text-xs text-[#667085] truncate mt-0.5">
                             {u.email}
                           </p>
                         </div>
@@ -797,15 +899,15 @@ function AccessControlManager({ user: superAdminUser }: any) {
                             displayRole === "SUPER_ADMIN"
                               ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
                               : displayRole === "ADMIN" || displayRole === "RN"
-                              ? "bg-[#E0F2FE] text-[#0F4C5C] border-[#BAE6FD]"
-                              : "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]"
+                              ? "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]"
+                              : "bg-[#F7F8FA] text-[#667085] border-[#E6EAF0]"
                           )}
                         >
                           {displayRole || "CAREGIVER"}
                         </span>
 
-                        <span className="text-xs text-[#475569] font-medium">
-                          Hub: {(u.branchId || "Lagos").toUpperCase()}
+                        <span className="text-xs text-[#667085] font-medium">
+                          Hub: {(u.branchId || "owerri").toUpperCase()}
                         </span>
                       </div>
                     </div>
@@ -817,26 +919,26 @@ function AccessControlManager({ user: superAdminUser }: any) {
         </div>
 
         {/* Selected settings card */}
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5 min-w-0">
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5 min-w-0">
           {selectedUser ? (
             <div className="space-y-5">
               <div>
-                <h3 className="text-lg font-bold text-[#1E293B]">
+                <h3 className="text-lg font-bold text-[#263044]">
                   Account Permissions
                 </h3>
-                <p className="text-xs text-[#475569]">
+                <p className="text-xs text-[#667085]">
                   Update role, hub, and access status for selected staff member.
                 </p>
               </div>
 
-              <div className="p-3.5 bg-[#F8FAFC] rounded-xl space-y-1 border border-[#E2E8F0]">
-                <p className="text-sm font-bold text-[#1E293B] truncate">
+              <div className="p-3.5 bg-[#F7F8FA] rounded-xl space-y-1 border border-[#E6EAF0]">
+                <p className="text-sm font-bold text-[#263044] truncate">
                   {selectedUser.fullName || selectedUser.full_name || "Profile Loaded"}
                 </p>
-                <p className="text-xs text-[#475569] truncate font-mono select-all">
+                <p className="text-xs text-[#667085] truncate font-mono select-all">
                   UID: {selectedUser.id}
                 </p>
-                <p className="text-xs text-[#475569] truncate">
+                <p className="text-xs text-[#667085] truncate">
                   {selectedUser.email}
                 </p>
               </div>
@@ -851,47 +953,47 @@ function AccessControlManager({ user: superAdminUser }: any) {
               {/* Form inputs */}
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Assign System Role
                   </label>
                   <select
                     value={targetRole}
                     onChange={(e) => setTargetRole(e.target.value)}
-                    className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+                    className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] outline-none focus:border-[#212E61]"
                   >
                     <option value="SUPER_ADMIN">Super Admin</option>
                     <option value="ADMIN">Branch Coordinator (Admin)</option>
                     <option value="RN">RN Supervisor</option>
                     <option value="CAREGIVER">Caregiver (SCA / HCA)</option>
                     <option value="CLIENT">Client / Family Sponsor</option>
-                    <option value="PATIENT">Care Recipient</option>
+                    <option value="PATIENT">Client / Family Member</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Hub Assignment
                   </label>
                   <select
                     value={targetBranch}
                     onChange={(e) => setTargetBranch(e.target.value)}
-                    className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+                    className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] outline-none focus:border-[#212E61]"
                   >
+                    <option value="owerri">Owerri HQ Hub</option>
                     <option value="lagos">Lagos Hub</option>
-                    <option value="owerri">Owerri Hub</option>
                     <option value="abuja">Abuja Hub</option>
                     <option value="portharcourt">Port Harcourt Hub</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Account Status
                   </label>
                   <select
                     value={targetStatus}
                     onChange={(e) => setTargetStatus(e.target.value)}
-                    className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+                    className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] outline-none focus:border-[#212E61]"
                   >
                     <option value="active">Active / Verified</option>
                     <option value="locked_pending_review">Locked Pending Review</option>
@@ -917,17 +1019,17 @@ function AccessControlManager({ user: superAdminUser }: any) {
                   Edit Onboarding, Rank &amp; Guarantors
                 </Button>
 
-                <div className="border-t border-[#E2E8F0] pt-5 space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
+                <div className="border-t border-[#E6EAF0] pt-5 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
                     Super Admin Security Controls
                   </p>
 
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#475569] bg-[#F8FAFC] px-3.5 py-2.5 rounded-xl border border-[#E2E8F0]">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#667085] bg-[#F7F8FA] px-3.5 py-2.5 rounded-xl border border-[#E6EAF0]">
                     <span>Two-Factor Auth (2FA):</span>
                     {selectedUser.twoFactorEnabled ? (
                       <span className="text-[#065F46]">Active</span>
                     ) : (
-                      <span className="text-[#475569]">Inactive</span>
+                      <span className="text-[#667085]">Inactive</span>
                     )}
                   </div>
 
@@ -947,7 +1049,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
                             superAdminUser?.email || "princewill.iwuoha@gmail.com",
                             "REMOTE_MEMBER_2FA_DISABLE",
                             `Super Admin remotely disabled 2FA for user ID: ${selectedUser.id} (${selectedUser.email || selectedUser.fullName})`,
-                            selectedUser.branchId || "lagos"
+                            selectedUser.branchId || "owerri"
                           );
 
                           setSuccessMessage("Two-Factor Authentication disabled for this user.");
@@ -999,7 +1101,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
                           superAdminUser?.email || "princewill.iwuoha@gmail.com",
                           "SUPER_ADMIN_IMPERSONATION_START",
                           `Super admin initiated session impersonation on member user ID: ${selectedUser.id} (${selectedUser.email})`,
-                          selectedUser.branchId || "lagos"
+                          selectedUser.branchId || "owerri"
                         );
 
                         const { signInWithCustomToken } = await import("firebase/auth");
@@ -1020,7 +1122,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
               </div>
             </div>
           ) : (
-            <div className="p-8 text-center text-sm font-medium text-[#475569]">
+            <div className="p-8 text-center text-sm font-medium text-[#667085]">
               Select an account on the left to manage roles, hubs, or onboarding/guarantor records.
             </div>
           )}
@@ -1050,17 +1152,17 @@ function SuperAdminCMSManager({ user }: any) {
   const [cmsFeedback, setCmsFeedback] = useState<string | null>(null);
 
   const [brandingForm, setBrandingForm] = useState({
-    name: "Visiting Angels Caregivers Solutions",
-    tagline: "Safe, Dignified & Accountable Home Care.",
+    name: VACS_CANONICAL_BRANDING.name,
+    tagline: VACS_CANONICAL_BRANDING.tagline,
     logoUrl: ""
   });
 
   const [landingForm, setLandingForm] = useState({
-    heroBadge: "Registered Nurse Oversight",
-    heroTitle: "Safe, Dignified Home Care",
-    heroDescription: "VACS delivers supervised non-medical home care, ensuring peace of mind through RN Supervisor oversight and trained caregivers.",
-    stat1Value: "LGA",
-    stat1Label: "Verified Area",
+    heroBadge: "Nurse Supervised Home Care",
+    heroTitle: "Compassionate Care. A Better Tomorrow.",
+    heroDescription: "VACS provides warm, nurse supervised home care across Nigeria. Stay safe and comfortable at home with trusted daily support.",
+    stat1Value: "Owerri HQ",
+    stat1Label: "Serving Nigeria",
     heroImage: ""
   });
 
@@ -1074,10 +1176,10 @@ function SuperAdminCMSManager({ user }: any) {
   });
 
   const [contactForm, setContactForm] = useState({
-    phone: "",
-    email: "",
-    address: "",
-    emergency: "",
+    phone: VACS_CANONICAL_CONTACT.phone,
+    email: VACS_CANONICAL_CONTACT.email,
+    address: VACS_CANONICAL_CONTACT.address,
+    emergency: VACS_CANONICAL_CONTACT.emergency,
     mapsUrl: ""
   });
 
@@ -1112,41 +1214,40 @@ function SuperAdminCMSManager({ user }: any) {
       setCmsData(data);
 
       if (data.branding) {
-        setBrandingForm({
-          name: data.branding.name || "Visiting Angels Caregivers Solutions",
-          tagline: data.branding.tagline || "Safe, Dignified & Accountable Home Care.",
-          logoUrl: data.branding.logoUrl || ""
-        });
+        setBrandingForm(sanitizeCmsBranding(data.branding));
       }
 
       if (data.landing) {
+        const cleanLanding = sanitizeCmsLanding(data.landing);
         setLandingForm({
-          heroBadge: data.landing.heroBadge || "Registered Nurse Oversight",
-          heroTitle: data.landing.heroTitle || "Safe, Dignified Home Care",
-          heroDescription: data.landing.heroDescription || "VACS provides supervised non-medical home care, ensuring quality through RN Supervisor review and verified caregivers.",
-          stat1Value: data.landing.stat1Value || "LGA",
-          stat1Label: data.landing.stat1Label || "Verified Area",
-          heroImage: data.landing.heroImage || ""
+          heroBadge: cleanLanding.heroBadge || "Nurse Supervised Home Care",
+          heroTitle: cleanLanding.heroTitle || "Compassionate Care. A Better Tomorrow.",
+          heroDescription: cleanLanding.heroDescription,
+          stat1Value: cleanLanding.stat1Value || "Owerri HQ",
+          stat1Label: cleanLanding.stat1Label || "Serving Nigeria",
+          heroImage: cleanLanding.heroImage || ""
         });
       }
 
       if (data.about) {
+        const cleanAbout = sanitizeCmsAbout(data.about);
         setAboutForm({
-          hero_title: data.about.hero_title || data.about.title || "Trusted Home Care Guided by Dignity.",
-          hero_subtitle: data.about.hero_subtitle || data.about.tagline || "The VACS Standard",
-          mission_statement: data.about.mission_statement || data.about.missionText || data.about.description || "We bridge the gap between hospital discharge and comfortable daily living at home.",
-          tagline: data.about.tagline || data.about.hero_subtitle || "The VACS Standard",
-          description: data.about.description || data.about.mission_statement || "",
-          integrityText: data.about.integrityText || "Every daily care log is digitally signed and checked by a Registered Nurse."
+          hero_title: cleanAbout.title,
+          hero_subtitle: cleanAbout.tagline,
+          mission_statement: cleanAbout.missionText,
+          tagline: cleanAbout.tagline,
+          description: cleanAbout.description,
+          integrityText: cleanAbout.integrityText
         });
       }
       if (data.contact) {
+        const cleanContact = sanitizeCmsContact(data.contact);
         setContactForm({
-          phone: data.contact.phone || "+234 806 214 6613",
-          email: data.contact.email || "admissions@visitingangels.com.ng",
-          address: data.contact.address || "HQ: Owerri, Imo State, Nigeria",
-          emergency: data.contact.emergency || "+234 806 214 6613",
-          mapsUrl: data.contact.mapsUrl || ""
+          phone: cleanContact.phone,
+          email: cleanContact.email,
+          address: cleanContact.address,
+          emergency: cleanContact.emergency,
+          mapsUrl: cleanContact.mapsUrl
         });
       }
 
@@ -1373,7 +1474,7 @@ function SuperAdminCMSManager({ user }: any) {
 
   if (loading) {
     return (
-      <div className="p-16 text-center text-sm font-medium text-[#475569]">
+      <div className="p-16 text-center text-sm font-medium text-[#667085]">
         Loading website content settings...
       </div>
     );
@@ -1383,10 +1484,10 @@ function SuperAdminCMSManager({ user }: any) {
     <div className="space-y-6 font-sans">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+          <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
             Public Website &amp; Plans CMS
           </h2>
-          <p className="text-[#475569] text-sm font-medium mt-1">
+          <p className="text-[#667085] text-sm font-medium mt-1">
             Update website branding, pages, services, and care plans live.
           </p>
         </div>
@@ -1409,8 +1510,8 @@ function SuperAdminCMSManager({ user }: any) {
               className={cn(
                 "px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer min-h-[40px]",
                 activeTab === t.id
-                  ? "bg-[#0F4C5C] text-white"
-                  : "text-[#475569] hover:text-[#1E293B]"
+                  ? "bg-[#212E61] text-white"
+                  : "text-[#667085] hover:text-[#263044]"
               )}
             >
               {t.label}
@@ -1425,15 +1526,15 @@ function SuperAdminCMSManager({ user }: any) {
         </div>
       )}
 
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 lg:p-8">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 lg:p-8">
         {activeTab === "rate_card" && (
           <div className="space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E6EAF0] pb-4">
               <div>
-                <h3 className="text-lg font-bold text-[#1E293B]">
+                <h3 className="text-lg font-bold text-[#263044]">
                   2026 Nigeria Rate Card &amp; Internal Margin Split (Super Admin Only)
                 </h3>
-                <p className="text-xs text-[#475569] mt-0.5">
+                <p className="text-xs text-[#667085] mt-0.5">
                   Client rates sync live to Public Pricing &amp; Enroll pages. Caregiver payouts and VACS margins remain strictly internal.
                 </p>
               </div>
@@ -1449,16 +1550,16 @@ function SuperAdminCMSManager({ user }: any) {
 
             {/* Tiers 1-4 Base Monthly Rates + Rank Multipliers */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
-                <h4 className="text-sm font-bold text-[#0F4C5C]">
-                  Tiers 1–4 Base Monthly Rates (₦ NGN)
+              <div className="p-5 rounded-2xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
+                <h4 className="text-sm font-bold text-[#212E61]">
+                  Tiers 1 to 4 Base Monthly Rates (₦ NGN)
                 </h4>
                 <div className="space-y-3">
                   {(["TIER_1", "TIER_2", "TIER_3", "TIER_4"] as ServiceTierId[]).map((tid) => {
                     const tierCfg = rateCardForm.tiers[tid];
                     return (
                       <div key={tid} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <label className="text-xs font-semibold text-[#1E293B]">
+                        <label className="text-xs font-semibold text-[#263044]">
                           {tierCfg.name}
                         </label>
                         <input
@@ -1476,7 +1577,7 @@ function SuperAdminCMSManager({ user }: any) {
                               },
                             }))
                           }
-                          className="w-full sm:w-44 h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                          className="w-full sm:w-44 h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums"
                         />
                       </div>
                     );
@@ -1484,16 +1585,16 @@ function SuperAdminCMSManager({ user }: any) {
                 </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
-                <h4 className="text-sm font-bold text-[#0F4C5C]">
-                  Caregiver Rank Rate Multipliers (HCA I – SCA II)
+              <div className="p-5 rounded-2xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
+                <h4 className="text-sm font-bold text-[#212E61]">
+                  Caregiver Rank Rate Multipliers (HCA I to SCA II)
                 </h4>
                 <div className="space-y-3">
                   {CAREGIVER_RANKS.map((r) => (
                     <div key={r.code} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <p className="text-xs font-semibold text-[#1E293B]">{r.label}</p>
-                        <p className="text-xs text-[#475569]">
+                        <p className="text-xs font-semibold text-[#263044]">{r.label}</p>
+                        <p className="text-xs text-[#667085]">
                           {r.tier5SurgeEligible ? "Tier 5 Surge Eligible" : "Standard Tiers Only"}
                         </p>
                       </div>
@@ -1510,7 +1611,7 @@ function SuperAdminCMSManager({ user }: any) {
                             },
                           }))
                         }
-                        className="w-full sm:w-32 h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums"
+                        className="w-full sm:w-32 h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums"
                       />
                     </div>
                   ))}
@@ -1519,20 +1620,20 @@ function SuperAdminCMSManager({ user }: any) {
             </div>
 
             {/* Tier 5 Call-In Standby & Surge Splits */}
-            <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
+            <div className="p-5 rounded-2xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-sm font-bold text-[#0F4C5C]">
-                  Tier 5 — Call In ? (Episodic Standby &amp; 24-Hr Live-In Surge) Splits
+                <h4 className="text-sm font-bold text-[#212E61]">
+                  Tier 5: On-Call Standby &amp; 24-Hr Live-In Care Splits
                 </h4>
-                <span className="text-xs font-semibold text-[#475569]">
-                  Mandatory 7-Day Rotation · 2–4 Hr Deployment Window
+                <span className="text-xs font-semibold text-[#667085]">
+                  Mandatory 7-Day Rotation · 2 to 4 Hr Deployment Window
                 </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
-                  <p className="text-xs font-bold text-[#1E293B]">Monthly Standby Retainer</p>
-                  <label className="block text-xs text-[#475569]">Client Retainer (₦/mo)</label>
+                <div className="p-4 rounded-xl bg-white border border-[#E6EAF0] space-y-2">
+                  <p className="text-xs font-bold text-[#263044]">Monthly Standby Retainer</p>
+                  <label className="block text-xs text-[#667085]">Client Retainer (₦/mo)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.standbyRetainerMonthlyNgn}
@@ -1544,7 +1645,7 @@ function SuperAdminCMSManager({ user }: any) {
                     }
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
                   />
-                  <label className="block text-xs text-[#475569]">Caregiver Payout (₦/mo)</label>
+                  <label className="block text-xs text-[#667085]">Caregiver Payout (₦/mo)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.standbyCaregiverPayoutNgn}
@@ -1558,9 +1659,9 @@ function SuperAdminCMSManager({ user }: any) {
                   />
                 </div>
 
-                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
-                  <p className="text-xs font-bold text-[#1E293B]">Daily 24-Hr Surge Rate</p>
-                  <label className="block text-xs text-[#475569]">Client Rate (₦/day)</label>
+                <div className="p-4 rounded-xl bg-white border border-[#E6EAF0] space-y-2">
+                  <p className="text-xs font-bold text-[#263044]">Daily 24-Hr Surge Rate</p>
+                  <label className="block text-xs text-[#667085]">Client Rate (₦/day)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.surgeDailyClientNgn}
@@ -1572,7 +1673,7 @@ function SuperAdminCMSManager({ user }: any) {
                     }
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
                   />
-                  <label className="block text-xs text-[#475569]">Caregiver Share (₦/day)</label>
+                  <label className="block text-xs text-[#667085]">Caregiver Share (₦/day)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.surgeDailyCaregiverPayoutNgn}
@@ -1586,9 +1687,9 @@ function SuperAdminCMSManager({ user }: any) {
                   />
                 </div>
 
-                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
-                  <p className="text-xs font-bold text-[#1E293B]">3-Day Minimum Call-Out</p>
-                  <label className="block text-xs text-[#475569]">Client Block (₦)</label>
+                <div className="p-4 rounded-xl bg-white border border-[#E6EAF0] space-y-2">
+                  <p className="text-xs font-bold text-[#263044]">3-Day Minimum Call-Out</p>
+                  <label className="block text-xs text-[#667085]">Client Block (₦)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.minCallOutClientNgn}
@@ -1600,7 +1701,7 @@ function SuperAdminCMSManager({ user }: any) {
                     }
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
                   />
-                  <label className="block text-xs text-[#475569]">Caregiver Share (₦)</label>
+                  <label className="block text-xs text-[#667085]">Caregiver Share (₦)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.minCallOutCaregiverPayoutNgn}
@@ -1614,9 +1715,9 @@ function SuperAdminCMSManager({ user }: any) {
                   />
                 </div>
 
-                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
-                  <p className="text-xs font-bold text-[#1E293B]">7-Day Weekly Live-In Block</p>
-                  <label className="block text-xs text-[#475569]">Client Block (₦)</label>
+                <div className="p-4 rounded-xl bg-white border border-[#E6EAF0] space-y-2">
+                  <p className="text-xs font-bold text-[#263044]">7-Day Weekly Live-In Block</p>
+                  <label className="block text-xs text-[#667085]">Client Block (₦)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.weeklyBlockClientNgn}
@@ -1628,7 +1729,7 @@ function SuperAdminCMSManager({ user }: any) {
                     }
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
                   />
-                  <label className="block text-xs text-[#475569]">Caregiver Share (₦)</label>
+                  <label className="block text-xs text-[#667085]">Caregiver Share (₦)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.weeklyBlockCaregiverPayoutNgn}
@@ -1642,9 +1743,9 @@ function SuperAdminCMSManager({ user }: any) {
                   />
                 </div>
 
-                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
-                  <p className="text-xs font-bold text-[#1E293B]">14-Day Full Episode (2×7d)</p>
-                  <label className="block text-xs text-[#475569]">Client Block (₦)</label>
+                <div className="p-4 rounded-xl bg-white border border-[#E6EAF0] space-y-2">
+                  <p className="text-xs font-bold text-[#263044]">14-Day Care Block (Two 7-Day Shifts)</p>
+                  <label className="block text-xs text-[#667085]">Client Block (₦)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.fullEpisodeClientNgn}
@@ -1656,7 +1757,7 @@ function SuperAdminCMSManager({ user }: any) {
                     }
                     className="w-full h-10 px-3 rounded-lg border border-[#CBD5E1] text-sm font-mono font-bold tabular-nums"
                   />
-                  <label className="block text-xs text-[#475569]">Caregiver Share (₦)</label>
+                  <label className="block text-xs text-[#667085]">Caregiver Share (₦)</label>
                   <input
                     type="number"
                     value={rateCardForm.tier5.fullEpisodeCaregiverPayoutNgn}
@@ -1670,9 +1771,9 @@ function SuperAdminCMSManager({ user }: any) {
                   />
                 </div>
 
-                <div className="p-4 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
-                  <p className="text-xs font-bold text-[#1E293B]">Subsistence &amp; Billing Policy</p>
-                  <label className="block text-xs text-[#475569]">Feeding Allowance (₦/day, 100% pass-through)</label>
+                <div className="p-4 rounded-xl bg-white border border-[#E6EAF0] space-y-2">
+                  <p className="text-xs font-bold text-[#263044]">Subsistence &amp; Billing Policy</p>
+                  <label className="block text-xs text-[#667085]">Feeding Allowance (₦/day, 100% pass-through)</label>
                   <input
                     type="number"
                     value={rateCardForm.subsistence.dailyFeedingAllowanceNgn}
@@ -1686,7 +1787,7 @@ function SuperAdminCMSManager({ user }: any) {
                   />
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div>
-                      <label className="block text-xs text-[#475569]">Suspend (Hrs)</label>
+                      <label className="block text-xs text-[#667085]">Suspend (Hrs)</label>
                       <input
                         type="number"
                         value={rateCardForm.billingPolicy.overdueSuspensionHours}
@@ -1703,7 +1804,7 @@ function SuperAdminCMSManager({ user }: any) {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs text-[#475569]">Late Fee (%)</label>
+                      <label className="block text-xs text-[#667085]">Late Fee (%)</label>
                       <input
                         type="number"
                         value={rateCardForm.billingPolicy.monthlyLateSurchargePct}
@@ -1724,10 +1825,10 @@ function SuperAdminCMSManager({ user }: any) {
               </div>
 
               {/* Internal Margin Verification Table */}
-              <div className="overflow-x-auto bg-white border border-[#E2E8F0] rounded-xl">
+              <div className="overflow-x-auto bg-white border border-[#E6EAF0] rounded-xl">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] uppercase tracking-wider">
+                    <tr className="border-b border-[#E6EAF0] bg-[#F7F8FA] text-[#667085] uppercase tracking-wider">
                       <th className="p-3">Tier 5 Option</th>
                       <th className="p-3">Client Rate</th>
                       <th className="p-3">Caregiver Payout</th>
@@ -1736,17 +1837,17 @@ function SuperAdminCMSManager({ user }: any) {
                       <th className="p-3">Feeding Pass-Through</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
+                  <tbody className="divide-y divide-[#E6EAF0] tabular-nums">
                     {(["STANDBY_ONLY", "SURGE_3_DAY", "SURGE_7_DAY", "SURGE_14_DAY"] as const).map((blk) => {
                       const q = calcTier5EpisodeQuote(blk, "FEEDING_ALLOWANCE", rateCardForm);
                       return (
-                        <tr key={blk} className="font-medium text-[#1E293B]">
+                        <tr key={blk} className="font-medium text-[#263044]">
                           <td className="p-3 font-bold">{q.label}</td>
                           <td className="p-3 font-bold">{formatNaira(q.careClientNgn)}</td>
-                          <td className="p-3 text-[#0F4C5C] font-semibold">{formatNaira(q.caregiverPayoutNgn)}</td>
+                          <td className="p-3 text-[#212E61] font-semibold">{formatNaira(q.caregiverPayoutNgn)}</td>
                           <td className="p-3 text-[#065F46] font-bold">{formatNaira(q.vacsMarginNgn)}</td>
                           <td className="p-3 font-bold">{q.marginPct.toFixed(1)}%</td>
-                          <td className="p-3 text-[#475569]">
+                          <td className="p-3 text-[#667085]">
                             {q.feedingAllowanceNgn > 0 ? `+${formatNaira(q.feedingAllowanceNgn)} (100% pass-through)` : "₦0"}
                           </td>
                         </tr>
@@ -1762,34 +1863,34 @@ function SuperAdminCMSManager({ user }: any) {
         {activeTab === "branding" && (
           <div className="space-y-5 max-w-2xl">
             <div>
-              <h3 className="text-lg font-bold text-[#1E293B]">Site Branding</h3>
-              <p className="text-xs text-[#475569] font-medium">Header Name, Tagline, and Logo</p>
+              <h3 className="text-lg font-bold text-[#263044]">Site Branding</h3>
+              <p className="text-xs text-[#667085] font-medium">Header Name, Tagline, and Logo</p>
             </div>
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Organization Name
                 </label>
                 <input
                   type="text"
                   value={brandingForm.name}
                   onChange={(e) => setBrandingForm({ ...brandingForm, name: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Brand Tagline
                 </label>
                 <input
                   type="text"
                   value={brandingForm.tagline}
                   onChange={(e) => setBrandingForm({ ...brandingForm, tagline: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Logo Image URL (Optional)
                 </label>
                 <input
@@ -1797,7 +1898,7 @@ function SuperAdminCMSManager({ user }: any) {
                   value={brandingForm.logoUrl}
                   onChange={(e) => setBrandingForm({ ...brandingForm, logoUrl: e.target.value })}
                   placeholder="https://..."
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044]"
                 />
               </div>
               <Button
@@ -1814,34 +1915,34 @@ function SuperAdminCMSManager({ user }: any) {
         {activeTab === "landing" && (
           <div className="space-y-5 max-w-2xl">
             <div>
-              <h3 className="text-lg font-bold text-[#1E293B]">Home Landing Hero</h3>
-              <p className="text-xs text-[#475569] font-medium">Main Homepage Headline &amp; Photo</p>
+              <h3 className="text-lg font-bold text-[#263044]">Home Landing Hero</h3>
+              <p className="text-xs text-[#667085] font-medium">Main Homepage Headline &amp; Photo</p>
             </div>
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Top Badge Text
                 </label>
                 <input
                   type="text"
                   value={landingForm.heroBadge}
                   onChange={(e) => setLandingForm({ ...landingForm, heroBadge: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Hero Title
                 </label>
                 <input
                   type="text"
                   value={landingForm.heroTitle}
                   onChange={(e) => setLandingForm({ ...landingForm, heroTitle: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Hero Description
                 </label>
                 <textarea
@@ -1850,35 +1951,35 @@ function SuperAdminCMSManager({ user }: any) {
                   onChange={(e) =>
                     setLandingForm({ ...landingForm, heroDescription: e.target.value })
                   }
-                  className="w-full p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B]"
+                  className="w-full p-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044]"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Stat Value
                   </label>
                   <input
                     type="text"
                     value={landingForm.stat1Value}
                     onChange={(e) => setLandingForm({ ...landingForm, stat1Value: e.target.value })}
-                    className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                    className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Stat Label
                   </label>
                   <input
                     type="text"
                     value={landingForm.stat1Label}
                     onChange={(e) => setLandingForm({ ...landingForm, stat1Label: e.target.value })}
-                    className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                    className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Hero Photo URL
                 </label>
                 <input
@@ -1886,7 +1987,7 @@ function SuperAdminCMSManager({ user }: any) {
                   value={landingForm.heroImage}
                   onChange={(e) => setLandingForm({ ...landingForm, heroImage: e.target.value })}
                   placeholder="https://..."
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044]"
                 />
               </div>
               <Button
@@ -1903,37 +2004,37 @@ function SuperAdminCMSManager({ user }: any) {
         {activeTab === "about" && (
           <div className="space-y-5 max-w-2xl">
             <div>
-              <h3 className="text-lg font-bold text-[#1E293B]">About Information</h3>
-              <p className="text-xs text-[#475569] font-medium">Public About Page Copy</p>
+              <h3 className="text-lg font-bold text-[#263044]">About Information</h3>
+              <p className="text-xs text-[#667085] font-medium">Public About Page Copy</p>
             </div>
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Display Heading
                 </label>
                 <input
                   type="text"
                   value={aboutForm.hero_title}
                   onChange={(e) => setAboutForm({ ...aboutForm, hero_title: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Tagline Sub-header
                 </label>
                 <input
                   type="text"
                   value={aboutForm.hero_subtitle}
                   onChange={(e) => setAboutForm({ ...aboutForm, hero_subtitle: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Mission &amp; Care Statement
                 </label>
                 <textarea
@@ -1942,7 +2043,7 @@ function SuperAdminCMSManager({ user }: any) {
                   onChange={(e) =>
                     setAboutForm({ ...aboutForm, mission_statement: e.target.value })
                   }
-                  className="w-full p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B] leading-relaxed"
+                  className="w-full p-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] leading-relaxed"
                 />
               </div>
 
@@ -1960,49 +2061,49 @@ function SuperAdminCMSManager({ user }: any) {
         {activeTab === "contact" && (
           <div className="space-y-5 max-w-2xl">
             <div>
-              <h3 className="text-lg font-bold text-[#1E293B]">Contact Information</h3>
-              <p className="text-xs text-[#475569] font-medium">Hotlines and hub addresses</p>
+              <h3 className="text-lg font-bold text-[#263044]">Contact Information</h3>
+              <p className="text-xs text-[#667085] font-medium">Hotlines and hub addresses</p>
             </div>
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Admissions Phone Line
                 </label>
                 <input
                   type="text"
                   value={contactForm.phone}
                   onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Official Support Email
                 </label>
                 <input
                   type="email"
                   value={contactForm.email}
                   onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Office Physical Address
                 </label>
                 <input
                   type="text"
                   value={contactForm.address}
                   onChange={(e) => setContactForm({ ...contactForm, address: e.target.value })}
-                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                  className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Urgent Support Hotline
                 </label>
                 <input
@@ -2026,12 +2127,12 @@ function SuperAdminCMSManager({ user }: any) {
 
         {(activeTab === "services" || activeTab === "faq" || activeTab === "plans") && (
           <div className="space-y-6">
-            <div className="flex flex-wrap justify-between items-center gap-3 bg-[#F8FAFC] border border-[#E2E8F0] p-4 sm:p-5 rounded-xl">
+            <div className="flex flex-wrap justify-between items-center gap-3 bg-[#F7F8FA] border border-[#E6EAF0] p-4 sm:p-5 rounded-xl">
               <div>
-                <h3 className="text-base font-bold text-[#1E293B] capitalize">
+                <h3 className="text-base font-bold text-[#263044] capitalize">
                   {activeTab} List
                 </h3>
-                <p className="text-xs text-[#475569] font-medium">
+                <p className="text-xs text-[#667085] font-medium">
                   Manage items published on the public website
                 </p>
               </div>
@@ -2046,15 +2147,15 @@ function SuperAdminCMSManager({ user }: any) {
             </div>
 
             {isEditingList ? (
-              <div className="bg-[#F8FAFC] p-5 sm:p-6 rounded-2xl border border-[#E2E8F0] space-y-5 max-w-xl">
+              <div className="bg-[#F7F8FA] p-5 sm:p-6 rounded-2xl border border-[#E6EAF0] space-y-5 max-w-xl">
                 <div className="flex justify-between items-center">
-                  <span className="text-base font-bold text-[#1E293B]">
+                  <span className="text-base font-bold text-[#263044]">
                     {editingIndex !== null ? "Edit Item" : "Create Item"}
                   </span>
                   <button
                     type="button"
                     onClick={() => setIsEditingList(false)}
-                    className="w-10 h-10 rounded-lg text-[#475569] hover:text-[#1E293B] flex items-center justify-center cursor-pointer"
+                    className="w-10 h-10 rounded-lg text-[#667085] hover:text-[#263044] flex items-center justify-center cursor-pointer"
                     aria-label="Close editor"
                   >
                     <X size={18} />
@@ -2064,29 +2165,29 @@ function SuperAdminCMSManager({ user }: any) {
                 {activeTab === "services" && (
                   <div className="space-y-3.5">
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
                         Title
                       </label>
                       <input
                         type="text"
                         value={serviceItem.title}
                         onChange={(e) => setServiceItem({ ...serviceItem, title: e.target.value })}
-                        className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                        className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
                         Description
                       </label>
                       <textarea
                         rows={3}
                         value={serviceItem.desc}
                         onChange={(e) => setServiceItem({ ...serviceItem, desc: e.target.value })}
-                        className="w-full p-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B]"
+                        className="w-full p-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm text-[#263044]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
                         Features (comma separated)
                       </label>
                       <input
@@ -2096,7 +2197,7 @@ function SuperAdminCMSManager({ user }: any) {
                         onChange={(e) =>
                           setServiceItem({ ...serviceItem, features: e.target.value })
                         }
-                        className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B]"
+                        className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm text-[#263044]"
                       />
                     </div>
                   </div>
@@ -2105,41 +2206,41 @@ function SuperAdminCMSManager({ user }: any) {
                 {activeTab === "faq" && (
                   <div className="space-y-3.5">
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
                         Question
                       </label>
                       <input
                         type="text"
                         value={faqItem.question}
                         onChange={(e) => setFaqItem({ ...faqItem, question: e.target.value })}
-                        className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                        className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
                         Answer
                       </label>
                       <textarea
                         rows={3}
                         value={faqItem.answer}
                         onChange={(e) => setFaqItem({ ...faqItem, answer: e.target.value })}
-                        className="w-full p-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B]"
+                        className="w-full p-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm text-[#263044]"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <div>
-                        <label className="block text-xs font-semibold text-[#475569] mb-1">
+                        <label className="block text-xs font-semibold text-[#667085] mb-1">
                           Category
                         </label>
                         <input
                           type="text"
                           value={faqItem.category}
                           onChange={(e) => setFaqItem({ ...faqItem, category: e.target.value })}
-                          className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                          className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-[#475569] mb-1">
+                        <label className="block text-xs font-semibold text-[#667085] mb-1">
                           Sort Order
                         </label>
                         <input
@@ -2148,7 +2249,7 @@ function SuperAdminCMSManager({ user }: any) {
                           onChange={(e) =>
                             setFaqItem({ ...faqItem, sort_order: Number(e.target.value) })
                           }
-                          className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold text-[#1E293B] tabular-nums"
+                          className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm font-mono font-semibold text-[#263044] tabular-nums"
                         />
                       </div>
                     </div>
@@ -2158,53 +2259,53 @@ function SuperAdminCMSManager({ user }: any) {
                 {activeTab === "plans" && (
                   <div className="space-y-3.5">
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
                         Plan Name
                       </label>
                       <input
                         type="text"
                         value={planItem.name}
                         onChange={(e) => setPlanItem({ ...planItem, name: e.target.value })}
-                        className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                        className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <div>
-                        <label className="block text-xs font-semibold text-[#475569] mb-1">
+                        <label className="block text-xs font-semibold text-[#667085] mb-1">
                           Price Display
                         </label>
                         <input
                           type="text"
                           value={planItem.price}
                           onChange={(e) => setPlanItem({ ...planItem, price: e.target.value })}
-                          className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                          className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-[#475569] mb-1">
+                        <label className="block text-xs font-semibold text-[#667085] mb-1">
                           Billing Period
                         </label>
                         <input
                           type="text"
                           value={planItem.period}
                           onChange={(e) => setPlanItem({ ...planItem, period: e.target.value })}
-                          className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B]"
+                          className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044]"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
                         Description
                       </label>
                       <textarea
                         rows={2}
                         value={planItem.desc}
                         onChange={(e) => setPlanItem({ ...planItem, desc: e.target.value })}
-                        className="w-full p-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B]"
+                        className="w-full p-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm text-[#263044]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
                         Included Features (comma separated)
                       </label>
                       <input
@@ -2212,7 +2313,7 @@ function SuperAdminCMSManager({ user }: any) {
                         placeholder="LGA Verified Caregiver, Daily RN Log Review, Emergency Support"
                         value={planItem.features}
                         onChange={(e) => setPlanItem({ ...planItem, features: e.target.value })}
-                        className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm text-[#1E293B]"
+                        className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm text-[#263044]"
                       />
                     </div>
                   </div>
@@ -2240,11 +2341,11 @@ function SuperAdminCMSManager({ user }: any) {
                 {currentList.map((item, index) => (
                   <div
                     key={index}
-                    className="border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between bg-white"
+                    className="border border-[#E6EAF0] rounded-xl p-5 flex flex-col justify-between bg-white"
                   >
                     <div>
                       <div className="flex justify-between items-start gap-3 mb-2">
-                        <span className="text-base font-bold text-[#1E293B] break-words min-w-0">
+                        <span className="text-base font-bold text-[#263044] break-words min-w-0">
                           {item.title || item.question || item.name}
                         </span>
 
@@ -2252,7 +2353,7 @@ function SuperAdminCMSManager({ user }: any) {
                           <button
                             type="button"
                             onClick={() => handleTriggerEditListItem(index)}
-                            className="w-9 h-9 rounded-lg hover:bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F4C5C] cursor-pointer"
+                            className="w-9 h-9 rounded-lg hover:bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-center text-[#212E61] cursor-pointer"
                             aria-label="Edit item"
                           >
                             <Edit size={15} />
@@ -2268,15 +2369,15 @@ function SuperAdminCMSManager({ user }: any) {
                         </div>
                       </div>
 
-                      <p className="text-sm text-[#475569] leading-relaxed mb-3 break-words">
+                      <p className="text-sm text-[#667085] leading-relaxed mb-3 break-words">
                         {item.desc || item.answer}
                       </p>
                     </div>
 
                     {(item.price || item.category) && (
-                      <div className="border-t border-[#E2E8F0] pt-3 mt-2 flex justify-between text-xs text-[#475569] font-semibold">
+                      <div className="border-t border-[#E6EAF0] pt-3 mt-2 flex justify-between text-xs text-[#667085] font-semibold">
                         <span>{item.category || "Plan Rate"}</span>
-                        <span className="text-[#0F4C5C] tabular-nums">
+                        <span className="text-[#212E61] tabular-nums">
                           {item.price
                             ? `${item.price} (${item.period})`
                             : `Order: ${item.sort_order}`}
@@ -2345,44 +2446,44 @@ function SuperAdminAuditLogsViewer() {
   return (
     <div className="space-y-6 font-sans">
       <div>
-        <h2 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+        <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
           Agency Audit Trail
         </h2>
-        <p className="text-[#475569] text-sm font-medium mt-1">
+        <p className="text-[#667085] text-sm font-medium mt-1">
           Timestamped activity record across VACS hubs and staff accounts.
         </p>
       </div>
 
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#1E293B]">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-[#E6EAF0] bg-[#F7F8FA] flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#263044]">
             Activity Stream
           </p>
           <div className="relative max-w-xs w-full">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#475569]" size={15} />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667085]" size={15} />
             <input
               type="text"
               placeholder="Search audit log..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full h-11 pl-10 pr-4 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+              className="w-full h-11 pl-10 pr-4 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium text-[#263044] outline-none focus:border-[#212E61]"
             />
           </div>
         </div>
 
         {loading ? (
-          <div className="p-16 text-center text-sm font-medium text-[#475569]">
+          <div className="p-16 text-center text-sm font-medium text-[#667085]">
             Loading audit records...
           </div>
         ) : filteredLogs.length === 0 ? (
-          <div className="p-16 text-center text-sm font-medium text-[#475569]">
+          <div className="p-16 text-center text-sm font-medium text-[#667085]">
             No audit records found.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] text-[#475569] text-xs font-semibold uppercase tracking-wider bg-[#F8FAFC]">
+                <tr className="border-b border-[#E6EAF0] text-[#667085] text-xs font-semibold uppercase tracking-wider bg-[#F7F8FA]">
                   <th className="p-4">Staff Member</th>
                   <th className="p-4">Action</th>
                   <th className="p-4">Details</th>
@@ -2390,13 +2491,13 @@ function SuperAdminAuditLogsViewer() {
                   <th className="p-4">Time</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[#E6EAF0]">
                 {filteredLogs.map((log) => {
                   const isAlert =
                     log.action === "PRIVILEGE_ESCALATION" ||
                     log.action === "EMERGENCY_BROADCAST_SENT";
                   return (
-                    <tr key={log.id} className="text-[#1E293B] text-sm hover:bg-[#F8FAFC] transition-colors">
+                    <tr key={log.id} className="text-[#263044] text-sm hover:bg-[#F7F8FA] transition-colors">
                       <td className="p-4 font-semibold break-words">{log.admin}</td>
                       <td className="p-4">
                         <span
@@ -2404,19 +2505,19 @@ function SuperAdminAuditLogsViewer() {
                             "px-2.5 py-1 text-xs font-semibold rounded-md border whitespace-nowrap",
                             isAlert
                               ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
-                              : "bg-[#E0F2FE] text-[#0F4C5C] border-[#BAE6FD]"
+                              : "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]"
                           )}
                         >
                           {log.action}
                         </span>
                       </td>
-                      <td className="p-4 text-[#475569] leading-relaxed min-w-[220px]">
+                      <td className="p-4 text-[#667085] leading-relaxed min-w-[220px]">
                         {log.details}
                       </td>
-                      <td className="p-4 font-semibold text-xs text-[#475569]">
+                      <td className="p-4 font-semibold text-xs text-[#667085]">
                         {(log.branchId || "Global").toUpperCase()}
                       </td>
-                      <td className="p-4 text-xs font-mono text-[#475569] tabular-nums whitespace-nowrap">
+                      <td className="p-4 text-xs font-mono text-[#667085] tabular-nums whitespace-nowrap">
                         {log.timestampFormatted}
                       </td>
                     </tr>

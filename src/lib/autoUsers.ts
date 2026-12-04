@@ -26,7 +26,7 @@ export const AUTO_USERS: Record<string, any> = {
     role: "CAREGIVER",
     fullName: "Amaka Okafor",
     rank: "Senior Care Assistant I (SCA I)",
-    dispatchedBy: "VACS Central Dispatch — Owerri / RN Chidinma Eze",
+    dispatchedBy: "VACS Central Dispatch: Owerri / RN Chidinma Eze",
     availabilityState: "Available / Between Visits",
     status: "active",
     shiftStatus: "IDLE",
@@ -36,7 +36,7 @@ export const AUTO_USERS: Record<string, any> = {
     idVerified: true,
     phone: "+234 803 555 0142",
     address: "14 Wetheral Road, Owerri",
-    stateLga: "Imo State — Owerri Municipal",
+    stateLga: "Imo State: Owerri Municipal",
     passportFileName: "amaka_okafor_passport.jpg",
     kycCompletionPct: 100,
     bankInfo: {
@@ -103,7 +103,7 @@ export const AUTO_USERS: Record<string, any> = {
     role: "CAREGIVER",
     fullName: "Chinedu Eze",
     rank: "Home Care Assistant II (HCA II)",
-    dispatchedBy: "VACS Central Dispatch — Owerri / RN Chidinma Eze",
+    dispatchedBy: "VACS Central Dispatch: Owerri / RN Chidinma Eze",
     availabilityState: "Available / Between Visits",
     status: "active",
     shiftStatus: "IDLE",
@@ -113,7 +113,7 @@ export const AUTO_USERS: Record<string, any> = {
     idVerified: true,
     phone: "+234 805 612 9941",
     address: "27 Douglas Road, Owerri",
-    stateLga: "Imo State — Owerri Municipal",
+    stateLga: "Imo State: Owerri Municipal",
     passportFileName: "chinedu_eze_passport.jpg",
     kycCompletionPct: 100,
     bankInfo: {
@@ -144,7 +144,7 @@ export const AUTO_USERS: Record<string, any> = {
         slipName: "jamb_utme_2021.pdf",
         status: "VERIFIED",
       },
-      reviewNotes: "Verified Owerri relief caregiver — cleared for standard HCA home visits.",
+      reviewNotes: "Verified Owerri relief caregiver, cleared for standard HCA home visits.",
     } satisfies NigerianKycRecord,
     safeCheckIn: {
       active: false,
@@ -179,7 +179,7 @@ export const AUTO_USERS: Record<string, any> = {
     role: "RN",
     fullName: "RN Chidinma Eze",
     rank: "Registered Nurse Supervisor",
-    dispatchedBy: "VACS Central Dispatch — Owerri",
+    dispatchedBy: "VACS Central Dispatch: Owerri",
     status: "active",
     licenseNumber: "RN-NMCN-2026-884",
     verificationStatus: "VERIFIED",
@@ -346,7 +346,7 @@ export function resolveDemoCaregiverProfile(
     rank: baseUser?.rank || "Home Care Assistant (HCA)",
     dispatchedBy:
       baseUser?.dispatchedBy ||
-      `VACS Central Dispatch — ${(baseUser?.branchId || "Owerri").toUpperCase()}`,
+      `VACS Central Dispatch: ${(baseUser?.branchId || "Owerri").toUpperCase()}`,
     isDemoPersona: false,
     isSuper: false,
   };

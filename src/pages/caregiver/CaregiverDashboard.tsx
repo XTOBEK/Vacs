@@ -297,7 +297,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight">
+                  <h2 className="text-2xl font-bold text-[#263044] tracking-tight">
                     Daily Care Activities, Wellness &amp; Shift Handover
                   </h2>
                   <p className="text-sm text-[#475569] mt-0.5">
@@ -453,7 +453,7 @@ function CaregiverHome({
   const rankLabel = formatCaregiverRank(user?.rank, user?.tier);
   const dispatchedBy =
     user?.dispatchedBy ||
-    `VACS Central Dispatch — ${(user?.branchId || "Owerri").toUpperCase()}`;
+    `VACS Central Dispatch: ${(user?.branchId || "Owerri").toUpperCase()}`;
   const availabilityState =
     user?.availabilityState ||
     (shiftStatus === "ONGOING" ? "On Active Visit" : "Available / Between Visits");
@@ -481,10 +481,10 @@ function CaregiverHome({
     <div className="space-y-6">
 
       {/* Caregiver Header Block */}
-      <section className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
+      <section className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
           <div className="flex items-start gap-4 min-w-0">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#0F4C5C] text-white flex items-center justify-center font-bold text-xl shrink-0 overflow-hidden">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#212E61] text-white flex items-center justify-center font-bold text-xl shrink-0 overflow-hidden">
               {user?.passportPhotoUrl ? (
                 <img
                   src={user.passportPhotoUrl}
@@ -497,12 +497,12 @@ function CaregiverHome({
               )}
             </div>
             <div className="min-w-0 flex-1 space-y-2">
-              <h2 className="text-xl sm:text-2xl font-bold text-[#1E293B] tracking-tight break-words">
-                Welcome, {fullName} —{" "}
-                <span className="text-[#0F4C5C]">{rankLabel}</span>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#263044] tracking-tight break-words">
+                Welcome, {fullName},{" "}
+                <span className="text-[#212E61]">{rankLabel}</span>
               </h2>
               <p className="text-sm font-medium text-[#475569] flex items-start sm:items-center gap-1.5 break-words">
-                <MapPin size={15} className="text-[#0F4C5C] shrink-0 mt-0.5 sm:mt-0" />
+                <MapPin size={15} className="text-[#212E61] shrink-0 mt-0.5 sm:mt-0" />
                 <span className="min-w-0">Dispatched By: {dispatchedBy}</span>
               </p>
 
@@ -513,7 +513,7 @@ function CaregiverHome({
                     "inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap",
                     shiftStatus === "ONGOING" || availabilityState !== "Off Duty"
                       ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                      : "bg-slate-100 text-[#475569] border-[#E2E8F0]"
+                      : "bg-slate-100 text-[#475569] border-[#E6EAF0]"
                   )}
                 >
                   Work Status:{" "}
@@ -556,7 +556,7 @@ function CaregiverHome({
 
                 <Link
                   to="/caregiver/profile"
-                  className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F4C5C] hover:bg-slate-100 transition-colors tabular-nums whitespace-nowrap"
+                  className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F7F8FA] border border-[#E6EAF0] text-[#212E61] hover:bg-slate-100 transition-colors tabular-nums whitespace-nowrap"
                 >
                   KYC &amp; Bank Profile: {kycStats.pct}% Complete →
                 </Link>
@@ -567,7 +567,7 @@ function CaregiverHome({
                       "inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap tabular-nums",
                       (activeShift?.rotationDay || 1) >= 7
                         ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                        : "bg-[#E0F2FE] text-[#0F4C5C] border-[#BAE6FD]"
+                        : "bg-[#E0F2FE] text-[#212E61] border-[#BAE6FD]"
                     )}
                   >
                     Live-In Rotation: Day {activeShift?.rotationDay || 1} of {activeShift?.rotationCycleDays || 7}
@@ -578,7 +578,7 @@ function CaregiverHome({
           </div>
 
           {/* Availability Selector */}
-          <div className="w-full lg:w-64 shrink-0 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3">
+          <div className="w-full lg:w-64 shrink-0 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-3">
             <label
               htmlFor="availability-select"
               className="block text-xs font-semibold text-[#475569] mb-1"
@@ -590,7 +590,7 @@ function CaregiverHome({
               disabled={savingAvailability}
               value={availabilityState}
               onChange={(e) => handleAvailabilityChange(e.target.value)}
-              className="w-full min-h-[40px] bg-white border border-[#E2E8F0] rounded-lg px-3 text-sm font-semibold text-[#1E293B] outline-none focus:border-[#0F4C5C] cursor-pointer"
+              className="w-full min-h-[40px] bg-white border border-[#E6EAF0] rounded-lg px-3 text-sm font-semibold text-[#263044] outline-none focus:border-[#212E61] cursor-pointer"
             >
               <option value="Available / Between Visits">
                 Available / Between Visits
@@ -602,7 +602,7 @@ function CaregiverHome({
         </div>
 
         {/* Guarantors Summary */}
-        <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
+        <div className="pt-4 border-t border-[#E6EAF0] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-2 text-xs sm:text-sm font-medium text-[#475569] min-w-0">
               <Lock size={15} className="text-[#475569] shrink-0 mt-0.5 sm:mt-0" />
@@ -610,7 +610,7 @@ function CaregiverHome({
                 Onboarding &amp; Guarantor Records ({guarantorsList.length} on file ·{" "}
                 {guarantorStatus === "VERIFIED"
                   ? "Verified by VACS Supervision"
-                  : "Read-only once submitted — RN Supervisor & Super Admin manage verification"}
+                  : "Read-only once submitted. RN Supervisor & Super Admin manage verification"}
                 )
               </span>
             </div>
@@ -636,10 +636,10 @@ function CaregiverHome({
               {guarantorsList.map((g, idx) => (
                 <div
                   key={idx}
-                  className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-start justify-between gap-3 min-w-0"
+                  className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-start justify-between gap-3 min-w-0"
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-sm font-bold text-[#1E293B] break-words">
+                    <p className="text-sm font-bold text-[#263044] break-words">
                       Guarantor {idx + 1}: {g.fullName}
                     </p>
                     <p className="text-xs text-[#475569] font-medium break-words tabular-nums">
@@ -667,7 +667,7 @@ function CaregiverHome({
           {showOnboardingForm && canSelfSubmitOnboarding && (
             <form
               onSubmit={handleSubmitOnboarding}
-              className="mt-3 p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4"
+              className="mt-3 p-4 sm:p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4"
             >
               <div className="grid sm:grid-cols-2 gap-3">
                 <input
@@ -676,7 +676,7 @@ function CaregiverHome({
                   value={cgPhone}
                   onChange={(e) => setCgPhone(e.target.value)}
                   required
-                  className="min-h-[44px] px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B]"
+                  className="min-h-[44px] px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044]"
                 />
                 <input
                   type="text"
@@ -684,7 +684,7 @@ function CaregiverHome({
                   value={cgAddress}
                   onChange={(e) => setCgAddress(e.target.value)}
                   required
-                  className="min-h-[44px] px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B]"
+                  className="min-h-[44px] px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044]"
                 />
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
@@ -692,15 +692,15 @@ function CaregiverHome({
                   { label: "Guarantor 1", data: g1, setter: setG1 },
                   { label: "Guarantor 2", data: g2, setter: setG2 },
                 ].map((blk) => (
-                  <div key={blk.label} className="space-y-2.5 p-4 rounded-xl bg-white border border-[#E2E8F0]">
-                    <p className="text-xs font-bold text-[#1E293B]">{blk.label}</p>
+                  <div key={blk.label} className="space-y-2.5 p-4 rounded-xl bg-white border border-[#E6EAF0]">
+                    <p className="text-xs font-bold text-[#263044]">{blk.label}</p>
                     <input
                       type="text"
                       placeholder="Full Name"
                       value={blk.data.fullName}
                       onChange={(e) => blk.setter({ ...blk.data, fullName: e.target.value })}
                       required={blk.label === "Guarantor 1"}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[#E2E8F0] text-sm"
+                      className="w-full min-h-[44px] px-3 rounded-lg border border-[#E6EAF0] text-sm"
                     />
                     <input
                       type="text"
@@ -708,21 +708,21 @@ function CaregiverHome({
                       value={blk.data.phone}
                       onChange={(e) => blk.setter({ ...blk.data, phone: e.target.value })}
                       required={blk.label === "Guarantor 1"}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[#E2E8F0] text-sm"
+                      className="w-full min-h-[44px] px-3 rounded-lg border border-[#E6EAF0] text-sm"
                     />
                     <input
                       type="text"
                       placeholder="Relationship"
                       value={blk.data.relationship}
                       onChange={(e) => blk.setter({ ...blk.data, relationship: e.target.value })}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[#E2E8F0] text-sm"
+                      className="w-full min-h-[44px] px-3 rounded-lg border border-[#E6EAF0] text-sm"
                     />
                     <input
                       type="text"
                       placeholder="Address"
                       value={blk.data.address}
                       onChange={(e) => blk.setter({ ...blk.data, address: e.target.value })}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[#E2E8F0] text-sm"
+                      className="w-full min-h-[44px] px-3 rounded-lg border border-[#E6EAF0] text-sm"
                     />
                   </div>
                 ))}
@@ -798,7 +798,7 @@ function CaregiverHome({
 
       {/* Care Standards & Standing */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="bg-[#0F4C5C] rounded-2xl p-5 sm:p-6 text-white space-y-4">
+        <div className="bg-[#212E61] rounded-2xl p-5 sm:p-6 text-white space-y-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-white/15 rounded-xl flex items-center justify-center text-white shrink-0">
               <Users size={20} />
@@ -821,12 +821,12 @@ function CaregiverHome({
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-[#E2E8F0] flex flex-col justify-between gap-5">
+        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-[#E6EAF0] flex flex-col justify-between gap-5">
           <div className="space-y-4">
-            <h4 className="text-sm font-bold text-[#1E293B]">
+            <h4 className="text-sm font-bold text-[#263044]">
               Professional Standing &amp; Academy
             </h4>
-            <div className="flex items-center gap-2.5 text-sm font-semibold text-[#1E293B]">
+            <div className="flex items-center gap-2.5 text-sm font-semibold text-[#263044]">
               <CheckCircle2 size={18} className="text-[#065F46] shrink-0" />
               <span>Background Clearance: {user?.verificationStatus || "VERIFIED"}</span>
             </div>
@@ -837,16 +837,16 @@ function CaregiverHome({
               </div>
               <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#0F4C5C] rounded-full transition-all"
+                  className="h-full bg-[#212E61] rounded-full transition-[width] duration-150"
                   style={{ width: `${trainingProgress}%` }}
                 />
               </div>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+          <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="p-1.5 bg-white rounded-lg border border-[#E2E8F0] shrink-0">
+              <div className="p-1.5 bg-white rounded-lg border border-[#E6EAF0] shrink-0">
                 <QRCodeSVG
                   value={`${window.location.origin}/careers/apply?ref=VACS-${fullName.split(" ")[0].toUpperCase()}-2026`}
                   size={48}
@@ -857,7 +857,7 @@ function CaregiverHome({
                 <p className="text-xs font-semibold text-[#475569]">
                   Caregiver Referral Code
                 </p>
-                <p className="font-mono font-bold text-sm text-[#1E293B] mt-0.5 truncate">
+                <p className="font-mono font-bold text-sm text-[#263044] mt-0.5 truncate">
                   VACS-{fullName.split(" ")[0].toUpperCase()}-2026
                 </p>
               </div>
@@ -929,7 +929,7 @@ function MedicalKitVerification({ user }: any) {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight">
+        <h2 className="text-2xl font-bold text-[#263044] tracking-tight">
           Care Kit Live Camera Check
         </h2>
         <p className="text-sm text-[#475569] mt-1">
@@ -937,13 +937,13 @@ function MedicalKitVerification({ user }: any) {
         </p>
       </div>
 
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 text-center space-y-6">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-8 text-center space-y-6">
         {!done ? (
           <>
             <button
               type="button"
               onClick={() => setCameraOpen(true)}
-              className="w-full aspect-video bg-[#F8FAFC] border-2 border-dashed border-[#CBD5E1] rounded-xl flex flex-col items-center justify-center gap-3 relative overflow-hidden cursor-pointer hover:border-[#0F4C5C] p-4"
+              className="w-full aspect-video bg-[#F7F8FA] border-2 border-dashed border-[#CBD5E1] rounded-xl flex flex-col items-center justify-center gap-3 relative overflow-hidden cursor-pointer hover:border-[#212E61] p-4"
             >
               {capturedPhotoUrl ? (
                 <img
@@ -953,12 +953,12 @@ function MedicalKitVerification({ user }: any) {
                 />
               ) : (
                 <>
-                  <Thermometer size={36} className="text-[#0F4C5C]" />
-                  <p className="text-sm font-semibold text-[#1E293B]">
+                  <Thermometer size={36} className="text-[#212E61]" />
+                  <p className="text-sm font-semibold text-[#263044]">
                     Tap to Open Live Device Camera for VACS Care Kit
                   </p>
                   <p className="text-xs text-[#92400E] font-semibold">
-                    Live Camera Capture Only — Gallery &amp; file uploads disabled
+                    Live Camera Capture Only: Gallery &amp; file uploads disabled
                   </p>
                 </>
               )}
@@ -1008,7 +1008,7 @@ function MedicalKitVerification({ user }: any) {
             className="py-10 space-y-5"
           >
             <CheckCircle2 size={52} className="text-[#065F46] mx-auto" />
-            <h3 className="text-xl font-bold text-[#1E293B]">
+            <h3 className="text-xl font-bold text-[#263044]">
               {user?.kitStatus === "VERIFIED"
                 ? "Care Kit Photo Updated"
                 : "Care Kit Submitted for Review"}

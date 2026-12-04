@@ -11,7 +11,7 @@ interface CeoTask {
 const DEFAULT_CEO_TASKS: CeoTask[] = [
   {
     id: "sovereign-auth",
-    text: "Sovereign Gate & Unified Login Credentials",
+    text: "Super Admin Gate & Unified Login Credentials",
     desc: "Verified email/password login (princewill.iwuoha@gmail.com / princewill.iwuoha) across Firebase Auth and local SQLite fallback.",
     status: "COMPLETED",
     category: "Auth",
@@ -26,7 +26,7 @@ const DEFAULT_CEO_TASKS: CeoTask[] = [
   {
     id: "rbac-portals",
     text: "Role Portals, Scheduling, LMS & Compliance Ledgers",
-    desc: "Admin, Sovereign, RN Supervisor, Caregiver, and Client/Family portals wired to live Firestore collections with strike tracking.",
+    desc: "Admin, Super Admin, RN Supervisor, Caregiver, and Client/Family portals wired to live Firestore collections with strike tracking.",
     status: "COMPLETED",
     category: "Operations",
   },
@@ -121,7 +121,7 @@ export default function CeoTodoList() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8 border-b border-white/5 pb-8">
           <div>
             <div className="flex items-center gap-3 mb-3">
-              <span className="px-3 py-1 bg-[#C5A069] text-[#0B1D45] text-[9px] font-black rounded-lg uppercase tracking-[0.2em] font-sans">
+              <span className="px-3 py-1 bg-[#CEA663] text-[#212E61] text-[9px] font-black rounded-lg uppercase tracking-[0.2em] font-sans">
                 CEO Operational Board
               </span>
               <span className="text-slate-400 text-[10px] font-extrabold uppercase tracking-widest font-mono">
@@ -137,7 +137,7 @@ export default function CeoTodoList() {
           </div>
 
           <div className="text-left shrink-0 bg-white/5 border border-white/10 px-8 py-5 rounded-3xl min-w-[180px]">
-            <p className="text-[10px] font-black text-[#C5A069] uppercase tracking-widest mb-1 font-mono">
+            <p className="text-[10px] font-black text-[#CEA663] uppercase tracking-widest mb-1 font-mono">
               Progress Metric
             </p>
             <p className="text-4xl font-black text-white tracking-tighter font-mono">
@@ -145,7 +145,7 @@ export default function CeoTodoList() {
             </p>
             <div className="w-full h-1.5 bg-white/10 rounded-full mt-2 overflow-hidden">
               <div
-                className="h-full bg-[#C5A069] transition-all duration-500"
+                className="h-full bg-[#CEA663] transition-[width] duration-200"
                 style={{ width: `${percent}%` }}
               ></div>
             </div>
@@ -159,7 +159,7 @@ export default function CeoTodoList() {
               <div
                 key={task.id}
                 onClick={() => toggleTask(task.id)}
-                className={`p-6 rounded-2xl border transition-all cursor-pointer flex gap-4 items-start select-none text-left group ${
+                className={`p-6 rounded-2xl border transition-colors duration-150 cursor-pointer flex gap-4 items-start select-none text-left group ${
                   isCompleted
                     ? "bg-white/5 border-emerald-500/20 hover:border-emerald-500/30 shadow-lg shadow-emerald-500/5"
                     : "bg-white/5 border-white/5 hover:bg-white/10 hover:border-white/10"
@@ -167,10 +167,10 @@ export default function CeoTodoList() {
               >
                 <div className="pt-1 shrink-0">
                   <div
-                    className={`w-5 h-5 rounded flex items-center justify-center border transition-all ${
+                    className={`w-5 h-5 rounded flex items-center justify-center border transition-colors duration-150 ${
                       isCompleted
                         ? "bg-emerald-500 border-emerald-500 text-slate-900"
-                        : "border-slate-500 group-hover:border-[#C5A069]"
+                        : "border-slate-500 group-hover:border-[#CEA663]"
                     }`}
                   >
                     {isCompleted && (

@@ -20,6 +20,7 @@ import ContactPage from "./pages/public/ContactPage";
 import FAQPage from "./pages/public/FAQPage";
 import CareersPage from "./pages/public/Careers";
 import ApplicationForm from "./pages/public/ApplicationForm";
+import PlanIntroPage from "./pages/public/PlanIntroPage";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import SuperAdminDashboard from "./pages/superadmin/SuperAdminDashboard";
 import AdminLoginPage from "./pages/public/AdminLoginPage";
@@ -29,7 +30,6 @@ import RNDashboard from "./pages/rn/RNDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
 import LegalPage from "./pages/public/LegalPage";
-import AiNavWidget from "./components/AiNavWidget";
 
 import { AUTO_USERS } from "./lib/autoUsers";
 
@@ -313,9 +313,9 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white">
-        <div className="w-12 h-12 border-4 border-[#C5A069] border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Connecting to VACS Node...</p>
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#212E61] text-white">
+        <div className="w-10 h-10 border-4 border-[#CEA663] border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p className="text-xs font-semibold tracking-wide text-white/80">Opening VACS...</p>
       </div>
     );
   }
@@ -323,55 +323,55 @@ export default function App() {
   // Intercept if account requires 2FA and has not completed verification
   if (user && user.twoFactorEnabled && !is2faVerified) {
     return (
-      <div className="min-h-screen bg-[#0B1D45]/40 flex items-center justify-center p-6 selection:bg-[#C5A069] font-sans text-slate-800">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-[2.5rem] p-8 md:p-10 shadow-2xl space-y-8 relative overflow-hidden">
-          <div className="text-center space-y-4">
-            <div className="w-16 h-16 rounded-3xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 mx-auto animate-pulse">
-              <ShieldAlert size={32} />
+      <div className="min-h-screen bg-[#F7F8FA] flex items-center justify-center p-4 sm:p-6 font-sans text-[#263044]">
+        <div className="w-full max-w-md bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
+          <div className="text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#991B1B] mx-auto">
+              <ShieldAlert size={28} />
             </div>
             <div>
-              <h2 className="text-2xl font-black uppercase tracking-tight italic text-[#0B1D45]">Port Entry Verification</h2>
-              <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1">Cryptographic Two-Factor Verification</p>
+              <h2 className="text-xl font-bold text-[#212E61]">Two-Step Verification</h2>
+              <p className="text-xs text-[#667085] mt-1">Enter your 6-digit security code to continue</p>
             </div>
           </div>
 
           {twoFactorError && (
-            <div className="p-4 bg-red-50 border border-red-200 text-red-600 text-xs font-semibold rounded-2xl">
+            <div className="p-3.5 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-xl">
               {twoFactorError}
             </div>
           )}
 
           <div className="space-y-4">
-            <p className="text-xs text-slate-500 text-center leading-relaxed font-semibold">
-              Your VACS profile is shielded by standard two-factor challenge rules. Provide your 6-digit authenticator passcode, or an unused emergency recovery backup key.
+            <p className="text-xs text-[#667085] text-center leading-relaxed">
+              Your account is protected with two-step sign-in. Enter your 6-digit app code or a saved backup key.
             </p>
 
-            <div className="space-y-2">
-              <label className="text-[9px] font-black text-[#0B1D45] uppercase tracking-widest">Verification Passcode</label>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[#212E61]">Verification Code</label>
               <input
                 type="text"
                 maxLength={20}
                 placeholder="000000 or VACS-XXXX-XXXX"
                 value={twoFactorCode}
                 onChange={(e) => setTwoFactorCode(e.target.value)}
-                className="w-full h-14 bg-slate-50 border border-slate-200 rounded-2xl text-center text-sm font-black tracking-widest uppercase outline-none focus:border-[#C5A069] transition-all text-slate-800 placeholder:text-slate-300"
+                className="w-full h-12 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-center text-sm font-bold tracking-widest uppercase outline-none focus:border-[#212E61] transition-colors text-[#263044] placeholder:text-[#667085]/50"
               />
             </div>
 
             <Button
               onClick={handleVerify2faLogin}
               disabled={verifying2fa}
-              className="w-full h-14 text-xs font-black uppercase tracking-[0.2em] rounded-full bg-[#0B1D45] text-white hover:bg-slate-850 border-none"
+              className="w-full h-11 text-sm font-semibold rounded-xl bg-[#212E61] text-white hover:bg-[#1A2550] border-none"
             >
-              {verifying2fa ? "Locking Connection..." : "Verify Identity"}
+              {verifying2fa ? "Checking Code..." : "Verify & Continue"}
             </Button>
           </div>
 
-          <div className="border-t border-slate-200/60 pt-6 flex justify-between items-center text-[10px]">
-            <span className="text-slate-400 font-bold truncate max-w-[200px]">{user.email}</span>
+          <div className="border-t border-[#E6EAF0] pt-4 flex justify-between items-center text-xs">
+            <span className="text-[#667085] font-medium truncate max-w-[210px]">{user.email}</span>
             <button
               onClick={handleLogout}
-              className="font-black uppercase tracking-widest text-[#C5A069] hover:underline"
+              className="font-semibold text-[#86602B] hover:underline cursor-pointer"
             >
               Sign Out
             </button>
@@ -389,6 +389,7 @@ export default function App() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/faq" element={<FAQPage />} />
         <Route path="/plans" element={<PricingPage />} />
+        <Route path="/plan" element={<PlanIntroPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/careers" element={<CareersPage />} />
         <Route path="/careers/apply" element={<ApplicationForm />} />
@@ -527,21 +528,17 @@ export default function App() {
            <Route path="*" element={<NotFound />} />
         )}
       </Routes>
-      <AiNavWidget />
       
-      {/* Sovereign Veto Return Action Toolbar */}
+      {/* Super Admin View Return Toolbar */}
       {impersonatorUid && (
-        <div className="fixed bottom-6 right-6 z-[999999] animate-[bounce_2s_infinite]">
-          <div className="bg-slate-900 border border-[#C5A069] rounded-[2rem] p-6 shadow-2xl flex flex-col sm:flex-row sm:items-center gap-4 max-w-md">
+        <div className="fixed bottom-6 right-6 z-[999999]">
+          <div className="bg-[#212E61] border border-[#CEA663] rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center gap-4 max-w-md">
             <div className="flex items-center gap-3">
-              <div className="relative">
-                <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-amber-400 opacity-75 animate-ping"></span>
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
-              </div>
+              <div className="w-2.5 h-2.5 rounded-full bg-[#CEA663] shrink-0" />
               <div className="text-left font-sans">
-                <p className="text-[10px] font-black uppercase tracking-widest text-[#C5A069]">Impersonation Session Active</p>
-                <p className="text-xs font-bold text-white mt-1 uppercase max-w-[200px] truncate">
-                  Role: {user?.role || "MEM"} | Email: {user?.email}
+                <p className="text-xs font-bold text-[#F7F0E4]">Viewing Another Account</p>
+                <p className="text-xs font-medium text-white/85 mt-0.5 max-w-[200px] truncate">
+                  {user?.role || "Member"}: {user?.email}
                 </p>
               </div>
             </div>
@@ -568,7 +565,7 @@ export default function App() {
                   setTwoFactorError(err.message);
                 }
               }}
-              className="px-5 h-11 text-[9px] font-black uppercase tracking-widest rounded-full bg-[#C5A069] text-[#0B1D45] hover:bg-[#B49158] transition-all whitespace-nowrap"
+              className="px-4 h-10 text-xs font-bold rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#b88f4d] transition-colors whitespace-nowrap cursor-pointer"
             >
               Return to Admin
             </button>

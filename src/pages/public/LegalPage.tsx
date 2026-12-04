@@ -8,58 +8,58 @@ export default function LegalPage({ mode }: { mode: "privacy" | "terms" }) {
 
   return (
     <MainLayout>
-      <div className="pt-32 pb-24 px-6 max-w-4xl mx-auto space-y-10">
+      <div className="pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-6">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-500 hover:text-blue-600"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#667085] hover:text-[#212E61] py-2"
         >
           <ArrowLeft size={14} /> Return Home
         </Link>
 
-        <div className="bg-white border border-slate-200 rounded-[2.5rem] p-8 md:p-14 shadow-sm space-y-8">
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-10 shadow-sm space-y-6">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#0B1D45] text-[#C5A069] flex items-center justify-center">
-              {isPrivacy ? <Lock size={28} /> : <FileText size={28} />}
+            <div className="w-12 h-12 rounded-xl bg-[#212E61] text-[#CEA663] flex items-center justify-center shrink-0">
+              {isPrivacy ? <Lock size={24} /> : <FileText size={24} />}
             </div>
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.25em] text-[#C5A069]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
                 Visiting Angels Caregivers Solutions
               </p>
-              <h1 className="text-3xl font-black text-[#0B1D45] tracking-tight uppercase italic">
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#212E61] tracking-tight">
                 {isPrivacy ? "Privacy & Data Protection" : "Terms of Care Service"}
               </h1>
             </div>
           </div>
 
           {isPrivacy ? (
-            <div className="space-y-6 text-slate-600 text-sm leading-relaxed">
+            <div className="space-y-5 text-[#263044] text-sm leading-relaxed">
               <p>
-                Visiting Angels Caregivers Solutions (VACS) protects all client, family, and caregiver records with strict role-based access rules. Only the assigned caregiver, supervising Registered Nurse, branch coordinator, and client family can access relevant care notes and visit logs.
+                Visiting Angels Caregivers Solutions (VACS) protects client, family, and caregiver records with strict access rules. Only your assigned caregiver, supervising Registered Nurse, coordinator, and family can view visit notes.
               </p>
-              <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                <h2 className="text-xs font-black uppercase tracking-widest text-[#0B1D45] flex items-center gap-2">
-                  <ShieldCheck size={16} className="text-emerald-600" /> Key Privacy Commitments
+              <div className="p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
+                <h2 className="text-sm font-bold text-[#212E61] flex items-center gap-2">
+                  <ShieldCheck size={17} className="text-[#86602B]" /> Key Privacy Commitments
                 </h2>
-                <ul className="list-disc pl-5 space-y-1.5 text-xs">
-                  <li>Health metrics and daily visit updates are stored exclusively inside your protected VACS portal.</li>
-                  <li>Passwords and two-factor security keys are protected and never shared with staff.</li>
-                  <li>Families can review caregiver credentials and visit audit logs at any time.</li>
+                <ul className="list-disc pl-5 space-y-1.5 text-sm text-[#667085]">
+                  <li>Daily visit notes and wellness checks stay inside your private VACS portal.</li>
+                  <li>Passwords and two-step login keys stay private and are never shared.</li>
+                  <li>Families can inspect caregiver ID records and visit logs any time.</li>
                 </ul>
               </div>
             </div>
           ) : (
-            <div className="space-y-6 text-slate-600 text-sm leading-relaxed">
+            <div className="space-y-5 text-[#263044] text-sm leading-relaxed">
               <p>
-                VACS provides non-medical home care supervised by licensed Registered Nurses. Caregivers support daily living activities, mobility, companionship, meal preparation, and health observation updates while clinical decisions remain overseen by supervising nurses and family physicians.
+                VACS gives non-medical home care guided by licensed Registered Nurses. Caregivers help with meals, bathing, moving around, friendly company, and wellness checks. Medical care always stays with your personal nurse or preferred hospital.
               </p>
-              <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-                <h2 className="text-xs font-black uppercase tracking-widest text-[#0B1D45] flex items-center gap-2">
-                  <ShieldCheck size={16} className="text-blue-600" /> Service Agreement Highlights
+              <div className="p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
+                <h2 className="text-sm font-bold text-[#212E61] flex items-center gap-2">
+                  <ShieldCheck size={17} className="text-[#212E61]" /> Service Agreement Highlights
                 </h2>
-                <ul className="list-disc pl-5 space-y-1.5 text-xs">
-                  <li>All caregiver schedules and payments must be processed through VACS to maintain care coverage and supervision.</li>
-                  <li>Hospital Standby reduces ongoing billing to 25% while keeping your assigned caregiver reserved during hospital stays.</li>
-                  <li>Urgent care concerns can be escalated directly through the Client Portal for nurse follow-up.</li>
+                <ul className="list-disc pl-5 space-y-1.5 text-sm text-[#667085]">
+                  <li>All visits and payments go through VACS to keep nurse oversight active.</li>
+                  <li>Hospital Standby drops billing to 25% while saving your assigned caregiver.</li>
+                  <li>Urgent care concerns escalate straight to your nurse or preferred hospital.</li>
                 </ul>
               </div>
             </div>

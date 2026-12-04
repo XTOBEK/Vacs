@@ -242,26 +242,26 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
   const currentAccount = STAFF_ACCOUNTS[state.role];
 
   return (
-    <div className="min-h-screen bg-[#F6F7F5] text-slate-900 font-sans">
+    <div className="min-h-screen bg-[#F7F8FA] text-slate-900 font-sans">
       {/* Compact Top Bar with Demo Role Switcher */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 h-14 sm:h-16">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
           <Link
             to="/"
-            className="text-base sm:text-lg font-bold tracking-tight text-[#0F3D4C] whitespace-nowrap shrink-0"
+            className="text-base sm:text-lg font-bold tracking-tight text-[#212E61] whitespace-nowrap shrink-0"
             style={{ fontFamily: "var(--font-display)" }}
           >
             VACS Staff
           </Link>
 
           {/* Quick Demo-Role Switcher */}
-          <div className="flex items-center gap-1 p-1 bg-[#F6F7F5] rounded-xl border border-slate-200/80">
+          <div className="flex items-center gap-1 p-1 bg-[#F7F8FA] rounded-xl border border-slate-200/80">
             <button
               type="button"
               onClick={() => handleSwitchRole("CAREGIVER")}
               className={`min-h-[36px] px-2.5 sm:px-3.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 state.role === "CAREGIVER"
-                  ? "bg-[#0F3D4C] text-white shadow-sm"
+                  ? "bg-[#212E61] text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -272,7 +272,7 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
               onClick={() => handleSwitchRole("RN_SUPERVISOR")}
               className={`min-h-[36px] px-2.5 sm:px-3.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 state.role === "RN_SUPERVISOR"
-                  ? "bg-[#0F3D4C] text-white shadow-sm"
+                  ? "bg-[#212E61] text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -287,7 +287,7 @@ export default function StaffPortalPage({ defaultAuthenticated = false }: { defa
               onClick={handleResetDemo}
               title="Reset sample shift data"
               aria-label="Reset sample data"
-              className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-[#F6F7F5] inline-flex items-center justify-center transition-colors cursor-pointer"
+              className="min-h-[40px] min-w-[40px] px-2.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-[#F7F8FA] inline-flex items-center justify-center transition-colors cursor-pointer"
             >
               <RotateCcw size={16} />
             </button>

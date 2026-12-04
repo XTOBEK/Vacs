@@ -68,7 +68,7 @@ function StatusTag({ status }: { status?: string }) {
           : s === "REJECTED"
           ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
           : s === "DRAFT"
-          ? "bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]"
+          ? "bg-[#F1F5F9] text-[#667085] border-[#CBD5E1]"
           : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
       )}
     >
@@ -192,7 +192,7 @@ export default function ProfileKycModule({
     setStateLga(targetProfile.stateLga || NIGERIAN_STATES_LGA[0]);
     setRank(targetProfile.rank || "Senior Care Assistant (SCA)");
     setDispatchedBy(
-      targetProfile.dispatchedBy || "VACS Central Dispatch — Owerri / RN Chidinma Eze"
+      targetProfile.dispatchedBy || "VACS Central Dispatch, Owerri / RN Chidinma Eze"
     );
     setPassportFileName(targetProfile.passportFileName || "");
     setPassportPhotoUrl(targetProfile.passportPhotoUrl || "");
@@ -516,40 +516,40 @@ export default function ProfileKycModule({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#0F4C5C] uppercase tracking-wider">
+          <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wider">
             Nigerian Caregiver KYC, Academic &amp; Bank Vault
           </p>
-          <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight mt-1 break-words">
+          <h2 className="text-2xl font-bold text-[#263044] tracking-tight mt-1 break-words">
             {isCoordinatorView
               ? `Read-Only Status: ${fullName || targetProfile.email}`
               : isDirectoryView
               ? `Inspect & Verify: ${fullName || targetProfile.email}`
               : "My Profile & Credentials"}
           </h2>
-          <p className="text-sm text-[#475569] mt-1 break-words">
+          <p className="text-sm text-[#667085] mt-1 break-words">
             {formatCaregiverRank(rank)} · {stateLga} · KYC Completion{" "}
-            <span className="font-mono font-bold text-[#1E293B] tabular-nums">
+            <span className="font-mono font-bold text-[#263044] tabular-nums">
               {completion.pct}%
             </span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#475569] flex items-center gap-2">
+          <div className="px-3 py-2 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#667085] flex items-center gap-2">
             <span>Profile:</span>
             <StatusTag status={profileLifecycleStatus} />
           </div>
-          <div className="px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#475569] flex items-center gap-2">
+          <div className="px-3 py-2 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#667085] flex items-center gap-2">
             <span>Guarantors:</span>
             <StatusTag status={guarantorStatus} />
           </div>
-          <div className="px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#475569] flex items-center gap-2">
+          <div className="px-3 py-2 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#667085] flex items-center gap-2">
             <span>NIN:</span>
             <StatusTag status={ninStatus} />
           </div>
-          <div className="px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#475569] flex items-center gap-2">
+          <div className="px-3 py-2 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#667085] flex items-center gap-2">
             <span>BVN:</span>
             <StatusTag status={bvnStatus} />
           </div>
@@ -557,13 +557,13 @@ export default function ProfileKycModule({
       </div>
 
       {caregiverLocked && (
-        <div className="p-4 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] flex items-start gap-3 text-sm text-[#1E293B]">
-          <Lock size={18} className="text-[#0F4C5C] shrink-0 mt-0.5" />
+        <div className="p-4 rounded-xl border border-[#CBD5E1] bg-[#F7F8FA] flex items-start gap-3 text-sm text-[#263044]">
+          <Lock size={18} className="text-[#212E61] shrink-0 mt-0.5" />
           <div className="min-w-0">
             <p className="font-bold">
               Profile Locked ({profileLifecycleStatus})
             </p>
-            <p className="text-xs text-[#475569] mt-0.5">
+            <p className="text-xs text-[#667085] mt-0.5">
               {profileLifecycleStatus === "VERIFIED"
                 ? "Your details are Verified and locked for your protection. Ask Super Admin if you need to unlock them for an update."
                 : "Your credentials are waiting for review and cannot be edited right now. Ask Super Admin if you need to unlock them back to Draft."}
@@ -605,10 +605,10 @@ export default function ProfileKycModule({
       <div className={cn("grid grid-cols-1 gap-6", isDirectoryView ? "lg:grid-cols-12" : "")}>
         {/* Supervisor Staff Directory Sidebar */}
         {isDirectoryView && (
-          <div className="lg:col-span-4 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-5 space-y-4 h-fit min-w-0">
+          <div className="lg:col-span-4 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 space-y-4 h-fit min-w-0">
             <div>
-              <h3 className="text-base font-bold text-[#1E293B]">Caregiver KYC Directory</h3>
-              <p className="text-xs text-[#475569] mt-0.5">
+              <h3 className="text-base font-bold text-[#263044]">Caregiver KYC Directory</h3>
+              <p className="text-xs text-[#667085] mt-0.5">
                 {isCoordinatorView
                   ? "Select any caregiver to check verification status."
                   : "Select any SCA or HCA to inspect or verify records."}
@@ -616,13 +616,13 @@ export default function ProfileKycModule({
             </div>
 
             <div className="relative">
-              <Search size={16} className="absolute left-3.5 top-3 text-[#475569]" />
+              <Search size={16} className="absolute left-3.5 top-3 text-[#667085]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search name, email, LGA..."
-                className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B] outline-none focus:border-[#0F4C5C]"
+                className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] outline-none focus:border-[#212E61]"
               />
             </div>
 
@@ -635,8 +635,8 @@ export default function ProfileKycModule({
                   className={cn(
                     "flex-1 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer min-h-[38px]",
                     statusFilter === f
-                      ? "bg-white text-[#1E293B] shadow-sm"
-                      : "text-[#475569] hover:text-[#1E293B]"
+                      ? "bg-white text-[#263044] shadow-sm"
+                      : "text-[#667085] hover:text-[#263044]"
                   )}
                 >
                   {f === "ALL" ? "All" : f === "PENDING" ? "Needs Review" : "Verified"}
@@ -657,10 +657,10 @@ export default function ProfileKycModule({
                       setFeedback(null);
                     }}
                     className={cn(
-                      "w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer",
+                      "w-full text-left p-3.5 rounded-xl border transition-colors duration-150 cursor-pointer",
                       selected
-                        ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                        : "bg-[#F8FAFC] border-[#E2E8F0] hover:bg-white text-[#1E293B]"
+                        ? "bg-[#212E61] text-white border-[#212E61]"
+                        : "bg-[#F7F8FA] border-[#E6EAF0] hover:bg-white text-[#263044]"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2 min-w-0">
@@ -670,7 +670,7 @@ export default function ProfileKycModule({
                       <span
                         className={cn(
                           "text-xs font-mono font-semibold tabular-nums shrink-0",
-                          selected ? "text-white/90" : "text-[#475569]"
+                          selected ? "text-white/90" : "text-[#667085]"
                         )}
                       >
                         {stats.pct}%
@@ -679,7 +679,7 @@ export default function ProfileKycModule({
                     <p
                       className={cn(
                         "text-xs mt-1 break-words",
-                        selected ? "text-white/80" : "text-[#475569]"
+                        selected ? "text-white/80" : "text-[#667085]"
                       )}
                     >
                       {formatCaregiverRank(cg.rank)} ·{" "}
@@ -697,7 +697,7 @@ export default function ProfileKycModule({
         {/* Main 5-Tab KYC Workspace */}
         <div
           className={cn(
-            "bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-6 min-w-0",
+            "bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-6 min-w-0",
             isDirectoryView ? "lg:col-span-8" : ""
           )}
         >
@@ -713,8 +713,8 @@ export default function ProfileKycModule({
                   className={cn(
                     "flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer min-h-[44px] whitespace-nowrap",
                     activeTab === t.id
-                      ? "bg-[#0F4C5C] text-white shadow-sm"
-                      : "text-[#475569] hover:text-[#1E293B] hover:bg-white/70"
+                      ? "bg-[#212E61] text-white shadow-sm"
+                      : "text-[#667085] hover:text-[#263044] hover:bg-white/70"
                   )}
                 >
                   <Icon size={15} />
@@ -727,8 +727,8 @@ export default function ProfileKycModule({
           {/* TAB 1: PERSONAL & RANK */}
           {activeTab === "personal" && (
             <div className="space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-5 pb-5 border-b border-[#E2E8F0]">
-                <div className="w-20 h-20 rounded-2xl bg-[#0F4C5C] text-white flex items-center justify-center font-bold text-3xl overflow-hidden border border-[#E2E8F0] shrink-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-5 pb-5 border-b border-[#E6EAF0]">
+                <div className="w-20 h-20 rounded-2xl bg-[#212E61] text-white flex items-center justify-center font-bold text-3xl overflow-hidden border border-[#E6EAF0] shrink-0">
                   {passportPhotoUrl ? (
                     <img
                       src={passportPhotoUrl}
@@ -741,14 +741,14 @@ export default function ProfileKycModule({
                   )}
                 </div>
                 <div className="flex-1 space-y-2 min-w-0">
-                  <p className="text-sm font-bold text-[#1E293B]">Passport Photograph</p>
-                  <p className="text-xs text-[#475569] break-words">
+                  <p className="text-sm font-bold text-[#263044]">Passport Photograph</p>
+                  <p className="text-xs text-[#667085] break-words">
                     {passportFileName
                       ? `Uploaded: ${passportFileName}`
                       : "Upload a recent clear headshot for your VACS ID badge."}
                   </p>
                   {canEditFields && (
-                    <label className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#F1F5F9] hover:bg-slate-200 text-xs font-semibold text-[#1E293B] cursor-pointer">
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#F1F5F9] hover:bg-slate-200 text-xs font-semibold text-[#263044] cursor-pointer">
                       <Upload size={14} />
                       <span>Select Passport Photo</span>
                       <input
@@ -764,7 +764,7 @@ export default function ProfileKycModule({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Full Name
                   </label>
                   <input
@@ -772,11 +772,11 @@ export default function ProfileKycModule({
                     disabled={!canEditFields}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Phone Number
                   </label>
                   <input
@@ -784,19 +784,19 @@ export default function ProfileKycModule({
                     disabled={!canEditFields}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+234 803 000 0000"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                    placeholder="e.g., +234 803 123 4567"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     State / LGA
                   </label>
                   <select
                     disabled={!canEditFields}
                     value={stateLga}
                     onChange={(e) => setStateLga(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   >
                     {NIGERIAN_STATES_LGA.map((loc) => (
                       <option key={loc} value={loc}>
@@ -806,21 +806,21 @@ export default function ProfileKycModule({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Caregiver Rank
                   </label>
                   <select
                     value={rank}
                     disabled={!canVerifyKyc && (Boolean(targetProfile.rank) || !canEditFields)}
                     onChange={(e) => setRank(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   >
                     <option value="Senior Care Assistant (SCA)">Senior Care Assistant (SCA)</option>
                     <option value="Home Care Assistant (HCA)">Home Care Assistant (HCA)</option>
                   </select>
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Residential Address
                   </label>
                   <input
@@ -829,12 +829,12 @@ export default function ProfileKycModule({
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="House number, street, area"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   />
                 </div>
                 {isDirectoryView && (
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Dispatched By (Dispatch Desk / RN Supervisor)
                     </label>
                     <input
@@ -842,7 +842,7 @@ export default function ProfileKycModule({
                       disabled={!canVerifyKyc}
                       value={dispatchedBy}
                       onChange={(e) => setDispatchedBy(e.target.value)}
-                      className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                     />
                   </div>
                 )}
@@ -855,8 +855,8 @@ export default function ProfileKycModule({
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="text-lg font-bold text-[#1E293B]">Nigerian Payout Bank Account</h3>
-                  <p className="text-sm text-[#475569]">
+                  <h3 className="text-lg font-bold text-[#263044]">Nigerian Payout Bank Account</h3>
+                  <p className="text-sm text-[#667085]">
                     {isRnView
                       ? "Bank account details are read-only for RN Supervisors; Super Admin handles payout edits."
                       : "Used for weekly/monthly caregiver stipends and transport allowances."}
@@ -867,14 +867,14 @@ export default function ProfileKycModule({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Bank Name
                   </label>
                   <select
                     disabled={!canEditBankDetails}
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   >
                     {NIGERIAN_BANKS.map((b) => (
                       <option key={b} value={b}>
@@ -884,7 +884,7 @@ export default function ProfileKycModule({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     10-Digit NUBAN Account Number
                   </label>
                   <input
@@ -895,11 +895,11 @@ export default function ProfileKycModule({
                     value={isCoordinatorView ? maskLast4(accountNumber) : accountNumber}
                     onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
                     placeholder="0123456789"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                     Account Name
                   </label>
                   <input
@@ -908,7 +908,7 @@ export default function ProfileKycModule({
                     value={accountName}
                     onChange={(e) => setAccountName(e.target.value)}
                     placeholder="Matches your NIN/BVN name"
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   />
                 </div>
               </div>
@@ -948,20 +948,20 @@ export default function ProfileKycModule({
           {activeTab === "identity" && (
             <div className="space-y-6">
               {/* NIN Block */}
-              <div className="p-4 sm:p-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-4">
+              <div className="p-4 sm:p-5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="text-base font-bold text-[#1E293B]">
+                    <h4 className="text-base font-bold text-[#263044]">
                       National Identification Number (NIN)
                     </h4>
-                    <p className="text-xs text-[#475569]">11-digit NIMC number + NIN slip upload.</p>
+                    <p className="text-xs text-[#667085]">11-digit NIMC number + NIN slip upload.</p>
                   </div>
                   <StatusTag status={ninStatus} />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       11-Digit NIN
                     </label>
                     <input
@@ -972,21 +972,21 @@ export default function ProfileKycModule({
                       value={isCoordinatorView ? maskLast4(nin) : nin}
                       onChange={(e) => setNin(e.target.value.replace(/\D/g, ""))}
                       placeholder="48291038472"
-                      className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       NIN Slip / Document
                     </label>
                     <label
                       className={cn(
-                        "flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]",
-                        canEditFields ? "cursor-pointer hover:border-[#0F4C5C]" : "opacity-70"
+                        "flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]",
+                        canEditFields ? "cursor-pointer hover:border-[#212E61]" : "opacity-70"
                       )}
                     >
                       <span className="truncate">{ninSlipName || "Upload NIN slip (PDF/JPG)"}</span>
-                      <Upload size={15} className="shrink-0 ml-2 text-[#0F4C5C]" />
+                      <Upload size={15} className="shrink-0 ml-2 text-[#212E61]" />
                       {canEditFields && (
                         <input
                           type="file"
@@ -1030,13 +1030,13 @@ export default function ProfileKycModule({
               </div>
 
               {/* BVN Block */}
-              <div className="p-4 sm:p-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-4">
+              <div className="p-4 sm:p-5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="text-base font-bold text-[#1E293B]">
+                    <h4 className="text-base font-bold text-[#263044]">
                       Bank Verification Number (BVN)
                     </h4>
-                    <p className="text-xs text-[#475569]">
+                    <p className="text-xs text-[#667085]">
                       Masked automatically after saving ({bvnMasked || "Not saved yet"}) for security.
                     </p>
                   </div>
@@ -1046,7 +1046,7 @@ export default function ProfileKycModule({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {!isCoordinatorView && (
                     <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                      <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                         Enter 11-Digit BVN {bvnMasked ? "(Update)" : ""}
                       </label>
                       <input
@@ -1057,15 +1057,15 @@ export default function ProfileKycModule({
                         value={bvnInput}
                         onChange={(e) => setBvnInput(e.target.value.replace(/\D/g, ""))}
                         placeholder={bvnMasked || "22190483912"}
-                        className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
+                        className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
                       />
                     </div>
                   )}
                   <div className={isCoordinatorView ? "md:col-span-2" : ""}>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Stored Masked Reference
                     </label>
-                    <div className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] flex items-center text-sm font-mono font-bold text-[#1E293B] tabular-nums">
+                    <div className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F1F5F9] flex items-center text-sm font-mono font-bold text-[#263044] tabular-nums">
                       {bvnMasked || "No BVN saved"}
                     </div>
                   </div>
@@ -1107,13 +1107,13 @@ export default function ProfileKycModule({
           {activeTab === "academics" && (
             <div className="space-y-6">
               {/* O'Level */}
-              <div className="p-4 sm:p-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-4">
+              <div className="p-4 sm:p-5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="text-base font-bold text-[#1E293B]">
+                    <h4 className="text-base font-bold text-[#263044]">
                       O&apos;Level Result (WAEC / NECO / NABTEB)
                     </h4>
-                    <p className="text-xs text-[#475569]">
+                    <p className="text-xs text-[#667085]">
                       Include key grades (English, Maths, Biology/Health Science).
                     </p>
                   </div>
@@ -1122,14 +1122,14 @@ export default function ProfileKycModule({
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Exam Body
                     </label>
                     <select
                       disabled={!canEditFields}
                       value={oLevelBody}
                       onChange={(e) => setOLevelBody(e.target.value)}
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-semibold text-[#263044] disabled:opacity-70"
                     >
                       <option value="WAEC">WAEC</option>
                       <option value="NECO">NECO</option>
@@ -1137,7 +1137,7 @@ export default function ProfileKycModule({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Exam Year
                     </label>
                     <input
@@ -1147,11 +1147,11 @@ export default function ProfileKycModule({
                       value={oLevelYear}
                       onChange={(e) => setOLevelYear(e.target.value)}
                       placeholder="2019"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Exam Number
                     </label>
                     <input
@@ -1160,11 +1160,11 @@ export default function ProfileKycModule({
                       value={oLevelExamNumber}
                       onChange={(e) => setOLevelExamNumber(e.target.value)}
                       placeholder="4250918273"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Key Grades Summary
                     </label>
                     <input
@@ -1173,21 +1173,21 @@ export default function ProfileKycModule({
                       value={oLevelGrades}
                       onChange={(e) => setOLevelGrades(e.target.value)}
                       placeholder="English (B3), Maths (C4), Biology (B2)"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-semibold text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-semibold text-[#263044] disabled:opacity-70"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Result Certificate
                     </label>
                     <label
                       className={cn(
-                        "flex items-center justify-between h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]",
+                        "flex items-center justify-between h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]",
                         canEditFields ? "cursor-pointer" : "opacity-70"
                       )}
                     >
                       <span className="truncate">{oLevelCertName || "Upload Result"}</span>
-                      <Upload size={15} className="shrink-0 ml-1 text-[#0F4C5C]" />
+                      <Upload size={15} className="shrink-0 ml-1 text-[#212E61]" />
                       {canEditFields && (
                         <input
                           type="file"
@@ -1233,11 +1233,11 @@ export default function ProfileKycModule({
               </div>
 
               {/* JAMB */}
-              <div className="p-4 sm:p-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-4">
+              <div className="p-4 sm:p-5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="text-base font-bold text-[#1E293B]">JAMB UTME Result</h4>
-                    <p className="text-xs text-[#475569]">
+                    <h4 className="text-base font-bold text-[#263044]">JAMB UTME Result</h4>
+                    <p className="text-xs text-[#667085]">
                       Registration number, exam year, UTME score, and slip upload.
                     </p>
                   </div>
@@ -1246,7 +1246,7 @@ export default function ProfileKycModule({
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       JAMB Registration Number
                     </label>
                     <input
@@ -1255,11 +1255,11 @@ export default function ProfileKycModule({
                       value={jambReg}
                       onChange={(e) => setJambReg(e.target.value.toUpperCase())}
                       placeholder="202091847215CA"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] disabled:opacity-70"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       Exam Year
                     </label>
                     <input
@@ -1269,11 +1269,11 @@ export default function ProfileKycModule({
                       value={jambYear}
                       onChange={(e) => setJambYear(e.target.value)}
                       placeholder="2020"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                       UTME Score
                     </label>
                     <input
@@ -1283,20 +1283,20 @@ export default function ProfileKycModule({
                       value={jambScore}
                       onChange={(e) => setJambScore(e.target.value.replace(/\D/g, ""))}
                       placeholder="248"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-mono font-bold text-[#1E293B] tabular-nums disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
                     />
                   </div>
                   <div className="md:col-span-4">
                     <label
                       className={cn(
-                        "flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]",
+                        "flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]",
                         canEditFields ? "cursor-pointer" : "opacity-70"
                       )}
                     >
                       <span className="truncate">
                         {jambSlipName || "Upload JAMB Original Result Slip (PDF/JPG)"}
                       </span>
-                      <Upload size={15} className="shrink-0 ml-2 text-[#0F4C5C]" />
+                      <Upload size={15} className="shrink-0 ml-2 text-[#212E61]" />
                       {canEditFields && (
                         <input
                           type="file"
@@ -1348,10 +1348,10 @@ export default function ProfileKycModule({
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="text-lg font-bold text-[#1E293B]">
+                  <h3 className="text-lg font-bold text-[#263044]">
                     Two Nigerian Guarantors
                   </h3>
-                  <p className="text-sm text-[#475569]">
+                  <p className="text-sm text-[#667085]">
                     {guarantorsLockedForCaregiver
                       ? "Guarantors are locked right now. Contact Super Admin if you need to unlock your profile."
                       : "Submitting updates Guarantors status on your Overview card automatically."}
@@ -1374,9 +1374,9 @@ export default function ProfileKycModule({
                 ].map((block) => (
                   <div
                     key={block.title}
-                    className="p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-3"
+                    className="p-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-3"
                   >
-                    <p className="text-xs font-semibold text-[#1E293B] uppercase tracking-wider">
+                    <p className="text-xs font-semibold text-[#263044] uppercase tracking-wider">
                       {block.title}
                     </p>
                     <input
@@ -1387,7 +1387,7 @@ export default function ProfileKycModule({
                         block.setter({ ...block.state, fullName: e.target.value })
                       }
                       placeholder="Full Name"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044] disabled:opacity-70"
                     />
                     <input
                       type="text"
@@ -1395,7 +1395,7 @@ export default function ProfileKycModule({
                       value={block.state.phone}
                       onChange={(e) => block.setter({ ...block.state, phone: e.target.value })}
                       placeholder="Phone Number (+234...)"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044] disabled:opacity-70"
                     />
                     <input
                       type="text"
@@ -1405,7 +1405,7 @@ export default function ProfileKycModule({
                         block.setter({ ...block.state, occupation: e.target.value })
                       }
                       placeholder="Occupation / Workplace"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044] disabled:opacity-70"
                     />
                     <input
                       type="text"
@@ -1415,7 +1415,7 @@ export default function ProfileKycModule({
                         block.setter({ ...block.state, relationship: e.target.value })
                       }
                       placeholder="Relationship (e.g. Uncle, Pastor, Employer)"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044] disabled:opacity-70"
                     />
                     <input
                       type="text"
@@ -1425,7 +1425,7 @@ export default function ProfileKycModule({
                         block.setter({ ...block.state, address: e.target.value })
                       }
                       placeholder="Home or Office Address"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044] disabled:opacity-70"
                     />
                     <select
                       disabled={!canEditFields || guarantorsLockedForCaregiver}
@@ -1433,7 +1433,7 @@ export default function ProfileKycModule({
                       onChange={(e) =>
                         block.setter({ ...block.state, idType: e.target.value })
                       }
-                      className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B] disabled:opacity-70"
+                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-medium text-[#263044] disabled:opacity-70"
                     >
                       {GUARANTOR_ID_TYPES.map((idType) => (
                         <option key={idType} value={idType}>
@@ -1493,8 +1493,8 @@ export default function ProfileKycModule({
 
           {/* Supervisor Note + Save Action Bar */}
           {canVerifyKyc && (
-            <div className="pt-4 border-t border-[#E2E8F0]">
-              <label className="block text-xs font-semibold text-[#475569] mb-1.5">
+            <div className="pt-4 border-t border-[#E6EAF0]">
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                 Supervisor Verification Notes
               </label>
               <input
@@ -1502,14 +1502,14 @@ export default function ProfileKycModule({
                 value={reviewNotes}
                 onChange={(e) => setReviewNotes(e.target.value)}
                 placeholder="Optional note visible on staff review record..."
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
               />
             </div>
           )}
 
-          <div className="pt-4 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs font-medium text-[#475569] flex items-center gap-2">
-              <FileCheck size={16} className="text-[#0F4C5C] shrink-0" />
+          <div className="pt-4 border-t border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-medium text-[#667085] flex items-center gap-2">
+              <FileCheck size={16} className="text-[#212E61] shrink-0" />
               <span className="tabular-nums">
                 {completion.completedCount} of {completion.totalCount} credential sections filled
               </span>
@@ -1606,14 +1606,14 @@ export default function ProfileKycModule({
               )}
 
               {effectiveRole === "CAREGIVER" && caregiverLocked && (
-                <span className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] text-xs font-semibold text-[#475569]">
+                <span className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl bg-[#F1F5F9] border border-[#E6EAF0] text-xs font-semibold text-[#667085]">
                   <Lock size={14} />
                   Locked ({profileLifecycleStatus})
                 </span>
               )}
 
               {isCoordinatorView && (
-                <span className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] text-xs font-semibold text-[#475569]">
+                <span className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl bg-[#F1F5F9] border border-[#E6EAF0] text-xs font-semibold text-[#667085]">
                   <Lock size={14} />
                   Coordinator Read-Only View
                 </span>

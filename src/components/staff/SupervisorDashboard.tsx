@@ -105,7 +105,7 @@ export default function SupervisorDashboard({
         {/* Supervisor Greeting Banner */}
         <section className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold text-[#0F3D4C]">
+            <p className="text-xs font-semibold text-[#212E61]">
               RN Supervision & Home-Care Quality Oversight · {account.branchArea}
             </p>
             <h1 className="mt-1.5 text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
@@ -129,8 +129,8 @@ export default function SupervisorDashboard({
                 onClick={() => setSection(item.id)}
                 className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
                   section === item.id
-                    ? "bg-[#0F3D4C] text-white"
-                    : "bg-[#F6F7F5] text-slate-700 hover:bg-slate-200/60"
+                    ? "bg-[#212E61] text-white"
+                    : "bg-[#F7F8FA] text-slate-700 hover:bg-slate-200/60"
                 }`}
               >
                 <item.icon size={15} />
@@ -144,7 +144,7 @@ export default function SupervisorDashboard({
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
             <p className="text-xs text-slate-500">Active Shifts Now</p>
-            <p className="mt-2 text-3xl font-bold text-[#0F3D4C] font-mono tabular-nums">
+            <p className="mt-2 text-3xl font-bold text-[#212E61] font-mono tabular-nums">
               {activeShiftsCount}
             </p>
             <p className="mt-1 text-xs font-medium text-emerald-700">Live in Owerri homes</p>
@@ -210,7 +210,7 @@ export default function SupervisorDashboard({
                   const isEditingThis = activeNoteTargetId === flag.id;
 
                   return (
-                    <div key={flag.id} className="p-4 sm:p-5 rounded-2xl bg-[#F6F7F5] space-y-3">
+                    <div key={flag.id} className="p-4 sm:p-5 rounded-2xl bg-[#F7F8FA] space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-sm sm:text-base font-semibold text-slate-900">{flag.clientName}</p>
@@ -233,7 +233,7 @@ export default function SupervisorDashboard({
 
                       {flag.supervisorNote ? (
                         <div className="p-3 rounded-xl bg-white border border-slate-200/80 text-xs text-slate-700">
-                          <span className="font-semibold text-[#0F3D4C]">Supervisor Note ({flag.acknowledgedBy}): </span>
+                          <span className="font-semibold text-[#212E61]">Supervisor Note ({flag.acknowledgedBy}): </span>
                           {flag.supervisorNote}
                         </div>
                       ) : isEditingThis ? (
@@ -249,7 +249,7 @@ export default function SupervisorDashboard({
                             <button
                               type="button"
                               onClick={() => handleConfirmNote("concern", flag.id)}
-                              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F3D4C] text-white text-xs font-semibold cursor-pointer"
+                              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#212E61] text-white text-xs font-semibold cursor-pointer"
                             >
                               Save & Mark Acknowledged
                             </button>
@@ -272,7 +272,7 @@ export default function SupervisorDashboard({
                             setActiveNoteTargetId(flag.id);
                             setNoteDraft("");
                           }}
-                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F3D4C] hover:bg-[#0B2E3C] text-white text-xs font-semibold transition-colors cursor-pointer"
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold transition-colors cursor-pointer"
                         >
                           Acknowledge & Add Supervisor Note
                         </button>
@@ -294,7 +294,7 @@ export default function SupervisorDashboard({
                     Wellness Checks and daily observations submitted by caregivers.
                   </p>
                 </div>
-                <span className="text-xs font-mono tabular-nums font-semibold text-[#0F3D4C]">
+                <span className="text-xs font-mono tabular-nums font-semibold text-[#212E61]">
                   {pendingReviewsCount} pending
                 </span>
               </div>
@@ -305,7 +305,7 @@ export default function SupervisorDashboard({
                   const isEditingThis = activeNoteTargetId === log.id;
 
                   return (
-                    <div key={log.id} className="p-4 sm:p-5 rounded-2xl bg-[#F6F7F5] space-y-3">
+                    <div key={log.id} className="p-4 sm:p-5 rounded-2xl bg-[#F7F8FA] space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-sm sm:text-base font-semibold text-slate-900">{log.clientName}</p>
@@ -338,7 +338,7 @@ export default function SupervisorDashboard({
 
                       {log.supervisorNote ? (
                         <div className="p-3 rounded-xl bg-white border border-slate-200/80 text-xs text-slate-700">
-                          <span className="font-semibold text-[#0F3D4C]">Supervisor Note ({log.reviewedBy}): </span>
+                          <span className="font-semibold text-[#212E61]">Supervisor Note ({log.reviewedBy}): </span>
                           {log.supervisorNote}
                         </div>
                       ) : isEditingThis ? (
@@ -354,7 +354,7 @@ export default function SupervisorDashboard({
                             <button
                               type="button"
                               onClick={() => handleConfirmNote("log", log.id)}
-                              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F3D4C] text-white text-xs font-semibold cursor-pointer"
+                              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#212E61] text-white text-xs font-semibold cursor-pointer"
                             >
                               Save Note & Complete Review
                             </button>
@@ -377,7 +377,7 @@ export default function SupervisorDashboard({
                             setActiveNoteTargetId(log.id);
                             setNoteDraft("");
                           }}
-                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0F3D4C] hover:bg-[#0B2E3C] text-white text-xs font-semibold transition-colors cursor-pointer"
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold transition-colors cursor-pointer"
                         >
                           Acknowledge & Add Supervisor Note
                         </button>
@@ -417,7 +417,7 @@ export default function SupervisorDashboard({
                     <select
                       value={qaClientId}
                       onChange={(e) => setQaClientId(e.target.value)}
-                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900"
+                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900"
                     >
                       {clients.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -432,7 +432,7 @@ export default function SupervisorDashboard({
                       type="text"
                       value={qaCaregiverName}
                       onChange={(e) => setQaCaregiverName(e.target.value)}
-                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900"
+                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900"
                       required
                     />
                   </div>
@@ -445,7 +445,7 @@ export default function SupervisorDashboard({
                       type="date"
                       value={qaVisitDate}
                       onChange={(e) => setQaVisitDate(e.target.value)}
-                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900 font-mono"
+                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900 font-mono"
                       required
                     />
                   </div>
@@ -456,7 +456,7 @@ export default function SupervisorDashboard({
                       onChange={(e) =>
                         setQaEnvironment(e.target.value as SupervisoryCheckIn["homeEnvironmentRating"])
                       }
-                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900"
+                      className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900"
                     >
                       <option value="Excellent">Excellent</option>
                       <option value="Good">Good</option>
@@ -474,7 +474,7 @@ export default function SupervisorDashboard({
                     value={qaFeedback}
                     onChange={(e) => setQaFeedback(e.target.value)}
                     placeholder="Comment on punctuality, gentleness, client rapport, and routine consistency..."
-                    className="w-full p-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm text-slate-900 resize-none"
+                    className="w-full p-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm text-slate-900 resize-none"
                     required
                   />
                 </div>
@@ -488,13 +488,13 @@ export default function SupervisorDashboard({
                     value={qaAlignmentNotes}
                     onChange={(e) => setQaAlignmentNotes(e.target.value)}
                     placeholder="Optional notes on meal preferences or walking routine..."
-                    className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm text-slate-900"
+                    className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm text-slate-900"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-xl bg-[#0F3D4C] hover:bg-[#0B2E3C] text-white text-sm font-semibold transition-colors cursor-pointer"
+                  className="w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-sm font-semibold transition-colors cursor-pointer"
                 >
                   Save Quality Check-In
                 </button>
@@ -509,7 +509,7 @@ export default function SupervisorDashboard({
 
               <div className="space-y-3">
                 {checkIns.map((qa) => (
-                  <div key={qa.id} className="p-4 sm:p-5 rounded-2xl bg-[#F6F7F5] space-y-2">
+                  <div key={qa.id} className="p-4 sm:p-5 rounded-2xl bg-[#F7F8FA] space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-slate-900">{qa.clientName}</p>
                       <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -520,7 +520,7 @@ export default function SupervisorDashboard({
                       <Clock size={12} /> Visit: {qa.visitDate} · Caregiver: {qa.caregiverName}
                     </p>
                     <p className="text-sm text-slate-700">{qa.caregiverFeedback}</p>
-                    <p className="text-xs text-[#0F3D4C] font-medium">
+                    <p className="text-xs text-[#212E61] font-medium">
                       Routine Note: {qa.routineAlignmentNotes}
                     </p>
                   </div>
@@ -549,7 +549,7 @@ export default function SupervisorDashboard({
               type="button"
               onClick={() => setSection(tab.id)}
               className={`min-h-[48px] flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
-                isActive ? "text-[#0F3D4C]" : "text-slate-500"
+                isActive ? "text-[#212E61]" : "text-slate-500"
               }`}
             >
               <tab.icon size={19} strokeWidth={isActive ? 2.5 : 2} />

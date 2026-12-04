@@ -222,21 +222,21 @@ export const NIGERIAN_BANKS = [
 ];
 
 export const NIGERIAN_STATES_LGA = [
-  "Imo State — Owerri Municipal",
-  "Imo State — Owerri North",
-  "Imo State — Owerri West",
-  "Imo State — Orlu",
-  "Imo State — Okigwe",
-  "Lagos State — Ikeja",
-  "Lagos State — Eti-Osa / Lekki",
-  "Lagos State — Surulere",
-  "Lagos State — Lagos Island",
-  "FCT Abuja — Municipal (AMAC)",
-  "FCT Abuja — Bwari",
-  "Rivers State — Port Harcourt",
-  "Rivers State — Obio/Akpor",
-  "Enugu State — Enugu North",
-  "Abia State — Umuahia North",
+  "Imo State: Owerri Municipal",
+  "Imo State: Owerri North",
+  "Imo State: Owerri West",
+  "Imo State: Orlu",
+  "Imo State: Okigwe",
+  "Lagos State: Ikeja",
+  "Lagos State: Eti-Osa / Lekki",
+  "Lagos State: Surulere",
+  "Lagos State: Lagos Island",
+  "FCT Abuja: Municipal (AMAC)",
+  "FCT Abuja: Bwari",
+  "Rivers State: Port Harcourt",
+  "Rivers State: Obio/Akpor",
+  "Enugu State: Enugu North",
+  "Abia State: Umuahia North",
 ];
 
 export const GUARANTOR_ID_TYPES = [
@@ -426,11 +426,11 @@ export const DEFAULT_ACADEMY_COURSES: AcademyModule[] = [
       {
         q: "Where in the VACS app do you file an unsafe home hazard or dispatch issue?",
         options: [
-          "Security Desk — Field Incident / Safety Report",
+          "Security Desk: Field Incident / Safety Report",
           "Academy Quiz Screen",
           "Bank Information Tab",
         ],
-        correctAnswer: "Security Desk — Field Incident / Safety Report",
+        correctAnswer: "Security Desk: Field Incident / Safety Report",
       },
       {
         q: "When Super Admin sends an Emergency Broadcast banner, what must staff do?",
@@ -836,7 +836,7 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
   tiers: {
     TIER_1: {
       id: "TIER_1",
-      name: "Tier 1 — Companionship & Errands (Live-Out)",
+      name: "Tier 1: Companionship & Errands (Live-Out)",
       shortName: "Tier 1: Companionship",
       baseMonthlyNgn: 100000,
       caregiverMonthlyPayNgn: 65000,
@@ -847,7 +847,7 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_2: {
       id: "TIER_2",
-      name: "Tier 2 — Assisted Daily Living & Mobility (Live-Out)",
+      name: "Tier 2: Assisted Daily Living & Mobility (Live-Out)",
       shortName: "Tier 2: Assisted Living",
       baseMonthlyNgn: 140000,
       caregiverMonthlyPayNgn: 90000,
@@ -858,7 +858,7 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_3: {
       id: "TIER_3",
-      name: "Tier 3 — Intensive Non-Medical Care (Daily / Extended)",
+      name: "Tier 3: Intensive Non-Medical Care (Daily / Extended)",
       shortName: "Tier 3: Intensive Care",
       baseMonthlyNgn: 185000,
       caregiverMonthlyPayNgn: 120000,
@@ -869,7 +869,7 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_4: {
       id: "TIER_4",
-      name: "Tier 4 — Continuous 24/7 Live-In Support (Monthly)",
+      name: "Tier 4: Continuous 24/7 Live-In Support (Monthly)",
       shortName: "Tier 4: Live-In 24/7",
       baseMonthlyNgn: 240000,
       caregiverMonthlyPayNgn: 155000,
@@ -880,8 +880,8 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_5: {
       id: "TIER_5",
-      name: "Tier 5 — Call In ? (On-Call / Episodic 24-Hr Live-In)",
-      shortName: "Tier 5: Episodic Surge",
+      name: "Tier 5: On-Call 24-Hr Live-In Crisis Care",
+      shortName: "Tier 5: On-Call Crisis Care",
       baseMonthlyNgn: 25000,
       caregiverMonthlyPayNgn: 0,
       rnOversightAllocationNgn: 0,
@@ -933,7 +933,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
   {
     id: "TIER_1",
     code: "Tier 1",
-    name: "Tier 1 — Companionship & Errands (Live-Out)",
+    name: "Tier 1: Companionship & Errands (Live-Out)",
     shortName: "Companionship & Errands",
     tagline: "Warm companionship, light chores, errands, and daily household check-ins for independent older adults.",
     scheduleLabel: "Live-Out Daily Visits (HCA I)",
@@ -951,7 +951,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
   {
     id: "TIER_2",
     code: "Tier 2",
-    name: "Tier 2 — Assisted Daily Living & Mobility (Live-Out)",
+    name: "Tier 2: Assisted Daily Living & Mobility (Live-Out)",
     shortName: "Assisted Daily Living",
     tagline: "Hands-on daytime support for bathing, safe home transfers, guided walks, and wellness tracking.",
     scheduleLabel: "8-Hour Daytime Live-Out Support (HCA II)",
@@ -970,7 +970,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
   {
     id: "TIER_3",
     code: "Tier 3",
-    name: "Tier 3 — Intensive Non-Medical Care (Daily / Extended)",
+    name: "Tier 3: Intensive Non-Medical Care (Daily / Extended)",
     shortName: "Intensive Non-Medical Care",
     tagline: "Extended 12-hour day or night presence for clients who should not be left alone for long periods.",
     scheduleLabel: "12-Hour Extended Shift (Senior Care Assistant)",
@@ -988,7 +988,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
   {
     id: "TIER_4",
     code: "Tier 4",
-    name: "Tier 4 — Continuous 24/7 Live-In Support (Monthly)",
+    name: "Tier 4: Continuous 24/7 Live-In Support (Monthly)",
     shortName: "Continuous 24/7 Live-In",
     tagline: "Continuous round-the-clock live-in home care with scheduled 7-day caregiver rotation.",
     scheduleLabel: "24-Hour Live-In Care (SCA / HCA II)",
@@ -1006,10 +1006,10 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
   {
     id: "TIER_5",
     code: "Tier 5",
-    name: "Tier 5 — Call In ? (On-Call / Episodic 24-Hr Live-In)",
-    shortName: "Call In ? Episodic Live-In",
+    name: "Tier 5: On-Call 24-Hr Live-In Crisis Care",
+    shortName: "On-Call Crisis Care",
     tagline: "Built for solo-living clients who stay independent normally but face sudden mobility or standing flare-ups.",
-    scheduleLabel: "₦25,000/mo Standby + 2–4 Hr Emergency Dispatch",
+    scheduleLabel: "₦25,000/mo Standby + 2 to 4 Hr Emergency Dispatch",
     minRank: "HCA_II",
     baseMonthlyNgn: 25000,
     caregiverMonthlyPayNgn: 0,

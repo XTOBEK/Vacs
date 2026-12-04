@@ -1,108 +1,122 @@
 import React from "react";
-import { 
-  Download, 
-  Lock, 
-  CheckCircle2, 
-  Smartphone, 
-  FileBadge, 
+import {
+  Download,
+  Lock,
+  Smartphone,
+  FileBadge,
   ShieldAlert,
   Clock,
-  ExternalLink
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 
 interface DownloadCenterProps {
-  role: 'admin' | 'rn' | 'caregiver' | 'client';
+  role: "admin" | "rn" | "caregiver" | "client";
   userData?: {
     tenure_days?: number;
-    kit_status?: 'VERIFIED' | 'PENDING' | 'MISSING';
-    payment_status?: 'PAID' | 'UNPAID';
+    kit_status?: "VERIFIED" | "PENDING" | "MISSING";
+    payment_status?: "PAID" | "UNPAID";
     role?: string;
   };
 }
 
 export default function AppDownloadCenter({ role, userData }: DownloadCenterProps) {
-  // Logic for the "Digital Lock"
   const hasMetTenure = (userData?.tenure_days || 0) >= 180;
-  const isKitVerified = userData?.kit_status === 'VERIFIED';
-  const isPaid = userData?.payment_status === 'PAID';
+  const isKitVerified = userData?.kit_status === "VERIFIED";
+  const isPaid = userData?.payment_status === "PAID";
 
   return (
-    <div className="bg-white rounded-[3rem] border border-slate-200 shadow-sm overflow-hidden group">
-      <div className="p-8 md:p-12 border-b border-slate-100 bg-slate-50/50">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+    <div className="bg-white rounded-2xl border border-[#E6EAF0] shadow-xs overflow-hidden font-sans">
+      <div className="p-6 sm:p-8 border-b border-[#E6EAF0] bg-[#F7F8FA]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <span className="text-[10px] font-black uppercase tracking-[0.3em] text-blue-600 mb-2 block">VACS Digital Gateway</span>
-            <h3 className="text-3xl font-black text-slate-900 tracking-tighter italic uppercase">Apps & Documents</h3>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#86602B] mb-1 block">
+              VACS Apps &amp; Guides
+            </span>
+            <h3 className="text-2xl font-bold text-[#212E61] tracking-tight">
+              Apps &amp; Documents
+            </h3>
           </div>
-          <div className="flex items-center gap-3 px-6 py-3 bg-white rounded-2xl border border-slate-200 shadow-sm">
-             <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-             <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Security Clearance:</span>
-             <span className="text-[10px] font-black uppercase tracking-widest text-slate-900">{role} Access</span>
+          <div className="flex items-center gap-2.5 px-4 py-2.5 bg-white rounded-xl border border-[#E6EAF0] shadow-xs">
+            <div className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="text-xs font-semibold text-[#667085]">Access Level:</span>
+            <span className="text-xs font-bold uppercase text-[#212E61]">{role}</span>
           </div>
         </div>
       </div>
 
-      <div className="p-8 md:p-12 grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-        {/* Core Mobile Application */}
-        <DownloadCard 
-          icon={<Smartphone size={32} />}
+      <div className="p-6 sm:p-8 grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <DownloadCard
+          icon={<Smartphone size={28} />}
           title="VACS Field Mobile"
           version="v2.8.4"
-          description="Required for check-in and check-out. Uses location to verify your visit."
+          description="Use this app to clock in and out on visits. It confirms your arrival time and place."
           type="Core App"
-          status="Authorized"
+          status="Ready"
         />
 
-        {role === 'caregiver' && (
+        {role === "caregiver" && (
           <>
-            <CertificationCard 
-              title="Tier 1 (HCA) Internal"
+            <CertificationCard
+              title="Tier 1 (HCA) Certificate"
               isGlobal={false}
               isLocked={!isKitVerified}
-              reason={!isKitVerified ? "Medical Kit Verification Required" : ""}
-              details="Basic care certificate. For use within VACS only."
+              reason={!isKitVerified ? "Care Kit Verification Required" : ""}
+              details="Starter home care certificate for active VACS caregivers."
             />
-            <CertificationCard 
-              title="Tier 3 (SCA) Global"
+            <CertificationCard
+              title="Tier 3 (SCA) Certificate"
               isGlobal={true}
               isLocked={!hasMetTenure || !isPaid || !isKitVerified}
-              reason={!hasMetTenure ? "6-Month Service Tenure Required" : !isPaid ? "Buyout/Training Fee Unpaid" : "Kit Verification Required"}
-              details="Senior care certificate. Valid everywhere and increases your pay."
+              reason={
+                !hasMetTenure
+                  ? "6 Months Active Service Required"
+                  : !isPaid
+                    ? "Training Fee Pending"
+                    : "Care Kit Verification Required"
+              }
+              details="Senior Care Assistant certificate for full-time and live-in work."
             />
           </>
         )}
 
-        {role === 'rn' && (
-          <DownloadCard 
-            icon={<FileBadge size={32} />}
-            title="RN Audit Protocol"
+        {role === "rn" && (
+          <DownloadCard
+            icon={<FileBadge size={28} />}
+            title="RN Care Review Guide"
             version="2026.Q2"
-            description="Clinical oversight handbook for assessment and physiological tracking. Financial data strictly hidden."
-            type="RN Exclusive"
-            status="Secured"
+            description="Registered Nurse care review standards and daily wellness check steps."
+            type="RN Guide"
+            status="Active"
           />
         )}
 
-        {role === 'admin' && (
-          <DownloadCard 
-            icon={<ShieldAlert size={32} />}
-            title="Logistics Controller"
+        {role === "admin" && (
+          <DownloadCard
+            icon={<ShieldAlert size={28} />}
+            title="Operations Handbook"
             version="v1.2"
-            description="Manage Surge pricing, Zone 3 Logistics reviews, and Website settings controller."
-            type="System Admin"
-            status="Root Access"
+            description="Branch guide for visit scheduling, care plan pricing, and family support."
+            type="Coordinator Tools"
+            status="Active"
           />
         )}
 
-        <div className="bg-slate-900 rounded-[2rem] p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[300px]">
-           <div className="relative z-10">
-              <h4 className="text-xl font-black italic uppercase tracking-tight mb-4">Field Support</h4>
-              <p className="text-slate-400 text-xs font-medium leading-relaxed">System-authorized staff can contact the VACS Digital COO Hub for remote node assistance.</p>
-           </div>
-           <Button className="w-full h-14 rounded-xl bg-white text-slate-900 hover:bg-blue-50 text-[10px] font-black uppercase tracking-widest relative z-10">Contact Support</Button>
-           <Clock className="absolute -bottom-10 -right-10 w-48 h-48 text-white/5 -z-0" />
+        <div className="bg-[#212E61] rounded-2xl p-6 sm:p-7 text-white relative overflow-hidden flex flex-col justify-between min-h-[260px]">
+          <div className="relative z-10 space-y-3">
+            <h4 className="text-xl font-bold tracking-tight">Field Support</h4>
+            <p className="text-[#E6EAF0]/90 text-sm leading-relaxed">
+              Need help during a visit? Contact our Owerri support desk on +234 806 214 6613.
+            </p>
+          </div>
+          <a
+            href="tel:+2348062146613"
+            className="w-full min-h-[44px] rounded-xl bg-white text-[#212E61] hover:bg-[#F7F0E4] text-xs font-bold flex items-center justify-center relative z-10 transition-colors duration-150"
+          >
+            Call Owerri Support
+          </a>
+          <Clock className="absolute -bottom-8 -right-8 w-40 h-40 text-white/5 -z-0" />
         </div>
       </div>
     </div>
@@ -111,20 +125,24 @@ export default function AppDownloadCenter({ role, userData }: DownloadCenterProp
 
 function DownloadCard({ icon, title, version, description, type, status }: any) {
   return (
-    <div className="p-8 rounded-[2.5rem] border border-slate-100 bg-white hover:border-blue-500 hover:shadow-2xl hover:shadow-blue-500/5 transition-all group flex flex-col h-full">
-      <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mb-8 border border-slate-100 group-hover:bg-blue-600 group-hover:text-white transition-all">
+    <div className="p-6 sm:p-7 rounded-2xl border border-[#E6EAF0] bg-white hover:border-[#212E61]/40 hover:shadow-md transition-colors duration-150 group flex flex-col h-full">
+      <div className="w-14 h-14 bg-[#EEF6F6] text-[#212E61] rounded-xl flex items-center justify-center mb-6 border border-[#E6EAF0] group-hover:bg-[#212E61] group-hover:text-white transition-colors duration-150">
         {icon}
       </div>
       <div className="flex-1">
-        <div className="flex items-center justify-between mb-4">
-           <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">{type} • {version}</span>
-           <span className="text-[9px] font-black uppercase tracking-widest text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full">{status}</span>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="text-xs font-semibold text-[#667085]">
+            {type} &middot; {version}
+          </span>
+          <span className="text-xs font-semibold text-[#065F46] bg-[#D1FAE5] px-2.5 py-0.5 rounded-md">
+            {status}
+          </span>
         </div>
-        <h4 className="text-2xl font-black text-slate-900 tracking-tight italic uppercase mb-4">{title}</h4>
-        <p className="text-sm font-medium text-slate-500 leading-relaxed mb-8">{description}</p>
+        <h4 className="text-lg font-bold text-[#212E61] mb-2">{title}</h4>
+        <p className="text-sm text-[#667085] leading-relaxed mb-6">{description}</p>
       </div>
-      <Button className="w-full h-14 rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-3">
-         <Download size={16} /> Download
+      <Button className="w-full rounded-xl gap-2">
+        <Download size={16} /> Download
       </Button>
     </div>
   );
@@ -132,52 +150,64 @@ function DownloadCard({ icon, title, version, description, type, status }: any) 
 
 function CertificationCard({ title, isGlobal, isLocked, reason, details }: any) {
   return (
-    <div className={cn(
-      "p-8 rounded-[2.5rem] border relative flex flex-col h-full overflow-hidden",
-      isLocked ? "bg-slate-50 border-slate-200" : "bg-white border-blue-200 shadow-xl shadow-blue-500/5"
-    )}>
-      <div className="flex items-center justify-between mb-8">
-        <div className={cn(
-          "w-14 h-14 rounded-2xl flex items-center justify-center relative",
-          isLocked ? "bg-slate-200 text-slate-400" : "bg-blue-600 text-white shadow-xl shadow-blue-500/20"
-        )}>
-          {isLocked ? <Lock size={24} /> : <FileBadge size={24} />}
+    <div
+      className={cn(
+        "p-6 sm:p-7 rounded-2xl border relative flex flex-col h-full overflow-hidden",
+        isLocked ? "bg-[#F7F8FA] border-[#E6EAF0]" : "bg-white border-[#CEA663] shadow-sm"
+      )}
+    >
+      <div className="flex items-center justify-between mb-6">
+        <div
+          className={cn(
+            "w-12 h-12 rounded-xl flex items-center justify-center",
+            isLocked ? "bg-[#E6EAF0] text-[#667085]" : "bg-[#212E61] text-[#CEA663]"
+          )}
+        >
+          {isLocked ? <Lock size={22} /> : <FileBadge size={22} />}
         </div>
-        <div className="text-right">
-           <span className={cn(
-             "text-[9px] font-black uppercase tracking-[0.2em] px-3 py-1 rounded-full",
-             isGlobal ? "bg-emerald-100 text-emerald-700" : "bg-slate-900 text-white"
-           )}>
-             {isGlobal ? "Global Cert" : "VACS Only"}
-           </span>
-        </div>
+        <span
+          className={cn(
+            "text-xs font-semibold px-2.5 py-1 rounded-md",
+            isGlobal ? "bg-[#D1FAE5] text-[#065F46]" : "bg-[#212E61] text-white"
+          )}
+        >
+          {isGlobal ? "Global Cert" : "VACS Only"}
+        </span>
       </div>
 
       <div className="flex-1">
-        <h4 className={cn("text-xl font-black tracking-tight italic uppercase mb-4", isLocked ? "text-slate-400" : "text-slate-900")}>{title}</h4>
-        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Certificate Details:</p>
-        <p className="text-xs font-medium text-slate-500 leading-relaxed mb-8">{details}</p>
+        <h4
+          className={cn(
+            "text-lg font-bold mb-2",
+            isLocked ? "text-[#667085]" : "text-[#212E61]"
+          )}
+        >
+          {title}
+        </h4>
+        <p className="text-xs font-semibold text-[#667085] mb-1">Certificate Details</p>
+        <p className="text-sm text-[#667085] leading-relaxed mb-6">{details}</p>
       </div>
 
       {isLocked ? (
-        <div className="space-y-4">
-           <div className="p-4 bg-amber-50 border border-amber-100 rounded-xl flex items-start gap-3">
-              <ShieldAlert size={16} className="text-amber-600 shrink-0 mt-0.5" />
-              <p className="text-[10px] font-black text-amber-700 uppercase leading-snug">{reason}</p>
-           </div>
-           <Button disabled className="w-full h-14 rounded-2xl bg-slate-200 text-slate-400 border-none opacity-50 cursor-not-allowed">
-              Download Restricted
-           </Button>
+        <div className="space-y-3">
+          <div className="p-3.5 bg-[#FEF3C7] border border-[#FDE68A] rounded-xl flex items-start gap-2.5">
+            <ShieldAlert size={16} className="text-[#92400E] shrink-0 mt-0.5" />
+            <p className="text-xs font-semibold text-[#92400E] leading-snug">{reason}</p>
+          </div>
+          <Button
+            disabled
+            className="w-full rounded-xl bg-[#E6EAF0] text-[#667085] border-none cursor-not-allowed"
+          >
+            Download Locked
+          </Button>
         </div>
       ) : (
-        <Button className="w-full h-14 rounded-2xl bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest shadow-xl shadow-blue-500/20">
-           Download Certificate
-        </Button>
+        <Button className="w-full rounded-xl">Download Certificate</Button>
       )}
 
       {isGlobal && !isLocked && (
         <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
-           <ExternalLink size={100} />
+          <ExternalLink size={90} />
         </div>
       )}
     </div>

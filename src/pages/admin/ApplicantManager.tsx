@@ -57,6 +57,7 @@ const CARE_TIER_OPTIONS = SERVICE_TIERS.map((t) => ({
 }));
 
 const CLIENT_ASSESSMENT_LABELS: Record<string, string> = {
+  ASSESSMENT_PENDING_RN_REVIEW: "Pending RN Review",
   PENDING_CARE_ASSESSMENT: "Pending Care Assessment",
   READY_FOR_CARE: "Ready for Care",
   HOME_VISIT_NEEDED: "Home Visit Needed",
@@ -69,8 +70,8 @@ const PRE_ACTIVATION_LABELS: Record<string, { label: string; cls: string }> = {
     cls: "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]",
   },
   READY_FOR_STANDBY: {
-    label: "Ready for Standby (2–4 Hr Ready)",
-    cls: "bg-[#E0F2FE] text-[#0F4C5C] border-[#BAE6FD]",
+    label: "Ready for Standby (2 to 4 Hr Ready)",
+    cls: "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]",
   },
   ACTIVE_SURGE: {
     label: "Active 24-Hr Surge",
@@ -88,7 +89,7 @@ const PAYMENT_LABELS: Record<string, { label: string; cls: string }> = {
     cls: "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]",
   },
   OVERDUE_SUSPENDED: {
-    label: "Overdue — Suspended (12h Rule)",
+    label: "Overdue: Suspended (12h Rule)",
     cls: "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]",
   },
 };
@@ -97,7 +98,7 @@ const TIER5_BLOCK_LABELS: Record<string, string> = {
   STANDBY_ONLY: "Monthly Standby Retainer Only (₦25,000/mo)",
   SURGE_3_DAY: "3-Day Minimum Surge Call-Out (₦31,500)",
   SURGE_7_DAY: "7-Day Weekly Live-In Block (₦70,000)",
-  SURGE_14_DAY: "14-Day Full Episode — 2×7d Rotation (₦140,000)",
+  SURGE_14_DAY: "14-Day Care Block (2x7d Rotation, ₦140,000)",
 };
 
 function resolveTierIdFromItem(item: any): string {
@@ -605,7 +606,7 @@ export const ApplicantManager = ({
               landmark: item.landmark || "",
               stateLga: item.stateLga || "",
               branchId: item.branchId || "owerri",
-              dispatchedBy: item.dispatchedBy || "VACS Central Dispatch — Owerri",
+              dispatchedBy: item.dispatchedBy || "VACS Central Dispatch: Owerri",
               contactName: item.contactName,
               contactRelationship: item.contactRelationship || "",
               phone: item.phone,
@@ -1030,10 +1031,10 @@ export const ApplicantManager = ({
       <div className="flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+            <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
               Client Enrollments &amp; Careers Review
             </h2>
-            <p className="text-sm font-medium text-[#475569] mt-1">
+            <p className="text-sm font-medium text-[#667085] mt-1">
               {isSuperReviewer
                 ? "Review family home care requests (Enroll) separately from caregiver & staff job applications (Careers)."
                 : isRnReviewer
@@ -1045,7 +1046,7 @@ export const ApplicantManager = ({
 
         {/* Dual Queue Switcher + Status Filter */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2 p-1.5 bg-[#E2E8F0]/70 rounded-xl w-fit">
+          <div className="flex flex-wrap gap-2 p-1.5 bg-[#E6EAF0]/70 rounded-xl w-fit">
             <button
               type="button"
               onClick={() => {
@@ -1056,8 +1057,8 @@ export const ApplicantManager = ({
               className={cn(
                 "px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors min-h-[44px] flex items-center gap-2",
                 activeQueue === "CLIENTS"
-                  ? "bg-[#0F4C5C] text-white shadow-sm"
-                  : "text-[#475569] hover:text-[#1E293B]"
+                  ? "bg-[#212E61] text-white shadow-sm"
+                  : "text-[#667085] hover:text-[#263044]"
               )}
             >
               <HeartHandshake size={16} />
@@ -1084,8 +1085,8 @@ export const ApplicantManager = ({
               className={cn(
                 "px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold cursor-pointer transition-colors min-h-[44px] flex items-center gap-2",
                 activeQueue === "CAREERS"
-                  ? "bg-[#0F4C5C] text-white shadow-sm"
-                  : "text-[#475569] hover:text-[#1E293B]"
+                  ? "bg-[#212E61] text-white shadow-sm"
+                  : "text-[#667085] hover:text-[#263044]"
               )}
             >
               <Briefcase size={16} />
@@ -1117,8 +1118,8 @@ export const ApplicantManager = ({
                 className={cn(
                   "px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors min-h-[40px]",
                   filterStatus === tab.key
-                    ? "bg-[#0F4C5C] text-white"
-                    : "text-[#475569] hover:text-[#1E293B]"
+                    ? "bg-[#212E61] text-white"
+                    : "text-[#667085] hover:text-[#263044]"
                 )}
               >
                 {tab.label}
@@ -1147,7 +1148,7 @@ export const ApplicantManager = ({
         <div className="space-y-4">
           {filteredItems.length === 0 ? (
             <div className="p-14 text-center bg-white border border-dashed border-[#CBD5E1] rounded-2xl">
-              <p className="text-sm font-semibold text-[#475569]">
+              <p className="text-sm font-semibold text-[#667085]">
                 No client care enrollment requests in this filter.
               </p>
             </div>
@@ -1181,7 +1182,7 @@ export const ApplicantManager = ({
               return (
                 <div
                   key={item.id}
-                  className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm"
+                  className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm"
                 >
                   <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                     <div className="flex items-start gap-3.5 min-w-0">
@@ -1190,11 +1191,11 @@ export const ApplicantManager = ({
                       </div>
                       <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base sm:text-lg font-bold text-[#1E293B]">
+                          <h3 className="text-base sm:text-lg font-bold text-[#263044]">
                             {item.clientName}
                           </h3>
                           {item.clientAge && (
-                            <span className="px-2.5 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#475569]">
+                            <span className="px-2.5 py-0.5 rounded-md bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#667085]">
                               {item.clientAge} · {item.clientGender || "Client"}
                             </span>
                           )}
@@ -1210,14 +1211,14 @@ export const ApplicantManager = ({
                           >
                             {item.status === "PENDING_REVIEW" ? "Pending Review" : item.status}
                           </span>
-                          <span className="px-2.5 py-0.5 rounded-md border bg-[#E0F2FE] text-[#0F4C5C] border-[#BAE6FD] text-xs font-semibold">
+                          <span className="px-2.5 py-0.5 rounded-md border bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF] text-xs font-semibold">
                             {assessLabel}
                           </span>
-                          <span className="px-2.5 py-0.5 rounded-md border bg-[#F8FAFC] text-[#1E293B] border-[#E2E8F0] text-xs font-semibold">
+                          <span className="px-2.5 py-0.5 rounded-md border bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] text-xs font-semibold">
                             {item.recommendedTier || tierDef.name}
                           </span>
                           {rankMeta && (
-                            <span className="px-2.5 py-0.5 rounded-md border bg-[#F1F5F9] text-[#0F4C5C] border-[#CBD5E1] text-xs font-semibold">
+                            <span className="px-2.5 py-0.5 rounded-md border bg-[#F1F5F9] text-[#212E61] border-[#CBD5E1] text-xs font-semibold">
                               Rank: {rankMeta.shortLabel}
                             </span>
                           )}
@@ -1234,34 +1235,34 @@ export const ApplicantManager = ({
                           </span>
                         </div>
 
-                        <p className="text-xs sm:text-sm text-[#475569]">
+                        <p className="text-xs sm:text-sm text-[#667085]">
                           Primary Contact:{" "}
-                          <span className="font-semibold text-[#1E293B]">
+                          <span className="font-semibold text-[#263044]">
                             {item.contactName}
                           </span>
                           {item.contactRelationship ? ` (${item.contactRelationship})` : ""} ·{" "}
                           <span className="tabular-nums">{item.phone}</span> · Dispatched By:{" "}
-                          <span className="font-semibold text-[#1E293B]">
+                          <span className="font-semibold text-[#263044]">
                             {item.dispatchedBy || (item.branchId || "owerri").toUpperCase()}
                           </span>
                         </p>
 
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569]">
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#667085]">
                           <span className="inline-flex items-center gap-1">
-                            <Clock size={13} className="text-[#0F4C5C]" />
-                            <strong className="text-[#1E293B]">{item.preferredSchedule}</strong>
+                            <Clock size={13} className="text-[#212E61]" />
+                            <strong className="text-[#263044]">{item.preferredSchedule}</strong>
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <MapPin size={13} className="text-[#0F4C5C]" />
+                            <MapPin size={13} className="text-[#212E61]" />
                             {item.landmark || item.address}
                           </span>
                           {(item.moveInDate || item.startDate) && (
-                            <span className="font-semibold text-[#0F4C5C] tabular-nums">
+                            <span className="font-semibold text-[#212E61] tabular-nums">
                               Move-In / Start: {item.moveInDate || item.startDate}
                             </span>
                           )}
                           {item.subsistenceOption && (
-                            <span className="px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] font-semibold text-[#1E293B]">
+                            <span className="px-2 py-0.5 rounded bg-[#F7F8FA] border border-[#E6EAF0] font-semibold text-[#263044]">
                               {item.subsistenceOption === "FEEDING_ALLOWANCE"
                                 ? "₦2,500/day Feeding Allowance"
                                 : "3 Household Meals"}
@@ -1274,7 +1275,7 @@ export const ApplicantManager = ({
                             {activities.map((act: string) => (
                               <span
                                 key={act}
-                                className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-medium text-[#1E293B]"
+                                className="px-2 py-0.5 rounded-md bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-medium text-[#263044]"
                               >
                                 {act}
                               </span>
@@ -1282,13 +1283,36 @@ export const ApplicantManager = ({
                           </div>
                         )}
 
+                        {item.careAssessment && (
+                          <div className="mt-1.5 p-2.5 rounded-lg bg-[#EEF6F6] border border-[#A3C7CF]/60 text-xs text-[#263044] grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {item.careAssessment.livingSituationLabel && (
+                              <span>
+                                <strong className="text-[#212E61]">Living:</strong>{" "}
+                                {item.careAssessment.livingSituationLabel}
+                              </span>
+                            )}
+                            {item.careAssessment.mobilityLevelLabel && (
+                              <span>
+                                <strong className="text-[#212E61]">Mobility:</strong>{" "}
+                                {item.careAssessment.mobilityLevelLabel}
+                              </span>
+                            )}
+                            {item.careAssessment.flareUpFrequencyLabel && (
+                              <span>
+                                <strong className="text-[#212E61]">Flare-ups:</strong>{" "}
+                                {item.careAssessment.flareUpFrequencyLabel}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {item.rnAssessmentNote && (
-                          <p className="text-xs text-[#0F4C5C] font-medium pt-0.5">
+                          <p className="text-xs text-[#212E61] font-medium pt-0.5">
                             RN Care Assessment: {item.rnAssessmentNote}
                           </p>
                         )}
                         {item.branchDispatchNote && (
-                          <p className="text-xs text-[#475569] font-medium">
+                          <p className="text-xs text-[#667085] font-medium">
                             Branch Dispatch Note: {item.branchDispatchNote}
                           </p>
                         )}
@@ -1360,7 +1384,7 @@ export const ApplicantManager = ({
                             type="button"
                             variant="ghost"
                             onClick={() => setConfirmDeleteId(item.id)}
-                            className="h-10 w-10 p-0 rounded-xl text-[#475569] hover:text-[#991B1B] hover:bg-[#FEE2E2]"
+                            className="h-10 w-10 p-0 rounded-xl text-[#667085] hover:text-[#991B1B] hover:bg-[#FEE2E2]"
                             aria-label="Delete client enrollment"
                           >
                             <Trash2 size={16} />
@@ -1371,8 +1395,8 @@ export const ApplicantManager = ({
 
                   {/* RN Assessment Controls (RN Supervisor & Super Admin) */}
                   {(isRnReviewer || (isSuperReviewer && pending)) && (
-                    <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-bold text-[#0F4C5C]">
+                    <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#212E61]">
                         <ClipboardList size={15} />
                         <span>
                           {isRnReviewer
@@ -1393,9 +1417,9 @@ export const ApplicantManager = ({
                               [item.id]: e.target.value,
                             }))
                           }
-                          className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                          className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
                         >
-                          <option value="PENDING_CARE_ASSESSMENT">Pending Care Assessment</option>
+                          <option value="PENDING_CARE_ASSESSMENT">Pending RN Review</option>
                           <option value="READY_FOR_CARE">Ready for Home Care</option>
                           <option value="HOME_VISIT_NEEDED">Needs RN Home Visit First</option>
                           <option value="SPECIAL_SUPPORT_NEEDED">Needs SCA Special Support</option>
@@ -1412,7 +1436,7 @@ export const ApplicantManager = ({
                               [item.id]: e.target.value,
                             }))
                           }
-                          className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                          className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
                         >
                           {CARE_TIER_OPTIONS.map((t) => (
                             <option key={t.id} value={t.id}>
@@ -1430,7 +1454,7 @@ export const ApplicantManager = ({
                                 [item.id]: e.target.value,
                               }))
                             }
-                            className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                            className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
                           >
                             <option value="">Assign Caregiver Later</option>
                             {caregiversList.map((cg) => {
@@ -1441,7 +1465,7 @@ export const ApplicantManager = ({
                               return (
                                 <option key={cg.id} value={cg.uid || cg.id} disabled={ineligible}>
                                   {cg.fullName} ({getRankDefinition(cgRank).shortLabel})
-                                  {ineligible ? " — Ineligible for Tier 5" : ""}
+                                  {ineligible ? " (Ineligible for Tier 5)" : ""}
                                 </option>
                               );
                             })}
@@ -1457,7 +1481,7 @@ export const ApplicantManager = ({
                               }))
                             }
                             placeholder="Care assessment & external contact notes..."
-                            className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                            className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs text-[#263044]"
                           />
                         )}
 
@@ -1484,7 +1508,7 @@ export const ApplicantManager = ({
                             }))
                           }
                           placeholder="Optional RN / Dispatch note for caregiver..."
-                          className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                          className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs text-[#263044]"
                         />
                       )}
                     </div>
@@ -1492,8 +1516,8 @@ export const ApplicantManager = ({
 
                   {/* Branch Coordinator Dispatch Controls */}
                   {isCoordinatorReviewer && (
-                    <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
-                      <div className="flex items-center gap-2 text-xs font-bold text-[#0F4C5C]">
+                    <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#212E61]">
                         <ClipboardList size={15} />
                         <span>Branch Dispatch &amp; Rotation Assignment ({branchId.toUpperCase()} Hub)</span>
                       </div>
@@ -1506,7 +1530,7 @@ export const ApplicantManager = ({
                               [item.id]: e.target.value,
                             }))
                           }
-                          className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                          className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
                         >
                           <option value="">Assign Qualified Branch Caregiver...</option>
                           {caregiversList.map((cg) => {
@@ -1516,7 +1540,7 @@ export const ApplicantManager = ({
                             return (
                               <option key={cg.id} value={cg.uid || cg.id} disabled={ineligible}>
                                 {cg.fullName} ({getRankDefinition(cgRank).shortLabel})
-                                {ineligible ? " — Ineligible for Tier 5" : ""}
+                                {ineligible ? " (Ineligible for Tier 5)" : ""}
                               </option>
                             );
                           })}
@@ -1531,7 +1555,7 @@ export const ApplicantManager = ({
                             }))
                           }
                           placeholder="Travel window / Day-7 rotation relief plan..."
-                          className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                          className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs text-[#263044]"
                         />
                         <Button
                           type="button"
@@ -1555,7 +1579,7 @@ export const ApplicantManager = ({
                           <ShieldCheck size={15} />
                           <span>Pre-Activation Readiness Gate &amp; 100% Advance Settlement</span>
                         </div>
-                        <span className="text-xs font-medium text-[#475569]">
+                        <span className="text-xs font-medium text-[#667085]">
                           Standby / 24-Hr Surge unlocks only after 100% advance payment is PAID
                         </span>
                       </div>
@@ -1568,11 +1592,11 @@ export const ApplicantManager = ({
                               [item.id]: e.target.value,
                             }))
                           }
-                          className="h-10 px-3 rounded-xl border border-[#A7F3D0] bg-white text-xs font-semibold text-[#1E293B]"
+                          className="h-10 px-3 rounded-xl border border-[#A7F3D0] bg-white text-xs font-semibold text-[#263044]"
                         >
                           <option value="UNPAID">Advance Settlement: UNPAID</option>
                           <option value="PAID">Advance Settlement: 100% PAID</option>
-                           <option value="OVERDUE_SUSPENDED">Overdue — Suspended (3-Day Grace Max + 5%)</option>
+                           <option value="OVERDUE_SUSPENDED">Overdue: Suspended (3-Day Grace Max + 5%)</option>
                         </select>
 
                         <select
@@ -1583,10 +1607,10 @@ export const ApplicantManager = ({
                               [item.id]: e.target.value as PreActivationStatus,
                             }))
                           }
-                          className="h-10 px-3 rounded-xl border border-[#A7F3D0] bg-white text-xs font-semibold text-[#1E293B]"
+                          className="h-10 px-3 rounded-xl border border-[#A7F3D0] bg-white text-xs font-semibold text-[#263044]"
                         >
                           <option value="PENDING_PRE_ACTIVATION">Pending Pre-Activation Gate</option>
-                          <option value="READY_FOR_STANDBY">Ready for Standby (2–4 Hr Ready)</option>
+                          <option value="READY_FOR_STANDBY">Ready for Standby (2 to 4 Hr Ready)</option>
                           <option value="ACTIVE_SURGE">Active 24-Hr Live-In Surge</option>
                         </select>
 
@@ -1595,7 +1619,7 @@ export const ApplicantManager = ({
                           size="sm"
                           disabled={processingId === item.id}
                           onClick={() => handlePreActivationGateSave(item)}
-                          className="h-10 px-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold"
+                          className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold"
                         >
                           {processingId === item.id ? "Updating Gate..." : "Update Readiness Gate"}
                         </Button>
@@ -1604,25 +1628,25 @@ export const ApplicantManager = ({
                   )}
 
                   {isExpanded && (
-                    <div className="pt-4 border-t border-[#E2E8F0] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs sm:text-sm">
-                      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 space-y-1.5">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                    <div className="pt-4 border-t border-[#E6EAF0] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs sm:text-sm">
+                      <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 space-y-1.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                           Home Location &amp; Access Protocol
                         </p>
                         <p>
-                          <span className="text-[#475569]">State / LGA:</span>{" "}
+                          <span className="text-[#667085]">State / LGA:</span>{" "}
                           <span className="font-semibold">{item.stateLga || "Not provided"}</span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Address:</span>{" "}
+                          <span className="text-[#667085]">Address:</span>{" "}
                           <span className="font-semibold">{item.address}</span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Landmark:</span>{" "}
+                          <span className="text-[#667085]">Landmark:</span>{" "}
                           <span className="font-semibold">{item.landmark || "Not provided"}</span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Key / Entry Protocol:</span>{" "}
+                          <span className="text-[#667085]">Key / Entry Protocol:</span>{" "}
                           <span className="font-semibold">
                             {acc.method || acc.keyHolderName
                               ? `${acc.method || acc.keyHolderName} (${acc.keyHolderPhone || "No phone"})`
@@ -1630,24 +1654,24 @@ export const ApplicantManager = ({
                           </span>
                         </p>
                         {acc.gateOrCompoundInstructions && (
-                          <p className="text-xs text-[#475569]">
+                          <p className="text-xs text-[#667085]">
                             Entry Notes: {acc.gateOrCompoundInstructions}
                           </p>
                         )}
                       </div>
 
-                      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 space-y-1.5">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                      <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 space-y-1.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                           Contacts &amp; External Escalation
                         </p>
                         <p>
-                          <span className="text-[#475569]">Primary NOK:</span>{" "}
+                          <span className="text-[#667085]">Primary NOK:</span>{" "}
                           <span className="font-semibold">
                             {item.contactName} ({item.contactRelationship || "Family"}) · {item.phone}
                           </span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Secondary NOK:</span>{" "}
+                          <span className="text-[#667085]">Secondary NOK:</span>{" "}
                           <span className="font-semibold">
                             {sec.name
                               ? `${sec.name} (${sec.relationship || "Family"}) · ${sec.phone || "No phone"}`
@@ -1655,7 +1679,7 @@ export const ApplicantManager = ({
                           </span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Personal Nurse:</span>{" "}
+                          <span className="text-[#667085]">Personal Nurse:</span>{" "}
                           <span className="font-semibold">
                             {ext.personalNurseName
                               ? `${ext.personalNurseName} (${ext.personalNursePhone || "N/A"})`
@@ -1663,7 +1687,7 @@ export const ApplicantManager = ({
                           </span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Dietician:</span>{" "}
+                          <span className="text-[#667085]">Dietician:</span>{" "}
                           <span className="font-semibold">
                             {ext.dieticianName
                               ? `${ext.dieticianName} (${ext.dieticianPhone || "N/A"})`
@@ -1671,7 +1695,7 @@ export const ApplicantManager = ({
                           </span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Preferred Hospital:</span>{" "}
+                          <span className="text-[#667085]">Preferred Hospital:</span>{" "}
                           <span className="font-semibold">
                             {ext.preferredHospital || ext.preferredHospitalName
                               ? `${ext.preferredHospital || ext.preferredHospitalName} (${ext.hospitalPhone || ext.preferredHospitalPhone || "N/A"})`
@@ -1680,30 +1704,44 @@ export const ApplicantManager = ({
                         </p>
                       </div>
 
-                      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 space-y-1.5">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                      <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 space-y-1.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                           Plan, Subsistence &amp; Notes
                         </p>
                         <p>
-                          <span className="text-[#475569]">Episode / Plan Block:</span>{" "}
+                          <span className="text-[#667085]">Care Block / Plan:</span>{" "}
                           <span className="font-semibold">
                             {TIER5_BLOCK_LABELS[item.episodeBlock || ""] || tierDef.shortName}
                           </span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Move-In / Start Date:</span>{" "}
+                          <span className="text-[#667085]">Move-In / Start Date:</span>{" "}
                           <span className="font-semibold">{item.moveInDate || item.startDate || "As soon as ready"}</span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Private Resting Space:</span>{" "}
+                          <span className="text-[#667085]">Private Resting Space:</span>{" "}
                           <span className="font-semibold">
                             {item.privateRestingSpaceConfirmed ? "Confirmed" : "Needs Confirmation"}
                           </span>
                         </p>
-                        <p className="text-[#1E293B] leading-relaxed">
-                          <span className="text-[#475569]">Home Notes:</span>{" "}
+                        <p className="text-[#263044] leading-relaxed">
+                          <span className="text-[#667085]">Home Notes:</span>{" "}
                           {item.homeNotes || "No extra home notes added."}
                         </p>
+                        {item.careAssessment && (
+                          <div className="pt-2 border-t border-[#E6EAF0] space-y-1 text-xs">
+                            <p className="font-bold text-[#212E61]">Guided Care Assessment</p>
+                            {item.careAssessment.livingSituationLabel && (
+                              <p><span className="text-[#667085]">Living:</span> {item.careAssessment.livingSituationLabel}</p>
+                            )}
+                            {item.careAssessment.mobilityLevelLabel && (
+                              <p><span className="text-[#667085]">Mobility:</span> {item.careAssessment.mobilityLevelLabel}</p>
+                            )}
+                            {item.careAssessment.flareUpFrequencyLabel && (
+                              <p><span className="text-[#667085]">Flare-ups:</span> {item.careAssessment.flareUpFrequencyLabel}</p>
+                            )}
+                          </div>
+                        )}
                         {item.approvedClientId && (
                           <p className="text-xs font-mono font-semibold text-[#065F46] pt-1">
                             Active Client ID: {item.approvedClientId}
@@ -1724,7 +1762,7 @@ export const ApplicantManager = ({
         <div className="space-y-4">
           {filteredItems.length === 0 ? (
             <div className="p-14 text-center bg-white border border-dashed border-[#CBD5E1] rounded-2xl">
-              <p className="text-sm font-semibold text-[#475569]">
+              <p className="text-sm font-semibold text-[#667085]">
                 No staff or caregiver applications in this filter.
               </p>
             </div>
@@ -1740,19 +1778,19 @@ export const ApplicantManager = ({
               return (
                 <div
                   key={app.id}
-                  className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm"
+                  className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm"
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex items-start gap-3.5 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-[#0F4C5C] text-white flex items-center justify-center font-bold text-base shrink-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#212E61] text-white flex items-center justify-center font-bold text-base shrink-0">
                         {app.fullName?.[0] || "V"}
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base sm:text-lg font-bold text-[#1E293B]">
+                          <h3 className="text-base sm:text-lg font-bold text-[#263044]">
                             {app.fullName}
                           </h3>
-                          <span className="px-2.5 py-0.5 rounded-md bg-[#E0F2FE] text-[#0F4C5C] border border-[#BAE6FD] text-xs font-semibold">
+                          <span className="px-2.5 py-0.5 rounded-md bg-[#EEF6F6] text-[#212E61] border border-[#A3C7CF] text-xs font-semibold">
                             {app.rankLabel || app.requestedRank || app.role}
                           </span>
                           <span
@@ -1772,25 +1810,25 @@ export const ApplicantManager = ({
                               "px-2.5 py-0.5 rounded-md border text-xs font-semibold",
                               app.guarantorStatus === "VERIFIED"
                                 ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                                : "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0]"
+                                : "bg-[#F7F8FA] text-[#667085] border-[#E6EAF0]"
                             )}
                           >
                             Guarantors: {app.guarantorStatus || "PENDING"}
                           </span>
                           {app.rnQualificationStatus && (
-                            <span className="px-2.5 py-0.5 rounded-md border bg-[#E0F2FE] text-[#0F4C5C] border-[#BAE6FD] text-xs font-semibold">
+                            <span className="px-2.5 py-0.5 rounded-md border bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF] text-xs font-semibold">
                               RN Review: {app.rnQualificationStatus}
                             </span>
                           )}
                         </div>
-                        <p className="text-xs sm:text-sm text-[#475569] mt-1">
+                        <p className="text-xs sm:text-sm text-[#667085] mt-1">
                           {app.email} · {app.phone || "No phone"} · Dispatched By:{" "}
-                          <span className="font-semibold text-[#1E293B]">
+                          <span className="font-semibold text-[#263044]">
                             {app.dispatchedBy || (app.branchId || "owerri").toUpperCase()}
                           </span>
                         </p>
                         {app.rnQualificationNote && (
-                          <p className="text-xs text-[#0F4C5C] mt-1 font-medium">
+                          <p className="text-xs text-[#212E61] mt-1 font-medium">
                             RN Note: {app.rnQualificationNote}
                           </p>
                         )}
@@ -1852,7 +1890,7 @@ export const ApplicantManager = ({
                             type="button"
                             disabled={processingId === app.id}
                             onClick={() => handleVerifyGuarantorsOnly(app)}
-                            className="h-10 px-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold gap-1.5"
+                            className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold gap-1.5"
                           >
                             <ShieldCheck size={15} /> Verify Guarantors
                           </Button>
@@ -1884,7 +1922,7 @@ export const ApplicantManager = ({
                             type="button"
                             variant="ghost"
                             onClick={() => setConfirmDeleteId(app.id)}
-                            className="h-10 w-10 p-0 rounded-xl text-[#475569] hover:text-[#991B1B] hover:bg-[#FEE2E2]"
+                            className="h-10 w-10 p-0 rounded-xl text-[#667085] hover:text-[#991B1B] hover:bg-[#FEE2E2]"
                             aria-label="Delete application"
                           >
                             <Trash2 size={16} />
@@ -1894,7 +1932,7 @@ export const ApplicantManager = ({
                   </div>
 
                   {isRnReviewer && isCaregiverApp && (
-                    <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col md:flex-row md:items-center gap-2.5">
+                    <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-col md:flex-row md:items-center gap-2.5">
                       <select
                         value={
                           rnQualStatusMap[app.id] ||
@@ -1907,7 +1945,7 @@ export const ApplicantManager = ({
                             [app.id]: e.target.value,
                           }))
                         }
-                        className="h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs font-semibold text-[#1E293B]"
+                        className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
                       >
                         <option value="RECOMMENDED">Qualified for Care (Recommended)</option>
                         <option value="NEEDS_FOLLOWUP">Needs Credential Follow-Up</option>
@@ -1923,7 +1961,7 @@ export const ApplicantManager = ({
                           }))
                         }
                         placeholder="Care qualification note for Super Admin..."
-                        className="flex-1 h-10 px-3 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#1E293B]"
+                        className="flex-1 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs text-[#263044]"
                       />
                       <Button
                         type="button"
@@ -1938,21 +1976,21 @@ export const ApplicantManager = ({
                   )}
 
                   {isExpanded && (
-                    <div className="pt-4 border-t border-[#E2E8F0] grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm">
-                      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 space-y-1.5">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                    <div className="pt-4 border-t border-[#E6EAF0] grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm">
+                      <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 space-y-1.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                           Personal &amp; Bank
                         </p>
                         <p>
-                          <span className="text-[#475569]">State / LGA:</span>{" "}
+                          <span className="text-[#667085]">State / LGA:</span>{" "}
                           <span className="font-semibold">{app.stateLga || "Not provided"}</span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Address:</span>{" "}
+                          <span className="text-[#667085]">Address:</span>{" "}
                           <span className="font-semibold">{app.address || "Not provided"}</span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Bank:</span>{" "}
+                          <span className="text-[#667085]">Bank:</span>{" "}
                           <span className="font-semibold">
                             {app.bankInfo?.bankName || "N/A"} ·{" "}
                             {isCoordinatorReviewer
@@ -1961,58 +1999,58 @@ export const ApplicantManager = ({
                           </span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">Account Name:</span>{" "}
+                          <span className="text-[#667085]">Account Name:</span>{" "}
                           <span className="font-semibold">{app.bankInfo?.accountName || "N/A"}</span>
                         </p>
                       </div>
 
-                      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 space-y-1.5">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                      <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 space-y-1.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                           Nigerian KYC &amp; Education
                         </p>
                         <p>
-                          <span className="text-[#475569]">NIN:</span>{" "}
+                          <span className="text-[#667085]">NIN:</span>{" "}
                           <span className="font-mono font-semibold">
                             {isCoordinatorReviewer ? maskEnd4(app.kyc?.nin) : app.kyc?.nin || "N/A"}
                           </span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">BVN (Masked):</span>{" "}
+                          <span className="text-[#667085]">BVN (Masked):</span>{" "}
                           <span className="font-mono font-semibold">{app.kyc?.bvnMasked || "N/A"}</span>
                         </p>
                         <p>
-                          <span className="text-[#475569]">O'Level:</span>{" "}
+                          <span className="text-[#667085]">O'Level:</span>{" "}
                           <span className="font-semibold">
                             {app.kyc?.oLevel?.body || "N/A"} ({app.kyc?.oLevel?.examNumber || "N/A"})
                           </span>
                         </p>
-                        <p className="text-xs text-[#475569]">
+                        <p className="text-xs text-[#667085]">
                           {app.kyc?.oLevel?.gradesSummary || "No grades summary"}
                         </p>
                         <p>
-                          <span className="text-[#475569]">JAMB:</span>{" "}
+                          <span className="text-[#667085]">JAMB:</span>{" "}
                           <span className="font-semibold">
                             {app.kyc?.jamb?.regNumber || "N/A"} · Score: {app.kyc?.jamb?.score || "N/A"}
                           </span>
                         </p>
                       </div>
 
-                      <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 space-y-2">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                      <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 space-y-2">
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                           Guarantors ({guarantorsList.length})
                         </p>
                         {guarantorsList.length === 0 ? (
-                          <p className="text-xs text-[#475569]">No guarantor details submitted.</p>
+                          <p className="text-xs text-[#667085]">No guarantor details submitted.</p>
                         ) : (
                           guarantorsList.map((g: any, idx: number) => (
-                            <div key={idx} className="text-xs border-b last:border-b-0 border-[#E2E8F0] pb-2 last:pb-0">
-                              <p className="font-bold text-[#1E293B]">
+                            <div key={idx} className="text-xs border-b last:border-b-0 border-[#E6EAF0] pb-2 last:pb-0">
+                              <p className="font-bold text-[#263044]">
                                 {idx + 1}. {g.fullName} ({g.relationship})
                               </p>
-                              <p className="text-[#475569]">
+                              <p className="text-[#667085]">
                                 {g.phone} · {g.idType || "ID Pending"}
                               </p>
-                              <p className="text-[#475569]">{g.address}</p>
+                              <p className="text-[#667085]">{g.address}</p>
                             </div>
                           ))
                         )}

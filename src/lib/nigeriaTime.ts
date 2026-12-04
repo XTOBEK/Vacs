@@ -1,4 +1,4 @@
-// Strict Nigeria Time (Africa/Lagos — West Africa Time, UTC+1) & Anti-Tampering Anchor
+// Strict Nigeria Time (Africa/Lagos, West Africa Time, UTC+1) & Anti-Tampering Anchor
 
 export const NIGERIA_TIMEZONE = "Africa/Lagos";
 export const WAT_UTC_OFFSET_MS = 60 * 60 * 1000; // WAT is always UTC+1 (no DST)
@@ -217,7 +217,7 @@ export function formatWatScheduleRange(
 ): string {
   const startLabel = formatWatScheduleSlot(startRaw || "08:00", false);
   const endLabel = formatWatScheduleSlot(endRaw || "16:00", false);
-  return `${startLabel} – ${endLabel} WAT`;
+  return `${startLabel} to ${endLabel} WAT`;
 }
 
 export function formatWatDate(input?: number | string | Date | null): string {
@@ -350,7 +350,7 @@ export function evaluateShiftTiming(
   let scheduledEndMs =
     parseWatScheduleMs(dateKey, endStr) ?? scheduledStartMs + 8 * 3600_000;
 
-  // Handle overnight shifts (e.g. 20:00 – 08:00)
+  // Handle overnight shifts (e.g. 20:00 to 08:00)
   if (scheduledEndMs <= scheduledStartMs) {
     scheduledEndMs += 24 * 60 * 60 * 1000;
   }

@@ -106,8 +106,8 @@ export default function CarePlanEditor({
               }}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeClient.id === client.id
-                  ? "bg-[#0F3D4C] text-white"
-                  : "bg-[#F6F7F5] text-slate-700 hover:bg-slate-200/70"
+                  ? "bg-[#212E61] text-white"
+                  : "bg-[#F7F8FA] text-slate-700 hover:bg-slate-200/70"
               }`}
             >
               {client.preferredName}
@@ -123,7 +123,7 @@ export default function CarePlanEditor({
       )}
 
       {/* Client Overview Metadata */}
-      <div className="grid sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-[#F6F7F5] text-sm">
+      <div className="grid sm:grid-cols-3 gap-4 p-4 rounded-2xl bg-[#F7F8FA] text-sm">
         <div>
           <p className="text-xs text-slate-500">Client</p>
           <p className="font-semibold text-slate-900 mt-0.5">{activeClient.name}</p>
@@ -174,7 +174,7 @@ export default function CarePlanEditor({
                 <button
                   type="button"
                   onClick={() => saveEdit(task.id)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#0F3D4C] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#212E61] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check size={14} /> Save
                 </button>
@@ -209,13 +209,13 @@ export default function CarePlanEditor({
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Task name (e.g. Evening Tea & Walk)"
-            className="min-h-[46px] px-4 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F3D4C]"
+            className="min-h-[46px] px-4 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#212E61]"
             required
           />
           <select
             value={newCategory}
             onChange={(e) => setNewCategory(e.target.value as RoutineCategory)}
-            className="min-h-[46px] px-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F3D4C]"
+            className="min-h-[46px] px-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#212E61]"
           >
             {ROUTINE_CATEGORIES.map((cat) => (
               <option key={cat} value={cat}>
@@ -228,7 +228,7 @@ export default function CarePlanEditor({
             value={newWindow}
             onChange={(e) => setNewWindow(e.target.value)}
             placeholder="Time window (e.g. 04:30 PM)"
-            className="min-h-[46px] px-4 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F3D4C]"
+            className="min-h-[46px] px-4 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#212E61]"
           />
         </div>
         <div className="flex flex-col sm:flex-row gap-3">
@@ -237,11 +237,11 @@ export default function CarePlanEditor({
             value={newNotes}
             onChange={(e) => setNewNotes(e.target.value)}
             placeholder="Helpful caregiver guidance (optional)"
-            className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F3D4C]"
+            className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#212E61]"
           />
           <button
             type="submit"
-            className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#0F3D4C] hover:bg-[#0B2E3C] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+            className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Plus size={16} /> Add Routine Task
           </button>

@@ -16,8 +16,10 @@ import {
   LayoutDashboard,
   ChevronRight,
   Users,
+  Calculator,
 } from "lucide-react";
 import { ApplicantManager } from "../admin/ApplicantManager";
+import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import { auth, db } from "../../lib/firebase";
 import {
   collection,
@@ -65,6 +67,7 @@ export default function RNDashboard({ user, onLogout }: any) {
 
   const menuItems = [
     { path: "/rn", label: "Overview", icon: LayoutDashboard },
+    { path: "/rn/calculator", label: "Bill Calculator", icon: Calculator },
     { path: "/rn/care-log", label: "Care Log", icon: Activity },
     { path: "/rn/academy", label: "Academy", icon: GraduationCap },
     { path: "/rn/security", label: "Security Desk", icon: ShieldCheck },
@@ -77,6 +80,7 @@ export default function RNDashboard({ user, onLogout }: any) {
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
       <Routes>
         <Route index element={<RNOverview rnUser={user} />} />
+        <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route path="care-log" element={<RNCareLogPage rnUser={user} />} />
         <Route path="academy" element={<AcademyModule user={user} />} />
         <Route
@@ -111,7 +115,7 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route
           path="*"
           element={
-            <div className="p-12 text-center text-[#475569] font-semibold text-sm">
+            <div className="p-12 text-center text-[#667085] font-semibold text-sm">
               Select a supervision view from the menu.
             </div>
           }
@@ -126,10 +130,10 @@ function RNCareLogPage({ rnUser }: { rnUser: any }) {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+          <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
             Care Log &amp; Wellness Oversight
           </h2>
-          <p className="text-sm font-medium text-[#475569] mt-1">
+          <p className="text-sm font-medium text-[#667085] mt-1">
             Review caregiver Wellness Readings, Daily Care Activity logs, and client care routines.
           </p>
         </div>
@@ -172,8 +176,8 @@ function RNStaffCredentialsView({ rnUser }: { rnUser: any }) {
             className={cn(
               "px-4 py-2.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors min-h-[44px]",
               viewMode === "kyc"
-                ? "bg-[#0F4C5C] text-white"
-                : "text-[#475569] hover:text-[#1E293B]"
+                ? "bg-[#212E61] text-white"
+                : "text-[#667085] hover:text-[#263044]"
             )}
           >
             KYC, Bank &amp; Guarantors Vault
@@ -184,8 +188,8 @@ function RNStaffCredentialsView({ rnUser }: { rnUser: any }) {
             className={cn(
               "px-4 py-2.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors min-h-[44px]",
               viewMode === "directory"
-                ? "bg-[#0F4C5C] text-white"
-                : "text-[#475569] hover:text-[#1E293B]"
+                ? "bg-[#212E61] text-white"
+                : "text-[#667085] hover:text-[#263044]"
             )}
           >
             Staff Standing &amp; CSV Export
@@ -409,7 +413,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       )}
 
       {/* Hero Oversight Section */}
-      <div className="bg-[#0F4C5C] border border-[#0B3945] p-5 sm:p-6 lg:p-8 rounded-2xl text-white">
+      <div className="bg-[#212E61] border border-[#1A2550] p-5 sm:p-6 lg:p-8 rounded-2xl text-white">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -427,8 +431,14 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               Monitor live client visits, verify Nigerian KYC &amp; guarantor records, review flagged Wellness Readings, and publish Academy &amp; Routine CMS updates.
             </p>
             <div className="flex flex-wrap gap-2.5 pt-1">
+              <Link to="/rn/calculator">
+                <Button className="h-11 px-5 rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#b88f4d] text-xs font-bold gap-1.5">
+                  <Calculator size={15} />
+                  Care Plan Bill Calculator
+                </Button>
+              </Link>
               <Link to="/rn/staff">
-                <Button className="h-11 px-5 rounded-xl bg-white text-[#0F4C5C] hover:bg-slate-100 text-xs font-semibold">
+                <Button className="h-11 px-5 rounded-xl bg-white text-[#212E61] hover:bg-slate-100 text-xs font-semibold">
                   Verify KYC &amp; Guarantors ({pendingKycCount})
                 </Button>
               </Link>
@@ -474,59 +484,59 @@ function RNOverview({ rnUser }: { rnUser: any }) {
 
       {/* 4 Live Operational KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
             Active Visits Now
           </p>
-          <p className="text-3xl font-bold text-[#0F4C5C] mt-2 tabular-nums">
+          <p className="text-3xl font-bold text-[#212E61] mt-2 tabular-nums">
             {activeVisitsNow}
           </p>
-          <p className="text-xs font-medium text-[#475569] mt-1">
+          <p className="text-xs font-medium text-[#667085] mt-1">
             Live caregiver clock-ins
           </p>
         </div>
         <button
           type="button"
           onClick={() => navigate("/rn/staff")}
-          className="text-left bg-white border border-[#E2E8F0] rounded-2xl p-5 cursor-pointer hover:border-[#0F4C5C] transition-colors min-w-0"
+          className="text-left bg-white border border-[#E6EAF0] rounded-2xl p-5 cursor-pointer hover:border-[#212E61] transition-colors min-w-0"
         >
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
             Pending KYC / Guarantors
           </p>
           <p className="text-3xl font-bold text-[#92400E] mt-2 tabular-nums">
             {pendingKycCount}
           </p>
-          <p className="text-xs font-medium text-[#475569] mt-1">
+          <p className="text-xs font-medium text-[#667085] mt-1">
             Awaiting RN verification
           </p>
         </button>
         <button
           type="button"
           onClick={() => navigate("/rn/care-log")}
-          className="text-left bg-white border border-[#E2E8F0] rounded-2xl p-5 cursor-pointer hover:border-[#0F4C5C] transition-colors min-w-0"
+          className="text-left bg-white border border-[#E6EAF0] rounded-2xl p-5 cursor-pointer hover:border-[#212E61] transition-colors min-w-0"
         >
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
             Flagged Wellness Readings
           </p>
           <p className="text-3xl font-bold text-[#991B1B] mt-2 tabular-nums">
             {flaggedWellnessCount}
           </p>
-          <p className="text-xs font-medium text-[#475569] mt-1">
+          <p className="text-xs font-medium text-[#667085] mt-1">
             Out-of-range check alerts
           </p>
         </button>
         <button
           type="button"
           onClick={() => navigate("/rn/academy")}
-          className="text-left bg-white border border-[#E2E8F0] rounded-2xl p-5 cursor-pointer hover:border-[#0F4C5C] transition-colors min-w-0"
+          className="text-left bg-white border border-[#E6EAF0] rounded-2xl p-5 cursor-pointer hover:border-[#212E61] transition-colors min-w-0"
         >
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
             Academy Completion Rate
           </p>
           <p className="text-3xl font-bold text-[#065F46] mt-2 tabular-nums">
             {academyCompletionRate}%
           </p>
-          <p className="text-xs font-medium text-[#475569] mt-1 tabular-nums">
+          <p className="text-xs font-medium text-[#667085] mt-1 tabular-nums">
             Across {caregivers.length} caregivers
           </p>
         </button>
@@ -545,15 +555,15 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6 min-w-0">
           {/* Flagged Alerts Block */}
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden">
-            <div className="p-4 sm:p-6 border-b border-[#E2E8F0] flex flex-wrap justify-between items-center gap-2">
-              <h3 className="text-lg font-bold text-[#1E293B] flex items-center gap-2.5">
+          <div className="bg-white rounded-2xl border border-[#E6EAF0] overflow-hidden">
+            <div className="p-4 sm:p-6 border-b border-[#E6EAF0] flex flex-wrap justify-between items-center gap-2">
+              <h3 className="text-lg font-bold text-[#263044] flex items-center gap-2.5">
                 <ShieldAlert className="text-[#991B1B] shrink-0" size={20} />
                 <span>Escalations &amp; Wellness Alerts</span>
               </h3>
               <Link
                 to="/rn/alerts"
-                className="text-xs font-semibold text-[#0F4C5C] hover:underline flex items-center gap-1"
+                className="text-xs font-semibold text-[#212E61] hover:underline flex items-center gap-1"
               >
                 Full Ledger <ChevronRight size={14} />
               </Link>
@@ -573,10 +583,10 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                     </span>
                   </div>
                   <div>
-                    <p className="text-base font-bold text-[#1E293B] break-words">
+                    <p className="text-base font-bold text-[#263044] break-words">
                       {urgentAlert.title || "RN Review Requested"}
                     </p>
-                    <p className="text-sm text-[#475569] mt-1 break-words">
+                    <p className="text-sm text-[#667085] mt-1 break-words">
                       {urgentAlert.message || urgentAlert.text}
                     </p>
                   </div>
@@ -591,10 +601,10 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               ) : (
                 <div className="p-6 text-center bg-[#D1FAE5]/40 border border-[#A7F3D0] rounded-xl">
                   <CheckCircle2 size={28} className="text-[#065F46] mx-auto mb-2" />
-                  <p className="text-sm font-bold text-[#1E293B]">
+                  <p className="text-sm font-bold text-[#263044]">
                     All Flagged Concerns Resolved
                   </p>
-                  <p className="text-xs text-[#475569] mt-1">
+                  <p className="text-xs text-[#667085] mt-1">
                     No urgent escalations waiting right now.
                   </p>
                 </div>
@@ -603,50 +613,50 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           </div>
 
           {/* Pending Visit Reviews */}
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden">
-            <div className="p-4 sm:p-6 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-[#1E293B] flex items-center gap-2.5">
-                <ClipboardCheck className="text-[#0F4C5C] shrink-0" size={20} />
+          <div className="bg-white rounded-2xl border border-[#E6EAF0] overflow-hidden">
+            <div className="p-4 sm:p-6 border-b border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-lg font-bold text-[#263044] flex items-center gap-2.5">
+                <ClipboardCheck className="text-[#212E61] shrink-0" size={20} />
                 <span>Pending Visit Reviews</span>
               </h3>
               <Link
                 to="/rn/audit"
-                className="text-xs font-semibold text-[#0F4C5C] hover:underline"
+                className="text-xs font-semibold text-[#212E61] hover:underline"
               >
                 Open Queue
               </Link>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead className="bg-[#F8FAFC] text-xs text-[#475569] uppercase font-semibold tracking-wider border-b border-[#E2E8F0]">
+                <thead className="bg-[#F7F8FA] text-xs text-[#667085] uppercase font-semibold tracking-wider border-b border-[#E6EAF0]">
                   <tr>
                     <th className="px-4 sm:px-6 py-3.5">Visit / Client</th>
                     <th className="px-4 sm:px-6 py-3.5">Caregiver</th>
                     <th className="px-4 sm:px-6 py-3.5 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]">
+                <tbody className="divide-y divide-[#E6EAF0]">
                   {openAudits.length === 0 ? (
                     <tr>
                       <td
                         colSpan={3}
-                        className="px-6 py-8 text-center text-sm text-[#475569]"
+                        className="px-6 py-8 text-center text-sm text-[#667085]"
                       >
                         All scheduled visits have been reviewed.
                       </td>
                     </tr>
                   ) : (
                     openAudits.slice(0, 5).map((shift) => (
-                      <tr key={shift.id} className="hover:bg-[#F8FAFC]">
+                      <tr key={shift.id} className="hover:bg-[#F7F8FA]">
                         <td className="px-4 sm:px-6 py-4">
-                          <p className="text-sm font-bold text-[#1E293B]">
+                          <p className="text-sm font-bold text-[#263044]">
                             {shift.clientName || "Client Visit"}
                           </p>
-                          <p className="text-xs text-[#475569] tabular-nums mt-0.5">
+                          <p className="text-xs text-[#667085] tabular-nums mt-0.5">
                             {shift.date || "Today"} · {shift.status || "ASSIGNED"}
                           </p>
                         </td>
-                        <td className="px-4 sm:px-6 py-4 text-sm font-medium text-[#1E293B]">
+                        <td className="px-4 sm:px-6 py-4 text-sm font-medium text-[#263044]">
                           {shift.caregiverName || "Assigned Caregiver"}
                         </td>
                         <td className="px-4 sm:px-6 py-4 text-right">
@@ -670,22 +680,22 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         {/* Right Column: Caregiver Onboarding, Fleet & Watchlist */}
         <div className="space-y-6 min-w-0">
           {/* SCA / HCA Caregiver Directory & Quick Onboarding */}
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-xs font-semibold text-[#475569] uppercase tracking-wider flex items-center gap-2">
-                <MapPin size={15} className="text-[#0F4C5C] shrink-0" />
+              <h4 className="text-xs font-semibold text-[#667085] uppercase tracking-wider flex items-center gap-2">
+                <MapPin size={15} className="text-[#212E61] shrink-0" />
                 <span>Caregivers &amp; Onboarding</span>
               </h4>
-              <span className="text-xs font-semibold text-[#475569] tabular-nums">
+              <span className="text-xs font-semibold text-[#667085] tabular-nums">
                 {caregivers.length} staff
               </span>
             </div>
 
             <div className="space-y-3">
               {loading ? (
-                <p className="text-sm text-[#475569]">Loading caregivers...</p>
+                <p className="text-sm text-[#667085]">Loading caregivers...</p>
               ) : caregivers.length === 0 ? (
-                <p className="text-sm text-[#475569]">No caregivers registered yet.</p>
+                <p className="text-sm text-[#667085]">No caregivers registered yet.</p>
               ) : (
                 caregivers.slice(0, 6).map((cg) => {
                   const ongoing = cg.shiftStatus === "ONGOING";
@@ -694,13 +704,13 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                   return (
                     <div
                       key={cg.id}
-                      className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-bold text-[#1E293B] break-words">
+                        <p className="text-sm font-bold text-[#263044] break-words">
                           {cg.fullName || cg.email}
                         </p>
-                        <p className="text-xs font-medium text-[#475569] break-words mt-0.5">
+                        <p className="text-xs font-medium text-[#667085] break-words mt-0.5">
                           {formatCaregiverRank(cg.rank, cg.tier)} ·{" "}
                           {ongoing ? "On Visit" : cg.availabilityState || "Available"}
                         </p>
@@ -727,7 +737,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                           </span>
                           <Link
                             to={`/rn/staff?id=${cg.id}`}
-                            className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white border border-[#E2E8F0] text-[#0F4C5C] hover:bg-slate-100 tabular-nums"
+                            className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white border border-[#E6EAF0] text-[#212E61] hover:bg-slate-100 tabular-nums"
                           >
                             KYC: {kycPct}%
                           </Link>
@@ -749,9 +759,9 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           </div>
 
           {/* Performance & Watchlist */}
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-xs font-semibold text-[#475569] uppercase tracking-wider">
+              <h4 className="text-xs font-semibold text-[#667085] uppercase tracking-wider">
                 Team Standing
               </h4>
               <span className="px-2.5 py-1 rounded-md bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] text-xs font-mono font-bold tabular-nums">
@@ -759,7 +769,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               </span>
             </div>
             {watchlist.length === 0 ? (
-              <p className="text-sm text-[#475569]">
+              <p className="text-sm text-[#667085]">
                 All caregivers are within VACS care quality standards.
               </p>
             ) : (
@@ -769,7 +779,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                   className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#1E293B] truncate">
+                    <p className="text-sm font-bold text-[#263044] truncate">
                       {agent.fullName || agent.email}
                     </p>
                     <p className="text-xs font-medium text-[#92400E] tabular-nums">
@@ -884,10 +894,10 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+        <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
           SCA / HCA Onboarding &amp; Client Care Routines
         </h2>
-        <p className="text-sm font-medium text-[#475569] mt-1">
+        <p className="text-sm font-medium text-[#667085] mt-1">
           Verify caregiver guarantors &amp; Care Kit status, and customize each client&apos;s daily care activities.
         </p>
       </div>
@@ -899,15 +909,15 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
       )}
 
       {/* Caregiver Onboarding & Guarantors Table */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] overflow-hidden">
-        <div className="p-4 sm:p-6 border-b border-[#E2E8F0]">
-          <h3 className="text-lg font-bold text-[#1E293B]">
+      <div className="bg-white rounded-2xl border border-[#E6EAF0] overflow-hidden">
+        <div className="p-4 sm:p-6 border-b border-[#E6EAF0]">
+          <h3 className="text-lg font-bold text-[#263044]">
             SCA / HCA Onboarding &amp; Guarantor Verification
           </h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead className="bg-[#F8FAFC] text-xs text-[#475569] uppercase font-semibold tracking-wider border-b border-[#E2E8F0]">
+            <thead className="bg-[#F7F8FA] text-xs text-[#667085] uppercase font-semibold tracking-wider border-b border-[#E6EAF0]">
               <tr>
                 <th className="px-4 sm:px-6 py-3.5">Caregiver &amp; Rank</th>
                 <th className="px-4 sm:px-6 py-3.5">Dispatched By</th>
@@ -916,17 +926,17 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
                 <th className="px-4 sm:px-6 py-3.5 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F0] text-sm">
+            <tbody className="divide-y divide-[#E6EAF0] text-sm">
               {caregivers.map((cg) => (
-                <tr key={cg.id} className="hover:bg-[#F8FAFC]">
+                <tr key={cg.id} className="hover:bg-[#F7F8FA]">
                   <td className="px-4 sm:px-6 py-4">
-                    <p className="font-bold text-[#1E293B]">{cg.fullName || cg.email}</p>
-                    <p className="text-xs text-[#475569]">
+                    <p className="font-bold text-[#263044]">{cg.fullName || cg.email}</p>
+                    <p className="text-xs text-[#667085]">
                       {formatCaregiverRank(cg.rank, cg.tier)}
                     </p>
                   </td>
-                  <td className="px-4 sm:px-6 py-4 text-xs font-medium text-[#475569]">
-                    {cg.dispatchedBy || `VACS Central Dispatch — ${(cg.branchId || "Owerri").toUpperCase()}`}
+                  <td className="px-4 sm:px-6 py-4 text-xs font-medium text-[#667085]">
+                    {cg.dispatchedBy || `VACS Central Dispatch: ${(cg.branchId || "Owerri").toUpperCase()}`}
                   </td>
                   <td className="px-4 sm:px-6 py-4">
                     <span
@@ -969,20 +979,20 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
       </div>
 
       {/* Client Care Routine Manager */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 sm:p-6 space-y-5">
+      <div className="bg-white rounded-2xl border border-[#E6EAF0] p-4 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0">
-            <h3 className="text-lg font-bold text-[#1E293B]">
+            <h3 className="text-lg font-bold text-[#263044]">
               Client Daily Care Routine Manager
             </h3>
-            <p className="text-sm text-[#475569]">
+            <p className="text-sm text-[#667085]">
               Select a client to customize non-medical care tasks assigned to caregivers.
             </p>
           </div>
           <select
             value={selectedClientId}
             onChange={(e) => setSelectedClientId(e.target.value)}
-            className="h-11 px-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#1E293B]"
+            className="h-11 px-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044]"
           >
             {clients.map((c) => (
               <option key={c.id} value={c.id}>
@@ -1001,7 +1011,7 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
                 onChange={(e) => setNewTaskText(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAddTask())}
                 placeholder="Add custom non-medical care task (e.g., Afternoon Companionship Walk)"
-                className="flex-1 h-12 px-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#1E293B]"
+                className="flex-1 h-12 px-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
               />
               <Button
                 type="button"
@@ -1016,15 +1026,15 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
               {tasks.map((task, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]"
+                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]"
                 >
-                  <span className="text-sm font-semibold text-[#1E293B] min-w-0 break-words">
+                  <span className="text-sm font-semibold text-[#263044] min-w-0 break-words">
                     {task}
                   </span>
                   <button
                     type="button"
                     onClick={() => setTasks(tasks.filter((_, i) => i !== idx))}
-                    className="w-10 h-10 rounded-xl text-[#475569] hover:text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-10 h-10 rounded-xl text-[#667085] hover:text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer shrink-0"
                     aria-label="Remove task"
                   >
                     <Trash2 size={16} />
@@ -1044,7 +1054,7 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
             </Button>
           </>
         ) : (
-          <p className="text-sm text-[#475569]">No clients found in directory.</p>
+          <p className="text-sm text-[#667085]">No clients found in directory.</p>
         )}
       </div>
 
@@ -1113,10 +1123,10 @@ function ClinicalAudit({ rnUser }: { rnUser: any }) {
       )}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h3 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+          <h3 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
             Shift Review &amp; Sign-Off Queue
           </h3>
-          <p className="text-[#475569] text-sm font-medium mt-1 tabular-nums">
+          <p className="text-[#667085] text-sm font-medium mt-1 tabular-nums">
             {pendingCount} visits awaiting RN review
           </p>
         </div>
@@ -1124,7 +1134,7 @@ function ClinicalAudit({ rnUser }: { rnUser: any }) {
 
       <div className="grid gap-4">
         {shifts.length === 0 ? (
-          <div className="p-12 bg-white rounded-2xl border border-[#E2E8F0] text-center text-sm font-medium text-[#475569]">
+          <div className="p-12 bg-white rounded-2xl border border-[#E6EAF0] text-center text-sm font-medium text-[#667085]">
             No care visits recorded yet.
           </div>
         ) : (
@@ -1135,19 +1145,19 @@ function ClinicalAudit({ rnUser }: { rnUser: any }) {
                 key={shift.id}
                 className={cn(
                   "p-4 sm:p-6 bg-white rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4",
-                  isAudited ? "border-[#A7F3D0] bg-[#D1FAE5]/20" : "border-[#E2E8F0]"
+                  isAudited ? "border-[#A7F3D0] bg-[#D1FAE5]/20" : "border-[#E6EAF0]"
                 )}
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-bold text-[#1E293B] text-lg break-words">
+                    <p className="font-bold text-[#263044] text-lg break-words">
                       {shift.clientName || "Client Visit"}
                     </p>
-                    <span className="px-2.5 py-0.5 bg-[#0F4C5C] text-white text-xs font-semibold rounded-md">
+                    <span className="px-2.5 py-0.5 bg-[#212E61] text-white text-xs font-semibold rounded-md">
                       {shift.status || "SCHEDULED"}
                     </span>
                   </div>
-                  <p className="text-xs font-medium text-[#475569] mt-1 tabular-nums break-words">
+                  <p className="text-xs font-medium text-[#667085] mt-1 tabular-nums break-words">
                     Caregiver: {shift.caregiverName || "Assigned Staff"} ·{" "}
                     {shift.date || "Today"} ({formatWatScheduleRange(shift.startTime || "08:00", shift.endTime || "16:00")})
                   </p>
@@ -1223,10 +1233,10 @@ function StaffPerformance({ rnUser }: { rnUser: any }) {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h3 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+          <h3 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
             Caregiver Directory &amp; Standing
           </h3>
-          <p className="text-sm font-medium text-[#475569] mt-1">
+          <p className="text-sm font-medium text-[#667085] mt-1">
             Inspect compliance scores and update SCA/HCA onboarding or guarantors.
           </p>
         </div>
@@ -1238,9 +1248,9 @@ function StaffPerformance({ rnUser }: { rnUser: any }) {
         </Button>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] overflow-x-auto">
+      <div className="bg-white rounded-2xl border border-[#E6EAF0] overflow-x-auto">
         <table className="w-full text-left">
-          <thead className="bg-[#F8FAFC] text-xs text-[#475569] uppercase font-semibold tracking-wider border-b border-[#E2E8F0]">
+          <thead className="bg-[#F7F8FA] text-xs text-[#667085] uppercase font-semibold tracking-wider border-b border-[#E6EAF0]">
             <tr>
               <th className="px-4 sm:px-6 py-3.5">Caregiver</th>
               <th className="px-4 sm:px-6 py-3.5">Dispatched By</th>
@@ -1249,10 +1259,10 @@ function StaffPerformance({ rnUser }: { rnUser: any }) {
               <th className="px-4 sm:px-6 py-3.5 text-right">Onboarding</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0] text-sm">
+          <tbody className="divide-y divide-[#E6EAF0] text-sm">
             {caregivers.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-6 py-10 text-center text-sm text-[#475569]">
+                <td colSpan={5} className="px-6 py-10 text-center text-sm text-[#667085]">
                   No caregivers found.
                 </td>
               </tr>
@@ -1260,16 +1270,16 @@ function StaffPerformance({ rnUser }: { rnUser: any }) {
               caregivers.map((s) => {
                 const score = Math.max(60, 100 - (s.compliance_strikes || 0) * 10);
                 return (
-                  <tr key={s.id} className="hover:bg-[#F8FAFC]">
+                  <tr key={s.id} className="hover:bg-[#F7F8FA]">
                     <td className="px-4 sm:px-6 py-4">
-                      <p className="font-bold text-[#1E293B]">{s.fullName || s.email}</p>
-                      <p className="text-xs text-[#475569] tabular-nums">
+                      <p className="font-bold text-[#263044]">{s.fullName || s.email}</p>
+                      <p className="text-xs text-[#667085] tabular-nums">
                         {formatCaregiverRank(s.rank, s.tier)} ·{" "}
                         {shifts.filter((sh) => sh.caregiverId === s.id).length} shifts
                       </p>
                     </td>
-                    <td className="px-4 sm:px-6 py-4 text-xs font-medium text-[#475569]">
-                      {s.dispatchedBy || `VACS Central Dispatch — ${(s.branchId || "Owerri").toUpperCase()}`}
+                    <td className="px-4 sm:px-6 py-4 text-xs font-medium text-[#667085]">
+                      {s.dispatchedBy || `VACS Central Dispatch: ${(s.branchId || "Owerri").toUpperCase()}`}
                     </td>
                     <td className="px-4 sm:px-6 py-4">
                       <div className="flex flex-wrap gap-1.5">
@@ -1295,7 +1305,7 @@ function StaffPerformance({ rnUser }: { rnUser: any }) {
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 sm:px-6 py-4 font-bold text-[#1E293B] tabular-nums">
+                    <td className="px-4 sm:px-6 py-4 font-bold text-[#263044] tabular-nums">
                       {score}%
                     </td>
                     <td className="px-4 sm:px-6 py-4 text-right">
@@ -1371,17 +1381,17 @@ function AlertTracker() {
         </div>
       )}
       <div>
-        <h3 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
+        <h3 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
           Wellness Alerts &amp; Caregiver Concerns
         </h3>
-        <p className="text-sm font-medium text-[#475569] mt-1">
+        <p className="text-sm font-medium text-[#667085] mt-1">
           Live feed of out-of-range wellness readings and caregiver escalations.
         </p>
       </div>
 
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden overflow-x-auto">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden overflow-x-auto">
         <table className="w-full text-left">
-          <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] uppercase text-xs font-semibold tracking-wider text-[#475569]">
+          <thead className="bg-[#F7F8FA] border-b border-[#E6EAF0] uppercase text-xs font-semibold tracking-wider text-[#667085]">
             <tr>
               <th className="px-4 sm:px-6 py-3.5">Time</th>
               <th className="px-4 sm:px-6 py-3.5">Details</th>
@@ -1389,24 +1399,24 @@ function AlertTracker() {
               <th className="px-4 sm:px-6 py-3.5 text-right">Status</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E2E8F0]">
+          <tbody className="divide-y divide-[#E6EAF0]">
             {alerts.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-6 py-10 text-center text-sm text-[#475569]">
+                <td colSpan={4} className="px-6 py-10 text-center text-sm text-[#667085]">
                   No alerts recorded.
                 </td>
               </tr>
             ) : (
               alerts.map((a) => (
-                <tr key={a.id} className="hover:bg-[#F8FAFC]">
-                  <td className="px-4 sm:px-6 py-4 text-xs font-mono text-[#475569] tabular-nums">
+                <tr key={a.id} className="hover:bg-[#F7F8FA]">
+                  <td className="px-4 sm:px-6 py-4 text-xs font-mono text-[#667085] tabular-nums">
                     {a.createdAt ? formatWatDateTime(toMs(a.createdAt)) : "Recent"}
                   </td>
                   <td className="px-4 sm:px-6 py-4">
-                    <p className="text-sm font-bold text-[#1E293B]">
+                    <p className="text-sm font-bold text-[#263044]">
                       {a.title || a.clientName || "Care Alert"}
                     </p>
-                    <p className="text-xs text-[#475569] mt-0.5">{a.message || a.text}</p>
+                    <p className="text-xs text-[#667085] mt-0.5">{a.message || a.text}</p>
                   </td>
                   <td className="px-4 sm:px-6 py-4">
                     <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]">

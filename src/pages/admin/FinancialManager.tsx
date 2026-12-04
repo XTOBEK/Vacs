@@ -108,7 +108,7 @@ export default function FinancialManager({
   const [amount, setAmount] = useState("25000");
   const [dueDate, setDueDate] = useState("Prior to Solo Living Activation / 1st of Month");
   const [itemsBreakdown, setItemsBreakdown] = useState(
-    "Monthly Standby Retainer Fee (Active profile, RN/Admin readiness & 2–4 hr crisis dispatch)"
+    "Monthly Standby Retainer Fee (Active profile, RN/Admin readiness & 2 to 4 hr crisis dispatch)"
   );
   const [includeCalloutDepositLine, setIncludeCalloutDepositLine] = useState(true);
   const [guarantorName, setGuarantorName] = useState("");
@@ -152,7 +152,7 @@ export default function FinancialManager({
     "Visiting Angels Caregivers Solutions"
   );
   const [remittanceAccountNumber, setRemittanceAccountNumber] = useState("Pending Confirmation");
-  const [settlementWhatsappPhone, setSettlementWhatsappPhone] = useState("+234 (0) 803 000 0000");
+  const [settlementWhatsappPhone, setSettlementWhatsappPhone] = useState("+234 806 214 6613");
   const [paystackKey, setPaystackKey] = useState("");
   const [saveSuccess, setSaveSuccess] = useState(false);
 
@@ -198,7 +198,7 @@ export default function FinancialManager({
             d.settings.remittanceAccountName || "Visiting Angels Caregivers Solutions"
           );
           setRemittanceAccountNumber(d.settings.remittanceAccountNumber || "Pending Confirmation");
-          setSettlementWhatsappPhone(d.settings.settlementWhatsappPhone || "+234 (0) 803 000 0000");
+          setSettlementWhatsappPhone(d.settings.settlementWhatsappPhone || "+234 806 214 6613");
           if (d.settings.paystackKey !== undefined) setPaystackKey(d.settings.paystackKey || "");
         }
       }
@@ -313,9 +313,9 @@ export default function FinancialManager({
         recordId: c.id,
         name: c.fullName || c.clientName || "Client",
         phone: c.phone || c.whatsappOrEmail || "",
-        address: [c.address, c.landmark].filter(Boolean).join(" — ") || "On File",
+        address: [c.address, c.landmark].filter(Boolean).join(", ") || "On File",
         branchId: c.branchId || "owerri",
-        tierLabel: c.tier || "Tier 5 — On-Call / Episodic 24-Hour Live-In Care",
+        tierLabel: c.tier || "Tier 5: On-Call / Episodic 24-Hour Live-In Care",
         guarantorName: c.contactName || "",
         guarantorPhone: c.phone || "",
         guarantorRelationship: c.contactRelationship || "Primary Contact / Guarantor",
@@ -337,11 +337,11 @@ export default function FinancialManager({
         recordId: e.id,
         name: e.clientName,
         phone: e.whatsappOrEmail ? `${e.phone} / ${e.whatsappOrEmail}` : e.phone || "",
-        address: [e.address, e.landmark].filter(Boolean).join(" — ") || "Pending Confirmation Prior to Activation",
+        address: [e.address, e.landmark].filter(Boolean).join(", ") || "Pending Confirmation Prior to Activation",
         branchId: e.branchId || "owerri",
         tierLabel:
           SERVICE_TIERS.find((t) => t.id === e.serviceTier)?.name ||
-          "Tier 5 — On-Call / Episodic 24-Hour Live-In Care",
+          "Tier 5: On-Call / Episodic 24-Hour Live-In Care",
         serviceTier: e.serviceTier || "TIER_5",
         guarantorName: e.contactName || "",
         guarantorPhone: e.phone || "",
@@ -414,7 +414,7 @@ export default function FinancialManager({
           ? "3-Day Minimum Crisis Call-Out Block"
           : quoteTier5Block === "SURGE_7_DAY"
           ? "7-Day Weekly Live-In Block"
-          : "14-Day Full Episode (2 × 7-Day Rotations)"
+          : "14-Day Care Block (Two 7-Day Rotations)"
         : "Monthly Home Care Plan";
     const subLabel =
       quoteTierId === "TIER_4" || (quoteTierId === "TIER_5" && quoteTier5Block !== "STANDBY_ONLY")
@@ -841,8 +841,8 @@ export default function FinancialManager({
           <h2 className="text-2xl sm:text-[28px] font-bold text-[#1E293B] tracking-tight">
             Client Invoicing, Debt Protection &amp; Agreements
           </h2>
-          <p className="text-sm font-medium text-[#475569] mt-1">
-            Zero-Debt prepaid billing, 2026 Nigeria Tier 1–5 rate cards, safe handover enforcement, and client agreements.
+          <p className="text-sm font-medium text-[#667085] mt-1">
+            Zero-Debt prepaid billing, 2026 Nigeria Tier 1 to 5 rate cards, safe handover enforcement, and client agreements.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -867,7 +867,7 @@ export default function FinancialManager({
                 setShowCreateForm(!showCreateForm);
               }
             }}
-            className="h-11 px-5 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold gap-2"
+            className="h-11 px-5 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold gap-2"
           >
             <Plus size={16} />
             {activeTab === "PAYOUTS" ? "New Staff Payout" : "Send New Invoice"}
@@ -897,7 +897,7 @@ export default function FinancialManager({
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#0F4C5C] text-white rounded-2xl p-5 space-y-1.5">
+        <div className="bg-[#212E61] text-white rounded-2xl p-5 space-y-1.5">
           <p className="text-xs font-semibold uppercase tracking-wider text-teal-100">
             {isSuper ? "Total Billed (Active)" : `Branch Billed (${branchId.toUpperCase()})`}
           </p>
@@ -960,7 +960,7 @@ export default function FinancialManager({
               className={cn(
                 "px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer min-h-[44px] flex items-center gap-2",
                 activeTab === t.id
-                  ? "bg-[#0F4C5C] text-white"
+                  ? "bg-[#212E61] text-white"
                   : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
               )}
             >
@@ -1029,7 +1029,7 @@ export default function FinancialManager({
                 </Button>
                 <Button
                   type="submit"
-                  className="h-10 px-5 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold"
+                  className="h-10 px-5 rounded-xl bg-[#212E61] text-white text-xs font-semibold"
                 >
                   Add to Payout Queue
                 </Button>
@@ -1063,13 +1063,13 @@ export default function FinancialManager({
             {/* 2026 Quick Quote Builder */}
             <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                   Step 1: Calculate Cost From 2026 Nigeria Rate Card
                 </span>
                 <Button
                   type="button"
                   onClick={handleApplyQuoteToInvoice}
-                  className="h-10 px-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold"
+                  className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold"
                 >
                   Use Quote ({formatNaira(quotePreview.totalClientNgn)})
                 </Button>
@@ -1111,7 +1111,7 @@ export default function FinancialManager({
                       return (
                         <option key={r.code} value={r.code} disabled={disabled}>
                           {r.shortLabel} ({r.multiplier.toFixed(2)}x)
-                          {disabled ? " — Not Tier 5" : ""}
+                          {disabled ? " (Not Tier 5)" : ""}
                         </option>
                       );
                     })}
@@ -1131,7 +1131,7 @@ export default function FinancialManager({
                       <option value="STANDBY_ONLY">Monthly Standby (₦25,000)</option>
                       <option value="SURGE_3_DAY">3-Day Min Surge (₦31,500)</option>
                       <option value="SURGE_7_DAY">7-Day Weekly Block (₦70,000)</option>
-                      <option value="SURGE_14_DAY">14-Day Episode (₦140,000)</option>
+                      <option value="SURGE_14_DAY">14-Day Care Block (₦140,000)</option>
                     </select>
                   </div>
                 )}
@@ -1164,7 +1164,7 @@ export default function FinancialManager({
                   </div>
                   <div>
                     <p className="text-[#475569] font-semibold">Caregiver Pay</p>
-                    <p className="font-bold text-[#0F4C5C] text-sm">
+                    <p className="font-bold text-[#212E61] text-sm">
                       {formatNaira(quotePreview.caregiverPayoutNgn)}
                     </p>
                   </div>
@@ -1332,7 +1332,7 @@ export default function FinancialManager({
                       type="checkbox"
                       checked={includeCalloutDepositLine}
                       onChange={(e) => setIncludeCalloutDepositLine(e.target.checked)}
-                      className="w-4 h-4 accent-[#0F4C5C]"
+                      className="w-4 h-4 accent-[#212E61]"
                     />
                     Include optional ₦31,500 Crisis Call-Out Deposit line (₦0.00* payable upon first call-out)
                   </label>
@@ -1344,7 +1344,7 @@ export default function FinancialManager({
                       type="checkbox"
                       checked={writtenCreditException}
                       onChange={(e) => setWrittenCreditException(e.target.checked)}
-                      className="w-4 h-4 accent-[#0F4C5C]"
+                      className="w-4 h-4 accent-[#212E61]"
                     />
                     Super Admin Written Credit Exception (overrides prepaid lock)
                   </label>
@@ -1374,7 +1374,7 @@ export default function FinancialManager({
                 </Button>
                 <Button
                   type="submit"
-                  className="h-11 px-6 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold"
+                  className="h-11 px-6 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold"
                 >
                   Issue Official Invoice
                 </Button>
@@ -1398,7 +1398,7 @@ export default function FinancialManager({
                 <Button
                   type="button"
                   onClick={() => setShowCreateForm(true)}
-                  className="h-10 px-5 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold"
+                  className="h-10 px-5 rounded-xl bg-[#212E61] text-white text-xs font-semibold"
                 >
                   Send First Official Invoice
                 </Button>
@@ -1419,13 +1419,13 @@ export default function FinancialManager({
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F4C5C]">
+                            <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#212E61]">
                               {inv.invoiceNumber || inv.id}
                             </span>
                             <h4 className="text-base font-bold text-[#1E293B]">
                               {inv.clientName || "Client"}
                             </h4>
-                            <span className="px-2.5 py-0.5 rounded-md bg-[#E0F2FE] text-[#0F4C5C] text-xs font-semibold">
+                            <span className="px-2.5 py-0.5 rounded-md bg-[#E0F2FE] text-[#212E61] text-xs font-semibold">
                               {catMeta.label}
                             </span>
                             <span
@@ -1706,7 +1706,7 @@ export default function FinancialManager({
                             "px-2.5 py-1 rounded-md text-xs font-semibold border",
                             p.status === "COMPLETED"
                               ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
-                              : "bg-[#E0F2FE] border-[#BAE6FD] text-[#0F4C5C]"
+                              : "bg-[#E0F2FE] border-[#BAE6FD] text-[#212E61]"
                           )}
                         >
                           {p.status}
@@ -1792,7 +1792,7 @@ export default function FinancialManager({
               <div className="border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 bg-white space-y-6">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-4">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                       Visiting Angels Caregivers Solutions (VACS) · {branchId.toUpperCase()}
                     </p>
                     <h3 className="text-xl font-bold text-[#1E293B] mt-1">
@@ -1829,7 +1829,7 @@ export default function FinancialManager({
                 </div>
 
                 <div className="space-y-2 text-sm text-[#1E293B] leading-relaxed">
-                  <h4 className="font-bold text-[#0F4C5C]">1. Client Care Profile &amp; 5 Approved Support Duties</h4>
+                  <h4 className="font-bold text-[#212E61]">1. Client Care Profile &amp; 5 Approved Support Duties</h4>
                   <p className="text-xs sm:text-sm text-[#475569]">
                     Package: On-Call / Episodic 24-Hour Live-In Support (Qualified HCA II / SCA I / SCA II with mandatory 7-day caregiver rotation). Sudden flare-ups without early warning triggers (cold weather, physical or emotional stress) typically last 1 to 2 weeks.
                   </p>
@@ -1843,7 +1843,7 @@ export default function FinancialManager({
                 </div>
 
                 <div className="space-y-2 text-sm">
-                  <h4 className="font-bold text-[#0F4C5C]">2. Non-Medical Scope &amp; Emergency Escalation Contacts</h4>
+                  <h4 className="font-bold text-[#212E61]">2. Non-Medical Scope &amp; Emergency Escalation Contacts</h4>
                   <p className="text-xs sm:text-sm text-[#475569]">
                     VACS caregivers do not diagnose conditions, give injections, or prescribe medications. Urgent hospital runs escalate immediately to:
                   </p>
@@ -1856,11 +1856,11 @@ export default function FinancialManager({
                 </div>
 
                 <div className="space-y-2 text-xs sm:text-sm text-[#475569]">
-                  <h4 className="font-bold text-sm text-[#0F4C5C]">3. Crisis Call-Out (2–4 Hr Dispatch) &amp; Home Access</h4>
+                  <h4 className="font-bold text-sm text-[#212E61]">3. Crisis Call-Out (2 to 4 Hr Dispatch) &amp; Home Access</h4>
                   <p>
                     Upon flare-up call-in to Super Admin ({settlementWhatsappPhone}), VACS deploys an assigned caregiver within <strong>2 to 4 hours</strong>. Because flare-ups impair standing/walking, a working spare key or door passcode (or guaranteed NOK key release) must be lodged on file before activation.
                   </p>
-                  <h4 className="font-bold text-sm text-[#0F4C5C] pt-2">4. Standby Retainer &amp; Active Billing</h4>
+                  <h4 className="font-bold text-sm text-[#212E61] pt-2">4. Standby Retainer &amp; Active Billing</h4>
                   <p>
                     Standby Retainer: <strong>₦25,000/month</strong> (due 1st of month). Active 24-Hr Live-In Surge: <strong>₦10,500/day</strong> (3-day minimum = <strong>₦31,500</strong>, 7-day block = <strong>₦70,000</strong>, 14-day episode = <strong>₦140,000</strong>), plus private resting space and 3 daily meals or <strong>₦2,500/day (₦17,500/week)</strong> feeding allowance.
                   </p>
@@ -1887,7 +1887,7 @@ export default function FinancialManager({
                               [chk.key]: e.target.checked,
                             }))
                           }
-                          className="mt-0.5 w-4 h-4 accent-[#0F4C5C]"
+                          className="mt-0.5 w-4 h-4 accent-[#212E61]"
                         />
                         <span>
                           <strong className="block text-[#1E293B]">{chk.label}</strong>
@@ -1902,7 +1902,7 @@ export default function FinancialManager({
               <div className="border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 bg-white space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-4">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                       Visiting Angels Caregivers Solutions (VACS) · Owerri, Imo State, Nigeria
                     </p>
                     <h3 className="text-xl font-bold text-[#1E293B] mt-1">
@@ -1963,13 +1963,13 @@ export default function FinancialManager({
             <div className="p-5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-sm font-bold text-[#1E293B] flex items-center gap-2">
-                  <Scale size={16} className="text-[#0F4C5C]" />
+                  <Scale size={16} className="text-[#212E61]" />
                   Record Agreement Sign-Offs
                 </h4>
                 <Button
                   type="button"
                   onClick={handleSaveAgreementRecord}
-                  className="h-10 px-5 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold"
+                  className="h-10 px-5 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold"
                 >
                   Save Execution Record
                 </Button>
@@ -1980,7 +1980,7 @@ export default function FinancialManager({
                     type="checkbox"
                     checked={clientSignedCheck}
                     onChange={(e) => setClientSignedCheck(e.target.checked)}
-                    className="w-4 h-4 accent-[#0F4C5C]"
+                    className="w-4 h-4 accent-[#212E61]"
                   />
                   <span>Client Signed ({activeSubject?.name || "Client"})</span>
                 </label>
@@ -1989,7 +1989,7 @@ export default function FinancialManager({
                     type="checkbox"
                     checked={guarantorSignedCheck}
                     onChange={(e) => setGuarantorSignedCheck(e.target.checked)}
-                    className="w-4 h-4 accent-[#0F4C5C]"
+                    className="w-4 h-4 accent-[#212E61]"
                   />
                   <span>Co-Payer / Guarantor Signed</span>
                 </label>
@@ -1999,7 +1999,7 @@ export default function FinancialManager({
                     disabled={!isSuper}
                     checked={superSignedCheck}
                     onChange={(e) => setSuperSignedCheck(e.target.checked)}
-                    className="w-4 h-4 accent-[#0F4C5C]"
+                    className="w-4 h-4 accent-[#212E61]"
                   />
                   <span>Super Admin Countersigned {!isSuper ? "(Locked)" : ""}</span>
                 </label>
@@ -2050,7 +2050,7 @@ export default function FinancialManager({
                 className="max-w-2xl bg-[#F8FAFC] p-6 border border-[#E2E8F0] rounded-2xl space-y-4"
               >
                 <div className="flex items-center gap-2.5">
-                  <Building2 className="text-[#0F4C5C]" size={20} />
+                  <Building2 className="text-[#212E61]" size={20} />
                   <h3 className="text-base font-bold text-[#1E293B]">
                     Official Invoice Bank Remittance &amp; Payment Settings
                   </h3>
@@ -2126,7 +2126,7 @@ export default function FinancialManager({
 
                 <Button
                   type="submit"
-                  className="h-11 px-6 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold"
+                  className="h-11 px-6 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold"
                 >
                   Save Payment Settings
                 </Button>
@@ -2217,7 +2217,7 @@ export default function FinancialManager({
                     `Written ${graceDays}-calendar-day grace period granted on ${target.invoiceNumber || target.id}.`
                   );
                 }}
-                className="h-10 px-5 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold"
+                className="h-10 px-5 rounded-xl bg-[#212E61] text-white text-xs font-semibold"
               >
                 Approve Written Grace
               </Button>
@@ -2232,11 +2232,11 @@ export default function FinancialManager({
           <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
                   Visiting Angels Caregivers Solutions (VACS)
                 </p>
-                <h3 className="text-lg sm:text-xl font-bold text-[#1E293B] mt-0.5">
-                  OFFICIAL INVOICE — {previewInvoice.servicePackage || "HOME CARE SERVICE"}
+                <h3 className="text-lg sm:text-xl font-bold text-[#263044] mt-0.5">
+                  OFFICIAL INVOICE: {previewInvoice.servicePackage || "HOME CARE SERVICE"}
                 </h3>
                 <p className="text-xs text-[#475569] mt-1">
                   Owerri, Imo State, Nigeria · Website: visitingangels.com.ng · WhatsApp: {settlementWhatsappPhone}
@@ -2278,7 +2278,7 @@ export default function FinancialManager({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1.5">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">Invoice Details</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">Invoice Details</p>
                 <p><span className="text-[#475569]">Invoice Number:</span> <strong className="font-mono">{previewInvoice.invoiceNumber || previewInvoice.id}</strong></p>
                 <p><span className="text-[#475569]">Invoice Date:</span> <strong>{String(previewInvoice.createdAt || "").slice(0, 10)}</strong></p>
                 <p><span className="text-[#475569]">Payment Due Date:</span> <strong>{previewInvoice.dueDate}</strong></p>
@@ -2287,7 +2287,7 @@ export default function FinancialManager({
               </div>
 
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1.5">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">Bill To</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">Bill To</p>
                 <p><span className="text-[#475569]">Client Name:</span> <strong>{previewInvoice.clientName}</strong></p>
                 <p><span className="text-[#475569]">Phone / WhatsApp:</span> <strong>{previewInvoice.clientPhone || "On File"}</strong></p>
                 <p><span className="text-[#475569]">Primary NOK / Guarantor:</span> <strong>{previewInvoice.guarantorName || "On File"} {previewInvoice.guarantorPhone ? `(${previewInvoice.guarantorPhone})` : ""}</strong></p>
@@ -2339,12 +2339,12 @@ export default function FinancialManager({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs space-y-1.5">
-                <p className="font-bold text-[#0F4C5C] uppercase">Reference Rate Schedule (Future Crisis Deployments)</p>
+                <p className="font-bold text-[#212E61] uppercase">Reference Rate Schedule (Future Crisis Deployments)</p>
                 <p>• Active 24-Hr Live-In Surge: <strong>₦10,500 / day</strong> (3-day min = ₦31,500)</p>
-                <p>• 7-Day Weekly Block: <strong>₦70,000 / week</strong> (14-Day Episode = ₦140,000)</p>
+                <p>• 7-Day Weekly Block: <strong>₦70,000 / week</strong> (14-Day Care Block = ₦140,000)</p>
                 <p>• Feeding Allowance: <strong>₦2,500 / day</strong> (₦17,500 / week) if meals not provided</p>
               </div>
-              <div className="p-4 rounded-xl bg-[#0F4C5C] text-white text-xs sm:text-sm space-y-1.5 tabular-nums">
+              <div className="p-4 rounded-xl bg-[#212E61] text-white text-xs sm:text-sm space-y-1.5 tabular-nums">
                 <div className="flex justify-between">
                   <span className="text-teal-100">Subtotal:</span>
                   <span>{formatNaira(previewInvoice.originalAmount || previewInvoice.amount || 0)}</span>
@@ -2378,7 +2378,7 @@ export default function FinancialManager({
                 Confirmation: Please forward payment receipt via WhatsApp ({settlementWhatsappPhone}) to activate coverage. Full standby activation requires confirmed address, preferred hospital, and spare key/passcode on file.
               </p>
               <p className="pt-1 font-semibold text-[#1E293B]">
-                Authorized By: {previewInvoice.authorizedBy || "Super Admin / Authorized Representative — Visiting Angels Caregivers Solutions (VACS)"}
+                Authorized By: {previewInvoice.authorizedBy || "Super Admin / Authorized Representative, Visiting Angels Caregivers Solutions (VACS)"}
               </p>
             </div>
           </div>

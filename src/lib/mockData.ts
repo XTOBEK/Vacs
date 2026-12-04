@@ -35,7 +35,7 @@ export function buildOwerriMockShifts(caregiverId: string, caregiverName: string
         clientName: "Mrs. Adaeze Adebayo",
         location: "Plot 18 Ikenegbu Layout, Owerri Municipal",
         branchId: "owerri",
-        dispatchedBy: "VACS Central Dispatch — Owerri / RN Chidinma Eze",
+        dispatchedBy: "VACS Central Dispatch: Owerri / RN Chidinma Eze",
         date: todayKey,
         startTime: pad(startHour),
         endTime: pad(endHour),
@@ -51,10 +51,10 @@ export function buildOwerriMockShifts(caregiverId: string, caregiverName: string
         caregiverId,
         caregiverName,
         clientId: "VAC-CL-115",
-        clientName: "Client A — Owerri",
+        clientName: "Client A (Owerri)",
         location: "New Owerri / Solo-Living Residence",
         branchId: "owerri",
-        dispatchedBy: "VACS Central Dispatch — Owerri / RN Chidinma Eze",
+        dispatchedBy: "VACS Central Dispatch: Owerri / RN Chidinma Eze",
         date: todayKey,
         startTime: "08:00",
         endTime: "08:00",
@@ -73,7 +73,7 @@ export function buildOwerriMockShifts(caregiverId: string, caregiverName: string
     ];
   }
 
-  // Caregiver A (Amaka Okafor — SCA I) is currently ONGOING for Mrs. Adaeze Adebayo (started 7h 56m ago)
+  // Caregiver A (Amaka Okafor, SCA I) is currently ONGOING for Mrs. Adaeze Adebayo (started 7h 56m ago)
   const clockInMs = nowMs - (7 * 60 + 56) * 60 * 1000;
   const scheduledStartMs = nowMs - 8 * 60 * 60 * 1000;
   const scheduledEndMs = scheduledStartMs + 8 * 60 * 60 * 1000;
@@ -92,7 +92,7 @@ export function buildOwerriMockShifts(caregiverId: string, caregiverName: string
       clientName: "Mrs. Adaeze Adebayo",
       location: "Plot 18 Ikenegbu Layout, Owerri Municipal",
       branchId: "owerri",
-      dispatchedBy: "VACS Central Dispatch — Owerri / RN Chidinma Eze",
+      dispatchedBy: "VACS Central Dispatch: Owerri / RN Chidinma Eze",
       date: getWatDateKey(scheduledStartMs),
       startTime: toHhMm(lagosStart),
       endTime: toHhMm(lagosEnd),
@@ -111,10 +111,10 @@ export function buildOwerriMockShifts(caregiverId: string, caregiverName: string
       caregiverId,
       caregiverName,
       clientId: "VAC-CL-115",
-      clientName: "Client A — Owerri",
+      clientName: "Client A (Owerri)",
       location: "New Owerri / Solo-Living Residence",
       branchId: "owerri",
-      dispatchedBy: "VACS Central Dispatch — Owerri / RN Chidinma Eze",
+      dispatchedBy: "VACS Central Dispatch: Owerri / RN Chidinma Eze",
       date: tomorrowKey,
       startTime: "08:00",
       endTime: "08:00",
@@ -167,7 +167,7 @@ export function buildInitialSeedHandover(
     id: `HO-PREV-${shift?.id || "OWR-01"}`,
     shiftId: shift?.id || "SHIFT-OWR-PREV",
     caregiverId: caregiverId || "prev-caregiver",
-    outgoingCaregiverName: "Ngozi Kalu (Home Care Assistant — HCA)",
+    outgoingCaregiverName: "Ngozi Kalu (Home Care Assistant, HCA)",
     clientId: shift?.clientId || "VAC-CL-112",
     clientName: shift?.clientName || "Mrs. Adaeze Adebayo",
     summaryNotes:

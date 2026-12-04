@@ -56,28 +56,28 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F7F5] text-slate-900 flex flex-col justify-center px-4 py-10 sm:px-6 lg:px-8 font-sans">
+    <div className="min-h-screen bg-[#F7F8FA] text-slate-900 flex flex-col justify-center px-4 py-10 sm:px-6 lg:px-8 font-sans">
       <div className="w-full max-w-4xl mx-auto grid lg:grid-cols-12 gap-8 items-stretch">
         {/* Brand Context Panel */}
-        <div className="lg:col-span-5 bg-[#0F3D4C] text-white rounded-3xl p-8 sm:p-10 flex flex-col justify-between shadow-sm">
+        <div className="lg:col-span-5 bg-[#212E61] text-white rounded-3xl p-8 sm:p-10 flex flex-col justify-between shadow-sm">
           <div>
-            <p className="text-xs font-semibold tracking-wide text-teal-200">
+            <p className="text-xs font-semibold tracking-wide text-[#CEA663]">
               Visiting Angels Caregivers Solutions
             </p>
             <h1 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]" style={{ fontFamily: "var(--font-display)" }}>
               Non-Medical Home Care Staff Portal
             </h1>
-            <p className="mt-4 text-sm leading-relaxed text-teal-100/90">
+            <p className="mt-4 text-sm leading-relaxed text-[#A3C7CF]">
               Built for field caregivers and RN Supervisors supporting clients and families across Nigeria with calm, reliable daily living support.
             </p>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-white/15 space-y-3 text-xs text-teal-100/90">
+          <div className="mt-8 pt-6 border-t border-white/15 space-y-3 text-xs text-[#EEF6F6]">
             <div className="flex items-start gap-2.5">
-              <ShieldCheck size={16} className="text-teal-300 shrink-0 mt-0.5" />
+              <ShieldCheck size={16} className="text-[#CEA663] shrink-0 mt-0.5" />
               <span>Daily care routines, wellness checks, and end-of-shift summaries in one place.</span>
             </div>
-            <p className="text-teal-200/80">
+            <p className="text-[#A3C7CF]">
               Demo credentials: <span className="font-mono text-white">amaka.okafor</span> or <span className="font-mono text-white">rn.chidinma</span> · Password: <span className="font-mono text-white">Mastersafe@2027</span>
             </p>
           </div>
@@ -99,13 +99,13 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           {/* Quick Role Fill Controls */}
           <div className="mb-6">
             <p className="text-xs font-medium text-slate-500 mb-2">Quick role preset</p>
-            <div className="grid grid-cols-2 gap-2 p-1 bg-[#F6F7F5] rounded-xl border border-slate-200/70">
+            <div className="grid grid-cols-2 gap-2 p-1 bg-[#F7F8FA] rounded-xl border border-slate-200/70">
               <button
                 type="button"
                 onClick={() => handleRolePreset("CAREGIVER")}
                 className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
                   selectedRoleHint === "CAREGIVER"
-                    ? "bg-white text-[#0F3D4C] shadow-sm border border-slate-200/60"
+                    ? "bg-white text-[#212E61] shadow-sm border border-slate-200/60"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -116,7 +116,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 onClick={() => handleRolePreset("RN_SUPERVISOR")}
                 className={`min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
                   selectedRoleHint === "RN_SUPERVISOR"
-                    ? "bg-white text-[#0F3D4C] shadow-sm border border-slate-200/60"
+                    ? "bg-white text-[#212E61] shadow-sm border border-slate-200/60"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
@@ -145,7 +145,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. amaka.okafor or rn.chidinma"
-                  className="w-full min-h-[48px] pl-10 pr-4 bg-[#F6F7F5] border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F3D4C] focus:bg-white transition-all"
+                  className="w-full min-h-[48px] pl-10 pr-4 bg-[#F7F8FA] border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#212E61] focus:bg-white transition-colors duration-150"
                   required
                 />
               </div>
@@ -164,7 +164,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password"
-                  className="w-full min-h-[48px] pl-10 pr-12 bg-[#F6F7F5] border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F3D4C] focus:bg-white transition-all"
+                  className="w-full min-h-[48px] pl-10 pr-12 bg-[#F7F8FA] border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#212E61] focus:bg-white transition-colors duration-150"
                   required
                 />
                 <button
@@ -181,7 +181,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-[#0F3D4C] hover:bg-[#0B2E3C] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F3D4C] cursor-pointer"
+              className="w-full min-h-[48px] px-6 py-3 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#212E61] cursor-pointer"
             >
               <span>{submitting ? "Signing In..." : "Sign In to Staff Portal"}</span>
               <ArrowRight size={16} />
@@ -194,14 +194,14 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
               <button
                 type="button"
                 onClick={() => onLoginSuccess("CAREGIVER", "amaka.okafor")}
-                className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F3D4C] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#212E61] transition-colors whitespace-nowrap cursor-pointer"
               >
                 Open Caregiver View
               </button>
               <button
                 type="button"
                 onClick={() => onLoginSuccess("RN_SUPERVISOR", "rn.chidinma")}
-                className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0F3D4C] transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#212E61] transition-colors whitespace-nowrap cursor-pointer"
               >
                 Open RN Supervisor View
               </button>

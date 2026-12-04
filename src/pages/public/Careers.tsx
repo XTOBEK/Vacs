@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Stethoscope, Heart, UserPlus, Users, ArrowRight, ShieldCheck } from "lucide-react";
+import { Stethoscope, Heart, UserPlus, Users, ArrowRight } from "lucide-react";
 import MainLayout from "../../components/layout/MainLayout";
 import { Button } from "../../components/ui/Button";
 
@@ -9,100 +9,100 @@ export default function CareersPage() {
     {
       title: "Home Care Assistant I (HCA I)",
       role: "HCA_I",
-      badge: "Entry Care · 1.00x",
-      desc: "Provide warm daily living support — companionship, meal reheating, light home tidying, and friendly check-ins overseen by an RN Supervisor.",
+      badge: "Entry Care",
+      desc: "Help older adults with meals, light chores, and friendly daily company.",
       icon: UserPlus,
     },
     {
       title: "Home Care Assistant II (HCA II)",
       role: "HCA_II",
-      badge: "Mobility & Tier 5 · 1.15x",
-      desc: "Support clients with safe transfers, bathing, daily wellness logging, and qualified Tier 5 Call-In 24-hour live-in surge shifts.",
+      badge: "Mobility & Call-In Eligible",
+      desc: "Assist with bathing, safe walking, wellness checks, and Tier 5 live-in visits.",
       icon: UserPlus,
     },
     {
       title: "Senior Care Assistant I (SCA I)",
       role: "SCA_I",
-      badge: "Senior & Live-In · 1.30x",
-      desc: "Lead extended 12-hour shifts and 7-day rotated 24-hour live-in home support for clients experiencing sudden mobility flare-ups.",
+      badge: "Senior & Live-In Care",
+      desc: "Provide 12-hour shifts and 7-day rotated live-in care during sudden flare-ups.",
       icon: Heart,
     },
     {
       title: "Senior Care Assistant II (SCA II)",
       role: "SCA_II",
-      badge: "Lead Caregiver · 1.45x",
-      desc: "Highest caregiver grade for complex 24/7 non-medical care, Mind Jog routines, family coordination, and live-in rotation leadership.",
+      badge: "Lead Caregiver",
+      desc: "Lead 24-hour home care, mind routines, family updates, and caregiver handovers.",
       icon: Heart,
     },
     {
       title: "Registered Nurse Supervisor (RN)",
       role: "RN",
       badge: "Care Oversight",
-      desc: "Lead home care assessments, review caregiver wellness logs, verify field qualifications, and guide safe non-medical home care plans.",
+      desc: "Review care assessments, guide caregivers, and check daily wellness logs.",
       icon: Stethoscope,
     },
     {
       title: "Branch Coordinator",
       role: "COORDINATOR",
       badge: "Hub Operations",
-      desc: "Coordinate caregiver dispatch, 7-day rotation schedules, and local family communication across our Owerri, Lagos, Abuja, and Port Harcourt hubs.",
+      desc: "Schedule caregiver visits and support families across Owerri, Lagos, and Abuja.",
       icon: Users,
     },
   ];
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-[#F8FAFC] pt-28 pb-20 px-4 sm:px-6 font-sans text-[#1E293B]">
-        <div className="max-w-5xl mx-auto space-y-10">
+      <div className="min-h-screen bg-[#F7F8FA] pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
+        <div className="max-w-6xl mx-auto space-y-10">
           {/* Switch notice for families seeking care */}
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs sm:text-sm text-[#475569] font-medium">
-              <span className="font-semibold text-[#1E293B]">Careers Portal:</span> This page is for caregivers, nurses, and coordinators applying to work with VACS. Looking to arrange home care for a loved one?
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-[#667085] font-medium">
+              <span className="font-bold text-[#212E61]">Job Applications:</span> Apply here to work with VACS. Need care for a family member?
             </p>
             <Link to="/enroll" className="shrink-0">
-              <Button variant="outline" className="h-10 px-4 rounded-xl text-xs font-semibold">
-                Enroll for Home Care &rarr;
+              <Button variant="outline" size="sm" className="rounded-xl">
+                Request Care Assessment &rarr;
               </Button>
             </Link>
           </div>
 
           {/* Hero */}
           <div className="text-center space-y-3 max-w-3xl mx-auto">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E0F2FE] text-[#0F4C5C] border border-[#BAE6FD] text-xs font-semibold">
-              <ShieldCheck size={14} /> VACS Staff Recruitment &amp; Onboarding
-            </span>
-            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#1E293B]">
-              Build a Trusted Care Career with VACS
+            <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+              VACS Careers &amp; Hiring
+            </p>
+            <h1 className="text-[clamp(2rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words">
+              Build a Caring Career with VACS
             </h1>
-            <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-              Apply to join Visiting Angels Caregivers Solutions across Nigeria. Select a role below to submit your personal profile, bank account, Nigerian KYC (NIN, BVN masked, O'Level, JAMB), and two guarantors.
+            <p className="text-sm sm:text-base text-[#667085] leading-relaxed">
+              Choose a role below to apply. Share your profile, bank details, ID records, and two guarantors.
             </p>
           </div>
 
           {/* Role Cards */}
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {roles.map((r) => (
               <div
                 key={r.role}
-                className="bg-white border border-[#E2E8F0] p-6 sm:p-7 rounded-2xl hover:border-[#0F4C5C] hover:shadow-md transition-all flex flex-col justify-between gap-6 min-w-0"
+                className="bg-white border border-[#E6EAF0] p-6 sm:p-7 rounded-2xl hover:border-[#212E61]/40 hover:shadow-md transition-colors duration-150 flex flex-col justify-between gap-6 min-w-0"
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="w-12 h-12 bg-[#E0F2FE] text-[#0F4C5C] rounded-xl flex items-center justify-center shrink-0">
-                      <r.icon size={24} />
+                    <div className="w-11 h-11 bg-[#EEF6F6] text-[#212E61] rounded-xl flex items-center justify-center shrink-0">
+                      <r.icon size={22} />
                     </div>
-                    <span className="px-3 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#475569] tabular-nums">
+                    <span className="text-xs font-semibold text-[#86602B]">
                       {r.badge}
                     </span>
                   </div>
                   <div>
-                    <h2 className="text-lg font-bold text-[#1E293B]">{r.title}</h2>
-                    <p className="text-sm text-[#475569] leading-relaxed mt-2">{r.desc}</p>
+                    <h2 className="text-lg font-bold text-[#212E61]">{r.title}</h2>
+                    <p className="text-sm text-[#667085] leading-relaxed mt-2">{r.desc}</p>
                   </div>
                 </div>
 
                 <Link to={`/careers/apply?role=${r.role}`}>
-                  <Button className="w-full h-11 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-sm font-semibold gap-2">
+                  <Button className="w-full rounded-xl gap-2">
                     Apply for {r.role.replace("_", " ")} <ArrowRight size={16} />
                   </Button>
                 </Link>
@@ -111,17 +111,17 @@ export default function CareersPage() {
           </div>
 
           {/* Integrity Callout */}
-          <div className="p-6 sm:p-10 bg-[#0F4C5C] rounded-2xl text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="p-6 sm:p-10 bg-[#212E61] rounded-2xl text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
               <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
-                Transparent Screening &amp; Fair Onboarding
+                Fair Review &amp; Safe Onboarding
               </h3>
-              <p className="text-sm text-teal-100 leading-relaxed">
-                Every staff application starts in Pending Review while our Registered Nurse Supervisor checks care qualifications and Super Admin verifies your Nigerian KYC and guarantors.
+              <p className="text-sm text-[#E6EAF0]/90 leading-relaxed">
+                Our team reviews every new application carefully. We verify your background, ID, and guarantors before your first shift.
               </p>
             </div>
             <Link to="/careers/apply?role=HCA" className="shrink-0">
-              <Button className="h-11 px-6 rounded-xl bg-white text-[#0F4C5C] hover:bg-slate-100 text-sm font-semibold">
+              <Button variant="gold" size="lg" className="rounded-xl">
                 Start Staff Application
               </Button>
             </Link>

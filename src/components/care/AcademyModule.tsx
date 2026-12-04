@@ -186,29 +186,29 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-12 h-12 rounded-xl bg-[#0F4C5C] text-white flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-[#212E61] text-white flex items-center justify-center shrink-0">
             <GraduationCap size={24} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#0F4C5C] uppercase tracking-wider">
+            <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wider">
               Visiting Angels Caregivers Academy
             </p>
-            <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight break-words">
+            <h2 className="text-2xl font-bold text-[#263044] tracking-tight break-words">
               Home Care Training &amp; SOP Library
             </h2>
           </div>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          <div className="px-4 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-2.5">
-            <Award size={18} className="text-[#0F4C5C] shrink-0" />
+          <div className="px-4 py-2.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center gap-2.5">
+            <Award size={18} className="text-[#212E61] shrink-0" />
             <div className="text-xs">
-              <p className="font-bold text-[#1E293B] tabular-nums">
+              <p className="font-bold text-[#263044] tabular-nums">
                 {earnedCourseIds.size} / {courses.length} Completed ({completionPct}%)
               </p>
-              <p className="text-xs font-medium text-[#475569]">Certificate Badges</p>
+              <p className="text-xs font-medium text-[#667085]">Certificate Badges</p>
             </div>
           </div>
         </div>
@@ -224,7 +224,7 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Modules Sidebar */}
         <div className="lg:col-span-4 space-y-3 min-w-0">
-          <p className="text-xs font-semibold text-[#475569] uppercase tracking-wider px-1">
+          <p className="text-xs font-semibold text-[#667085] uppercase tracking-wider px-1">
             Training Modules
           </p>
           {courses.map((course) => {
@@ -241,10 +241,10 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
                   setQuizError(null);
                 }}
                 className={cn(
-                  "w-full text-left p-4 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer min-h-[60px]",
+                  "w-full text-left p-4 rounded-xl border transition-colors duration-150 flex items-center justify-between gap-3 cursor-pointer min-h-[60px]",
                   active
-                    ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                    : "bg-white border-[#E2E8F0] text-[#1E293B] hover:border-[#0F4C5C]/40"
+                    ? "bg-[#212E61] text-white border-[#212E61]"
+                    : "bg-white border-[#E6EAF0] text-[#263044] hover:border-[#212E61]/40"
                 )}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -256,7 +256,7 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
                   ) : (
                     <BookOpen
                       size={20}
-                      className={active ? "text-white/90 shrink-0" : "text-[#475569] shrink-0"}
+                      className={active ? "text-white/90 shrink-0" : "text-[#667085] shrink-0"}
                     />
                   )}
                   <div className="min-w-0">
@@ -264,7 +264,7 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
                     <p
                       className={cn(
                         "text-xs font-medium mt-0.5 tabular-nums break-words",
-                        active ? "text-white/80" : "text-[#475569]"
+                        active ? "text-white/80" : "text-[#667085]"
                       )}
                     >
                       {course.category} · {course.durationMins || 10} min
@@ -278,23 +278,23 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
         </div>
 
         {/* Active Course Content / Quiz */}
-        <div className="lg:col-span-8 bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-6 min-w-0">
+        <div className="lg:col-span-8 bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-6 min-w-0">
           {!selectedCourse ? (
-            <p className="text-sm text-[#475569] text-center py-16">
+            <p className="text-sm text-[#667085] text-center py-16">
               Select a training module to begin.
             </p>
           ) : quizMode ? (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E6EAF0]">
                 <div className="min-w-0">
-                  <h3 className="text-lg font-bold text-[#1E293B] break-words">
+                  <h3 className="text-lg font-bold text-[#263044] break-words">
                     Knowledge Check: {selectedCourse.title}
                   </h3>
-                  <p className="text-xs font-medium text-[#475569] mt-0.5 tabular-nums">
+                  <p className="text-xs font-medium text-[#667085] mt-0.5 tabular-nums">
                     Score {selectedCourse.passingScore || 66}% or higher to earn your badge.
                   </p>
                 </div>
-                <span className="text-xs font-mono font-semibold px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] tabular-nums shrink-0">
+                <span className="text-xs font-mono font-semibold px-3 py-1.5 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] tabular-nums shrink-0">
                   {(selectedCourse.questions || []).length} Questions
                 </span>
               </div>
@@ -309,7 +309,7 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
               <div className="space-y-6">
                 {(selectedCourse.questions || []).map((q, qIdx) => (
                   <div key={qIdx} className="space-y-2.5">
-                    <p className="text-sm font-bold text-[#1E293B]">
+                    <p className="text-sm font-bold text-[#263044]">
                       {qIdx + 1}. {q.q}
                     </p>
                     <div className="grid gap-2">
@@ -325,8 +325,8 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
                           className={cn(
                             "w-full text-left px-4 py-3 rounded-xl border text-sm font-medium transition-colors cursor-pointer min-h-[44px]",
                             answers[qIdx] === opt
-                              ? "bg-[#0F4C5C] text-white border-[#0F4C5C]"
-                              : "bg-[#F8FAFC] border-[#E2E8F0] text-[#1E293B] hover:bg-white"
+                              ? "bg-[#212E61] text-white border-[#212E61]"
+                              : "bg-[#F7F8FA] border-[#E6EAF0] text-[#263044] hover:bg-white"
                           )}
                         >
                           {opt}
@@ -337,7 +337,7 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
                 ))}
               </div>
 
-              <div className="flex flex-wrap gap-3 pt-4 border-t border-[#E2E8F0]">
+              <div className="flex flex-wrap gap-3 pt-4 border-t border-[#E6EAF0]">
                 <Button
                   type="button"
                   variant="outline"
@@ -369,10 +369,10 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
                 {result.passed ? <Award size={32} /> : <ShieldAlert size={32} />}
               </div>
               <div>
-                <h3 className="text-xl sm:text-2xl font-bold text-[#1E293B]">
-                  {result.passed ? "Module Completed — Certificate Earned" : "Review Lesson & Try Again"}
+                <h3 className="text-xl sm:text-2xl font-bold text-[#263044]">
+                  {result.passed ? "Module Completed: Certificate Earned" : "Review Lesson and Try Again"}
                 </h3>
-                <p className="text-3xl font-mono font-bold text-[#0F4C5C] mt-2 tabular-nums">
+                <p className="text-3xl font-mono font-bold text-[#212E61] mt-2 tabular-nums">
                   {result.score}%
                 </p>
               </div>
@@ -387,7 +387,7 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
           ) : (
             <div className="space-y-6">
               {/* Visual Briefing Card */}
-              <div className="relative aspect-video rounded-2xl overflow-hidden bg-[#1E293B]">
+              <div className="relative aspect-video rounded-2xl overflow-hidden bg-[#263044]">
                 <img
                   src="/src/assets/images/vacs_academy_training_1796231198360.jpg"
                   alt={selectedCourse.title}
@@ -409,10 +409,10 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
               </div>
 
               {selectedCourse.summary && (
-                <p className="text-sm font-semibold text-[#0F4C5C]">{selectedCourse.summary}</p>
+                <p className="text-sm font-semibold text-[#212E61]">{selectedCourse.summary}</p>
               )}
 
-              <div className="p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[15px] text-[#1E293B] leading-relaxed">
+              <div className="p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[15px] text-[#263044] leading-relaxed">
                 {selectedCourse.content}
               </div>
 
@@ -449,10 +449,10 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
       </div>
 
       {/* CMS-Synced Home Care SOP Guidelines */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
-          <FileText size={18} className="text-[#0F4C5C] shrink-0" />
-          <h3 className="text-lg font-bold text-[#1E293B]">
+          <FileText size={18} className="text-[#212E61] shrink-0" />
+          <h3 className="text-lg font-bold text-[#263044]">
             Standard Operating Guidelines (Published via VACS CMS)
           </h3>
         </div>
@@ -460,13 +460,13 @@ export default function AcademyModule({ user }: AcademyModuleProps) {
           {sops.map((sop) => (
             <div
               key={sop.id}
-              className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2 min-w-0"
+              className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2 min-w-0"
             >
-              <p className="text-xs font-semibold text-[#0F4C5C] uppercase tracking-wide">
+              <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wide">
                 {sop.category}
               </p>
-              <h4 className="text-sm font-bold text-[#1E293B] break-words">{sop.title}</h4>
-              <ul className="space-y-1.5 text-[13px] text-[#475569] list-disc pl-4 leading-relaxed">
+              <h4 className="text-sm font-bold text-[#263044] break-words">{sop.title}</h4>
+              <ul className="space-y-1.5 text-[13px] text-[#667085] list-disc pl-4 leading-relaxed">
                 {sop.steps.map((st, idx) => (
                   <li key={idx}>{st}</li>
                 ))}

@@ -63,7 +63,7 @@ const AiNavWidget = () => {
     <div className="fixed bottom-6 right-6 z-[9999] flex flex-col items-end gap-4">
       {isOpen && (
         <div className="w-80 h-96 bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200">
-          <div className="bg-[#0B1D45] text-white p-4 flex items-center justify-between">
+          <div className="bg-[#212E61] text-white p-4 flex items-center justify-between">
             <h4 className="font-bold text-sm flex items-center gap-2"><Bot size={18} /> VACS AI Assistant</h4>
             <button onClick={() => setIsOpen(false)}><X size={18} /></button>
           </div>
@@ -107,7 +107,7 @@ const AiNavWidget = () => {
       )}
       
       <button 
-        className="w-14 h-14 rounded-full bg-[#C5A069] text-[#0B1D45] shadow-lg flex items-center justify-center hover:scale-105 transition-transform" 
+        className="w-14 h-14 rounded-full bg-[#CEA663] hover:bg-[#B88F4D] text-[#212E61] shadow-lg flex items-center justify-center hover:scale-105 transition-transform" 
         onClick={() => setIsOpen(!isOpen)}
       >
         {isOpen ? <X size={24} /> : <MessageSquare size={24} />}

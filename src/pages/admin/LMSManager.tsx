@@ -78,22 +78,22 @@ export default function LMSManager() {
     <div className="space-y-12">
       <div className="flex items-center justify-between">
          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 bg-slate-900 border border-slate-800 rounded-2xl flex items-center justify-center text-[#C5A069] shadow-xl">
+            <div className="w-14 h-14 bg-[#212E61] border border-[#212E61] rounded-2xl flex items-center justify-center text-[#CEA663] shadow-xl">
                <GraduationCap size={28} />
             </div>
             <div>
-               <h3 className="text-2xl font-black tracking-tighter uppercase italic text-slate-900">Academy Logistics Manager</h3>
-               <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Curriculum Deployment & Certification Node</p>
+               <h3 className="text-2xl font-black tracking-tighter uppercase italic text-[#263044]">Training Academy Manager</h3>
+               <p className="text-[#667085] text-[10px] font-black uppercase tracking-widest mt-1">Courses &amp; Caregiver Certification</p>
             </div>
          </div>
          <Button 
             onClick={() => {
-              setEditingExam({ title: "", category: "Clinical Protocol", videoUrl: "", passingScore: 80, content: "", questions: [{ q: "", options: ["", "", "", ""], correctAnswer: "" }] });
+              setEditingExam({ title: "", category: "Care Standards", videoUrl: "", passingScore: 80, content: "", questions: [{ q: "", options: ["", "", "", ""], correctAnswer: "" }] });
               setIsEditing(true);
             }} 
-            className="h-12 px-8 rounded-full bg-[#0B1D45] text-white border-none text-[10px] font-black uppercase tracking-widest gap-3 shadow-xl"
+            className="h-12 px-8 rounded-full bg-[#212E61] hover:bg-[#1A2550] text-white border-none text-[10px] font-black uppercase tracking-widest gap-3 shadow-xl"
          >
-            <Plus size={16} /> Forge New Module
+            <Plus size={16} /> Create New Course
          </Button>
       </div>
 
@@ -106,8 +106,8 @@ export default function LMSManager() {
       {isEditing ? (
         <div className="bg-white border border-slate-200 rounded-[3rem] p-10 shadow-2xl space-y-10">
            <div className="flex items-center justify-between border-b border-slate-50 pb-8">
-              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Module Architect</h4>
-              <Button variant="ghost" onClick={() => setIsEditing(false)} className="text-xs uppercase font-black tracking-widest text-slate-400">Abort Draft</Button>
+              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Course Editor</h4>
+              <Button variant="ghost" onClick={() => setIsEditing(false)} className="text-xs uppercase font-black tracking-widest text-slate-400">Cancel</Button>
            </div>
            
            <form onSubmit={handleSaveExam} className="space-y-8">
@@ -220,13 +220,13 @@ export default function LMSManager() {
                    }}
                    className="w-full h-12 border-dashed border-slate-200 text-slate-400 text-[9px] font-black uppercase tracking-widest hover:bg-slate-50"
                  >
-                   Inject Question Node
+                   Add Question
                  </Button>
               </div>
 
               <div className="flex gap-4 pt-10 border-t border-slate-50">
                  <Button type="submit" className="flex-1 h-16 rounded-full bg-blue-600 text-white text-xs font-black uppercase tracking-widest shadow-2xl">
-                    Authorize Curriculum Sync
+                    Save Course
                  </Button>
               </div>
            </form>
@@ -234,7 +234,7 @@ export default function LMSManager() {
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
            {loading ? (
-             <div className="col-span-full py-20 text-center animate-pulse text-[10px] font-black uppercase tracking-widest text-slate-300 italic">Reading Curriculum Nodes...</div>
+             <div className="col-span-full py-20 text-center text-xs font-semibold uppercase tracking-widest text-slate-400">Loading courses...</div>
            ) : exams.length === 0 ? (
              <div className="col-span-full py-20 text-center border-2 border-dashed border-slate-100 rounded-[3rem]">
                 <ShieldAlert size={48} className="mx-auto text-slate-100 mb-4" />
@@ -242,22 +242,22 @@ export default function LMSManager() {
              </div>
            ) : (
              exams.map(exam => (
-               <div key={exam.id} className="bg-white border border-slate-200 p-8 rounded-[3rem] shadow-sm hover:shadow-xl transition-all group relative overflow-hidden">
+               <div key={exam.id} className="bg-white border border-slate-200 p-8 rounded-[3rem] shadow-sm hover:shadow-md transition-shadow duration-150 group relative overflow-hidden">
                   <div className="relative z-10 flex flex-col h-full">
                      <div className="flex items-center justify-between mb-6">
                         <span className={cn(
                           "px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest border",
                           exam.isPublished ? "bg-emerald-50 border-emerald-100 text-emerald-600" : "bg-slate-50 border-slate-100 text-slate-400"
                         )}>
-                          {exam.isPublished ? "Active Node" : "Draft Status"}
+                          {exam.isPublished ? "Published" : "Draft"}
                         </span>
                         <div className="flex items-center gap-2">
                            <Button onClick={() => { setEditingExam(exam); setIsEditing(true); }} variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg hover:bg-slate-100"><Edit size={14} /></Button>
                            <Button onClick={() => handleDeleteExam(exam.id)} variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-lg hover:bg-red-50 text-red-500"><Trash2 size={14} /></Button>
                         </div>
                      </div>
-                     <h4 className="text-xl font-black text-slate-900 tracking-tighter uppercase italic mb-2 group-hover:text-blue-600 transition-colors">{exam.title}</h4>
-                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-8">{exam.questions?.length || 0} Professional Assessment Nodes</p>
+                     <h4 className="text-xl font-black text-slate-900 tracking-tighter uppercase italic mb-2 group-hover:text-blue-600 transition-colors duration-150">{exam.title}</h4>
+                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-8">{exam.questions?.length || 0} Quiz Questions</p>
                      
                      <div className="mt-auto pt-6 border-t border-slate-50 flex items-center justify-between">
                         <Button 
@@ -265,9 +265,9 @@ export default function LMSManager() {
                           variant="ghost" 
                           className="p-0 h-auto text-[9px] font-black uppercase tracking-widest text-blue-600 hover:bg-transparent"
                         >
-                           {exam.isPublished ? "Archive Node" : "Publish to Academy"}
+                           {exam.isPublished ? "Unpublish Course" : "Publish to Academy"}
                         </Button>
-                        <ShieldAlert size={16} className={cn("transition-colors", exam.isPublished ? "text-emerald-500" : "text-slate-200")} />
+                        <ShieldAlert size={16} className={cn("transition-colors duration-150", exam.isPublished ? "text-emerald-500" : "text-slate-200")} />
                      </div>
                   </div>
                </div>

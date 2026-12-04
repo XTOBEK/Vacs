@@ -28,37 +28,37 @@ import {
 } from "../../lib/vacsTypes";
 
 const DISPATCH_BRANCHES = [
-  { id: "owerri", label: "VACS Central Dispatch — Owerri" },
-  { id: "lagos", label: "VACS Lagos Hub — Victoria Island" },
-  { id: "abuja", label: "VACS Abuja Hub — Wuse II" },
+  { id: "owerri", label: "VACS Central Dispatch: Owerri" },
+  { id: "lagos", label: "VACS Lagos Hub: Victoria Island" },
+  { id: "abuja", label: "VACS Abuja Hub: Wuse II" },
   { id: "portharcourt", label: "VACS Port Harcourt Hub" },
 ];
 
 const RANK_OPTIONS = [
   {
     value: "HCA_I",
-    label: "Home Care Assistant I (HCA I) — 1.00x",
+    label: "Home Care Assistant I (HCA I)",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
   },
   {
     value: "HCA_II",
-    label: "Home Care Assistant II (HCA II) — 1.15x (Tier 5 Eligible)",
+    label: "Home Care Assistant II (HCA II) - On-Call Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
   },
   {
     value: "SCA_I",
-    label: "Senior Care Assistant I (SCA I) — 1.30x (Tier 5 Eligible)",
+    label: "Senior Care Assistant I (SCA I) - On-Call Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
   },
   {
     value: "SCA_II",
-    label: "Senior Care Assistant II (SCA II) — 1.45x (Tier 5 Eligible)",
+    label: "Senior Care Assistant II (SCA II) - On-Call Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
@@ -440,10 +440,10 @@ export default function ApplicationForm() {
               </div>
               <div className="min-w-0">
                 <h1 className="text-2xl font-bold text-[#1E293B]">
-                  Staff Application Submitted for Review
+                  Application Sent for Review
                 </h1>
                 <p className="text-sm text-[#475569] mt-1">
-                  Thank you, <span className="font-semibold text-[#1E293B]">{submittedRecord.fullName}</span>. Your career profile is now in the VACS Super Admin &amp; RN Supervisor review queue.
+                  Thank you, <span className="font-semibold text-[#1E293B]">{submittedRecord.fullName}</span>. Our nurse supervisor and admin team will now review your application.
                 </p>
               </div>
             </div>
@@ -458,29 +458,29 @@ export default function ApplicationForm() {
                 <p className="font-semibold text-[#1E293B] mt-0.5">{submittedRecord.rankLabel}</p>
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#475569]">Dispatched By</p>
+                <p className="text-xs font-semibold text-[#475569]">Hub Location</p>
                 <p className="font-semibold text-[#1E293B] mt-0.5">{submittedRecord.dispatchedBy}</p>
               </div>
               <div>
                 <p className="text-xs font-semibold text-[#475569]">Account &amp; Guarantor Status</p>
                 <div className="flex flex-wrap gap-2 mt-1">
                   <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold">
-                    PENDING_REVIEW
+                    Pending Review
                   </span>
                   <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold">
-                    Guarantor: PENDING
+                    Guarantor Check Pending
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-[#E0F2FE]/50 border border-[#BAE6FD] rounded-xl p-4 text-xs sm:text-sm text-[#0F4C5C] font-medium leading-relaxed">
-              Your portal sign-in credentials have been created for <span className="font-bold">{submittedRecord.email}</span>. Once Super Admin approves your application, sign in directly through your dedicated portal link below.
+            <div className="bg-[#E0F2FE]/50 border border-[#BAE6FD] rounded-xl p-4 text-xs sm:text-sm text-[#212E61] font-medium leading-relaxed">
+              Your portal login is ready for <span className="font-bold">{submittedRecord.email}</span>. After approval, sign in through your staff portal link below.
             </div>
 
             <div className="flex flex-wrap gap-3 pt-2">
               <Link to={rankMeta.portalPath}>
-                <Button className="h-11 px-5 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-sm font-semibold">
+                <Button className="h-11 px-5 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-sm font-semibold">
                   Go to {rankMeta.portalName}
                 </Button>
               </Link>
@@ -512,7 +512,7 @@ export default function ApplicationForm() {
           </div>
         <div className="bg-white border border-[#E2E8F0] rounded-2xl overflow-hidden shadow-sm">
           {/* Header */}
-          <div className="bg-[#0F4C5C] p-6 sm:p-8 text-white">
+          <div className="bg-[#212E61] p-6 sm:p-8 text-white">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <Link to="/careers" className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-100 hover:text-white mb-1.5">
@@ -542,7 +542,7 @@ export default function ApplicationForm() {
                   key={s.num}
                   className={`px-3 py-2 rounded-lg text-xs font-semibold text-center ${
                     step === s.num
-                      ? "bg-white text-[#0F4C5C]"
+                      ? "bg-white text-[#212E61]"
                       : step > s.num
                       ? "bg-emerald-500/30 text-white border border-emerald-300/40"
                       : "bg-white/10 text-teal-100"
@@ -565,7 +565,7 @@ export default function ApplicationForm() {
             {/* STEP 1: ACCOUNT & DISPATCH */}
             {step === 1 && (
               <div className="space-y-5">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <User size={18} />
                   <h2>Personal Details &amp; Portal Account</h2>
                 </div>
@@ -580,7 +580,7 @@ export default function ApplicationForm() {
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g., Ngozi Blessing Eze"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                   </div>
                   <div>
@@ -591,8 +591,8 @@ export default function ApplicationForm() {
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+234 803 000 0000"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      placeholder="e.g., +234 803 123 4567"
+                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                   </div>
                   <div>
@@ -604,7 +604,7 @@ export default function ApplicationForm() {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="ngozi.eze@example.com"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                   </div>
                   <div>
@@ -617,7 +617,7 @@ export default function ApplicationForm() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Create a secure password"
-                        className="w-full h-11 pl-3.5 pr-11 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="w-full h-11 pl-3.5 pr-11 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       />
                       <button
                         type="button"
@@ -636,7 +636,7 @@ export default function ApplicationForm() {
                     <select
                       value={selectedRank}
                       onChange={(e) => setSelectedRank(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       {RANK_OPTIONS.map((r) => (
                         <option key={r.value} value={r.value}>
@@ -652,7 +652,7 @@ export default function ApplicationForm() {
                     <select
                       value={branchId}
                       onChange={(e) => setBranchId(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       {DISPATCH_BRANCHES.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -668,7 +668,7 @@ export default function ApplicationForm() {
                     <select
                       value={stateLga}
                       onChange={(e) => setStateLga(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     >
                       {NIGERIAN_STATES_LGA.map((st) => (
                         <option key={st} value={st}>
@@ -686,7 +686,7 @@ export default function ApplicationForm() {
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="House number, street, town"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                      className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                     />
                   </div>
                 </div>
@@ -697,7 +697,7 @@ export default function ApplicationForm() {
             {step === 2 && (
               <div className="space-y-6">
                 <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                     <CreditCard size={18} />
                     <h2>Bank Payout Details</h2>
                   </div>
@@ -709,7 +709,7 @@ export default function ApplicationForm() {
                       <select
                         value={bankName}
                         onChange={(e) => setBankName(e.target.value)}
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       >
                         {NIGERIAN_BANKS.map((bk) => (
                           <option key={bk} value={bk}>
@@ -728,7 +728,7 @@ export default function ApplicationForm() {
                         value={accountNumber}
                         onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
                         placeholder="0123456789"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#0F4C5C] outline-none tabular-nums"
+                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#212E61] outline-none tabular-nums"
                       />
                     </div>
                     <div>
@@ -740,14 +740,14 @@ export default function ApplicationForm() {
                         value={accountName}
                         onChange={(e) => setAccountName(e.target.value)}
                         placeholder="Matches bank records"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       />
                     </div>
                   </div>
                 </div>
 
                 <div className="space-y-4 border-t border-[#E2E8F0] pt-5">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                     <ShieldCheck size={18} />
                     <h2>Identity &amp; Academic Records (Nigeria KYC)</h2>
                   </div>
@@ -762,7 +762,7 @@ export default function ApplicationForm() {
                         value={nin}
                         onChange={(e) => setNin(e.target.value.replace(/\D/g, ""))}
                         placeholder="11 digits"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#0F4C5C] outline-none tabular-nums"
+                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#212E61] outline-none tabular-nums"
                       />
                     </div>
                     <div>
@@ -775,7 +775,7 @@ export default function ApplicationForm() {
                         value={bvn}
                         onChange={(e) => setBvn(e.target.value.replace(/\D/g, ""))}
                         placeholder="11 digits (masked before save)"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#0F4C5C] outline-none tabular-nums"
+                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#212E61] outline-none tabular-nums"
                       />
                     </div>
                     <div>
@@ -785,7 +785,7 @@ export default function ApplicationForm() {
                       <select
                         value={oLevelBody}
                         onChange={(e) => setOLevelBody(e.target.value)}
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       >
                         <option value="WAEC">WAEC</option>
                         <option value="NECO">NECO</option>
@@ -802,7 +802,7 @@ export default function ApplicationForm() {
                           value={oLevelYear}
                           onChange={(e) => setOLevelYear(e.target.value)}
                           placeholder="e.g. 2019"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                         />
                       </div>
                       <div>
@@ -814,7 +814,7 @@ export default function ApplicationForm() {
                           value={oLevelExamNumber}
                           onChange={(e) => setOLevelExamNumber(e.target.value)}
                           placeholder="Exam #"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                         />
                       </div>
                     </div>
@@ -827,7 +827,7 @@ export default function ApplicationForm() {
                         value={oLevelGrades}
                         onChange={(e) => setOLevelGrades(e.target.value)}
                         placeholder="e.g., English B3, Biology B2, Maths C4, Chemistry C5"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       />
                     </div>
                     <div>
@@ -839,7 +839,7 @@ export default function ApplicationForm() {
                         value={jambRegNumber}
                         onChange={(e) => setJambRegNumber(e.target.value)}
                         placeholder="e.g., 2020114592AB (or N/A)"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
@@ -852,7 +852,7 @@ export default function ApplicationForm() {
                           value={jambYear}
                           onChange={(e) => setJambYear(e.target.value)}
                           placeholder="e.g. 2020"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                         />
                       </div>
                       <div>
@@ -864,21 +864,21 @@ export default function ApplicationForm() {
                           value={jambScore}
                           onChange={(e) => setJambScore(e.target.value)}
                           placeholder="e.g. 245"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                         />
                       </div>
                     </div>
-                    {(selectedRank === "RN" || selectedRank === "SCA") && (
+                    {(selectedRank === "RN" || selectedRank.startsWith("SCA")) && (
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                          NMCN / Care License Number (Optional for SCA, Recommended for RN)
+                          NMCN / Care License Number (Optional for SCA, Needed for RN)
                         </label>
                         <input
                           type="text"
                           value={licenseNumber}
                           onChange={(e) => setLicenseNumber(e.target.value)}
                           placeholder="e.g., NMCN-RN-2026-4410"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                         />
                       </div>
                     )}
@@ -891,7 +891,7 @@ export default function ApplicationForm() {
                         value={experience}
                         onChange={(e) => setExperience(e.target.value)}
                         placeholder="Briefly describe your home care, nursing, or branch operations background..."
-                        className="w-full p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#0F4C5C] outline-none"
+                        className="w-full p-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                       />
                     </div>
                   </div>
@@ -902,7 +902,7 @@ export default function ApplicationForm() {
             {/* STEP 3: GUARANTORS 1 & 2 */}
             {step === 3 && (
               <div className="space-y-6">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <Users size={18} />
                   <h2>Two Nigerian Guarantors Required</h2>
                 </div>
@@ -1018,7 +1018,7 @@ export default function ApplicationForm() {
             {/* STEP 4: REVIEW & SUBMIT */}
             {step === 4 && (
               <div className="space-y-5">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#0F4C5C]">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <Building2 size={18} />
                   <h2>Review Your Application</h2>
                 </div>
@@ -1053,7 +1053,7 @@ export default function ApplicationForm() {
                   <div className="sm:col-span-2 border-t border-[#E2E8F0] pt-3">
                     <p className="text-xs font-semibold text-[#475569]">Guarantors Submitted</p>
                     <p className="text-xs text-[#1E293B] font-medium mt-1">
-                      1. {g1Name} ({g1Relationship}) — {g1Phone} &nbsp;|&nbsp; 2. {g2Name} ({g2Relationship}) — {g2Phone}
+                      1. {g1Name} ({g1Relationship}): {g1Phone} &nbsp;|&nbsp; 2. {g2Name} ({g2Relationship}): {g2Phone}
                     </p>
                   </div>
                 </div>
@@ -1063,10 +1063,10 @@ export default function ApplicationForm() {
                     type="checkbox"
                     checked={attested}
                     onChange={(e) => setAttested(e.target.checked)}
-                    className="mt-1 w-4 h-4 accent-[#0F4C5C]"
+                    className="mt-1 w-4 h-4 accent-[#212E61]"
                   />
                   <span>
-                    I confirm that my personal, bank, NIN/BVN, O'Level/JAMB, and guarantor details are accurate. I understand my account remains in <span className="font-semibold">Pending Review</span> until verified by VACS Super Admin or my Branch Coordinator.
+                    I confirm my personal, bank, ID, school, and guarantor details are true. My account stays in <span className="font-semibold">Pending Review</span> until verified by VACS.
                   </span>
                 </label>
               </div>
@@ -1089,7 +1089,7 @@ export default function ApplicationForm() {
               ) : (
                 <Link
                   to="/portals"
-                  className="text-xs font-semibold text-[#0F4C5C] hover:underline"
+                  className="text-xs font-semibold text-[#212E61] hover:underline"
                 >
                   Already have a staff account? Sign in at Portals Directory
                 </Link>
@@ -1099,7 +1099,7 @@ export default function ApplicationForm() {
                 <Button
                   type="button"
                   onClick={handleNextStep}
-                  className="h-11 px-6 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-sm font-semibold gap-2 ml-auto"
+                  className="h-11 px-6 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-sm font-semibold gap-2 ml-auto"
                 >
                   Continue <ArrowRight size={16} />
                 </Button>
@@ -1107,7 +1107,7 @@ export default function ApplicationForm() {
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="h-11 px-6 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-sm font-semibold gap-2 ml-auto"
+                  className="h-11 px-6 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-sm font-semibold gap-2 ml-auto"
                 >
                   {loading ? "Submitting Application..." : "Submit Career Application"}
                 </Button>

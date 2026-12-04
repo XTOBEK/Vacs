@@ -177,8 +177,8 @@ export default function CaregiverDashboard({
                 onClick={() => setActiveTab(tab.id)}
                 className={`min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
                   activeTab === tab.id
-                    ? "bg-[#0F3D4C] text-white"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-[#F6F7F5]"
+                    ? "bg-[#212E61] text-white"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-[#F7F8FA]"
                 }`}
               >
                 <tab.icon size={16} />
@@ -259,10 +259,10 @@ export default function CaregiverDashboard({
             {/* Left / Primary Column */}
             <div className="lg:col-span-7 space-y-6">
               {/* 2. Active Shift Card (Primary Focus) */}
-              <section className="bg-[#0F3D4C] text-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-sm">
+              <section className="bg-[#212E61] text-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs font-semibold text-teal-200">
+                    <p className="text-xs font-semibold text-[#CEA663]">
                       {isClockedIn ? "Active Shift" : "Assigned Client Shift"} · {activeShift.dateLabel}
                     </p>
                     <h2 className="mt-1.5 text-2xl sm:text-3xl font-bold text-white tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
@@ -271,33 +271,33 @@ export default function CaregiverDashboard({
                   </div>
 
                   <div className="bg-white/10 border border-white/15 rounded-2xl px-4 py-2.5 text-right">
-                    <p className="text-[11px] text-teal-200">Shift Timer</p>
+                    <p className="text-[11px] text-[#A3C7CF]">Shift Timer</p>
                     <p className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white mt-0.5">
                       {isClockedIn ? formatElapsed(elapsedMs) : "00:00:00"}
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-5 grid sm:grid-cols-2 gap-3 text-sm text-teal-100">
+                <div className="mt-5 grid sm:grid-cols-2 gap-3 text-sm text-[#EEF6F6]">
                   <div className="flex items-start gap-2.5 bg-white/5 rounded-xl p-3.5">
-                    <MapPin size={17} className="text-teal-300 shrink-0 mt-0.5" />
+                    <MapPin size={17} className="text-[#CEA663] shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-xs text-teal-200/80">Area & Address</p>
+                      <p className="text-xs text-[#A3C7CF]">Area &amp; Address</p>
                       <p className="font-medium text-white mt-0.5">{activeShift.address}</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-2.5 bg-white/5 rounded-xl p-3.5">
-                    <Clock size={17} className="text-teal-300 shrink-0 mt-0.5" />
+                    <Clock size={17} className="text-[#CEA663] shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-xs text-teal-200/80">Scheduled Window & Support</p>
+                      <p className="text-xs text-[#A3C7CF]">Scheduled Window &amp; Support</p>
                       <p className="font-medium text-white mt-0.5">{activeShift.scheduledTime}</p>
-                      <p className="text-xs text-teal-200 mt-0.5">{activeShift.careLevel}</p>
+                      <p className="text-xs text-[#A3C7CF] mt-0.5">{activeShift.careLevel}</p>
                     </div>
                   </div>
                 </div>
 
                 <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-5 border-t border-white/15">
-                  <p className="text-xs text-teal-100/90">
+                  <p className="text-xs text-[#EEF6F6]">
                     Family Contact: <span className="font-medium text-white">{activeClient.emergencyFamilyContact}</span>
                   </p>
 
@@ -306,8 +306,8 @@ export default function CaregiverDashboard({
                     onClick={handleClockButtonClick}
                     className={`min-h-[48px] px-6 py-3 rounded-xl font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isClockedIn
-                        ? "bg-white text-[#0F3D4C] hover:bg-teal-50"
-                        : "bg-teal-400 text-[#092933] hover:bg-teal-300"
+                        ? "bg-white text-[#212E61] hover:bg-[#EEF6F6]"
+                        : "bg-[#CEA663] text-[#212E61] hover:bg-[#B88F4D]"
                     }`}
                   >
                     {isClockedIn ? (
@@ -357,8 +357,8 @@ export default function CaregiverDashboard({
                           onClick={() => setMood(rating)}
                           className={`min-h-[44px] py-2 px-3 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
                             mood === rating
-                              ? "bg-[#0F3D4C] text-white border-[#0F3D4C]"
-                              : "bg-[#F6F7F5] text-slate-700 border-slate-200 hover:bg-slate-200/60"
+                              ? "bg-[#212E61] text-white border-[#212E61]"
+                              : "bg-[#F7F8FA] text-slate-700 border-slate-200 hover:bg-slate-200/60"
                           }`}
                         >
                           {rating}
@@ -380,8 +380,8 @@ export default function CaregiverDashboard({
                           onClick={() => setAppetite(rating)}
                           className={`min-h-[44px] py-2 px-3 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
                             appetite === rating
-                              ? "bg-[#0F3D4C] text-white border-[#0F3D4C]"
-                              : "bg-[#F6F7F5] text-slate-700 border-slate-200 hover:bg-slate-200/60"
+                              ? "bg-[#212E61] text-white border-[#212E61]"
+                              : "bg-[#F7F8FA] text-slate-700 border-slate-200 hover:bg-slate-200/60"
                           }`}
                         >
                           {rating}
@@ -401,7 +401,7 @@ export default function CaregiverDashboard({
                       value={observations}
                       onChange={(e) => setObservations(e.target.value)}
                       placeholder="Share meal notes, comfort level, walks, or reminders completed..."
-                      className="w-full p-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F3D4C] focus:bg-white resize-none"
+                      className="w-full p-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#212E61] focus:bg-white resize-none"
                       required
                     />
                   </div>
@@ -409,7 +409,7 @@ export default function CaregiverDashboard({
                   <div className="space-y-3 pt-1">
                     <button
                       type="submit"
-                      className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#0F3D4C] hover:bg-[#0B2E3C] text-white text-sm font-semibold transition-colors cursor-pointer"
+                      className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-sm font-semibold transition-colors cursor-pointer"
                     >
                       Submit Shift Summary
                     </button>
@@ -465,7 +465,7 @@ export default function CaregiverDashboard({
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={`min-h-[48px] flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
-                isActive ? "text-[#0F3D4C]" : "text-slate-500"
+                isActive ? "text-[#212E61]" : "text-slate-500"
               }`}
             >
               <tab.icon size={20} strokeWidth={isActive ? 2.5 : 2} />
@@ -498,7 +498,7 @@ export default function CaregiverDashboard({
               <button
                 type="button"
                 onClick={handleConfirmClockOut}
-                className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0F3D4C] text-white text-sm font-semibold hover:bg-[#0B2E3C] cursor-pointer"
+                className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#212E61] text-white text-sm font-semibold hover:bg-[#1A2550] cursor-pointer"
               >
                 Confirm Clock Out
               </button>
@@ -537,7 +537,7 @@ export default function CaregiverDashboard({
                   <select
                     value={concernCategory}
                     onChange={(e) => setConcernCategory(e.target.value as ConcernFlag["category"])}
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900"
                   >
                     <option value="Energy & Mood">Energy & Mood</option>
                     <option value="Appetite & Hydration">Appetite & Hydration</option>
@@ -551,7 +551,7 @@ export default function CaregiverDashboard({
                   <select
                     value={concernUrgency}
                     onChange={(e) => setConcernUrgency(e.target.value as ConcernFlag["urgency"])}
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm font-medium text-slate-900"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm font-medium text-slate-900"
                   >
                     <option value="Routine Check">Routine Check</option>
                     <option value="Prompt Follow-Up">Prompt Follow-Up</option>
@@ -566,7 +566,7 @@ export default function CaregiverDashboard({
                   value={concernMessage}
                   onChange={(e) => setConcernMessage(e.target.value)}
                   placeholder="Describe clearly what happened so your RN Supervisor can guide you..."
-                  className="w-full p-3.5 rounded-xl bg-[#F6F7F5] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F3D4C]"
+                  className="w-full p-3.5 rounded-xl bg-[#F7F8FA] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#212E61]"
                   required
                 />
               </div>
@@ -581,7 +581,7 @@ export default function CaregiverDashboard({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#0F3D4C] text-white text-sm font-semibold hover:bg-[#0B2E3C] cursor-pointer"
+                  className="flex-1 min-h-[46px] px-4 py-2.5 rounded-xl bg-[#212E61] text-white text-sm font-semibold hover:bg-[#1A2550] cursor-pointer"
                 >
                   Send to RN Supervisor
                 </button>

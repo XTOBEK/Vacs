@@ -41,17 +41,17 @@ export default function ShiftHistory({
           </div>
 
           <div className="grid sm:grid-cols-3 gap-4 pt-6">
-            <div className="p-4 rounded-2xl bg-[#F6F7F5]">
+            <div className="p-4 rounded-2xl bg-[#F7F8FA]">
               <p className="text-xs text-slate-500">Username</p>
               <p className="text-sm font-semibold text-slate-900 mt-1 font-mono">{account.username}</p>
             </div>
-            <div className="p-4 rounded-2xl bg-[#F6F7F5]">
+            <div className="p-4 rounded-2xl bg-[#F7F8FA]">
               <p className="text-xs text-slate-500">Completed Shifts</p>
-              <p className="text-lg font-bold text-[#0F3D4C] mt-1 font-mono tabular-nums">{completedShifts.length}</p>
+              <p className="text-lg font-bold text-[#212E61] mt-1 font-mono tabular-nums">{completedShifts.length}</p>
             </div>
-            <div className="p-4 rounded-2xl bg-[#F6F7F5]">
+            <div className="p-4 rounded-2xl bg-[#F7F8FA]">
               <p className="text-xs text-slate-500">Logged Care Hours</p>
-              <p className="text-lg font-bold text-[#0F3D4C] mt-1 font-mono tabular-nums">{totalCompletedHours} hrs</p>
+              <p className="text-lg font-bold text-[#212E61] mt-1 font-mono tabular-nums">{totalCompletedHours} hrs</p>
             </div>
           </div>
         </section>
@@ -95,7 +95,7 @@ export default function ShiftHistory({
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
           <p className="text-xs text-slate-500">Upcoming Shifts</p>
-          <p className="text-2xl font-bold text-[#0F3D4C] mt-1 font-mono tabular-nums">
+          <p className="text-2xl font-bold text-[#212E61] mt-1 font-mono tabular-nums">
             {upcomingShifts.length}
           </p>
         </div>
@@ -148,7 +148,7 @@ export default function ShiftHistory({
                   <p className="text-xs text-slate-500 mt-1">{shift.careLevel}</p>
                 </div>
 
-                <div className="text-xs font-mono tabular-nums font-semibold text-[#0F3D4C]">
+                <div className="text-xs font-mono tabular-nums font-semibold text-[#212E61]">
                   {shift.durationHours} hrs scheduled
                 </div>
               </div>
@@ -185,13 +185,13 @@ export default function ShiftHistory({
                 </div>
 
                 {matchingLog && (
-                  <div className="p-3.5 rounded-xl bg-[#F6F7F5] text-xs text-slate-600 space-y-1">
+                  <div className="p-3.5 rounded-xl bg-[#F7F8FA] text-xs text-slate-600 space-y-1">
                     <p className="font-medium text-slate-800">
                       Mood: {matchingLog.mood} · Appetite: {matchingLog.appetite} · Tasks: {matchingLog.tasksCompletedCount}/{matchingLog.tasksTotalCount}
                     </p>
                     <p>{matchingLog.observations}</p>
                     {matchingLog.supervisorNote && (
-                      <p className="text-[#0F3D4C] font-medium pt-1">
+                      <p className="text-[#212E61] font-medium pt-1">
                         RN Supervisor Note ({matchingLog.reviewedBy}): {matchingLog.supervisorNote}
                       </p>
                     )}

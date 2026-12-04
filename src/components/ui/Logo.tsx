@@ -1,49 +1,87 @@
 import React from "react";
-import { Heart } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 interface LogoProps {
   className?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
   inverted?: boolean;
+  showWordmark?: boolean;
+  subtitle?: string;
+  customUrl?: string;
 }
 
-export default function Logo({ className, size = "md", inverted = false }: LogoProps) {
-  const sizes = {
-    sm: "w-8 h-8",
-    md: "w-10 h-10",
-    lg: "w-16 h-16"
+export default function Logo({
+  className,
+  size = "md",
+  inverted = false,
+  showWordmark = false,
+  subtitle = "Caregivers Solutions",
+  customUrl,
+}: LogoProps) {
+  const emblemSizes = {
+    xs: "w-8 h-8",
+    sm: "w-10 h-10",
+    md: "w-12 h-12",
+    lg: "w-16 h-16",
   };
 
-  const iconSizes = {
-    sm: 18,
-    md: 22,
-    lg: 32
+  const titleSizes = {
+    xs: "text-sm",
+    sm: "text-base",
+    md: "text-lg",
+    lg: "text-xl",
   };
+
+  const subtitleSizes = {
+    xs: "text-[11px]",
+    sm: "text-xs",
+    md: "text-xs",
+    lg: "text-sm",
+  };
+
+  const imgSrc = customUrl || "/assets/vacs-emblem.png";
 
   return (
-    <div className={cn("relative flex items-center justify-center", className)}>
-      <div className={cn(
-        "absolute inset-0 blur-xl rounded-full scale-150 opacity-20",
-        inverted ? "bg-white" : "bg-blue-600"
-      )}></div>
-      <div className={cn(
-        "relative rounded-2xl flex items-center justify-center shadow-2xl border transition-transform hover:scale-105 active:scale-95 duration-300",
-        sizes[size],
-        inverted 
-          ? "bg-white border-white/20 text-[#0B1D45]" 
-          : "bg-[#0B1D45] border-[#C5A069]/30 text-[#C5A069]"
-      )}>
-        <Heart 
-          size={iconSizes[size]} 
-          fill="currentColor" 
-          strokeWidth={0} 
-          className="relative z-10"
+    <div className={cn("inline-flex items-center gap-2.5 shrink-0", className)}>
+      <div
+        className={cn(
+          "relative rounded-full flex items-center justify-center shrink-0 overflow-hidden",
+          emblemSizes[size],
+          inverted ? "bg-white p-0.5 shadow-sm ring-1 ring-[#CEA663]/40" : "bg-transparent"
+        )}
+      >
+        <img
+          src={imgSrc}
+          alt="Visiting Angels Caregivers Solutions emblem"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-contain select-none"
         />
-        {/* Decorative elements representing "wings" */}
-        <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-4 bg-inherit rounded-l-full border-l border-t border-b border-inherit opacity-50 transform -rotate-12"></div>
-        <div className="absolute -right-1 top-1/2 -translate-y-1/2 w-2 h-4 bg-inherit rounded-r-full border-r border-t border-b border-inherit opacity-50 transform rotate-12"></div>
       </div>
+
+      {showWordmark && (
+        <div className="flex flex-col leading-tight min-w-0">
+          <span
+            className={cn(
+              "font-extrabold tracking-tight uppercase whitespace-nowrap",
+              titleSizes[size],
+              inverted ? "text-white" : "text-[#212E61]"
+            )}
+          >
+            Visiting Angels<sup className="text-[0.55em] font-semibold ml-0.5">®</sup>
+          </span>
+          {subtitle && (
+            <span
+              className={cn(
+                "font-semibold tracking-normal whitespace-nowrap",
+                subtitleSizes[size],
+                inverted ? "text-[#CEA663]" : "text-[#86602B]"
+              )}
+            >
+              {subtitle}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
