@@ -575,21 +575,21 @@ export default function PricingPage() {
               </h2>
               <div className="space-y-3 text-xs sm:text-sm text-[#475569] leading-relaxed">
                 <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                  <p className="font-bold text-[#1E293B]">100% Advance Settlement Before Dispatch</p>
+                  <p className="font-bold text-[#1E293B]">Zero-Debt Prepaid Policy &amp; 4 Billing Categories</p>
                   <p className="mt-1">
-                    Monthly retainers and active surge blocks are settled 100% in advance before caregiver deployment is unlocked.
+                    Standby retainer (1st of month), active care (3-day min upfront), and active deployment balances (due within <strong>24 hours</strong>) operate on 100% advance settlement. Written credit exceptions require Super Admin approval.
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-[#FEF3C7]/40 border border-[#FDE68A]">
-                  <p className="font-bold text-[#92400E]">Default &amp; Overdue Protection</p>
+                  <p className="font-bold text-[#92400E]">3-Day Grace Max, Suspension &amp; Safe Handover</p>
                   <p className="mt-1 text-[#1E293B]">
-                    Overdue balances trigger a {rateCard.billingPolicy.overdueSuspensionHours}-hour service suspension notice, a {rateCard.billingPolicy.monthlyLateSurchargePct}% monthly late surcharge, and guarantor follow-up.
+                    Max <strong>3-calendar-day</strong> Super Admin written grace period. Unpaid balances trigger automatic suspension, errand/feeding pauses, safe handover notices to Client, NOK &amp; Guarantor, and a <strong>5% monthly late surcharge</strong> with joint Guarantor liability.
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                  <p className="font-bold text-[#1E293B]">Strictly Non-Medical Home Support</p>
+                  <p className="font-bold text-[#1E293B]">Dispute Resolution &amp; Client Indemnity</p>
                   <p className="mt-1">
-                    Caregivers help with bathing, meals, mobility, reminders, cleaning, and wellness logs under RN Supervisor oversight. VACS does not replace hospitals, doctors, or injections, and escalates urgent needs to your Personal Nurse or Preferred Hospital.
+                    7-day informal resolution leading to the <strong>Courts of Imo State, Nigeria</strong>. VACS is strictly non-medical under RN supervision and fully indemnified against entry delays or unapproved instructions.
                   </p>
                 </div>
               </div>

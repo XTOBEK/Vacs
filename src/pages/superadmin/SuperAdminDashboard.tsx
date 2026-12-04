@@ -37,9 +37,11 @@ import {
   UserPlus,
   Activity,
   BookOpen,
+  CreditCard,
 } from "lucide-react";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { ApplicantManager } from "../admin/ApplicantManager";
+import FinancialManager from "../admin/FinancialManager";
 import { logAudit } from "../../lib/audit";
 import EmergencyBroadcastModal from "../../components/care/EmergencyBroadcastModal";
 import OnboardingModal from "../../components/care/OnboardingModal";
@@ -84,6 +86,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     { path: "/superadmin", label: "Overview", icon: LayoutDashboard },
     { path: "/superadmin/enrollments", label: "Clients & Careers Review", icon: UserPlus },
     { path: "/superadmin/care-log", label: "Care Log", icon: Activity },
+    { path: "/superadmin/finances", label: "Finance & Invoicing", icon: CreditCard },
     { path: "/superadmin/academy", label: "Academy", icon: GraduationCap },
     { path: "/superadmin/security", label: "Security Desk", icon: ShieldCheck },
     { path: "/superadmin/staff", label: "Profile & Credentials", icon: UserCheck },
@@ -111,6 +114,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route index element={<SuperAdminOverview user={user} />} />
         <Route path="enrollments" element={<ApplicantManager user={user} isSuper={true} viewerRole="SUPERADMIN" />} />
         <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
+        <Route path="finances" element={<FinancialManager isSuper={true} adminEmail={user?.email || ""} branchId="global" />} />
         <Route path="academy" element={<AcademyModule user={user} />} />
         <Route
           path="security"

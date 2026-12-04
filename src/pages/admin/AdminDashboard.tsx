@@ -657,7 +657,7 @@ function CMSManager({ user }: any) {
     },
     {
       question: "What are the 5 Nigeria Service Tiers (including Tier 5 Call-In Surge)?",
-      answer: "VACS offers Tiers 1–4 for regular monthly home care (₦105,000 to ₦260,000/month base rates across HCA I to SCA II ranks), plus Tier 5 — Call In ? for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour emergency 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
+      answer: "VACS offers Tiers 1–4 for regular monthly home care (₦100,000 to ₦240,000/month base rates across HCA I to SCA II ranks), plus Tier 5 — Call In ? for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour emergency 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
       category: "Billing",
       sort_order: 2
     },
@@ -677,17 +677,17 @@ function CMSManager({ user }: any) {
 
   const plansList = cmsData.plans?.list || [
     {
-      name: "Tier 1 — Essential Daily Care",
-      price: "₦105,000",
+      name: "Tier 1 — Companionship & Errands",
+      price: "₦100,000",
       period: "per month base (HCA I)",
-      desc: "Warm companionship, light chores, and daily household check-ins.",
+      desc: "Warm companionship, light chores, errands, and daily household check-ins.",
       features: ["NIN & Guarantor Verified", "Weekly RN Log Review", "Meals & Med Reminders", "Live Camera Proof Check-In"],
       popular: false,
       status: true
     },
     {
-      name: "Tier 2 — Active Mobility & Routine Care",
-      price: "₦145,000",
+      name: "Tier 2 — Assisted Daily Living & Mobility",
+      price: "₦140,000",
       period: "per month base (HCA II)",
       desc: "Daytime hands-on support for bathing, safe transfers, walks, and daily wellness logs.",
       features: ["Safe Mobility & Transfers", "Daily Temp, BP & SpO2 Logs", "RN Supervisor Flag Alerts", "Structured Shift Handovers"],

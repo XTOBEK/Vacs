@@ -1572,7 +1572,7 @@ export const ApplicantManager = ({
                         >
                           <option value="UNPAID">Advance Settlement: UNPAID</option>
                           <option value="PAID">Advance Settlement: 100% PAID</option>
-                          <option value="OVERDUE_SUSPENDED">Overdue — Suspended (12h Rule + 5%)</option>
+                           <option value="OVERDUE_SUSPENDED">Overdue — Suspended (3-Day Grace Max + 5%)</option>
                         </select>
 
                         <select
@@ -1624,8 +1624,8 @@ export const ApplicantManager = ({
                         <p>
                           <span className="text-[#475569]">Key / Entry Protocol:</span>{" "}
                           <span className="font-semibold">
-                            {acc.keyHolderName
-                              ? `${acc.keyHolderName} (${acc.keyHolderPhone || "No phone"})`
+                            {acc.method || acc.keyHolderName
+                              ? `${acc.method || acc.keyHolderName} (${acc.keyHolderPhone || "No phone"})`
                               : "Pending setup"}
                           </span>
                         </p>
@@ -1673,8 +1673,8 @@ export const ApplicantManager = ({
                         <p>
                           <span className="text-[#475569]">Preferred Hospital:</span>{" "}
                           <span className="font-semibold">
-                            {ext.preferredHospitalName
-                              ? `${ext.preferredHospitalName} (${ext.preferredHospitalPhone || "N/A"})`
+                            {ext.preferredHospital || ext.preferredHospitalName
+                              ? `${ext.preferredHospital || ext.preferredHospitalName} (${ext.hospitalPhone || ext.preferredHospitalPhone || "N/A"})`
                               : "Not listed"}
                           </span>
                         </p>
