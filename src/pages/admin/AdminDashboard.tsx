@@ -40,6 +40,8 @@ import {
   ShieldCheck,
   Trash2,
   Activity,
+  Siren,
+  ArrowRight,
 } from "lucide-react";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { CaregiverAssignment } from "../../components/CaregiverAssignment";
@@ -51,7 +53,9 @@ import SchedulingManager from "./SchedulingManager";
 import LMSManager from "./LMSManager";
 import FinancialManager from "./FinancialManager";
 import CeoTodoList from "../../components/admin/CeoTodoList";
+import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
 import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
+import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
 import { logAudit } from "../../lib/audit";
 import OnboardingModal from "../../components/care/OnboardingModal";
 import { formatWatDateTime } from "../../lib/nigeriaTime";
@@ -82,7 +86,7 @@ const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
         {description}
       </p>
     </div>
-    <Link to="/admin">
+    <Link to="/login/coordinator">
       <Button className="rounded-full bg-[#212E61] text-white border-none px-8 font-black uppercase tracking-widest text-[10px] h-12">
         Sign In as Staff
       </Button>
@@ -108,10 +112,9 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
     }
   }, [user]);
 
-  const basePath = "/admin";
+  const basePath = "/admin/coordinator";
 
-  const allMenuItems = [
-    ...(isSuper ? [{ path: "/superadmin", label: "Super Admin Portal", icon: ShieldCheck }] : []),
+  const menuItems = [
     { path: basePath, label: "Overview", icon: LayoutDashboard },
     {
       path: `${basePath}/downloads`,
@@ -159,13 +162,6 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       label: "Payroll Processing",
       icon: FileText,
     },
-    { path: "/superadmin/audit", label: "Audit Logs", icon: FileText },
-    { path: "/superadmin/access", label: "Access Control", icon: Lock },
-    {
-      path: `${basePath}/franchise`,
-      label: "Franchise Mgmt",
-      icon: Package,
-    },
     {
       path: `${basePath}/invoicing`,
       label: "Invoicing",
@@ -181,28 +177,12 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       label: "Assets & Kits",
       icon: Package,
     },
-    { path: "/superadmin/cms", label: "Dynamic CMS", icon: Edit },
     {
       path: `${basePath}/supervisors`,
       label: "RN Supervisors",
       icon: ShieldCheck,
     },
   ];
-
-  // Siloed access: Branch Coordinators do not access Super Admin CMS, Access Control, Franchise, or System Audits
-  const menuItems = allMenuItems.filter((item) => {
-    if (!isSuper) {
-      if (
-        item.path === "/superadmin/cms" ||
-        item.path === "/superadmin/access" ||
-        item.path === "/superadmin/audit" ||
-        item.path === `${basePath}/franchise`
-      ) {
-        return false;
-      }
-    }
-    return true;
-  });
 
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
@@ -214,7 +194,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
             records.
           </span>
           <Link
-            to={isSuper ? "/superadmin" : "/admin"}
+            to="/login/coordinator"
             className="bg-white text-amber-600 px-4 py-1 rounded-full hover:bg-white/90 transition-colors"
           >
             Sign In Now
@@ -247,7 +227,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
             <SecurityDeskModule
               user={user}
               roleMode={isSuper ? "SUPERADMIN" : "COORDINATOR"}
-              onInspectKyc={(cgId) => navigate(`/admin/kyc?id=${cgId}`)}
+              onInspectKyc={(cgId) => navigate(`${basePath}/kyc?id=${cgId}`)}
             />
           }
         />
@@ -269,26 +249,6 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
           }
         />
         <Route
-          path="audit"
-          element={isSuper ? <Navigate to="/superadmin/audit" replace /> : <Navigate to="/admin" replace />}
-        />
-        <Route
-          path="access"
-          element={isSuper ? <Navigate to="/superadmin/access" replace /> : <Navigate to="/admin" replace />}
-        />
-        <Route
-          path="franchise"
-          element={
-            isSuper ? (
-              <FranchiseOverview />
-            ) : (
-              <div className="p-12 text-center text-red-500 font-black uppercase tracking-[0.15em] border border-dashed border-red-200 rounded-[2rem] bg-red-50/20 text-xs">
-                Access Denied: Enterprise Branch Oversight is Restricted
-              </div>
-            )
-          }
-        />
-        <Route
           path="invoicing"
           element={
             <FinancialManager isSuper={isSuper} adminEmail={user?.email || ""} branchId={branchId} initialTab="INVOICES" />
@@ -301,35 +261,47 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
             <InventoryManager user={user} branchId={branchId} isSuper={isSuper} />
           }
         />
-        <Route 
-          path="cms" 
-          element={isSuper ? <Navigate to="/superadmin/cms" replace /> : <Navigate to="/admin" replace />}
-        />
         <Route path="supervisors" element={<RNSupervisorManager />} />
         <Route path="staff" element={<StaffManager user={user} isSuper={isSuper} branchId={branchId} />} />
-        <Route path="*" element={<Navigate to="/admin" replace />} />
+        <Route path="*" element={<Navigate to={basePath} replace />} />
       </Routes>
     </DashboardLayout>
   );
 }
 
 const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
+  const { clientEnrollments: sharedEnrollments } = useVacsData();
   const [staff, setStaff] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [securityIncidents, setSecurityIncidents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const displayedStaff = isSuper ? staff : staff.filter((s: any) => s.branchId === branchId);
   const displayedClients = isSuper ? clients : clients.filter((c: any) => c.branchId === branchId);
+  const mergedEnrollments = React.useMemo(() => {
+    const byId = new Map<string, any>();
+    for (const e of sharedEnrollments) if (e?.id) byId.set(e.id, e);
+    for (const e of enrollments) if (e?.id) byId.set(e.id, { ...(byId.get(e.id) || {}), ...e });
+    return Array.from(byId.values());
+  }, [sharedEnrollments, enrollments]);
   const displayedEnrollments = isSuper
-    ? enrollments
-    : enrollments.filter((e: any) => e.branchId === branchId);
+    ? mergedEnrollments
+    : mergedEnrollments.filter((e: any) => (e.branchId || "owerri") === branchId);
   const displayedShifts = isSuper ? shifts : shifts.filter((s: any) => s.branchId === branchId);
   const displayedNotifications = isSuper
     ? notifications
     : notifications.filter((n: any) => n.branchId === branchId || !n.branchId);
+  const displayedEmergencies = securityIncidents
+    .filter((s: any) => {
+      const matchesBranch = isSuper || !s.branchId || s.branchId === branchId;
+      const isEmergency = s.isEmergencyNotification === true || s.category === "Emergency Notification";
+      const unresolved = (s.emergencyStatus || s.status || "NEW") !== "RESOLVED";
+      return matchesBranch && isEmergency && unresolved;
+    })
+    .sort((a: any, b: any) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
 
   useEffect(() => {
     if (!user) {
@@ -390,12 +362,21 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
       }
     );
 
+    const unsubIncidents = onSnapshot(
+      collection(db, "security_incidents"),
+      (snapshot) => {
+        setSecurityIncidents(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
+
     return () => {
       unsubStaff();
       unsubClients();
       unsubEnroll();
       unsubShifts();
       unsubNotes();
+      unsubIncidents();
     };
   }, [user]);
 
@@ -411,8 +392,8 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
 
   const caregiversOnly = displayedStaff.filter((s) => s.role === "CAREGIVER");
   const pendingReviews = displayedStaff.filter((s) => s.kitStatus !== "VERIFIED").length;
-  const pendingEnrollments = displayedEnrollments.filter(
-    (e) => e.status === "PENDING" || e.status === "PENDING_REVIEW"
+  const pendingEnrollments = displayedEnrollments.filter((e) =>
+    isUnreadPendingStatus(e.status)
   );
   const activeClients = displayedClients.filter((c) => (c.status || "ACTIVE") === "ACTIVE").length;
   const completedShifts = displayedShifts.filter((s) => s.status === "COMPLETED").length;
@@ -450,6 +431,31 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
 
   return (
     <div className="space-y-6">
+      {displayedEmergencies.length > 0 && (
+        <div className="rounded-2xl bg-[#FEF2F2] border-2 border-[#EF4444] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#991B1B] text-white flex items-center justify-center shrink-0">
+              <Siren size={20} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#991B1B]">
+                Incoming Emergency Notifications ({displayedEmergencies.length} Active)
+              </p>
+              <p className="text-xs font-medium text-[#7F1D1D] mt-0.5 break-words">
+                From {displayedEmergencies[0].reporterName || "Client / Caregiver"} ({displayedEmergencies[0].watTimestamp || "WAT"}): {displayedEmergencies[0].description}
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/admin/coordinator/security"
+            className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-[#991B1B] text-white text-xs font-semibold hover:bg-[#7F1D1D] shrink-0"
+          >
+            Acknowledge &amp; Resolve
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      )}
+
       <VacsDashboardOverview
         title="Dashboard Overview"
         subtitle={
@@ -473,17 +479,24 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
         }}
         upcomingAppointments={upcomingAppointments}
         paths={{
-          clients: "/admin/clients",
-          caregivers: "/admin/staff",
-          plans: "/admin/clients",
-          bookings: "/admin/scheduling",
-          activities: "/admin/care-log",
-          planDetails: "/admin/clients",
+          clients: "/admin/coordinator/clients",
+          caregivers: "/admin/coordinator/staff",
+          plans: "/admin/coordinator/clients",
+          bookings: "/admin/coordinator/scheduling",
+          activities: "/admin/coordinator/care-log",
+          planDetails: "/admin/coordinator/clients",
           addNewClient: "/enroll",
-          scheduleCare: "/admin/scheduling",
-          manageContent: isSuper ? "/superadmin/cms" : "/admin/care-log",
-          manageContentLabel: isSuper ? "Manage Content" : "Review Care Logs",
+          scheduleCare: "/admin/coordinator/scheduling",
+          manageContent: "/admin/coordinator/care-log",
+          manageContentLabel: "Review Care Logs",
         }}
+      />
+
+      {/* Live Branch Client Assessments & Caregiver Dispatch Queue */}
+      <ClientAssessmentsQueue
+        roleMode={isSuper ? "SUPERADMIN" : "COORDINATOR"}
+        user={user}
+        branchId={branchId}
       />
 
       {isSuper && <CeoTodoList />}

@@ -7,16 +7,23 @@ import { Button } from "../../components/ui/Button";
 export default function CareersPage() {
   const roles = [
     {
+      title: "Personal Care Assistant (PCA)",
+      role: "PCA",
+      badge: "Entry Care",
+      desc: "Help older adults with light chores, friendly company, errands, and reheating approved meals.",
+      icon: UserPlus,
+    },
+    {
       title: "Home Care Assistant I (HCA I)",
       role: "HCA_I",
-      badge: "Entry Care",
-      desc: "Help older adults with meals, light chores, and friendly daily company.",
+      badge: "Daily Living Care",
+      desc: "Assist with bathing, safe movement, meal tray service, and everyday companionship.",
       icon: UserPlus,
     },
     {
       title: "Home Care Assistant II (HCA II)",
       role: "HCA_II",
-      badge: "Mobility & Call-In Eligible",
+      badge: "Mobility & Call In Eligible",
       desc: "Assist with bathing, safe walking, wellness checks, and Tier 5 live-in visits.",
       icon: UserPlus,
     },
@@ -120,7 +127,7 @@ export default function CareersPage() {
                 Our team reviews every new application carefully. We verify your background, ID, and guarantors before your first shift.
               </p>
             </div>
-            <Link to="/careers/apply?role=HCA" className="shrink-0">
+            <Link to="/careers/apply?role=PCA" className="shrink-0">
               <Button variant="gold" size="lg" className="rounded-xl">
                 Start Staff Application
               </Button>

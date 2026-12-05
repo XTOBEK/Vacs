@@ -36,6 +36,7 @@ import {
   getRankDefinition,
   isRankEligibleForTier5Surge,
 } from "../../lib/vacsTypes";
+import { useVacsData } from "../../context/VacsDataContext";
 
 interface ApplicantManagerProps {
   user: any;
@@ -124,6 +125,7 @@ export const ApplicantManager = ({
   const isRnReviewer = effectiveRole === "RN";
   const isCoordinatorReviewer = effectiveRole === "COORDINATOR";
 
+  const { clientEnrollments: sharedEnrollments } = useVacsData();
   const [activeQueue, setActiveQueue] = useState<"CLIENTS" | "CAREERS">("CLIENTS");
 
   // Careers / Staff Applications state
@@ -246,7 +248,8 @@ export const ApplicantManager = ({
 
   const mergedClientEnrollments = useMemo(() => {
     const byId = new Map<string, any>();
-    for (const item of sqliteClients) if (item?.id) byId.set(item.id, item);
+    for (const item of sharedEnrollments) if (item?.id) byId.set(item.id, item);
+    for (const item of sqliteClients) if (item?.id) byId.set(item.id, { ...(byId.get(item.id) || {}), ...item });
     for (const item of firestoreClients) {
       if (item?.id) {
         const prev = byId.get(item.id) || {};
@@ -260,9 +263,9 @@ export const ApplicantManager = ({
     });
     list.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt));
     return list;
-  }, [firestoreClients, sqliteClients, isSuper, branchId]);
+  }, [sharedEnrollments, firestoreClients, sqliteClients, isSuper, branchId]);
 
-  const isPendingStatus = (st?: string) => st === "PENDING" || st === "PENDING_REVIEW";
+  const isPendingStatus = (st?: string) => st === "PENDING" || st === "PENDING_REVIEW" || st === "NEEDS_INFO";
 
   const activeItems = activeQueue === "CLIENTS" ? mergedClientEnrollments : mergedApps;
 

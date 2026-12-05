@@ -227,6 +227,7 @@ export function formatCaregiverRank(rank?: string, tier?: string): string {
   const raw = (rank || tier || "").trim();
   if (!raw) return "Home Care Assistant I (HCA I)";
   const upper = raw.toUpperCase().replace(/[\s-]+/g, "_");
+  if (upper === "PCA" || upper.includes("PERSONAL_CARE")) return "Personal Care Assistant (PCA)";
   if (upper === "SCA_II" || upper === "SCA2") return "Senior Care Assistant II (SCA II)";
   if (upper === "SCA_I" || upper === "SCA1" || upper === "SCA") return "Senior Care Assistant I (SCA I)";
   if (upper === "HCA_II" || upper === "HCA2") return "Home Care Assistant II (HCA II)";

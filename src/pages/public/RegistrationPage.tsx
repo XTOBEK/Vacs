@@ -2,8 +2,6 @@ import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
 import { Button } from "../../components/ui/Button";
-import { db } from "../../lib/firebase";
-import { doc, setDoc } from "firebase/firestore";
 import {
   CaregiverRankCode,
   NIGERIAN_STATES_LGA,
@@ -11,6 +9,11 @@ import {
   SubsistenceOption,
 } from "../../lib/vacsTypes";
 import { CORE_ACTIVITIES } from "../../components/care/ActivityTracker";
+import {
+  ClientAssessmentRecord,
+  resolveCanonicalShiftType,
+  useVacsData,
+} from "../../context/VacsDataContext";
 import {
   AlertCircle,
   CalendarClock,
@@ -36,14 +39,14 @@ const SCHEDULE_OPTIONS = [
   "Afternoon Support (12:00 PM to 8:00 PM WAT)",
   "Night Care (8:00 PM to 6:00 AM WAT)",
   "24-Hour Live-In Care (Full Daily Rotation)",
-  "On-Call Crisis Standby (2 to 4 Hr Emergency Dispatch)",
+  "On-Call Crisis Standby - Call In ? (2 to 4 Hr Emergency Dispatch)",
   "Custom Hours (Specify in AM/PM WAT)",
 ];
 
 const LIVING_SITUATION_OPTIONS = [
   {
     id: "SOLO_STANDBY",
-    label: "Lives alone (wants standby backup)",
+    label: "Lives alone (Call In ? standby backup)",
     detail: "Mostly independent. Wants fast 24-hour help ready if needed.",
   },
   {
@@ -80,7 +83,7 @@ const FLARE_UP_OPTIONS = [
   },
   {
     id: "OCCASIONAL_CRISIS",
-    label: "Sometimes (wants on-call standby ready for sudden flare-ups)",
+    label: "Sometimes (wants Call In ? standby ready for sudden flare-ups)",
   },
   {
     id: "FREQUENT_INTENSIVE",
@@ -109,9 +112,10 @@ const CLEAN_STATES_LGA = NIGERIAN_STATES_LGA.map((st) =>
 );
 
 export default function RegistrationPage() {
+  const { submitClientAssessment } = useVacsData();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [submittedRecord, setSubmittedRecord] = useState<any | null>(null);
+  const [submittedRecord, setSubmittedRecord] = useState<ClientAssessmentRecord | null>(null);
 
   // Section 1: Care Recipient Details
   const [clientName, setClientName] = useState("");
@@ -284,104 +288,72 @@ export default function RegistrationPage() {
     }
 
     setLoading(true);
-    const id = `CL-APP-${Date.now()}`;
-    const nowIso = new Date().toISOString();
-
     const livingLabel =
       LIVING_SITUATION_OPTIONS.find((o) => o.id === livingSituation)?.label || livingSituation;
     const mobilityLabel =
       MOBILITY_LEVEL_OPTIONS.find((o) => o.id === mobilityLevel)?.label || mobilityLevel;
     const flareLabel =
       FLARE_UP_OPTIONS.find((o) => o.id === flareUpFrequency)?.label || flareUpFrequency;
+    const derivedShift = resolveCanonicalShiftType(
+      resolvedSchedule,
+      resolvedSchedule,
+      preliminaryRecommendation.suggestedTier
+    );
 
-    const payload = {
-      id,
-      clientName: clientName.trim(),
-      clientAge: clientAge.trim(),
-      clientGender,
-      address: address.trim(),
-      landmark: landmark.trim(),
-      stateLga,
-      branchId: branchMeta.id,
-      dispatchedBy: branchMeta.label,
-      contactName: contactName.trim(),
-      contactRelationship,
-      phone: phone.trim(),
-      whatsappOrEmail: whatsappOrEmail.trim(),
-      secondaryContact: {
-        name: secondaryName.trim(),
-        relationship: secondaryRelationship,
-        phone: secondaryPhone.trim(),
-      },
-      serviceTier: preliminaryRecommendation.suggestedTier,
-      preferredRank: preliminaryRecommendation.suggestedRank,
-      episodeBlock:
-        preliminaryRecommendation.suggestedTier === "TIER_5" ? "STANDBY_ONLY" : "STANDBY_ONLY",
-      subsistenceOption,
-      moveInDate: moveInDate.trim(),
-      startDate: moveInDate.trim(),
-      estimatedQuoteNgn: 0,
-      rotationCycleDays: 7,
-      privateRestingSpaceConfirmed,
-      careAssessment: {
-        livingSituation,
-        livingSituationLabel: livingLabel,
-        mobilityLevel,
-        mobilityLevelLabel: mobilityLabel,
-        flareUpFrequency,
-        flareUpFrequencyLabel: flareLabel,
-        suggestedTier: preliminaryRecommendation.suggestedTier,
-      },
-      accessProtocol: {
-        method: accessMethod,
-        backupHolder: backupKeyHolder.trim(),
-        notes: accessNotes.trim(),
-      },
-      externalContacts: {
+    try {
+      const saved = await submitClientAssessment({
+        clientName: clientName.trim(),
+        age: clientAge.trim(),
+        gender: clientGender,
+        address: address.trim(),
+        landmark: landmark.trim(),
+        stateLga,
+        branchId: branchMeta.id,
+        dispatchedBy: branchMeta.label,
+        moveInDate: moveInDate.trim(),
+        contactName: contactName.trim(),
+        contactRelationship,
+        phone: phone.trim(),
+        whatsappOrEmail: whatsappOrEmail.trim(),
+        secondaryName: secondaryName.trim(),
+        secondaryRelationship,
+        secondaryPhone: secondaryPhone.trim(),
         personalNurseName: personalNurseName.trim(),
         personalNursePhone: personalNursePhone.trim(),
         dieticianName: dieticianName.trim(),
         preferredHospital: preferredHospital.trim(),
         hospitalPhone: hospitalPhone.trim(),
-      },
-      agreements: {
-        advancePaymentAccepted,
-        defaultProtectionAccepted,
-        nonMedicalScopeAccepted: nonMedicalAccepted,
-      },
-      preferredSchedule: resolvedSchedule,
-      requestedActivities,
-      homeNotes: homeNotes.trim(),
-      status: "PENDING_REVIEW",
-      assessmentStatus: "PENDING_CARE_ASSESSMENT",
-      preActivationStatus: "PENDING_PRE_ACTIVATION",
-      advancePaymentStatus: "UNPAID",
-      createdAt: nowIso,
-    };
-
-    try {
-      let firestoreSaved = false;
-      try {
-        await setDoc(doc(db, "client_enrollments", id), payload);
-        firestoreSaved = true;
-      } catch (fsErr) {
-        console.warn("Client enrollment Firestore save warning:", fsErr);
-      }
-
-      const apiRes = await fetch("/api/client-enrollments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        serviceTier: preliminaryRecommendation.suggestedTier,
+        preferredRank: preliminaryRecommendation.suggestedRank,
+        shiftType: derivedShift,
+        preferredSchedule: resolvedSchedule,
+        requestedActivities,
+        subsistenceOption,
+        episodeBlock: "STANDBY_ONLY",
+        privateRestingSpaceConfirmed,
+        homeNotes: homeNotes.trim(),
+        careAssessment: {
+          livingSituation,
+          livingSituationLabel: livingLabel,
+          mobilityLevel,
+          mobilityLevelLabel: mobilityLabel,
+          flareUpFrequency,
+          flareUpFrequencyLabel: flareLabel,
+          suggestedTier: preliminaryRecommendation.suggestedTier,
+        },
+        accessProtocol: {
+          method: accessMethod,
+          backupHolder: backupKeyHolder.trim(),
+          notes: accessNotes.trim(),
+        },
+        agreements: {
+          advancePaymentAccepted,
+          defaultProtectionAccepted,
+          nonMedicalScopeAccepted: nonMedicalAccepted,
+        },
       });
 
-      if (!apiRes.ok && !firestoreSaved) {
-        const errData = await apiRes.json().catch(() => ({}));
-        throw new Error(
-          errData?.error || "We could not send your care assessment right now. Please try again."
-        );
-      }
-
-      setSubmittedRecord(payload);
+      setSubmittedRecord(saved);
     } catch (err: any) {
       setErrorMsg(err?.message || "Something went wrong while sending your care assessment.");
     } finally {
@@ -400,39 +372,55 @@ export default function RegistrationPage() {
               </div>
               <div className="min-w-0">
                 <h1 className="text-2xl font-bold text-[#212E61] tracking-tight">
-                  Care Request Received
+                  Client Assessment Submitted
                 </h1>
                 <p className="text-sm text-[#667085] mt-1 leading-relaxed">
                   Thank you,{" "}
                   <span className="font-semibold text-[#212E61]">
                     {submittedRecord.contactName}
                   </span>
-                  . Our nurse supervisor is reviewing care needs for{" "}
+                  . Your assessment for{" "}
                   <span className="font-semibold text-[#212E61]">
                     {submittedRecord.clientName}
-                  </span>
-                  .
+                  </span>{" "}
+                  is now live in our care team queues.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] p-4 flex items-start gap-3">
+              <ShieldCheck size={19} className="text-[#212E61] shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs sm:text-sm text-[#212E61]">
+                <p className="font-bold">Routing Status: Live Queue Dispatch Confirmed</p>
+                <p className="font-medium leading-relaxed">
+                  Routed to Super Admin, Branch Coordinator, and RN Supervisor (/admin/rm) queues.
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-5 text-sm">
               <div>
-                <p className="text-xs font-semibold text-[#667085]">Reference Number</p>
+                <p className="text-xs font-semibold text-[#667085]">Reference ID</p>
                 <p className="font-mono font-bold text-[#212E61] mt-0.5 tabular-nums">
                   {submittedRecord.id}
                 </p>
               </div>
               <div>
+                <p className="text-xs font-semibold text-[#667085]">Submitted Time (WAT)</p>
+                <p className="font-semibold text-[#212E61] mt-0.5 tabular-nums">
+                  {submittedRecord.submittedAtWAT}
+                </p>
+              </div>
+              <div>
                 <p className="text-xs font-semibold text-[#667085]">Assessment Status</p>
                 <span className="inline-block mt-1 px-2.5 py-0.5 rounded-md bg-[#F7F0E4] text-[#86602B] border border-[#CEA663]/40 text-xs font-semibold">
-                  Pending RN Care Review
+                  Pending Review
                 </span>
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#667085]">Living Situation</p>
+                <p className="text-xs font-semibold text-[#667085]">Shift Window</p>
                 <p className="font-semibold text-[#212E61] mt-0.5">
-                  {submittedRecord.careAssessment?.livingSituationLabel || "Captured on file"}
+                  {submittedRecord.shiftType}
                 </p>
               </div>
               <div>
@@ -441,7 +429,7 @@ export default function RegistrationPage() {
                   {submittedRecord.dispatchedBy}
                 </p>
               </div>
-              <div className="sm:col-span-2">
+              <div>
                 <p className="text-xs font-semibold text-[#667085]">Home Access Protocol</p>
                 <p className="font-semibold text-[#212E61] mt-0.5">
                   {submittedRecord.accessProtocol?.method || "Confirmed on File"}
@@ -449,8 +437,8 @@ export default function RegistrationPage() {
               </div>
             </div>
 
-            <div className="bg-[#EEF6F6] border border-[#A3C7CF] rounded-xl p-4 text-xs sm:text-sm text-[#212E61] font-medium leading-relaxed">
-              Next step: Our nurse supervisor will check your loved one&apos;s needs and call you. You will receive your care plan and clear bill before care starts.
+            <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 text-xs sm:text-sm text-[#263044] font-medium leading-relaxed">
+              Next step: Our nurse supervisor reviews care needs and calls you. You receive your care plan and clear bill before care starts.
             </div>
 
             <div className="flex flex-wrap gap-3 pt-1">

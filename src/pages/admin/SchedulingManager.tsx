@@ -23,6 +23,7 @@ import {
   SERVICE_TIERS,
   ServiceTierId,
   SubsistenceOption,
+  deriveShiftFromTier,
   getRankDefinition,
   isRankEligibleForTier5Surge,
 } from "../../lib/vacsTypes";
@@ -39,12 +40,32 @@ export default function SchedulingManager() {
   const [selectedCaregiver, setSelectedCaregiver] = useState("");
   const [selectedClient, setSelectedClient] = useState("");
   const [serviceTier, setServiceTier] = useState<ServiceTierId>("TIER_2");
+  const [tierVariant, setTierVariant] = useState<"MORNING" | "AFTERNOON" | "DAY" | "GRAVEYARD" | "STANDBY" | "SURGE_ACTIVE">("DAY");
   const [isEpisodicLiveIn, setIsEpisodicLiveIn] = useState(false);
   const [rotationDay, setRotationDay] = useState<number>(1);
   const [subsistenceOption, setSubsistenceOption] = useState<SubsistenceOption>("HOUSEHOLD_MEALS");
   const [shiftDate, setShiftDate] = useState("");
-  const [startTime, setStartTime] = useState("");
-  const [endTime, setEndTime] = useState("");
+  const [startTime, setStartTime] = useState("08:00");
+  const [endTime, setEndTime] = useState("18:00");
+
+  const derivedShift = deriveShiftFromTier(serviceTier, tierVariant);
+
+  const applyTierDefaults = (nextTier: ServiceTierId, nextVariant?: "MORNING" | "AFTERNOON" | "DAY" | "GRAVEYARD" | "STANDBY" | "SURGE_ACTIVE") => {
+    const defaultVariant =
+      nextVariant ||
+      (nextTier === "TIER_1"
+        ? "MORNING"
+        : nextTier === "TIER_3"
+        ? "DAY"
+        : nextTier === "TIER_5"
+        ? "SURGE_ACTIVE"
+        : "DAY");
+    setTierVariant(defaultVariant);
+    const info = deriveShiftFromTier(nextTier, defaultVariant);
+    setStartTime(info.defaultStartTime24);
+    setEndTime(info.defaultEndTime24);
+    setIsEpisodicLiveIn(info.derivedShiftType === "24-Hour Live-In");
+  };
 
   useEffect(() => {
     const unsubShifts = onSnapshot(collection(db, "shifts"), (snapshot) => {
@@ -136,6 +157,7 @@ export default function SchedulingManager() {
         throw new Error("This caregiver already has another visit scheduled for this time.");
       }
 
+      const scheduledDurationMins = Math.round((endDT.getTime() - startDT.getTime()) / 60000);
       const shiftData = {
         caregiverId: selectedCaregiver,
         caregiverName: cgObj?.fullName || cgObj?.full_name || "Caregiver",
@@ -144,6 +166,12 @@ export default function SchedulingManager() {
         clientName: clObj?.fullName || clObj?.full_name || "Client",
         branchId: cgObj?.branchId || clObj?.branchId || "owerri",
         serviceTier,
+        tierLabel: derivedShift.tierShortLabel,
+        tierState: derivedShift.tierState,
+        derivedShiftType: derivedShift.derivedShiftType,
+        windowLabelWat: derivedShift.windowLabelWat,
+        scheduledDurationMins,
+        shiftType: derivedShift.derivedShiftType,
         isEpisodicLiveIn,
         rotationDay: isEpisodicLiveIn ? rotationDay : null,
         rotationCycleDays: isEpisodicLiveIn ? 7 : null,
@@ -234,9 +262,7 @@ export default function SchedulingManager() {
                     onChange={(e) => {
                       const nextTier = e.target.value as ServiceTierId;
                       setServiceTier(nextTier);
-                      if (nextTier === "TIER_5" || nextTier === "TIER_4") {
-                        setIsEpisodicLiveIn(true);
-                      }
+                      applyTierDefaults(nextTier);
                     }}
                     className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
                   >
@@ -244,6 +270,50 @@ export default function SchedulingManager() {
                        <option key={t.id} value={t.id}>{t.name}</option>
                      ))}
                   </select>
+               </div>
+
+               {(serviceTier === "TIER_1" || serviceTier === "TIER_3" || serviceTier === "TIER_5") && (
+                 <div className="space-y-2">
+                   <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">
+                     {serviceTier === "TIER_5" ? "Tier 5 Call-In State" : "Tier Schedule Window"}
+                   </label>
+                   <select
+                     value={tierVariant}
+                     onChange={(e) => applyTierDefaults(serviceTier, e.target.value as any)}
+                     className="w-full h-12 bg-slate-50 border border-slate-100 rounded-2xl px-5 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none"
+                   >
+                     {serviceTier === "TIER_1" && (
+                       <>
+                         <option value="MORNING">Morning Shift (08:00 AM to 04:00 PM WAT)</option>
+                         <option value="AFTERNOON">Afternoon Shift (01:00 PM to 09:00 PM WAT)</option>
+                       </>
+                     )}
+                     {serviceTier === "TIER_3" && (
+                       <>
+                         <option value="DAY">Daytime Shift (07:00 AM to 07:00 PM WAT)</option>
+                         <option value="GRAVEYARD">Graveyard Shift (07:00 PM to 07:00 AM WAT)</option>
+                       </>
+                     )}
+                     {serviceTier === "TIER_5" && (
+                       <>
+                         <option value="SURGE_ACTIVE">Active Crisis Surge (24-Hr Live-In Dispatch)</option>
+                         <option value="STANDBY">Standby Retainer Check-In (On-Call Watch)</option>
+                       </>
+                     )}
+                   </select>
+                 </div>
+               )}
+
+               <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
+                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#1E293B]">
+                   <span>{derivedShift.derivedShiftType}</span>
+                   <span className="px-2 py-0.5 rounded-md bg-[#EEF6F6] text-[#0F4C5C] border border-[#A3C7CF] text-[11px] font-semibold">
+                     {derivedShift.tierState}
+                   </span>
+                 </div>
+                 <p className="text-xs text-[#475569] font-medium">
+                   {derivedShift.windowLabelWat}
+                 </p>
                </div>
 
                <div className="space-y-2">
@@ -397,26 +467,44 @@ export default function SchedulingManager() {
                             <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic truncate">
                                {caregivers.find(c => c.id === shift.caregiverId)?.fullName || shift.caregiverName || "Assigned Caregiver"} → {clients.find(c => c.id === shift.clientId)?.fullName || shift.clientName || "Assigned Client"}
                             </p>
-                            <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-1">
-                               {formatWatDate(shift.startTime)} • {formatWatTime(shift.startTime, false)} - {formatWatTime(shift.endTime, false)}
+                            <p className="text-[11px] text-[#475569] font-semibold mt-1">
+                               {formatWatDate(shift.startTime)} · {formatWatTime(shift.startTime, false)} to {formatWatTime(shift.endTime, false)}
                             </p>
-                            {(shift.isEpisodicLiveIn || shift.serviceTier === "TIER_5") && (
-                              <div className="flex flex-wrap gap-1.5 mt-2">
-                                <span className={cn(
-                                  "px-2.5 py-0.5 rounded-md text-[10px] font-bold border",
-                                  (shift.rotationDay || 1) >= 7
-                                    ? "bg-amber-50 border-amber-200 text-amber-800"
-                                    : "bg-sky-50 border-sky-200 text-sky-900"
-                                )}>
-                                  Day {shift.rotationDay || 1} of {shift.rotationCycleDays || 7}: Rotation Due Day 7
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-white border border-slate-200 text-slate-700">
-                                  {shift.subsistenceOption === "FEEDING_ALLOWANCE"
-                                    ? "₦2,500/day Feeding"
-                                    : "3 Household Meals"}
-                                </span>
-                              </div>
-                            )}
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {(() => {
+                                const info = deriveShiftFromTier(shift.serviceTier);
+                                return (
+                                  <>
+                                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[#E2E8F0] text-[#0F4C5C]">
+                                      {shift.tierLabel || info.tierShortLabel}
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[#E2E8F0] text-[#1E293B]">
+                                      {shift.derivedShiftType || info.derivedShiftType}
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[#EEF6F6] border border-[#A3C7CF] text-[#0F4C5C]">
+                                      {shift.tierState || info.tierState}
+                                    </span>
+                                  </>
+                                );
+                              })()}
+                              {(shift.isEpisodicLiveIn || shift.serviceTier === "TIER_5") && (
+                                <>
+                                  <span className={cn(
+                                    "px-2.5 py-0.5 rounded-md text-[11px] font-bold border",
+                                    (shift.rotationDay || 1) >= 7
+                                      ? "bg-amber-50 border-amber-200 text-amber-800"
+                                      : "bg-sky-50 border-sky-200 text-sky-900"
+                                  )}>
+                                    Day {shift.rotationDay || 1} of {shift.rotationCycleDays || 7}: Rotation Due Day 7
+                                  </span>
+                                  <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-slate-200 text-slate-700">
+                                    {shift.subsistenceOption === "FEEDING_ALLOWANCE"
+                                      ? "₦2,500/day Feeding"
+                                      : "3 Household Meals"}
+                                  </span>
+                                </>
+                              )}
+                            </div>
                          </div>
                       </div>
 

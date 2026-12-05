@@ -31,7 +31,6 @@ import {
   ShieldCheck,
   Trash2,
   CheckCircle,
-  Radio,
   X,
   UserCheck,
   UserPlus,
@@ -39,14 +38,20 @@ import {
   BookOpen,
   CreditCard,
   Calculator,
+  Calendar,
+  Eye,
+  Siren,
+  ArrowRight,
 } from "lucide-react";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
+import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
 import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
+import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
 import { ApplicantManager } from "../admin/ApplicantManager";
 import FinancialManager from "../admin/FinancialManager";
+import SchedulingManager from "../admin/SchedulingManager";
 import { logAudit } from "../../lib/audit";
-import EmergencyBroadcastModal from "../../components/care/EmergencyBroadcastModal";
 import OnboardingModal from "../../components/care/OnboardingModal";
 import CareLogsFeed from "../../components/care/CareLogsFeed";
 import AcademyModule from "../../components/care/AcademyModule";
@@ -94,17 +99,18 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
   }, [user]);
 
   const menuItems = [
-    { path: "/superadmin", label: "Overview", icon: LayoutDashboard },
-    { path: "/superadmin/enrollments", label: "Clients & Careers Review", icon: UserPlus },
-    { path: "/superadmin/calculator", label: "Bill Calculator", icon: Calculator },
-    { path: "/superadmin/care-log", label: "Care Log", icon: Activity },
-    { path: "/superadmin/finances", label: "Finance & Invoicing", icon: CreditCard },
-    { path: "/superadmin/academy", label: "Academy", icon: GraduationCap },
-    { path: "/superadmin/security", label: "Security Desk", icon: ShieldCheck },
-    { path: "/superadmin/staff", label: "Profile & Credentials", icon: UserCheck },
-    { path: "/superadmin/cms", label: "VACS CMS", icon: BookOpen },
-    { path: "/superadmin/access", label: "Access Control", icon: Lock },
-    { path: "/superadmin/audit", label: "Audit Logs", icon: FileText },
+    { path: "/admin/superadmin", label: "Overview", icon: LayoutDashboard },
+    { path: "/admin/superadmin/enrollments", label: "Clients & Careers Review", icon: UserPlus },
+    { path: "/admin/superadmin/scheduling", label: "Scheduling", icon: Calendar },
+    { path: "/admin/superadmin/calculator", label: "Bill Calculator", icon: Calculator },
+    { path: "/admin/superadmin/care-log", label: "Care Log", icon: Activity },
+    { path: "/admin/superadmin/finances", label: "Finance & Invoicing", icon: CreditCard },
+    { path: "/admin/superadmin/academy", label: "Academy", icon: GraduationCap },
+    { path: "/admin/superadmin/security", label: "Security Desk", icon: ShieldCheck },
+    { path: "/admin/superadmin/staff", label: "Profile & Credentials", icon: UserCheck },
+    { path: "/admin/superadmin/cms", label: "VACS CMS", icon: BookOpen },
+    { path: "/admin/superadmin/access", label: "Access Control", icon: Lock },
+    { path: "/admin/superadmin/audit", label: "Audit Logs", icon: FileText },
   ];
 
   return (
@@ -114,7 +120,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
           <ShieldAlert size={16} className="shrink-0" />
           <span>Working in Preview Mode: Sign in with Super Admin credentials to save changes.</span>
           <Link
-            to="/superadmin"
+            to="/login/superadmin"
             className="bg-[#212E61] text-white px-3.5 py-1.5 rounded-lg font-semibold text-xs hover:bg-[#1A2550] transition-colors"
           >
             Sign In Now
@@ -125,6 +131,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       <Routes>
         <Route index element={<SuperAdminOverview user={user} />} />
         <Route path="enrollments" element={<ApplicantManager user={user} isSuper={true} viewerRole="SUPERADMIN" />} />
+        <Route path="scheduling" element={<SchedulingManager />} />
         <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
         <Route path="finances" element={<FinancialManager isSuper={true} adminEmail={user?.email || ""} branchId="global" />} />
@@ -135,7 +142,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
             <SecurityDeskModule
               user={user}
               roleMode="SUPERADMIN"
-              onInspectKyc={(cgId) => navigate(`/superadmin/staff?id=${cgId}`)}
+              onInspectKyc={(cgId) => navigate(`/admin/superadmin/staff?id=${cgId}`)}
             />
           }
         />
@@ -145,7 +152,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="access" element={<AccessControlManager user={user} />} />
         <Route path="audit" element={<SuperAdminAuditLogsViewer />} />
         <Route path="downloads" element={<AppDownloadCenter role="admin" />} />
-        <Route path="*" element={<Navigate to="/superadmin" replace />} />
+        <Route path="*" element={<Navigate to="/admin/superadmin" replace />} />
       </Routes>
     </DashboardLayout>
   );
@@ -163,7 +170,7 @@ function SuperAdminCareLogPage({ user }: { user: any }) {
             Agency-wide Wellness Readings, Daily Care Activities, and RN sign-off stream.
           </p>
         </div>
-        <Link to="/superadmin/cms" className="shrink-0">
+        <Link to="/admin/superadmin/cms" className="shrink-0">
           <Button className="h-11 px-4 rounded-xl text-xs font-semibold">
             Manage Routine Templates
           </Button>
@@ -186,7 +193,17 @@ function SuperAdminStaffKycPage({ user }: { user: any }) {
 }
 
 function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
-  const [cmsSection, setCmsSection] = useState<"academy" | "website">("academy");
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab") || "";
+  const websiteTabs = new Set(["branding", "landing", "about", "services", "faq", "plans", "rate_card", "contact"]);
+  const initialSection: "academy" | "website" = websiteTabs.has(requestedTab) ? "website" : "academy";
+  const [cmsSection, setCmsSection] = useState<"academy" | "website">(initialSection);
+
+  useEffect(() => {
+    if (websiteTabs.has(requestedTab)) {
+      setCmsSection("website");
+    }
+  }, [requestedTab]);
 
   return (
     <div className="space-y-6">
@@ -220,30 +237,82 @@ function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
       {cmsSection === "academy" ? (
         <CmsManagerModule user={user} />
       ) : (
-        <SuperAdminCMSManager user={user} />
+        <SuperAdminCMSManager user={user} initialTab={websiteTabs.has(requestedTab) ? requestedTab : "about"} />
       )}
     </div>
   );
 }
+
+const AUDIT_SWITCHER_PERSONAS = [
+  {
+    id: "caregiver_a",
+    name: "Amaka Okafor",
+    roleLabel: "Caregiver A (SCA I)",
+    roleMatch: "CAREGIVER",
+    emailHint: "amaka",
+    portalRoute: "/portal/caregiver",
+    scopeNote: "Tier 4 / Tier 5 Active Crisis Surge & 24-Hr Live-In shifts, per-client Care Log isolation.",
+  },
+  {
+    id: "caregiver_b",
+    name: "Chinedu Eze",
+    roleLabel: "Caregiver B (HCA II)",
+    roleMatch: "CAREGIVER",
+    emailHint: "chinedu",
+    portalRoute: "/portal/caregiver",
+    scopeNote: "Tier 2 Assisted Daily Living shifts, Morning / Daytime WAT windows, 8 daily activities.",
+  },
+  {
+    id: "rn_supervisor",
+    name: "RN Chidinma Eze",
+    roleLabel: "RN Supervisor",
+    roleMatch: "RN",
+    emailHint: "rn",
+    portalRoute: "/admin/rm",
+    scopeNote: "Wellness Readings escalation review, Bill Calculator, Incoming Emergency Notifications triage.",
+  },
+  {
+    id: "coordinator",
+    name: "Nkechi Nwankwo",
+    roleLabel: "Branch Coordinator",
+    roleMatch: "ADMIN",
+    emailHint: "coordinator",
+    portalRoute: "/admin/coordinator",
+    scopeNote: "Owerri hub dispatch scheduling, KYC clearances, emergency incident acknowledgement.",
+  },
+  {
+    id: "client_sponsor",
+    name: "Chief Olumide Adeyemi",
+    roleLabel: "Client / Family Sponsor",
+    roleMatch: "CLIENT",
+    emailHint: "client",
+    portalRoute: "/portal/client",
+    scopeNote: "Loved-one care feed, daily wellness status, Security Desk emergency trigger, billing.",
+  },
+];
 
 /* ==========================================================================
    MODULE: SUPER ADMIN OVERVIEW (ANALYTICS)
    ========================================================================== */
 function SuperAdminOverview({ user }: { user: any }) {
   const navigate = useNavigate();
+  const { clientEnrollments: sharedEnrollments, pendingAssessmentsCount } = useVacsData();
   const [caregivers, setCaregivers] = useState<any[]>([]);
+  const [allDirectoryUsers, setAllDirectoryUsers] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
   const [allClientEnrollments, setAllClientEnrollments] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
   const [careLogs, setCareLogs] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [securityIncidents, setSecurityIncidents] = useState<any[]>([]);
   const [assessments, setAssessments] = useState<any[]>([]);
   const [pendingApplications, setPendingApplications] = useState<any[]>([]);
   const [pendingClientEnrollments, setPendingClientEnrollments] = useState<any[]>([]);
   const [coursesCount, setCoursesCount] = useState<number>(DEFAULT_ACADEMY_COURSES.length);
   const [loading, setLoading] = useState(true);
-  const [showEmergencyModal, setShowEmergencyModal] = useState(false);
-  const [broadcastFeedback, setBroadcastFeedback] = useState<string | null>(null);
+  const [selectedAuditPersonaId, setSelectedAuditPersonaId] = useState<string>("caregiver_a");
+  const [auditSwitchFeedback, setAuditSwitchFeedback] = useState<string | null>(null);
+  const [switchingSession, setSwitchingSession] = useState(false);
 
   useEffect(() => {
     let fsApps: any[] = [];
@@ -321,6 +390,7 @@ function SuperAdminOverview({ user }: { user: any }) {
       collection(db, "users"),
       (snap) => {
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setAllDirectoryUsers(list);
         setCaregivers(list.filter((u: any) => u.role === "CAREGIVER"));
         setLoading(false);
       },
@@ -339,6 +409,11 @@ function SuperAdminOverview({ user }: { user: any }) {
     const unsubNotifs = onSnapshot(
       collection(db, "notifications"),
       (snap) => setNotifications(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      () => {}
+    );
+    const unsubIncidents = onSnapshot(
+      collection(db, "security_incidents"),
+      (snap) => setSecurityIncidents(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
       () => {}
     );
     const unsubAssessments = onSnapshot(
@@ -362,6 +437,7 @@ function SuperAdminOverview({ user }: { user: any }) {
       unsubShifts();
       unsubLogs();
       unsubNotifs();
+      unsubIncidents();
       unsubAssessments();
       unsubExams();
     };
@@ -394,25 +470,34 @@ function SuperAdminOverview({ user }: { user: any }) {
     return Math.max(activeAlerts, unreviewedLogs);
   }, [notifications, careLogs]);
 
-  const academyCompletionRate = useMemo(() => {
-    if (caregivers.length === 0 || coursesCount === 0) return 0;
-    const passed = assessments.filter((a) => a.passed !== false).length;
-    return Math.min(100, Math.round((passed / (caregivers.length * coursesCount)) * 100));
-  }, [caregivers.length, assessments, coursesCount]);
+  const incomingEmergencyList = useMemo(() => {
+    return securityIncidents
+      .filter(
+        (s) =>
+          (s.isEmergencyNotification === true || s.category === "Emergency Notification") &&
+          (s.emergencyStatus || s.status || "NEW") !== "RESOLVED"
+      )
+      .sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
+  }, [securityIncidents]);
+
+  const effectivePendingEnrollments = useMemo(() => {
+    const byId = new Map<string, any>();
+    for (const c of sharedEnrollments) if (c?.id) byId.set(c.id, c);
+    for (const c of pendingClientEnrollments) if (c?.id) byId.set(c.id, { ...(byId.get(c.id) || {}), ...c });
+    return Array.from(byId.values()).filter((c) => isUnreadPendingStatus(c.status));
+  }, [sharedEnrollments, pendingClientEnrollments]);
 
   const totalClientsCount = useMemo(() => {
-    const approvedEnrollments = allClientEnrollments.filter((c) => c.status === "APPROVED").length;
-    return Math.max(clients.length, approvedEnrollments) + pendingClientEnrollments.length;
-  }, [clients.length, allClientEnrollments, pendingClientEnrollments.length]);
+    const dirClients = allDirectoryUsers.filter((u) => u.role === "CLIENT").length;
+    return Math.max(clients.length, dirClients) + Math.max(pendingAssessmentsCount, effectivePendingEnrollments.length);
+  }, [allDirectoryUsers, clients.length, pendingAssessmentsCount, effectivePendingEnrollments.length]);
 
   const carePlanBreakdown = useMemo(() => {
-    const activeClients = clients.filter((c) => (c.status || "ACTIVE") === "ACTIVE").length;
-    const approvedEnrollments = allClientEnrollments.filter((c) => c.status === "APPROVED").length;
-    const active = Math.max(activeClients, approvedEnrollments);
-    const pending = pendingClientEnrollments.length;
+    const active = clients.filter((c) => (c.status || "ACTIVE") === "ACTIVE").length;
+    const pending = Math.max(pendingAssessmentsCount, effectivePendingEnrollments.length);
     const completed = shifts.filter((s) => s.status === "COMPLETED").length;
     return { active, pending, completed };
-  }, [clients, allClientEnrollments, pendingClientEnrollments.length, shifts]);
+  }, [clients, pendingAssessmentsCount, effectivePendingEnrollments.length, shifts]);
 
   const upcomingShiftsList = useMemo(() => {
     return shifts
@@ -426,22 +511,89 @@ function SuperAdminOverview({ user }: { user: any }) {
   }, [shifts]);
 
   const recentActivityList = useMemo(() => {
-    const items = notifications
-      .slice(0, 4)
-      .map((n, idx) => ({
-        id: n.id || `n-${idx}`,
-        text: n.title || n.message || n.text || "System care update",
-        time: n.createdAt ? formatWatDateTime(n.createdAt) : "Recent",
-        tone: (idx % 3 === 0 ? "teal" : idx % 3 === 1 ? "navy" : "gold") as "teal" | "navy" | "gold",
-      }));
-    if (items.length > 0) return items;
-    return careLogs.slice(0, 4).map((l, idx) => ({
-      id: l.id || `log-${idx}`,
-      text: `${l.caregiverName || "Caregiver"} logged care for ${l.clientName || "client"}`,
-      time: l.timestamp ? formatWatDateTime(l.timestamp) : "Recent",
+    const sorted = [...notifications].sort(
+      (a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || "")
+    );
+    return sorted.slice(0, 4).map((n, idx) => ({
+      id: n.id || `act-${idx}`,
+      text: n.title || n.message || n.text || "Care branch update logged",
+      time: n.createdAt ? formatWatDateTime(n.createdAt) : "Recent",
       tone: (idx % 3 === 0 ? "teal" : idx % 3 === 1 ? "navy" : "gold") as "teal" | "navy" | "gold",
     }));
-  }, [notifications, careLogs]);
+  }, [notifications]);
+
+  const academyCompletionRate = useMemo(() => {
+    if (assessments.length === 0) return coursesCount > 0 ? 100 : 0;
+    const passed = assessments.filter((a) => a.status === "PASSED" || Number(a.score || 0) >= 66).length;
+    return Math.round((passed / assessments.length) * 100);
+  }, [assessments, coursesCount]);
+
+  const activeAuditPersona =
+    AUDIT_SWITCHER_PERSONAS.find((p) => p.id === selectedAuditPersonaId) ||
+    AUDIT_SWITCHER_PERSONAS[0];
+
+  const matchedDirectoryUser = useMemo(() => {
+    return allDirectoryUsers.find((u) => {
+      const r = String(u.role || "").toUpperCase();
+      if (activeAuditPersona.roleMatch === "ADMIN" && u.isSuper) return false;
+      if (r !== activeAuditPersona.roleMatch) return false;
+      const haystack = `${u.fullName || u.full_name || ""} ${u.email || ""}`.toLowerCase();
+      return haystack.includes(activeAuditPersona.emailHint);
+    }) || allDirectoryUsers.find((u) => String(u.role || "").toUpperCase() === activeAuditPersona.roleMatch && !u.isSuper);
+  }, [allDirectoryUsers, activeAuditPersona]);
+
+  const handleLivePersonaSwitch = async () => {
+    setAuditSwitchFeedback(null);
+    if (!matchedDirectoryUser?.id) {
+      setAuditSwitchFeedback(
+        `No live Firestore account matched ${activeAuditPersona.roleLabel}. Showing Safe Audit Preview details below, or select a specific account under Access Control.`
+      );
+      return;
+    }
+    try {
+      setSwitchingSession(true);
+      const idToken = await auth.currentUser?.getIdToken();
+      if (!idToken) {
+        throw new Error("Sign in with live Super Admin credentials to launch a full session switch.");
+      }
+      const response = await fetch("/api/impersonate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ targetUid: matchedDirectoryUser.id }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.error) {
+        throw new Error(result.error || "Custom token impersonation requires IAM signBlob permission.");
+      }
+      localStorage.setItem("vacs_original_admin_uid", auth.currentUser?.uid || "");
+      localStorage.setItem(
+        "vacs_original_admin_email",
+        auth.currentUser?.email || "princewill.iwuoha@gmail.com"
+      );
+      localStorage.setItem(
+        "vacs_original_admin_name",
+        user?.fullName || user?.full_name || "Super Admin"
+      );
+      await logAudit(
+        user?.email || "superadmin",
+        "SUPER_ADMIN_IMPERSONATION_START",
+        `Super Admin switched session to audit ${matchedDirectoryUser.email || matchedDirectoryUser.id} (${activeAuditPersona.roleLabel})`,
+        matchedDirectoryUser.branchId || "owerri"
+      );
+      const { signInWithCustomToken } = await import("firebase/auth");
+      await signInWithCustomToken(auth, result.token);
+      window.location.href = activeAuditPersona.portalRoute;
+    } catch (err: any) {
+      setAuditSwitchFeedback(
+        `Safe Audit Preview active: ${err?.message || "Live session swap unavailable in this project environment."}`
+      );
+    } finally {
+      setSwitchingSession(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -453,14 +605,39 @@ function SuperAdminOverview({ user }: { user: any }) {
 
   return (
     <div className="space-y-6 font-sans">
+      {incomingEmergencyList.length > 0 && (
+        <div className="rounded-2xl bg-[#FEF2F2] border-2 border-[#EF4444] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#991B1B] text-white flex items-center justify-center shrink-0">
+              <Siren size={20} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#991B1B]">
+                Incoming Emergency Notifications ({incomingEmergencyList.length} Active)
+              </p>
+              <p className="text-xs font-medium text-[#7F1D1D] mt-0.5 break-words">
+                Latest from {incomingEmergencyList[0].reporterName || "Client / Caregiver"} ({incomingEmergencyList[0].watTimestamp || "WAT"}): {incomingEmergencyList[0].description}
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/admin/superadmin/security"
+            className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-[#991B1B] text-white text-xs font-semibold hover:bg-[#7F1D1D] shrink-0"
+          >
+            Manage Emergency Queue
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      )}
+
       <VacsDashboardOverview
         title="Dashboard Overview"
         subtitle="Visiting Angels Caregivers Solutions · Agency-Wide Control"
         clientsCount={totalClientsCount}
         caregiversCount={caregivers.length}
         activeCarePlansCount={carePlanBreakdown.active}
-        upcomingBookingsCount={upcomingShiftsList.length + pendingClientEnrollments.length}
-        clientSubtext={`${pendingClientEnrollments.length} awaiting review`}
+        upcomingBookingsCount={upcomingShiftsList.length + effectivePendingEnrollments.length}
+        clientSubtext={`${effectivePendingEnrollments.length} awaiting review`}
         caregiverSubtext={`${caregivers.filter((c) => c.verificationStatus === "VERIFIED").length} verified`}
         plansSubtext={`${activeVisitsNow} visits active now`}
         bookingsSubtext="Scheduled & pending"
@@ -469,25 +646,28 @@ function SuperAdminOverview({ user }: { user: any }) {
         upcomingAppointments={
           upcomingShiftsList.length > 0
             ? upcomingShiftsList
-            : pendingClientEnrollments.slice(0, 3).map((e) => ({
+            : effectivePendingEnrollments.slice(0, 3).map((e) => ({
                 id: e.id,
-                timeLabel: e.preferredSchedule || "Assessment Pending",
+                timeLabel: e.submittedAtWAT || e.preferredSchedule || "Assessment Pending",
                 detail: e.clientName || "New Client",
               }))
         }
         paths={{
-          clients: "/superadmin/enrollments",
-          caregivers: "/superadmin/staff",
-          plans: "/superadmin/calculator",
-          bookings: "/admin/scheduling",
-          activities: "/superadmin/care-log",
-          planDetails: "/superadmin/calculator",
+          clients: "/admin/superadmin/enrollments",
+          caregivers: "/admin/superadmin/staff",
+          plans: "/admin/superadmin/calculator",
+          bookings: "/admin/superadmin/scheduling",
+          activities: "/admin/superadmin/care-log",
+          planDetails: "/admin/superadmin/calculator",
           addNewClient: "/enroll",
-          scheduleCare: "/admin/scheduling",
-          manageContent: "/superadmin/cms",
+          scheduleCare: "/admin/superadmin/scheduling",
+          manageContent: "/admin/superadmin/cms",
           manageContentLabel: "Manage Content",
         }}
       />
+
+      {/* Live Client Assessments & Enrollments Review Queue */}
+      <ClientAssessmentsQueue roleMode="SUPERADMIN" user={user} />
 
       {/* Secondary Live Operational Health Bar */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
@@ -497,7 +677,7 @@ function SuperAdminOverview({ user }: { user: any }) {
           description="Live caregiver visits in progress"
           iconBg="bg-[#212E61]/10 text-[#212E61]"
           icon={<Activity size={20} />}
-          onClick={() => navigate("/superadmin/care-log")}
+          onClick={() => navigate("/admin/superadmin/care-log")}
         />
         <OverviewCard
           title="Pending KYC / Guarantors"
@@ -505,7 +685,7 @@ function SuperAdminOverview({ user }: { user: any }) {
           description="Caregivers awaiting full clearance"
           iconBg="bg-[#FEF3C7] text-[#92400E]"
           icon={<UserCheck size={20} />}
-          onClick={() => navigate("/superadmin/staff")}
+          onClick={() => navigate("/admin/superadmin/staff")}
         />
         <OverviewCard
           title="Flagged Wellness Readings"
@@ -513,88 +693,176 @@ function SuperAdminOverview({ user }: { user: any }) {
           description="Out-of-range checks & alerts"
           iconBg="bg-[#FEE2E2] text-[#991B1B]"
           icon={<Heart size={20} />}
-          onClick={() => navigate("/superadmin/care-log")}
+          onClick={() => navigate("/admin/superadmin/care-log")}
         />
         <OverviewCard
-          title="Academy Completion Rate"
-          value={`${academyCompletionRate}%`}
-          description={`Across ${caregivers.length} active caregivers`}
-          iconBg="bg-[#D1FAE5] text-[#065F46]"
-          icon={<GraduationCap size={20} />}
-          onClick={() => navigate("/superadmin/academy")}
+          title="Incoming Emergencies"
+          value={incomingEmergencyList.length}
+          description="Client & caregiver escalations"
+          iconBg="bg-[#FEE2E2] text-[#991B1B]"
+          icon={<Siren size={20} />}
+          onClick={() => navigate("/admin/superadmin/security")}
         />
       </div>
 
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5">
-        <div className="flex flex-wrap items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-[#FEE2E2] border border-[#FECACA] flex items-center justify-center text-[#991B1B] shrink-0">
-            <Radio size={20} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-lg font-bold text-[#263044]">
-                Super Admin Command &amp; Emergency Alert Dispatch
-              </h3>
-              <span className="px-2.5 py-0.5 rounded-md bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA] text-xs font-semibold">
-                Super Admin Only
-              </span>
+      {/* Super Admin Governance & Emergency Alert Management (Read/Triage Only, No Broadcast Trigger) */}
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3.5">
+          <div className="flex flex-wrap items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-[#0F4C5C]/10 border border-[#0F4C5C]/20 flex items-center justify-center text-[#0F4C5C] shrink-0">
+              <ShieldCheck size={20} />
             </div>
-            <p className="text-xs text-[#667085] font-medium mt-0.5">
-              Full Agency Governance, KYC Vault Oversight &amp; Urgent Staff Alerts
-            </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-lg font-bold text-[#1E293B]">
+                  Super Admin Governance &amp; Emergency Alert Management
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-md bg-[#EEF6F6] text-[#0F4C5C] border border-[#A3C7CF] text-xs font-semibold">
+                  Super Admin Only
+                </span>
+              </div>
+              <p className="text-xs text-[#475569] font-medium mt-0.5">
+                Rate card &amp; margins control, bill estimates, KYC oversight, and incoming emergency response
+              </p>
+            </div>
           </div>
+          <span className="px-3 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] tabular-nums">
+            Academy Pass Rate: {academyCompletionRate}%
+          </span>
         </div>
-        <p className="text-sm text-[#667085] leading-relaxed max-w-3xl">
-          Manage staff role clearances, inspect Nigerian caregiver KYC &amp; Guarantor records, publish VACS Academy courses and Care Routines via CMS, or issue urgent agency-wide emergency broadcasts.
+        <p className="text-sm text-[#475569] leading-relaxed max-w-3xl">
+          Review incoming emergency notifications sent from Client and Caregiver Security Desks, update Nigeria Tier 1 to 5 rates and margins, audit caregiver clearances, or open the Care Plan Bill Calculator.
         </p>
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-          <div className="flex flex-wrap gap-2.5">
-            <Link
-              to="/superadmin/calculator"
-              className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550] transition-colors"
-            >
-              <Calculator size={15} />
-              Care Plan Bill Calculator
-            </Link>
-            <Link
-              to="/superadmin/staff"
-              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold hover:bg-slate-100 transition-colors"
-            >
-              Staff KYC Vault
-            </Link>
-            <Link
-              to="/superadmin/cms"
-              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold hover:bg-slate-100 transition-colors"
-            >
-              VACS CMS Manager
-            </Link>
-            <Link
-              to="/superadmin/security"
-              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold hover:bg-slate-100 transition-colors"
-            >
-              Security Desk
-            </Link>
-            <Link
-              to="/admin"
-              className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#263044] text-xs font-semibold hover:bg-slate-100 transition-colors"
-            >
-              Operations Dispatch
-            </Link>
-          </div>
-          <Button
-            type="button"
-            variant="danger"
-            onClick={() => setShowEmergencyModal(true)}
-            className="rounded-xl h-11 px-5 text-xs font-semibold gap-2 shrink-0"
+        <div className="flex flex-wrap gap-2.5 pt-1">
+          <Link
+            to="/admin/superadmin/calculator"
+            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550] transition-colors"
           >
-            <Radio size={16} />
-            Trigger Emergency Broadcast
-          </Button>
+            <Calculator size={15} />
+            Care Plan Bill Calculator
+          </Link>
+          <Link
+            to="/admin/superadmin/cms?tab=rate_card"
+            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold hover:bg-[#0B3945] transition-colors"
+          >
+            Rate Card &amp; Margin Settings
+          </Link>
+          <Link
+            to="/admin/superadmin/security"
+            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold hover:bg-[#FEE2E2] transition-colors"
+          >
+            <Siren size={14} />
+            Emergency Alert Queue ({incomingEmergencyList.length})
+          </Link>
+          <Link
+            to="/admin/superadmin/staff"
+            className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+          >
+            Staff KYC Vault
+          </Link>
+          <Link
+            to="/admin/superadmin/cms"
+            className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+          >
+            VACS CMS Manager
+          </Link>
+          <Link
+            to="/admin/superadmin/scheduling"
+            className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+          >
+            Shift Scheduling
+          </Link>
+        </div>
+      </div>
+
+      {/* Super Admin Exclusive Multi-Role Audit Switcher */}
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center shrink-0">
+              <Eye size={19} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base sm:text-lg font-bold text-[#1E293B]">
+                  Multi-Role Audit Switcher
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold">
+                  Super Admin Exclusive
+                </span>
+              </div>
+              <p className="text-xs text-[#475569] mt-0.5">
+                Inspect Caregiver A, Caregiver B, RN Supervisor, Branch Coordinator, and Client views without affecting active shifts.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/admin/superadmin/access"
+            className="text-xs font-semibold text-[#0F4C5C] hover:underline shrink-0"
+          >
+            Open Full Directory Switcher
+          </Link>
         </div>
 
-        {broadcastFeedback && (
-          <div className="p-4 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-sm font-semibold">
-            {broadcastFeedback}
+        <div className="flex flex-wrap gap-2">
+          {AUDIT_SWITCHER_PERSONAS.map((persona) => {
+            const active = persona.id === activeAuditPersona.id;
+            return (
+              <button
+                key={persona.id}
+                type="button"
+                onClick={() => {
+                  setSelectedAuditPersonaId(persona.id);
+                  setAuditSwitchFeedback(null);
+                }}
+                className={cn(
+                  "px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer min-h-[40px]",
+                  active
+                    ? "bg-[#212E61] text-white border-[#212E61]"
+                    : "bg-[#F8FAFC] text-[#1E293B] border-[#E2E8F0] hover:border-[#0F4C5C]"
+                )}
+              >
+                {persona.roleLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-bold text-[#1E293B]">
+                {matchedDirectoryUser?.fullName || matchedDirectoryUser?.full_name || activeAuditPersona.name}
+              </p>
+              <span className="px-2 py-0.5 rounded-md bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0F4C5C]">
+                Route: {activeAuditPersona.portalRoute}
+              </span>
+              {matchedDirectoryUser?.email && (
+                <span className="text-xs text-[#475569] truncate">
+                  {matchedDirectoryUser.email}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#475569] leading-relaxed">
+              {activeAuditPersona.scopeNote}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleLivePersonaSwitch}
+              disabled={switchingSession}
+              className="h-10 px-4 rounded-xl text-xs font-semibold border-[#FDE68A] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]"
+            >
+              {switchingSession ? "Switching..." : `Switch Session to ${activeAuditPersona.roleLabel}`}
+            </Button>
+          </div>
+        </div>
+
+        {auditSwitchFeedback && (
+          <div className="p-3 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold">
+            {auditSwitchFeedback}
           </div>
         )}
       </div>
@@ -622,7 +890,7 @@ function SuperAdminOverview({ user }: { user: any }) {
               </p>
             </div>
           </div>
-          <Link to="/superadmin/enrollments" className="shrink-0">
+          <Link to="/admin/superadmin/enrollments" className="shrink-0">
             <Button className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold">
               Open Enrollment Queue
             </Button>
@@ -643,7 +911,7 @@ function SuperAdminOverview({ user }: { user: any }) {
                   </p>
                 </div>
                 <Link
-                  to="/superadmin/enrollments"
+                  to="/admin/superadmin/enrollments"
                   className="px-3 py-1.5 rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:border-[#212E61] shrink-0"
                 >
                   Review
@@ -663,16 +931,6 @@ function SuperAdminOverview({ user }: { user: any }) {
 
       {/* Live Wellness & Shift Logs Oversight Feed */}
       <CareLogsFeed reviewerUser={user} viewerRole="SUPERADMIN" maxItems={12} />
-
-      <EmergencyBroadcastModal
-        isOpen={showEmergencyModal}
-        onClose={() => setShowEmergencyModal(false)}
-        user={user}
-        onSent={(msg) => {
-          setBroadcastFeedback(msg);
-          setTimeout(() => setBroadcastFeedback(null), 6000);
-        }}
-      />
     </div>
   );
 }
@@ -964,7 +1222,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
                     <option value="SUPER_ADMIN">Super Admin</option>
                     <option value="ADMIN">Branch Coordinator (Admin)</option>
                     <option value="RN">RN Supervisor</option>
-                    <option value="CAREGIVER">Caregiver (SCA / HCA)</option>
+                    <option value="CAREGIVER">Caregiver (PCA / HCA / SCA)</option>
                     <option value="CLIENT">Client / Family Sponsor</option>
                     <option value="PATIENT">Client / Family Member</option>
                   </select>
@@ -1106,7 +1364,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
 
                         const { signInWithCustomToken } = await import("firebase/auth");
                         await signInWithCustomToken(auth, result.token);
-                        window.location.href = "/";
+                        window.location.href = "/admin";
                       } catch (err: any) {
                         setSuccessMessage("Impersonation unavailable: " + err.message);
                       } finally {
@@ -1144,12 +1402,16 @@ function AccessControlManager({ user: superAdminUser }: any) {
 /* ==========================================================================
    MODULE: DYNAMIC CMS WORKSTATION (THE 5 MODULES)
    ========================================================================== */
-function SuperAdminCMSManager({ user }: any) {
-  const [activeTab, setActiveTab] = useState("about");
+function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [cmsData, setCmsData] = useState<any>({});
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [cmsFeedback, setCmsFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
 
   const [brandingForm, setBrandingForm] = useState({
     name: VACS_CANONICAL_BRANDING.name,
@@ -1271,7 +1533,7 @@ function SuperAdminCMSManager({ user }: any) {
   useEffect(() => {
     if (activeTab === "services") {
       setCurrentList(cmsData.services?.list || [
-        { title: "Senior Companion Care", desc: "Warm companionship, meal prep, and gentle daily support", icon: "Users", features: ["Meal Preparation", "Medication Reminders"] }
+        { title: "Senior Companion Care", desc: "Warm companionship, reheating approved meals, and gentle daily support", icon: "Users", features: ["Approved Meal Tray Service", "Medication Reminders"] }
       ]);
     } else if (activeTab === "faq") {
       setCurrentList(cmsData.faq?.list || [
@@ -1587,7 +1849,7 @@ function SuperAdminCMSManager({ user }: any) {
 
               <div className="p-5 rounded-2xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
                 <h4 className="text-sm font-bold text-[#212E61]">
-                  Caregiver Rank Rate Multipliers (HCA I to SCA II)
+                  Caregiver Rank Rate Multipliers (PCA to SCA II)
                 </h4>
                 <div className="space-y-3">
                   {CAREGIVER_RANKS.map((r) => (

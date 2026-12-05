@@ -1,5 +1,12 @@
-import { useState, useEffect, useMemo, type FormEvent } from "react";
-import { Routes, Route, Link, useNavigate } from "react-router-dom";
+import { useState, useEffect, useMemo, useRef, type FormEvent } from "react";
+import {
+  Routes,
+  Route,
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { motion } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
 import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
@@ -18,6 +25,10 @@ import {
   GraduationCap,
   Users,
   Lock,
+  MoreVertical,
+  Clock,
+  ChevronDown,
+  ArrowRight,
 } from "lucide-react";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
@@ -35,7 +46,7 @@ import {
   resolveDemoCaregiverProfile,
   subscribeDemoCaregiverPersona,
 } from "../../lib/autoUsers";
-import { computeKycCompletion } from "../../lib/vacsTypes";
+import { computeKycCompletion, deriveShiftFromTier } from "../../lib/vacsTypes";
 import { buildOwerriMockShifts } from "../../lib/mockData";
 import { formatWatScheduleRange } from "../../lib/nigeriaTime";
 import {
@@ -51,10 +62,18 @@ import ActivityTracker, {
 import {
   ActiveShiftTimerPanel,
   ShiftHandoverPanel,
+  WatLiveClockBadge,
 } from "../../components/care/ShiftTimerAndHandover";
 import CameraProofModal from "../../components/care/CameraProofModal";
 
 export default function CaregiverDashboard({ user: initialUser, onLogout }: any) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const basePath = location.pathname.startsWith("/portal/caregiver")
+    ? "/portal/caregiver"
+    : "/admin/caregiver";
+
   const [user, setUser] = useState(initialUser);
   const [persona, setPersona] = useState<DemoCaregiverPersonaKey>(() =>
     getActiveDemoCaregiverPersona()
@@ -64,7 +83,15 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
   );
   const [shifts, setShifts] = useState<any[]>([]);
   const [localShiftState, setLocalShiftState] = useState<any | null>(null);
-  const [assignedClient, setAssignedClient] = useState<any>(null);
+  const [assignedClients, setAssignedClients] = useState<any[]>([]);
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(() => {
+    try {
+      const uid = initialUser?.uid || "caregiver";
+      return sessionStorage.getItem(`vacs_active_patient_${uid}`);
+    } catch {
+      return null;
+    }
+  });
   const [trainingProgress, setTrainingProgress] = useState<number>(0);
   const [activityCounts, setActivityCounts] = useState<ActivityCountsMap>(() =>
     createZeroCounts()
@@ -130,7 +157,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
       query(collection(db, "clients"), where("assignedCaregiverId", "==", uid)),
       (snapshot) => {
         if (!snapshot.empty) {
-          setAssignedClient({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() });
+          setAssignedClients(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
         }
       },
       (err) => console.warn("Assigned client read failed:", err.message)
@@ -234,17 +261,70 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
     });
   }, [rawEffectiveShifts, lockSnapshot.locks, effectiveCaregiver.uid]);
 
-  const baseActiveShift =
-    effectiveShifts.find((s) => s.status === "ONGOING") ||
-    effectiveShifts.find((s) => s.status === "HANDOVER_PENDING") ||
-    effectiveShifts.find((s) => s.status === "ASSIGNED" || s.status === "SCHEDULED") ||
-    effectiveShifts[0] ||
-    null;
+  const clientDirectory = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const c of assignedClients) {
+      const cid = c.uid || c.id;
+      if (cid) map.set(cid, { ...c, id: cid });
+    }
+    for (const s of effectiveShifts) {
+      if (s.clientId && !map.has(s.clientId)) {
+        map.set(s.clientId, {
+          id: s.clientId,
+          fullName: s.clientName || "Assigned Client",
+          address: s.location || "Owerri Care Zone",
+          serviceTier: s.serviceTier || "TIER_2",
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [assignedClients, effectiveShifts]);
+
+  const baseActiveShift = useMemo(() => {
+    if (selectedClientId) {
+      const matching = effectiveShifts.find((s) => s.clientId === selectedClientId);
+      if (matching) return matching;
+    }
+    return (
+      effectiveShifts.find((s) => s.status === "ONGOING") ||
+      effectiveShifts.find((s) => s.status === "HANDOVER_PENDING") ||
+      effectiveShifts.find((s) => s.status === "ASSIGNED" || s.status === "SCHEDULED") ||
+      effectiveShifts[0] ||
+      null
+    );
+  }, [effectiveShifts, selectedClientId]);
 
   const activeShift =
     localShiftState && baseActiveShift && localShiftState.id === baseActiveShift.id
       ? { ...baseActiveShift, ...localShiftState }
       : baseActiveShift;
+
+  const activeClientId =
+    selectedClientId || activeShift?.clientId || clientDirectory[0]?.id || null;
+
+  const assignedClient = useMemo(() => {
+    return (
+      clientDirectory.find((c) => c.id === activeClientId) ||
+      clientDirectory[0] ||
+      null
+    );
+  }, [clientDirectory, activeClientId]);
+
+  const activeTierInfo = useMemo(
+    () => deriveShiftFromTier(activeShift?.serviceTier || assignedClient?.serviceTier),
+    [activeShift?.serviceTier, assignedClient?.serviceTier]
+  );
+
+  const jumpToWellnessReadings = () => {
+    const el = document.getElementById("wellness-readings-section");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => {
+        const tempInput = document.getElementById("wellness-temp") as HTMLInputElement | null;
+        tempInput?.focus();
+      }, 320);
+    }
+  };
 
   const handleHandoverLockReleased = (
     _handoverId: string,
@@ -260,13 +340,162 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
     });
   };
 
+  const queryPatientId = searchParams.get("patientId");
+  const patientStorageKey = `vacs_active_patient_${effectiveCaregiver?.uid || "caregiver"}`;
+
+  useEffect(() => {
+    if (!queryPatientId || clientDirectory.length === 0) return;
+    const match = clientDirectory.find((c) => c.id === queryPatientId);
+    if (match && match.id !== selectedClientId) {
+      setSelectedClientId(match.id);
+      setLocalShiftState(null);
+      try {
+        sessionStorage.setItem(patientStorageKey, match.id);
+      } catch {
+        // non-blocking
+      }
+    }
+  }, [queryPatientId, clientDirectory, selectedClientId, patientStorageKey]);
+
+  const handleSelectPatient = (clientId: string, syncUrl = true) => {
+    setSelectedClientId(clientId);
+    setLocalShiftState(null);
+    try {
+      sessionStorage.setItem(patientStorageKey, clientId);
+    } catch {
+      // non-blocking
+    }
+    if (
+      syncUrl &&
+      (location.pathname.endsWith("/care-log") ||
+        location.pathname.endsWith("/security"))
+    ) {
+      setSearchParams({ patientId: clientId }, { replace: true });
+    }
+  };
+
   const menuItems = [
-    { path: "/caregiver", label: "Overview", icon: LayoutDashboard },
-    { path: "/caregiver/care-log", label: "Care Log", icon: Calendar },
-    { path: "/caregiver/academy", label: "Academy", icon: GraduationCap },
-    { path: "/caregiver/security", label: "Security Desk", icon: ShieldCheck },
-    { path: "/caregiver/profile", label: "Profile & KYC", icon: UserCheck },
+    {
+      path: basePath,
+      label: "Overview",
+      mobileLabel: "Overview",
+      icon: LayoutDashboard,
+    },
+    {
+      path: `${basePath}/active-patient`,
+      matchPaths: [
+        `${basePath}/assigned-patients`,
+        `${basePath}/shift-timer`,
+        `${basePath}/care-log`,
+        `${basePath}/security`,
+      ],
+      label: "Active Assigned Patient",
+      mobileLabel: "Patients",
+      icon: Users,
+    },
+    {
+      path: `${basePath}/academy`,
+      label: "Academy",
+      mobileLabel: "Academy",
+      icon: GraduationCap,
+    },
+    {
+      path: `${basePath}/profile`,
+      label: "Profile / Credentials",
+      mobileLabel: "Profile",
+      icon: UserCheck,
+    },
   ];
+
+  const activeClientBanner = (
+    <div className="rounded-2xl bg-[#EEF6F6] border border-[#A3C7CF] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="space-y-1.5 min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-[#0F4C5C] uppercase tracking-wider">
+            Active Patient Care Log:
+          </span>
+          <span className="text-sm sm:text-base font-bold text-[#1E293B]">
+            {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} ·{" "}
+            {activeShift?.tierLabel || activeTierInfo.tierShortLabel}
+          </span>
+          <span className="px-2.5 py-0.5 rounded-md bg-white border border-[#A3C7CF] text-xs font-semibold text-[#0F4C5C]">
+            {activeShift?.derivedShiftType || activeTierInfo.derivedShiftType}
+          </span>
+          <span className="px-2.5 py-0.5 rounded-md bg-[#0F4C5C] text-white text-xs font-semibold">
+            {activeShift?.tierState || activeTierInfo.tierState}
+          </span>
+        </div>
+        {clientDirectory.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-xs font-semibold text-[#475569] mr-1">
+              Switch Patient:
+            </span>
+            {clientDirectory.map((c) => {
+              const isCurr = c.id === activeClientId;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => handleSelectPatient(c.id)}
+                  className={cn(
+                    "px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer",
+                    isCurr
+                      ? "bg-[#212E61] text-white border-[#212E61]"
+                      : "bg-white text-[#1E293B] border-[#E2E8F0] hover:border-[#0F4C5C]"
+                  )}
+                >
+                  {c.fullName}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <Link to={`${basePath}/active-patient`}>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 px-4 rounded-xl bg-white border-[#A3C7CF] text-[#0F4C5C] hover:bg-[#F8FAFC] text-xs font-semibold gap-1.5"
+          >
+            <Users size={15} />
+            Active Assigned Patient
+          </Button>
+        </Link>
+        <Button
+          type="button"
+          onClick={jumpToWellnessReadings}
+          className="h-11 px-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold gap-2"
+        >
+          <Thermometer size={16} />
+          Manual Wellness Readings
+        </Button>
+      </div>
+    </div>
+  );
+
+  const missingPatientsFallback = (
+    <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-8 text-center space-y-4">
+      <div className="w-12 h-12 rounded-xl bg-[#EEF6F6] text-[#0F4C5C] flex items-center justify-center mx-auto">
+        <Users size={24} />
+      </div>
+      <div className="space-y-1 max-w-md mx-auto">
+        <h3 className="text-lg font-bold text-[#263044]">
+          Select an Assigned Patient First
+        </h3>
+        <p className="text-sm text-[#475569]">
+          Open Active Assigned Patient to pick a client and launch their Care Log or Care Security workspace.
+        </p>
+      </div>
+      <Link to={`${basePath}/active-patient`} className="inline-block">
+        <Button type="button" className="min-h-[44px] gap-2">
+          Go to Active Assigned Patient
+          <ArrowRight size={16} />
+        </Button>
+      </Link>
+    </div>
+  );
 
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
@@ -276,11 +505,14 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
           element={
             <CaregiverHome
               user={effectiveCaregiver}
+              basePath={basePath}
               activeShift={activeShift}
               assignedClient={assignedClient}
               shifts={effectiveShifts}
               trainingProgress={trainingProgress}
               activityCounts={activityCounts}
+              activeClientBanner={activeClientBanner}
+              onSelectClientId={(cid: string) => handleSelectPatient(cid, false)}
               onCountsChange={setActivityCounts}
               onLocalShiftUpdate={setLocalShiftState}
               onHandoverLockReleased={handleHandoverLockReleased}
@@ -288,60 +520,211 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
           }
         />
         <Route
+          path="active-patient"
+          element={
+            <ActiveAssignedPatientsView
+              user={effectiveCaregiver}
+              basePath={basePath}
+              clientDirectory={clientDirectory}
+              shifts={effectiveShifts}
+              lockSnapshot={lockSnapshot}
+              activeClientId={activeClientId}
+              onSelectClientId={(cid: string) => handleSelectPatient(cid, false)}
+              onOpenShiftTimer={(cid: string) => {
+                handleSelectPatient(cid, false);
+                navigate(`${basePath}/shift-timer?patientId=${encodeURIComponent(cid)}`);
+              }}
+              onOpenCareLog={(cid: string) => {
+                handleSelectPatient(cid, false);
+                navigate(`${basePath}/care-log?patientId=${encodeURIComponent(cid)}`);
+              }}
+              onOpenCareSecurity={(cid: string) => {
+                handleSelectPatient(cid, false);
+                navigate(`${basePath}/security?patientId=${encodeURIComponent(cid)}`);
+              }}
+            />
+          }
+        />
+        <Route
+          path="assigned-patients"
+          element={
+            <ActiveAssignedPatientsView
+              user={effectiveCaregiver}
+              basePath={basePath}
+              clientDirectory={clientDirectory}
+              shifts={effectiveShifts}
+              lockSnapshot={lockSnapshot}
+              activeClientId={activeClientId}
+              onSelectClientId={(cid: string) => handleSelectPatient(cid, false)}
+              onOpenShiftTimer={(cid: string) => {
+                handleSelectPatient(cid, false);
+                navigate(`${basePath}/shift-timer?patientId=${encodeURIComponent(cid)}`);
+              }}
+              onOpenCareLog={(cid: string) => {
+                handleSelectPatient(cid, false);
+                navigate(`${basePath}/care-log?patientId=${encodeURIComponent(cid)}`);
+              }}
+              onOpenCareSecurity={(cid: string) => {
+                handleSelectPatient(cid, false);
+                navigate(`${basePath}/security?patientId=${encodeURIComponent(cid)}`);
+              }}
+            />
+          }
+        />
+        <Route
+          path="shift-timer"
+          element={
+            clientDirectory.length === 0 ? (
+              missingPatientsFallback
+            ) : (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-2xl font-bold text-[#263044] tracking-tight">
+                      Live Schedule, WAT Shift Timer &amp; Anti-Shortchange Guard
+                    </h2>
+                    <p className="text-sm text-[#475569] mt-0.5">
+                      Patient: {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} · Staff: {effectiveCaregiver.fullName}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Link
+                      to={`${basePath}/care-log${
+                        activeClientId ? `?patientId=${encodeURIComponent(activeClientId)}` : ""
+                      }`}
+                    >
+                      <Button variant="outline" size="sm" className="min-h-[44px] gap-1.5">
+                        <Calendar size={15} />
+                        Care Log
+                      </Button>
+                    </Link>
+                    <Link to={`${basePath}/active-patient`}>
+                      <Button variant="outline" size="sm" className="min-h-[44px]">
+                        All Assigned Patients
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+
+                {clientDirectory.length > 1 && (
+                  <div className="rounded-2xl bg-[#EEF6F6] border border-[#A3C7CF] p-4 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-[#0F4C5C] uppercase tracking-wider mr-1">
+                      Switch Patient:
+                    </span>
+                    {clientDirectory.map((c) => {
+                      const isCurr = c.id === activeClientId;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => handleSelectPatient(c.id, true)}
+                          className={cn(
+                            "px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer",
+                            isCurr
+                              ? "bg-[#212E61] text-white border-[#212E61]"
+                              : "bg-white text-[#1E293B] border-[#E2E8F0] hover:border-[#0F4C5C]"
+                          )}
+                        >
+                          {c.fullName}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <ActiveShiftTimerPanel
+                  user={effectiveCaregiver}
+                  activeShift={activeShift}
+                  assignedClient={assignedClient}
+                  shifts={effectiveShifts.filter((s) => s.clientId === activeClientId)}
+                  hideVisitList={true}
+                  onLocalShiftUpdate={setLocalShiftState}
+                  onSelectClientId={(cid: string) => handleSelectPatient(cid, true)}
+                />
+              </div>
+            )
+          }
+        />
+        <Route
           path="kit-verification"
-          element={<MedicalKitVerification user={effectiveCaregiver} />}
+          element={<MedicalKitVerification user={effectiveCaregiver} basePath={basePath} />}
         />
         <Route
           path="care-log"
           element={
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="text-2xl font-bold text-[#263044] tracking-tight">
-                    Daily Care Activities, Wellness &amp; Shift Handover
-                  </h2>
-                  <p className="text-sm text-[#475569] mt-0.5">
-                    Client: {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} · Staff: {effectiveCaregiver.fullName}
-                  </p>
+            clientDirectory.length === 0 ? (
+              missingPatientsFallback
+            ) : (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-2xl font-bold text-[#263044] tracking-tight">
+                      Daily Care Activities, Wellness &amp; Shift Handover
+                    </h2>
+                    <p className="text-sm text-[#475569] mt-0.5">
+                      Patient: {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} · Staff: {effectiveCaregiver.fullName}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={jumpToWellnessReadings}
+                      className="bg-[#0F4C5C] hover:bg-[#0B3945] text-white gap-1.5 min-h-[44px]"
+                    >
+                      <Thermometer size={15} />
+                      Manual Wellness Readings
+                    </Button>
+                    <Link to={`${basePath}/active-patient`}>
+                      <Button variant="outline" size="sm" className="min-h-[44px]">
+                        All Assigned Patients
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
-                <Link to="/caregiver" className="shrink-0">
-                  <Button variant="outline" size="sm">
-                    Back to Overview
-                  </Button>
-                </Link>
+                {activeClientBanner}
+                <ActivityTracker
+                  user={effectiveCaregiver}
+                  activeShift={activeShift}
+                  assignedClient={assignedClient}
+                  onCountsChange={setActivityCounts}
+                />
+                <WellnessReadingsForm
+                  user={effectiveCaregiver}
+                  activeShift={activeShift}
+                  assignedClient={assignedClient}
+                  activityCounts={activityCounts}
+                />
+                <ShiftHandoverPanel
+                  user={effectiveCaregiver}
+                  activeShift={activeShift}
+                  assignedClient={assignedClient}
+                  activityCounts={activityCounts}
+                  roleMode="CAREGIVER"
+                  onHandoverSubmitted={handleHandoverLockReleased}
+                />
               </div>
-              <ActivityTracker
-                user={effectiveCaregiver}
-                activeShift={activeShift}
-                assignedClient={assignedClient}
-                onCountsChange={setActivityCounts}
-              />
-              <WellnessReadingsForm
-                user={effectiveCaregiver}
-                activeShift={activeShift}
-                assignedClient={assignedClient}
-                activityCounts={activityCounts}
-              />
-              <ShiftHandoverPanel
-                user={effectiveCaregiver}
-                activeShift={activeShift}
-                assignedClient={assignedClient}
-                activityCounts={activityCounts}
-                roleMode="CAREGIVER"
-                onHandoverSubmitted={handleHandoverLockReleased}
-              />
-            </div>
+            )
           }
         />
         <Route path="academy" element={<AcademyModule user={effectiveCaregiver} />} />
         <Route
           path="security"
           element={
-            <SecurityDeskModule
-              user={effectiveCaregiver}
-              roleMode="CAREGIVER"
-              shifts={effectiveShifts}
-            />
+            clientDirectory.length === 0 ? (
+              missingPatientsFallback
+            ) : (
+              <SecurityDeskModule
+                user={effectiveCaregiver}
+                roleMode="CAREGIVER"
+                shifts={effectiveShifts}
+                activeClient={assignedClient}
+                activeShift={activeShift}
+                clientDirectory={clientDirectory}
+                onSwitchClient={(cid: string) => handleSelectPatient(cid, true)}
+                activePatientsPath={`${basePath}/active-patient`}
+              />
+            )
           }
         />
         <Route
@@ -361,13 +744,343 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
   );
 }
 
+function ActiveAssignedPatientsView({
+  user,
+  basePath,
+  clientDirectory,
+  shifts,
+  lockSnapshot,
+  activeClientId,
+  onSelectClientId,
+  onOpenShiftTimer,
+  onOpenCareLog,
+  onOpenCareSecurity,
+}: {
+  user: any;
+  basePath: string;
+  clientDirectory: any[];
+  shifts: any[];
+  lockSnapshot: any;
+  activeClientId: string | null;
+  onSelectClientId: (clientId: string) => void;
+  onOpenShiftTimer: (clientId: string) => void;
+  onOpenCareLog: (clientId: string) => void;
+  onOpenCareSecurity: (clientId: string) => void;
+}) {
+  const [openMenuClientId, setOpenMenuClientId] = useState<string | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(event.target as Node)
+      ) {
+        setOpenMenuClientId(null);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenMenuClientId(null);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  const currentStaffId = user?.isDemoPersona
+    ? user.uid
+    : auth.currentUser?.uid || user?.uid || "caregiver-a-amaka";
+
+  return (
+    <div ref={menuContainerRef} className="space-y-6">
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-xl bg-[#212E61] text-white flex items-center justify-center shrink-0">
+            <Users size={22} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#0F4C5C] uppercase tracking-wider">
+              Patient Assignment &amp; Shift Access
+            </p>
+            <h2 className="text-2xl font-bold text-[#263044] tracking-tight break-words">
+              Active Assigned Patient
+            </h2>
+            <p className="text-sm text-[#475569] mt-0.5">
+              Select a patient card or open More to launch Live Schedule &amp; Timer, Care Log, or Care Security for that patient.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <WatLiveClockBadge compact />
+          <span className="px-3 py-1.5 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-xs font-semibold text-[#0F4C5C] tabular-nums">
+            {clientDirectory.length}{" "}
+            {clientDirectory.length === 1 ? "Patient" : "Patients"}
+          </span>
+        </div>
+      </div>
+
+      {clientDirectory.length === 0 ? (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-[#F7F8FA] text-[#475569] flex items-center justify-center mx-auto">
+            <Users size={24} />
+          </div>
+          <div className="space-y-1 max-w-md mx-auto">
+            <h3 className="text-lg font-bold text-[#263044]">
+              No Active Assigned Patients Yet
+            </h3>
+            <p className="text-sm text-[#475569]">
+              Your Branch Coordinator or RN Supervisor will assign your next client visit here.
+            </p>
+          </div>
+          <Link to={basePath} className="inline-block">
+            <Button type="button" variant="outline" className="min-h-[44px]">
+              Back to Overview
+            </Button>
+          </Link>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {clientDirectory.map((client) => {
+            const clientShifts = shifts.filter((s) => s.clientId === client.id);
+            const clientShift =
+              clientShifts.find((s) => s.status === "ONGOING") ||
+              clientShifts.find((s) => s.status === "HANDOVER_PENDING") ||
+              clientShifts[0] ||
+              null;
+
+            const tierInfo = deriveShiftFromTier(
+              clientShift?.serviceTier || client.serviceTier
+            );
+            const scheduleWindow = formatWatScheduleRange(
+              clientShift?.startTime || tierInfo.startTime,
+              clientShift?.endTime || tierInfo.endTime
+            );
+            const clientLock = lockSnapshot?.locks?.[client.id] || null;
+            const isSelected = client.id === activeClientId;
+            const isMenuOpen = openMenuClientId === client.id;
+
+            const isLockedActive =
+              clientLock &&
+              (clientLock.shiftStatus === "ACTIVE" ||
+                clientLock.shiftStatus === "HANDOVER_PENDING");
+            const isMine =
+              isLockedActive && clientLock.activeStaffId === currentStaffId;
+            const isLockedByOther =
+              isLockedActive && clientLock.activeStaffId !== currentStaffId;
+
+            return (
+              <div
+                key={client.id}
+                className={cn(
+                  "bg-white rounded-2xl border p-5 space-y-4 transition-colors relative min-w-0",
+                  isSelected
+                    ? "border-[#0F4C5C] ring-1 ring-[#0F4C5C]/25 shadow-xs"
+                    : "border-[#E6EAF0]"
+                )}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg font-bold text-[#263044] break-words">
+                        {client.fullName || clientShift?.clientName || "Assigned Patient"}
+                      </h3>
+                      {isSelected && (
+                        <span className="px-2.5 py-0.5 rounded-md bg-[#212E61] text-white text-xs font-semibold">
+                          Selected
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#475569] flex items-start gap-1.5 break-words">
+                      <MapPin size={15} className="text-[#0F4C5C] shrink-0 mt-0.5" />
+                      <span className="min-w-0">
+                        {client.address || clientShift?.location || "Owerri Care Zone"}
+                      </span>
+                    </p>
+                  </div>
+
+                  {/* Per-Patient More Dropdown */}
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      aria-haspopup="menu"
+                      aria-expanded={isMenuOpen}
+                      aria-label={`More actions for ${client.fullName || "patient"}`}
+                      onClick={() =>
+                        setOpenMenuClientId(isMenuOpen ? null : client.id)
+                      }
+                      className={cn(
+                        "inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl border text-xs font-semibold transition-colors cursor-pointer",
+                        isMenuOpen
+                          ? "bg-[#212E61] text-white border-[#212E61]"
+                          : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white hover:border-[#212E61]"
+                      )}
+                    >
+                      <MoreVertical size={16} />
+                      <span>More</span>
+                      <ChevronDown
+                        size={14}
+                        className={cn(
+                          "transition-transform",
+                          isMenuOpen ? "rotate-180" : ""
+                        )}
+                      />
+                    </button>
+
+                    {isMenuOpen && (
+                      <div
+                        role="menu"
+                        className="absolute right-0 mt-2 w-64 bg-white rounded-xl border border-[#E2E8F0] shadow-xl p-1.5 z-30 space-y-1"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenMenuClientId(null);
+                            onOpenShiftTimer(client.id);
+                          }}
+                          className="w-full text-left px-3 py-2.5 min-h-[44px] rounded-lg hover:bg-[#EEF6F6] text-[#1E293B] flex items-start gap-2.5 transition-colors cursor-pointer"
+                        >
+                          <Clock size={16} className="text-[#212E61] shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#1E293B]">
+                              Live Schedule &amp; Timer
+                            </p>
+                            <p className="text-xs text-[#475569]">
+                              WAT shift timer &amp; anti-shortchange guard
+                            </p>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenMenuClientId(null);
+                            onOpenCareLog(client.id);
+                          }}
+                          className="w-full text-left px-3 py-2.5 min-h-[44px] rounded-lg hover:bg-[#EEF6F6] text-[#1E293B] flex items-start gap-2.5 transition-colors cursor-pointer"
+                        >
+                          <Calendar size={16} className="text-[#0F4C5C] shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#1E293B]">Care Log</p>
+                            <p className="text-xs text-[#475569]">
+                              Activities, wellness &amp; handover
+                            </p>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenMenuClientId(null);
+                            onOpenCareSecurity(client.id);
+                          }}
+                          className="w-full text-left px-3 py-2.5 min-h-[44px] rounded-lg hover:bg-[#FEF2F2] text-[#1E293B] flex items-start gap-2.5 transition-colors cursor-pointer"
+                        >
+                          <ShieldCheck size={16} className="text-[#212E61] shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#1E293B]">
+                              Care Security
+                            </p>
+                            <p className="text-xs text-[#475569]">
+                              Safety check-in, lock &amp; alerts
+                            </p>
+                          </div>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Tier & Schedule Info */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <div className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-0.5 min-w-0">
+                    <p className="text-xs font-semibold text-[#667085]">
+                      Service Tier &amp; Mode
+                    </p>
+                    <p className="text-sm font-bold text-[#263044] break-words">
+                      {clientShift?.tierLabel || tierInfo.tierShortLabel}
+                    </p>
+                    <p className="text-xs font-semibold text-[#0F4C5C]">
+                      {clientShift?.derivedShiftType || tierInfo.derivedShiftType}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-0.5 min-w-0">
+                    <p className="text-xs font-semibold text-[#667085]">
+                      Shift Window (WAT)
+                    </p>
+                    <p className="text-sm font-mono font-bold text-[#263044] tabular-nums flex items-center gap-1.5">
+                      <Clock size={14} className="text-[#212E61] shrink-0" />
+                      <span className="truncate">{scheduleWindow}</span>
+                    </p>
+                    <p className="text-xs text-[#475569]">
+                      {clientShift?.date || "Today"} ·{" "}
+                      {clientShift?.tierState || tierInfo.tierState}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Single-Staff Lock Status + Select Patient */}
+                <div className="pt-3 border-t border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2.5">
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border max-w-full",
+                      isMine
+                        ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                        : isLockedByOther
+                        ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                        : clientLock?.shiftStatus === "HANDOVER_PENDING"
+                        ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                        : "bg-[#F7F8FA] text-[#334155] border-[#E2E8F0]"
+                    )}
+                  >
+                    <Lock size={13} className="shrink-0" />
+                    <span className="truncate">
+                      {isMine
+                        ? clientLock.shiftStatus === "HANDOVER_PENDING"
+                          ? "Sign-Out Pending Handover"
+                          : `You Clocked In (${clientLock.clockInTimeWAT})`
+                        : isLockedByOther
+                        ? `Locked: ${clientLock.activeStaffName}`
+                        : "Available to Clock In"}
+                    </span>
+                  </span>
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={isSelected ? "primary" : "outline"}
+                    onClick={() => onSelectClientId(client.id)}
+                    className="min-h-[44px] px-4 rounded-xl text-xs font-semibold shrink-0"
+                  >
+                    {isSelected ? "Active Patient" : "Select Patient"}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CaregiverHome({
   user,
+  basePath = "/portal/caregiver",
   activeShift,
   assignedClient,
   shifts,
   trainingProgress,
   activityCounts,
+  activeClientBanner,
+  onSelectClientId,
   onCountsChange,
   onLocalShiftUpdate,
   onHandoverLockReleased,
@@ -497,10 +1210,13 @@ function CaregiverHome({
               )}
             </div>
             <div className="min-w-0 flex-1 space-y-2">
-              <h2 className="text-xl sm:text-2xl font-bold text-[#263044] tracking-tight break-words">
-                Welcome, {fullName},{" "}
-                <span className="text-[#212E61]">{rankLabel}</span>
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xl sm:text-2xl font-bold text-[#263044] tracking-tight break-words">
+                  Welcome, {fullName},{" "}
+                  <span className="text-[#212E61]">{rankLabel}</span>
+                </h2>
+                <WatLiveClockBadge compact />
+              </div>
               <p className="text-sm font-medium text-[#475569] flex items-start sm:items-center gap-1.5 break-words">
                 <MapPin size={15} className="text-[#212E61] shrink-0 mt-0.5 sm:mt-0" />
                 <span className="min-w-0">Dispatched By: {dispatchedBy}</span>
@@ -535,7 +1251,7 @@ function CaregiverHome({
                   Care Kit: {kitStatus === "VERIFIED" ? "VACS Approved" : "Pending Inspection"}
                   {kitStatus !== "VERIFIED" && (
                     <Link
-                      to="/caregiver/kit-verification"
+                      to={`${basePath}/kit-verification`}
                       className="underline font-bold text-[#92400E]"
                     >
                       Verify
@@ -555,7 +1271,7 @@ function CaregiverHome({
                 </span>
 
                 <Link
-                  to="/caregiver/profile"
+                  to={`${basePath}/profile`}
                   className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F7F8FA] border border-[#E6EAF0] text-[#212E61] hover:bg-slate-100 transition-colors tabular-nums whitespace-nowrap"
                 >
                   KYC &amp; Bank Profile: {kycStats.pct}% Complete →
@@ -761,6 +1477,9 @@ function CaregiverHome({
         </div>
       )}
 
+      {/* Explicit Active Client Care Log Scope & Manual Wellness Readings Trigger */}
+      {activeClientBanner}
+
       {/* Live Schedule, Nigeria WAT Timer & Anti-Shortchange Guard */}
       <ActiveShiftTimerPanel
         user={user}
@@ -768,6 +1487,7 @@ function CaregiverHome({
         assignedClient={assignedClient}
         shifts={shifts}
         onLocalShiftUpdate={onLocalShiftUpdate}
+        onSelectClientId={onSelectClientId}
       />
 
       {/* Daily Activity Tracker (12:00 PM WAT Auto-Reset + Live Camera Proof Only) */}
@@ -893,7 +1613,7 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function MedicalKitVerification({ user }: any) {
+function MedicalKitVerification({ user, basePath = "/portal/caregiver" }: any) {
   const [capturedPhotoUrl, setCapturedPhotoUrl] = useState<string | null>(null);
   const [capturedAtWat, setCapturedAtWat] = useState<string>("");
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -919,7 +1639,7 @@ function MedicalKitVerification({ user }: any) {
       });
       setVerifying(false);
       setDone(true);
-      setTimeout(() => navigate("/caregiver"), 2000);
+      setTimeout(() => navigate(basePath), 2000);
     } catch (error) {
       setVerifying(false);
       handleFirestoreError(error, OperationType.WRITE, `users/${userId}`);
@@ -1018,7 +1738,7 @@ function MedicalKitVerification({ user }: any) {
                 ? "Your Care Kit readiness record has been updated."
                 : "Your live Care Kit check is Pending RN Supervisor or Super Admin approval."}
             </p>
-            <Link to="/caregiver">
+            <Link to={basePath}>
               <Button>Return to Overview</Button>
             </Link>
           </motion.div>

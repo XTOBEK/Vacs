@@ -66,50 +66,55 @@ export default function ActivityTracker({
   onProofCaptured,
 }: ActivityTrackerProps) {
   const uid = auth.currentUser?.uid || user?.uid || "guest";
-  const storageKey = `vacs_activity_counts_v2_${uid}`;
-  const proofsStorageKey = `vacs_activity_proofs_v1_${uid}`;
+  const clientKey =
+    activeShift?.clientId || assignedClient?.uid || assignedClient?.id || "default";
+  const storageKey = `vacs_activity_counts_v2_${uid}_${clientKey}`;
+  const proofsStorageKey = `vacs_activity_proofs_v1_${uid}_${clientKey}`;
 
-  const [counts, setCounts] = useState<ActivityCountsMap>(() => {
+  const loadClientCounts = (key: string): { counts: ActivityCountsMap; lastResetAt: string } => {
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved = localStorage.getItem(key);
       if (saved) {
         const parsed = JSON.parse(saved);
         const lastResetMs = parsed.lastResetAt ? Date.parse(parsed.lastResetAt) : 0;
         if (lastResetMs >= getWatLastNoonBoundaryMs()) {
-          return { ...createZeroCounts(), ...(parsed.counts || {}) };
+          return {
+            counts: { ...createZeroCounts(), ...(parsed.counts || {}) },
+            lastResetAt: parsed.lastResetAt,
+          };
         }
       }
     } catch {
       // ignore parse errors
     }
-    if (user?.activityCounters && user?.lastActivityResetAt) {
+    const perClientStored = user?.activityCountersByClient?.[clientKey];
+    if (perClientStored?.counts && perClientStored?.lastResetAt) {
+      const fsReset = Date.parse(perClientStored.lastResetAt);
+      if (!Number.isNaN(fsReset) && fsReset >= getWatLastNoonBoundaryMs()) {
+        return {
+          counts: { ...createZeroCounts(), ...perClientStored.counts },
+          lastResetAt: perClientStored.lastResetAt,
+        };
+      }
+    }
+    if (clientKey === "default" && user?.activityCounters && user?.lastActivityResetAt) {
       const fsReset = Date.parse(user.lastActivityResetAt);
       if (!Number.isNaN(fsReset) && fsReset >= getWatLastNoonBoundaryMs()) {
-        return { ...createZeroCounts(), ...user.activityCounters };
+        return {
+          counts: { ...createZeroCounts(), ...user.activityCounters },
+          lastResetAt: user.lastActivityResetAt,
+        };
       }
     }
-    return createZeroCounts();
-  });
+    return {
+      counts: createZeroCounts(),
+      lastResetAt: new Date(getWatLastNoonBoundaryMs()).toISOString(),
+    };
+  };
 
-  const [lastResetAt, setLastResetAt] = useState<string>(() => {
+  const loadClientProofs = (key: string): ActivityProofRecord[] => {
     try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.lastResetAt) return parsed.lastResetAt;
-      }
-    } catch {
-      // ignore
-    }
-    return (
-      user?.lastActivityResetAt ||
-      new Date(getWatLastNoonBoundaryMs()).toISOString()
-    );
-  });
-
-  const [proofs, setProofs] = useState<ActivityProofRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem(proofsStorageKey);
+      const saved = localStorage.getItem(key);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
@@ -118,7 +123,11 @@ export default function ActivityTracker({
       // ignore
     }
     return [];
-  });
+  };
+
+  const [counts, setCounts] = useState<ActivityCountsMap>(() => loadClientCounts(storageKey).counts);
+  const [lastResetAt, setLastResetAt] = useState<string>(() => loadClientCounts(storageKey).lastResetAt);
+  const [proofs, setProofs] = useState<ActivityProofRecord[]>(() => loadClientProofs(proofsStorageKey));
 
   const [countdownText, setCountdownText] = useState<string>(() =>
     formatCountdown(getWatNextNoonBoundaryMs() - getWatNowMs())
@@ -129,6 +138,16 @@ export default function ActivityTracker({
     key: string;
     label: string;
   } | null>(null);
+
+  useEffect(() => {
+    const loaded = loadClientCounts(storageKey);
+    setCounts(loaded.counts);
+    setLastResetAt(loaded.lastResetAt);
+    setProofs(loadClientProofs(proofsStorageKey));
+    setConfirmResetOpen(false);
+    setStatusNotice(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey, proofsStorageKey]);
 
   const clientName =
     activeShift?.clientName || assignedClient?.fullName || "Assigned Client";
@@ -153,8 +172,11 @@ export default function ActivityTracker({
           fullName: user?.fullName || user?.full_name || "Caregiver",
           email: user?.email || auth.currentUser.email,
           role: user?.role || "CAREGIVER",
-          activityCounters: nextCounts,
-          lastActivityResetAt: resetIso,
+          [`activityCountersByClient.${clientKey}`]: {
+            counts: nextCounts,
+            lastResetAt: resetIso,
+            clientName,
+          },
         });
       } catch {
         // non-blocking
@@ -337,8 +359,11 @@ export default function ActivityTracker({
             </span>
           </div>
           <h3 className="text-lg sm:text-xl font-bold text-[#263044] tracking-tight tabular-nums">
-            Daily Care Activities ({completedCategories}/8 categories · {totalTaps} actions)
+            Daily Care Activities for {clientName} ({completedCategories}/8 categories · {totalTaps} actions)
           </h3>
+          <p className="text-xs text-[#475569]">
+            Isolated per client log. Ongoing Graveyard Shift and 24-Hour Live-In timers continue uninterrupted past 12:00 PM WAT.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">

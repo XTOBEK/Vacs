@@ -20,6 +20,7 @@ interface PortalCardInfo {
   title: string;
   subtitle: string;
   routePath: string;
+  dashboardPath: string;
   roleScope: string;
   permissionsSummary: string;
   accentClass: string;
@@ -30,9 +31,10 @@ const PORTALS: PortalCardInfo[] = [
   {
     id: "caregiver",
     title: "Caregiver Portal",
-    subtitle: "For Caregivers & Assistants",
+    subtitle: "PCA, HCA I, HCA II, SCA I & SCA II",
     routePath: "/login/caregiver",
-    roleScope: "Private workspace for verified VACS caregivers.",
+    dashboardPath: "/portal/caregiver",
+    roleScope: "Locked to Caregivers only (/portal/caregiver).",
     permissionsSummary:
       "Clock in and out in Nigeria time. Log daily meals, wellness readings, and shift handovers.",
     accentClass: "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]/50",
@@ -41,9 +43,10 @@ const PORTALS: PortalCardInfo[] = [
   {
     id: "rn",
     title: "RN Supervisor Portal",
-    subtitle: "Nurse Supervision & Reviews",
+    subtitle: "Registered Nurse Supervision",
     routePath: "/login/rn-supervisor",
-    roleScope: "Dedicated portal for Registered Nurse Supervisors.",
+    dashboardPath: "/admin/rm",
+    roleScope: "Locked to Registered Nurse Supervisors (/admin/rm).",
     permissionsSummary:
       "Check daily care logs, review client assessments, verify staff IDs, and estimate client bills.",
     accentClass: "bg-[#EEF6F6] text-[#065F46] border-[#A7F3D0]",
@@ -54,7 +57,8 @@ const PORTALS: PortalCardInfo[] = [
     title: "Branch Coordinator Portal",
     subtitle: "Local Scheduling & Support",
     routePath: "/login/coordinator",
-    roleScope: "Regional access for Owerri, Lagos, and Abuja hubs.",
+    dashboardPath: "/admin/coordinator",
+    roleScope: "Locked to Branch Coordinators (/admin/coordinator).",
     permissionsSummary:
       "Schedule caregiver shifts, manage local client requests, and coordinate 7-day caregiver rotations.",
     accentClass: "bg-[#F7F0E4] text-[#86602B] border-[#CEA663]/50",
@@ -65,7 +69,8 @@ const PORTALS: PortalCardInfo[] = [
     title: "Super Admin Portal",
     subtitle: "Agency Management",
     routePath: "/login/superadmin",
-    roleScope: "Full agency oversight for senior leadership.",
+    dashboardPath: "/admin/superadmin",
+    roleScope: "Locked to Super Admin oversight (/admin/superadmin).",
     permissionsSummary:
       "Approve new staff, set Care Plan prices, update website content, and manage billing.",
     accentClass: "bg-[#F7F0E4] text-[#212E61] border-[#CEA663]/50",
@@ -102,8 +107,29 @@ export default function PortalDirectoryPage() {
             Choose Your VACS Portal
           </h1>
           <p className="text-sm sm:text-base text-[#667085] leading-relaxed">
-            Pick your role below to sign in. You can also copy the direct link for your team.
+            Use Unified Staff Login to jump straight to your role dashboard, or pick your dedicated portal link below.
           </p>
+        </div>
+
+        {/* Unified Staff Login Card */}
+        <div className="bg-[#212E61] text-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-sm">
+          <div className="space-y-1.5 min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
+              Recommended for All Staff
+            </p>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
+              Staff Login (Auto-Routes by Role)
+            </h2>
+            <p className="text-sm text-[#E6EAF0]/90 max-w-2xl">
+              Sign in once with your VACS email or username. We route you directly to your Caregiver, RN, Coordinator, or Super Admin workspace.
+            </p>
+          </div>
+          <Link to="/staff-login" className="shrink-0">
+            <Button variant="gold" size="lg" className="rounded-xl gap-2">
+              <span>Open Staff Login</span>
+              <ArrowRight size={17} />
+            </Button>
+          </Link>
         </div>
 
         {/* 4 Core Dedicated Portal Cards */}

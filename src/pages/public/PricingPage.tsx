@@ -156,13 +156,13 @@ export default function PricingPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E6EAF0] pb-5">
               <div className="space-y-1.5 min-w-0">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#86602B] flex items-center gap-1.5">
-                  <PhoneCall size={14} /> On Call Crisis Care &amp; Live-In Backup
+                  <PhoneCall size={14} /> Call In ? On-Call Crisis Care &amp; Live-In Backup
                 </p>
                 <h2 className="text-xl sm:text-2xl font-bold text-[#212E61]">
-                  Tier 5: On Call Crisis Care (For Solo Adults)
+                  Tier 5: Call In ? On-Call Crisis Care (For Solo Adults)
                 </h2>
                 <p className="text-sm text-[#667085] max-w-3xl">
-                  Stay independent with a low monthly retainer. Call anytime for a{" "}
+                  Stay independent with a monthly standby retainer. Call In ? whenever you need a{" "}
                   <span className="font-semibold text-[#212E61]">
                     {rateCard.tier5.emergencyDeploymentWindow}
                   </span>{" "}
@@ -188,7 +188,7 @@ export default function PricingPage() {
                 </p>
               </div>
               <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                <p className="text-xs font-semibold text-[#667085]">Active 24-Hr Rate</p>
+                <p className="text-xs font-semibold text-[#667085]">Call In ? Active 24-Hr Rate</p>
                 <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
                   {formatNaira(rateCard.tier5.surgeDailyClientNgn)}
                   <span className="text-xs font-semibold text-[#667085]"> / day</span>
@@ -234,13 +234,13 @@ export default function PricingPage() {
                   <strong className="tabular-nums text-[#212E61]">
                     {formatNaira(rateCard.subsistence.dailyFeedingAllowanceNgn)}/day
                   </strong>
-                  .
+                  . Caregivers only reheat and serve approved or dietician meals.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <Clock size={18} className="text-[#212E61] shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-[#212E61]">Senior Staff Only:</strong> Caregivers are vetted, trained, and nurse supervised.
+                  <strong className="text-[#212E61]">Vetted PCA to SCA II Staff:</strong> Caregivers are vetted, trained, and RN supervised.
                 </span>
               </div>
             </div>
@@ -266,7 +266,7 @@ export default function PricingPage() {
               <Home size={20} className="text-[#212E61]" />
               <h3 className="text-base font-bold text-[#212E61]">Non-Medical Home Care</h3>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Caregivers assist with daily living. Urgent medical needs go straight to your preferred hospital.
+                Caregivers support mobility, errands, and approved meals. Acute symptoms escalate to your Personal Nurse or Preferred Hospital.
               </p>
             </div>
           </section>

@@ -29,21 +29,21 @@ export default function ServicesPage() {
   const defaultServices = [
     {
       title: "Senior Companion Care",
-      desc: "Warm daily help with meals, friendly conversation, errands, and safe walks at home.",
+      desc: "Warm daily help with approved meals, friendly conversation, errands, and safe walks at home.",
       icon: "Users",
-      features: ["Meal Prep & Reheating", "Medication Reminders", "Guided Walks", "Light Housekeeping"],
+      features: ["Reheating Approved Meals", "Medication Reminders", "Guided Walks", "Light Housekeeping"],
     },
     {
       title: "Home Return & Comfort Care",
       desc: "Helpful daily support after a hospital stay or sudden weakness at home.",
       icon: "Zap",
-      features: ["Safe Standing & Walking", "Daily Wellness Checks", "Bathing & Dressing", "Nurse Check In Summary"],
+      features: ["Mobility & Transfers", "Daily Wellness Checks", "Bathing & Dressing", "Nurse Check In Summary"],
     },
     {
       title: "Daily Wellness Checks",
       desc: "Regular home checks for temperature, pulse, blood pressure, and blood sugar.",
       icon: "Activity",
-      features: ["Blood Sugar Tracking", "BP & Pulse Checks", "Appetite & Mood Notes", "Hospital Escalation"],
+      features: ["Blood Sugar Tracking", "BP & Pulse Checks", "Tray Service & Hydration", "Personal Nurse / Hospital"],
     },
     {
       title: "Memory & Routine Support",

@@ -65,7 +65,21 @@ service cloud.firestore {
         && data.reporterId is string && data.reporterId.size() <= 128
         && data.category is string && data.category.size() <= 80
         && data.description is string && data.description.size() <= 2000
-        && data.createdAt is string && data.createdAt.size() <= 64;
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('reporterName' in data) || (data.reporterName is string && data.reporterName.size() <= 120))
+        && (!('reporterRole' in data) || data.reporterRole in ['CLIENT', 'CAREGIVER', 'COORDINATOR', 'RN', 'SUPERADMIN'])
+        && (!('isEmergencyNotification' in data) || data.isEmergencyNotification is bool)
+        && (!('emergencyType' in data) || (data.emergencyType is string && data.emergencyType.size() <= 160))
+        && (!('emergencyStatus' in data) || data.emergencyStatus in ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'OPEN'])
+        && (!('status' in data) || data.status in ['NEW', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'OPEN', 'ESCALATED'])
+        && (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128))
+        && (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 120))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 200))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60))
+        && (!('watTimestamp' in data) || (data.watTimestamp is string && data.watTimestamp.size() <= 64))
+        && (!('supervisorNote' in data) || (data.supervisorNote is string && data.supervisorNote.size() <= 1000))
+        && (!('acknowledgedBy' in data) || (data.acknowledgedBy is string && data.acknowledgedBy.size() <= 120))
+        && (!('resolvedBy' in data) || (data.resolvedBy is string && data.resolvedBy.size() <= 120));
     }
 
     function isValidApplication(data) {
@@ -97,17 +111,22 @@ service cloud.firestore {
         && data.contactName is string && data.contactName.size() <= 120
         && data.phone is string && data.phone.size() <= 40
         && data.preferredSchedule is string && data.preferredSchedule.size() <= 120
-        && data.status in ['PENDING', 'PENDING_REVIEW', 'APPROVED', 'REJECTED']
-        && (!('assessmentStatus' in data) || data.assessmentStatus in ['PENDING_CARE_ASSESSMENT', 'READY_FOR_CARE', 'HOME_VISIT_NEEDED', 'SPECIAL_SUPPORT_NEEDED'])
+        && data.status in ['PENDING', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'NEEDS_INFO']
+        && (!('assessmentStatus' in data) || data.assessmentStatus in ['PENDING_CARE_ASSESSMENT', 'ASSESSMENT_PENDING_RN_REVIEW', 'READY_FOR_CARE', 'HOME_VISIT_NEEDED', 'SPECIAL_SUPPORT_NEEDED'])
         && (!('serviceTier' in data) || data.serviceTier in ['TIER_1', 'TIER_2', 'TIER_3', 'TIER_4', 'TIER_5'])
-        && (!('preferredRank' in data) || data.preferredRank in ['HCA_I', 'HCA_II', 'SCA_I', 'SCA_II'])
+        && (!('preferredRank' in data) || data.preferredRank in ['PCA', 'HCA_I', 'HCA_II', 'SCA_I', 'SCA_II'])
         && (!('preActivationStatus' in data) || data.preActivationStatus in ['PENDING_PRE_ACTIVATION', 'READY_FOR_STANDBY', 'ACTIVE_SURGE'])
         && (!('subsistenceOption' in data) || data.subsistenceOption in ['HOUSEHOLD_MEALS', 'FEEDING_ALLOWANCE'])
         && (!('episodeBlock' in data) || data.episodeBlock in ['STANDBY_ONLY', 'SURGE_3_DAY', 'SURGE_7_DAY', 'SURGE_14_DAY'])
         && (!('advancePaymentStatus' in data) || data.advancePaymentStatus in ['UNPAID', 'PAID', 'OVERDUE_SUSPENDED'])
+        && (!('invoiceStatus' in data) || data.invoiceStatus in ['UNPAID', 'PENDING', 'PAID', 'OVERDUE_SUSPENDED'])
         && (!('estimatedQuoteNgn' in data) || data.estimatedQuoteNgn is number)
+        && (!('estimatedQuoteNGN' in data) || data.estimatedQuoteNGN is number)
+        && (!('submittedAtWAT' in data) || (data.submittedAtWAT is string && data.submittedAtWAT.size() <= 64))
+        && (!('shiftType' in data) || (data.shiftType is string && data.shiftType.size() <= 64))
         && (!('moveInDate' in data) || (data.moveInDate is string && data.moveInDate.size() <= 40))
         && (!('branchDispatchNote' in data) || data.branchDispatchNote == null || (data.branchDispatchNote is string && data.branchDispatchNote.size() <= 500))
+        && (!('missingInfoRequest' in data) || data.missingInfoRequest == null || (data.missingInfoRequest is string && data.missingInfoRequest.size() <= 500))
         && (!('landmark' in data) || (data.landmark is string && data.landmark.size() <= 160))
         && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60))
         && (!('dispatchedBy' in data) || (data.dispatchedBy is string && data.dispatchedBy.size() <= 120))
@@ -183,7 +202,7 @@ service cloud.firestore {
             // Action A: Runtime visit state, location, Safe Check-In, Care Kit submission, 2FA
             (incoming().diff(existing()).affectedKeys().hasOnly([
               'lastLocation', 'assignedCaregiverId', 'shiftStatus', 'availabilityState',
-              'lastClockIn', 'activityCounters', 'lastActivityResetAt',
+              'lastClockIn', 'activityCounters', 'activityCountersByClient', 'lastActivityResetAt',
               'twoFactorEnabled', 'twoFactorSecret', 'backupCodes',
               'safeCheckIn', 'kitStatus', 'kitVerifiedAt', 'kitVerifiedAtWat'
             ]) &&
@@ -271,9 +290,27 @@ service cloud.firestore {
     match /security_incidents/{incidentId} {
       allow get: if isSignedIn() && isValidId(incidentId) && (isAdmin() || isRN() || resource.data.reporterId == request.auth.uid);
       allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.reporterId == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(incidentId) && isValidSecurityIncident(incoming()) && (isAdmin() || isRN() || incoming().reporterId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(incidentId) && isValidSecurityIncident(incoming()) && (
+        isAdmin() ||
+        isRN() ||
+        (incoming().reporterId == request.auth.uid &&
+         (!incoming().get('isEmergencyNotification', false) ||
+          (incoming().get('status', 'NEW') == 'NEW' && incoming().get('emergencyStatus', 'NEW') == 'NEW')))
+      );
       allow update: if isSignedIn() && isValidId(incidentId) && isValidSecurityIncident(incoming()) && (
         isSuperAdmin() ||
+        ((isRN() || isAdmin()) &&
+         (existing().get('isEmergencyNotification', false) == true || existing().category == 'Emergency Notification') &&
+         incoming().reporterId == existing().reporterId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().category == existing().category &&
+         incoming().get('isEmergencyNotification', false) == existing().get('isEmergencyNotification', false) &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'emergencyStatus', 'status', 'supervisorNote',
+           'acknowledgedBy', 'acknowledgedRole', 'acknowledgedAt', 'acknowledgedAtWat',
+           'resolvedBy', 'resolvedRole', 'resolvedAt', 'resolvedAtWat',
+           'updatedAt', 'updatedBy'
+         ])) ||
         (isRN() && !(existing().category in ['Dispatch Issue', 'Care Kit Issue'])) ||
         (isAdmin() && !isSuperAdmin() && existing().category in ['Dispatch Issue', 'Care Kit Issue'])
       );
@@ -397,7 +434,8 @@ service cloud.firestore {
     }
 
     match /client_enrollments/{enrollmentId} {
-      allow get, list: if (isAdmin() || isRN()) && isValidId(enrollmentId);
+      allow get: if (isAdmin() || isRN()) && isValidId(enrollmentId);
+      allow list: if isAdmin() || isRN();
       allow create: if isValidId(enrollmentId)
         && isValidClientEnrollment(incoming())
         && incoming().status == 'PENDING_REVIEW'
@@ -411,14 +449,17 @@ service cloud.firestore {
          incoming().get('preActivationStatus', 'PENDING_PRE_ACTIVATION') == existing().get('preActivationStatus', 'PENDING_PRE_ACTIVATION') &&
          incoming().get('advancePaymentStatus', 'UNPAID') == existing().get('advancePaymentStatus', 'UNPAID') &&
          incoming().diff(existing()).affectedKeys().hasOnly([
-           'assessmentStatus', 'rnAssessmentNote', 'recommendedTier', 'rnReviewedBy', 'rnReviewedAt', 'preActivationChecklist'
+           'assessmentStatus', 'rnAssessmentNote', 'recommendedTier', 'serviceTier', 'serviceTierLabel',
+           'rnCarePlanApproved', 'rnReviewedBy', 'rnReviewedAt', 'preActivationChecklist', 'estimatedQuoteNgn',
+           'estimatedQuoteNGN', 'updatedAt'
          ])) ||
         (isAdmin() && !isSuperAdmin() &&
          incoming().status == existing().status &&
          incoming().get('preActivationStatus', 'PENDING_PRE_ACTIVATION') == existing().get('preActivationStatus', 'PENDING_PRE_ACTIVATION') &&
          incoming().get('advancePaymentStatus', 'UNPAID') == existing().get('advancePaymentStatus', 'UNPAID') &&
          incoming().diff(existing()).affectedKeys().hasOnly([
-           'branchDispatchNote', 'assignedCaregiverId', 'assignedCaregiverName'
+           'branchDispatchNote', 'assignedCaregiverId', 'assignedCaregiverName', 'assignedCaregiverRank',
+           'shiftType', 'dispatchedAt', 'dispatchedByCoordinator', 'updatedAt'
          ]))
       );
       allow delete: if isSuperAdmin() && isValidId(enrollmentId);

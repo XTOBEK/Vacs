@@ -112,40 +112,31 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
       if (isSuper) {
         const checkSuper = userEmail === "princewill.iwuoha@gmail.com" || userData?.isSuper === true;
         if (checkSuper) {
-          navigate("/superadmin");
+          navigate("/admin/superadmin");
         } else {
           await auth.signOut();
-          throw new Error("Access Denied: Super Admin credentials are required for /login/superadmin.");
+          throw new Error("Credentials not found.");
         }
       } else {
         const isSuperCheck = userEmail === "princewill.iwuoha@gmail.com" || userData?.isSuper === true;
+        if (isSuperCheck || (userData?.role !== "ADMIN" && userEmail !== "coordinator@vacs.test")) {
+          await auth.signOut();
+          throw new Error("Credentials not found.");
+        }
         if (userData?.status === "pending_review" || userData?.status === "PENDING_REVIEW") {
           await auth.signOut();
           throw new Error("Your coordinator account is Pending Review by Super Admin.");
         }
-        if (userData?.role === "ADMIN" || userEmail === "coordinator@vacs.test") {
-          if (isSuperCheck) {
-            navigate("/superadmin");
-          } else {
-            navigate("/admin");
-          }
-        } else {
-          await auth.signOut();
-          throw new Error("Access Denied: This portal (/login/coordinator) is restricted to Branch Coordinators. Visit /portals for Caregiver or RN login.");
-        }
+        navigate("/admin/coordinator");
       }
     } catch (err: any) {
-      let message = "Access denied. Please check your admin credentials.";
+      let message = "Credentials not found.";
 
-      if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password") {
-        message = "Incorrect email or password. Please verify your password or click 'Reset Security Key' below.";
-      } else if (err.code === "auth/invalid-email") {
-        message = "Please enter a valid email address or username (e.g. princewill.iwuoha).";
-      } else if (err.code === "auth/user-not-found") {
-        message = "No administrator account found with this email.";
+      if (err.code === "auth/invalid-email") {
+        message = "Please enter a valid email address or username.";
       } else if (err.code === "auth/too-many-requests") {
         message = "Security lock active due to too many failed attempts. Please try again in a few minutes.";
-      } else if (err.message) {
+      } else if (err.message && !err.code?.startsWith("auth/")) {
         message = err.message;
       }
 
@@ -276,6 +267,10 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
                   </Link>
                 )}
                 <span aria-hidden="true">·</span>
+                <Link to="/staff-login" className="hover:text-[#212E61]">
+                  Staff Login
+                </Link>
+                <span aria-hidden="true">·</span>
                 <Link to="/portals" className="hover:text-[#212E61]">
                   All Portals
                 </Link>
@@ -293,7 +288,7 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
         </div>
 
         <p className="text-center text-xs font-medium text-[#667085]">
-          Visiting Angels Caregivers Solutions · Owerri &amp; Lagos
+          Visiting Angels Caregivers Solutions · Owerri, Imo State, Nigeria
         </p>
       </div>
     </div>

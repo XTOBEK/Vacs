@@ -15,16 +15,24 @@ import MainLayout from "../../components/layout/MainLayout";
 
 interface LoginPageProps {
   adminOnly?: boolean;
+  staffOnly?: boolean;
   allowedRole?: string | string[] | null;
-  portalSlug?: "caregiver" | "rn-supervisor" | "client" | null;
+  portalSlug?: "staff" | "caregiver" | "rn-supervisor" | "client" | null;
+  currentUser?: any;
 }
 
 const PORTAL_META: Record<
   string,
   { heading: string; subheading: string; badge: string; path: string }
 > = {
+  staff: {
+    heading: "Staff Login",
+    subheading: "Sign in once to open your Caregiver, RN Supervisor, Coordinator, or Super Admin dashboard",
+    badge: "VACS Staff Access",
+    path: "/staff-login",
+  },
   caregiver: {
-    heading: "Caregiver Portal (SCA / HCA)",
+    heading: "Caregiver Portal (PCA, HCA & SCA)",
     subheading: "Enter your Caregiver username or email and password",
     badge: "Locked to Caregivers Only",
     path: "/login/caregiver",
@@ -43,22 +51,23 @@ const PORTAL_META: Record<
   },
 };
 
-function getPortalRouteForRole(role?: string, isSuper?: boolean): { label: string; path: string } {
-  if (isSuper) return { label: "Super Admin Portal (/login/superadmin)", path: "/login/superadmin" };
-  if (role === "ADMIN") return { label: "Branch Coordinator Portal (/login/coordinator)", path: "/login/coordinator" };
-  if (role === "RN") return { label: "RN Supervisor Portal (/login/rn-supervisor)", path: "/login/rn-supervisor" };
-  if (role === "CLIENT") return { label: "Client & Family Portal (/client-login)", path: "/client-login" };
-  return { label: "Caregiver Portal (/login/caregiver)", path: "/login/caregiver" };
+function getDashboardRouteForRole(role?: string, isSuper?: boolean): string {
+  if (isSuper) return "/admin/superadmin";
+  if (role === "ADMIN") return "/admin/coordinator";
+  if (role === "RN") return "/admin/rm";
+  if (role === "CLIENT") return "/portal/client";
+  return "/portal/caregiver";
 }
 
 export default function LoginPage({
   adminOnly = false,
+  staffOnly = false,
   allowedRole = null,
   portalSlug = null,
+  currentUser = null,
 }: LoginPageProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [suggestedPortal, setSuggestedPortal] = useState<{ label: string; path: string } | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -98,7 +107,6 @@ export default function LoginPage({
     setResetLoading(true);
     setResetSent(false);
     setError("");
-    setSuggestedPortal(null);
     try {
       await sendPasswordResetEmail(auth, cleanEmail);
       setResetSent(true);
@@ -151,6 +159,26 @@ export default function LoginPage({
     }
 
     if (profile) {
+      const isUserSuper = normEmail === "princewill.iwuoha@gmail.com" || profile.isSuper === true;
+
+      if (adminOnly && profile.role !== "ADMIN" && !isUserSuper) {
+        await auth.signOut();
+        setError("Credentials not found.");
+        return;
+      }
+
+      if (staffOnly && profile.role === "CLIENT" && !isUserSuper) {
+        await auth.signOut();
+        setError("Credentials not found.");
+        return;
+      }
+
+      if (allowedRolesList && (!allowedRolesList.includes(profile.role) || isUserSuper)) {
+        await auth.signOut();
+        setError("Credentials not found.");
+        return;
+      }
+
       if (profile.status === "pending_review" || profile.status === "PENDING_REVIEW") {
         await auth.signOut();
         setError(
@@ -159,31 +187,7 @@ export default function LoginPage({
         return;
       }
 
-      const isUserSuper = normEmail === "princewill.iwuoha@gmail.com" || profile.isSuper === true;
-
-      if (adminOnly && profile.role !== "ADMIN" && !isUserSuper) {
-        await auth.signOut();
-        setError("This portal is restricted to Administrators only.");
-        return;
-      }
-
-      if (allowedRolesList && !allowedRolesList.includes(profile.role)) {
-        const correctPortal = getPortalRouteForRole(profile.role, isUserSuper);
-        await auth.signOut();
-        setSuggestedPortal(correctPortal);
-        setError(
-          `Wrong portal for your role (${profile.role}). This sign-in page is strictly locked to ${
-            meta?.heading || allowedRolesList.join(", ")
-          }.`
-        );
-        return;
-      }
-
-      if (isUserSuper) navigate("/superadmin");
-      else if (profile.role === "ADMIN") navigate("/admin");
-      else if (profile.role === "RN") navigate("/rn");
-      else if (profile.role === "CLIENT") navigate("/client");
-      else navigate("/caregiver");
+      navigate(getDashboardRouteForRole(profile.role, isUserSuper));
     } else {
       navigate("/enroll");
     }
@@ -192,7 +196,6 @@ export default function LoginPage({
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    setSuggestedPortal(null);
 
     const cleanEmail = normalizeLoginIdentifier(email);
     if (!isValidEmailFormat(cleanEmail)) {
@@ -203,11 +206,15 @@ export default function LoginPage({
     setLoading(true);
 
     try {
+      if (auth.currentUser) {
+        await auth.signOut();
+      }
       try {
         const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
         await handleAuthResult(userCredential.user);
       } catch (signInErr: any) {
-        const isSpecialTestUser = cleanEmail.endsWith(".test");
+        const isSpecialTestUser =
+          cleanEmail.endsWith(".test") || cleanEmail === "princewill.iwuoha@gmail.com";
         if (signInErr.code === "auth/invalid-credential" && isSpecialTestUser) {
           try {
             const autoReg = await createUserWithEmailAndPassword(auth, cleanEmail, password);
@@ -223,7 +230,7 @@ export default function LoginPage({
         throw signInErr;
       }
     } catch (err: any) {
-      let message = "Incorrect username or password. Please check your details and try again.";
+      let message = "Credentials not found.";
       if (err.code === "auth/invalid-email") {
         message = "Please enter a valid email address or username.";
       } else if (err.code === "auth/too-many-requests") {
@@ -288,6 +295,35 @@ export default function LoginPage({
           </div>
 
           <div className="bg-white rounded-2xl border border-[#E6EAF0] shadow-sm p-6 sm:p-8 space-y-5">
+            {currentUser && !currentUser.needsProfile && (
+              <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#212E61]">
+                    Already signed in as {currentUser.fullName || currentUser.email}
+                  </p>
+                  <p className="text-xs text-[#475569] mt-0.5">
+                    Open your assigned dashboard or sign in below to switch accounts.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() =>
+                    navigate(
+                      getDashboardRouteForRole(
+                        currentUser.role,
+                        currentUser.isSuper === true ||
+                          currentUser.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com"
+                      )
+                    )
+                  }
+                  className="rounded-xl shrink-0"
+                >
+                  Open Dashboard
+                </Button>
+              </div>
+            )}
+
             {dedicatedUrl && (
               <div className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -308,21 +344,11 @@ export default function LoginPage({
             )}
 
             {error && (
-              <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold p-4 rounded-xl space-y-2">
+              <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold p-4 rounded-xl">
                 <div className="flex items-start gap-2.5">
                   <ShieldAlert size={18} className="shrink-0 mt-0.5" />
                   <span className="flex-1 min-w-0 break-words leading-relaxed">{error}</span>
                 </div>
-                {suggestedPortal && (
-                  <div className="pl-7">
-                    <Link
-                      to={suggestedPortal.path}
-                      className="inline-block underline font-bold text-[#991B1B] hover:text-[#7F1D1D]"
-                    >
-                      Go to {suggestedPortal.label} &rarr;
-                    </Link>
-                  </div>
-                )}
               </div>
             )}
 
@@ -341,7 +367,9 @@ export default function LoginPage({
                   type="text"
                   autoComplete="username"
                   placeholder={
-                    portalSlug === "rn-supervisor"
+                    portalSlug === "staff"
+                      ? "e.g. rn.chidinma, coordinator, amaka.okafor, or email"
+                      : portalSlug === "rn-supervisor"
                       ? "e.g. rn.chidinma or rn@vacs.test"
                       : portalSlug === "client"
                       ? "e.g. client or family@vacs.test"

@@ -36,6 +36,13 @@ const DISPATCH_BRANCHES = [
 
 const RANK_OPTIONS = [
   {
+    value: "PCA",
+    label: "Personal Care Assistant (PCA)",
+    role: "CAREGIVER",
+    portalPath: "/login/caregiver",
+    portalName: "Caregiver Portal",
+  },
+  {
     value: "HCA_I",
     label: "Home Care Assistant I (HCA I)",
     role: "CAREGIVER",
@@ -44,21 +51,21 @@ const RANK_OPTIONS = [
   },
   {
     value: "HCA_II",
-    label: "Home Care Assistant II (HCA II) - On-Call Eligible",
+    label: "Home Care Assistant II (HCA II) - Call In Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
   },
   {
     value: "SCA_I",
-    label: "Senior Care Assistant I (SCA I) - On-Call Eligible",
+    label: "Senior Care Assistant I (SCA I) - Call In Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
   },
   {
     value: "SCA_II",
-    label: "Senior Care Assistant II (SCA II) - On-Call Eligible",
+    label: "Senior Care Assistant II (SCA II) - Call In Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
@@ -81,9 +88,10 @@ const RANK_OPTIONS = [
 
 function normalizeRankParam(raw: string): string {
   const up = raw.toUpperCase().replace(/[\s-]+/g, "_");
+  if (up === "PCA") return "PCA";
   if (up === "HCA") return "HCA_I";
   if (up === "SCA") return "SCA_I";
-  return RANK_OPTIONS.some((r) => r.value === up) ? up : "HCA_I";
+  return RANK_OPTIONS.some((r) => r.value === up) ? up : "PCA";
 }
 
 export default function ApplicationForm() {

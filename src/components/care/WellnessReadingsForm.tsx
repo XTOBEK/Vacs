@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -16,6 +16,7 @@ import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import { ActivityCountsMap } from "./ActivityTracker";
 import { formatWatTime, getWatNowIso } from "../../lib/nigeriaTime";
+import { deriveShiftFromTier } from "../../lib/vacsTypes";
 
 export interface WellnessValues {
   temp: string;
@@ -143,6 +144,17 @@ export default function WellnessReadingsForm({
     activeShift?.clientName || assignedClient?.fullName || "Assigned Client";
   const clientId =
     activeShift?.clientId || assignedClient?.uid || assignedClient?.id || null;
+  const tierMeta = deriveShiftFromTier(activeShift?.serviceTier || assignedClient?.serviceTier);
+
+  useEffect(() => {
+    setValues({ temp: "", hr: "", glucose: "", sys: "", dia: "", o2: "" });
+    setMood("Good");
+    setAppetite("Good");
+    setNotes("");
+    setFlagConcern(false);
+    setFeedback(null);
+    setLastSavedAt(null);
+  }, [clientId]);
 
   const outOfRangeFlags = evaluateOutOfRange(values);
   const hasAnyReading = (Object.values(values) as string[]).some(
@@ -207,6 +219,9 @@ export default function WellnessReadingsForm({
           "Caregiver",
         branchId: user?.branchId || "owerri",
         shiftId: activeShift?.id || null,
+        serviceTier: activeShift?.serviceTier || assignedClient?.serviceTier || "TIER_2",
+        tierState: activeShift?.tierState || tierMeta.tierState,
+        derivedShiftType: activeShift?.derivedShiftType || tierMeta.derivedShiftType,
         status: "SAVED",
         rnReviewed: false,
       };
@@ -270,8 +285,9 @@ export default function WellnessReadingsForm({
 
   return (
     <form
+      id="wellness-readings-section"
       onSubmit={handleSaveReadings}
-      className="bg-white rounded-2xl border border-[#E6EAF0] p-4 sm:p-6 space-y-6"
+      className="bg-white rounded-2xl border border-[#E6EAF0] p-4 sm:p-6 space-y-6 scroll-mt-24"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
         <div className="min-w-0">

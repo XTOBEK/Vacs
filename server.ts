@@ -1287,16 +1287,16 @@ async function startServer() {
       ? String(body.serviceTier).toUpperCase()
       : "TIER_2";
 
-    const validRanks = ["HCA_I", "HCA_II", "SCA_I", "SCA_II"];
+    const validRanks = ["PCA", "HCA_I", "HCA_II", "SCA_I", "SCA_II"];
     const preferredRank = validRanks.includes(String(body.preferredRank || "").toUpperCase())
       ? String(body.preferredRank).toUpperCase()
       : serviceTier === "TIER_5"
         ? "HCA_II"
         : "HCA_I";
 
-    if (serviceTier === "TIER_5" && preferredRank === "HCA_I") {
+    if (serviceTier === "TIER_5" && (preferredRank === "HCA_I" || preferredRank === "PCA")) {
       return res.status(400).json({
-        error: "Tier 5 Active 24-Hour Live-In Surge requires qualified HCA II, SCA I, or SCA II caregivers (HCA I is not eligible).",
+        error: "Tier 5 Active 24-Hour Live-In Surge requires qualified HCA II, SCA I, or SCA II caregivers (PCA / HCA I is not eligible).",
       });
     }
 
@@ -1308,18 +1308,24 @@ async function startServer() {
     const episodeBlock = validBlocks.includes(String(body.episodeBlock || "").toUpperCase())
       ? String(body.episodeBlock).toUpperCase()
       : "STANDBY_ONLY";
-    const estimatedQuoteNgn = Math.max(0, Math.round(Number(body.estimatedQuoteNgn || 0)));
+    const estimatedQuoteNgn = Math.max(
+      0,
+      Math.round(Number(body.estimatedQuoteNGN ?? body.estimatedQuoteNgn ?? 0))
+    );
 
-    const id = String(body.id || `CL-APP-${Date.now()}`).replace(/[^a-zA-Z0-9_\-]/g, "");
+    const id = String(body.id || `VACS-CA-2026-${Math.floor(1000 + Math.random() * 9000)}`).replace(/[^a-zA-Z0-9_\-]/g, "");
     const nowIso = new Date().toISOString();
     const branchId = String(body.branchId || "owerri").trim().toLowerCase();
     const dispatchedBy = String(body.dispatchedBy || "VACS Central Dispatch: Owerri").trim();
 
     const sanitizedPayload = {
       id,
+      submittedAtWAT: String(body.submittedAtWAT || "").trim() || undefined,
       clientName,
-      clientAge: String(body.clientAge || "").trim(),
-      clientGender: String(body.clientGender || "").trim(),
+      age: String(body.age || body.clientAge || "").trim(),
+      clientAge: String(body.clientAge || body.age || "").trim(),
+      gender: String(body.gender || body.clientGender || "").trim(),
+      clientGender: String(body.clientGender || body.gender || "").trim(),
       address,
       landmark: String(body.landmark || "").trim(),
       stateLga: String(body.stateLga || "Imo State: Owerri Municipal").trim(),
@@ -1329,6 +1335,7 @@ async function startServer() {
       contactRelationship: String(body.contactRelationship || "").trim(),
       phone,
       whatsappOrEmail: String(body.whatsappOrEmail || "").trim(),
+      shiftType: String(body.shiftType || "").trim() || undefined,
       preferredSchedule,
       startDate: String(body.startDate || "").trim(),
       moveInDate: String(body.moveInDate || body.startDate || "").trim(),
@@ -1337,6 +1344,7 @@ async function startServer() {
       subsistenceOption,
       episodeBlock,
       estimatedQuoteNgn,
+      estimatedQuoteNGN: estimatedQuoteNgn,
       rotationCycleDays: Number(body.rotationCycleDays || 7),
       secondaryContact:
         body.secondaryContact && typeof body.secondaryContact === "object"
@@ -1603,8 +1611,16 @@ async function startServer() {
       actorRole === "SUPERADMIN" && (body.status !== undefined || body.preActivationStatus !== undefined)
         ? nowIso
         : existing.reviewed_at_iso;
+    const nextBranchId =
+      actorRole === "SUPERADMIN" && body.branchId !== undefined
+        ? String(body.branchId).trim().toLowerCase()
+        : String(existing.branch_id || "owerri");
+    const nextDispatchedBy =
+      actorRole === "SUPERADMIN" && body.dispatchedBy !== undefined
+        ? String(body.dispatchedBy).trim()
+        : String(existing.dispatched_by || "VACS Central Dispatch: Owerri");
     const nextServiceTier =
-      actorRole === "SUPERADMIN" && body.serviceTier !== undefined
+      (actorRole === "SUPERADMIN" || actorRole === "RN") && body.serviceTier !== undefined
         ? String(body.serviceTier)
         : String(existing.service_tier || "TIER_2");
     const nextPreferredRank =
@@ -1612,8 +1628,8 @@ async function startServer() {
         ? String(body.preferredRank)
         : String(existing.preferred_rank || "HCA_II");
     const nextEstimatedQuote =
-      actorRole === "SUPERADMIN" && body.estimatedQuoteNgn !== undefined
-        ? Number(body.estimatedQuoteNgn)
+      actorRole === "SUPERADMIN" && (body.estimatedQuoteNGN !== undefined || body.estimatedQuoteNgn !== undefined)
+        ? Number(body.estimatedQuoteNGN ?? body.estimatedQuoteNgn)
         : Number(existing.estimated_quote_ngn || 0);
 
     let payload: any = {};
@@ -1626,21 +1642,50 @@ async function startServer() {
       ...payload,
       status: nextStatus,
       assessmentStatus: nextAssessmentStatus,
+      branchId: nextBranchId,
+      dispatchedBy: nextDispatchedBy,
       serviceTier: nextServiceTier,
       preferredRank: nextPreferredRank,
       preActivationStatus: nextPreActivationStatus,
       preActivationChecklist: mergedChecklist,
       advancePaymentStatus: nextAdvancePaymentStatus,
+      invoiceStatus:
+        actorRole === "SUPERADMIN" && body.invoiceStatus !== undefined
+          ? String(body.invoiceStatus)
+          : nextAdvancePaymentStatus,
       estimatedQuoteNgn: nextEstimatedQuote,
+      estimatedQuoteNGN: nextEstimatedQuote,
       recommendedTier: nextRnReviewer || nextTier ? nextTier : payload.recommendedTier,
       rnAssessmentNote: nextRnNote,
       rnReviewedBy: nextRnReviewer,
       rnReviewedAt: nextRnReviewedAt,
+      ...(body.rnCarePlanApproved !== undefined
+        ? { rnCarePlanApproved: Boolean(body.rnCarePlanApproved) }
+        : {}),
       approvedClientId: nextApprovedClientId,
       assignedCaregiverId: nextAssignedCgId,
       assignedCaregiverName: nextAssignedCgName,
       reviewedBy: nextReviewedBy,
       reviewedAt: nextReviewedAt,
+      ...(body.assignedCaregiverRank !== undefined
+        ? { assignedCaregiverRank: String(body.assignedCaregiverRank) }
+        : {}),
+      ...(body.shiftType !== undefined
+        ? { shiftType: String(body.shiftType) }
+        : {}),
+      ...(body.dispatchedAt !== undefined
+        ? { dispatchedAt: String(body.dispatchedAt) }
+        : {}),
+      ...(body.dispatchedByCoordinator !== undefined
+        ? { dispatchedByCoordinator: String(body.dispatchedByCoordinator) }
+        : {}),
+      ...(actorRole === "SUPERADMIN" && body.missingInfoRequest !== undefined
+        ? {
+            missingInfoRequest: String(body.missingInfoRequest).trim(),
+            missingInfoRequestedAt: body.missingInfoRequestedAt || nowIso,
+            missingInfoRequestedBy: body.missingInfoRequestedBy || nextReviewedBy,
+          }
+        : {}),
       ...(body.branchDispatchNote !== undefined
         ? { branchDispatchNote: String(body.branchDispatchNote).trim() }
         : {}),
@@ -1653,7 +1698,7 @@ async function startServer() {
 
     db.prepare(`
       UPDATE client_enrollments
-      SET status = ?, assessment_status = ?, recommended_tier = ?, rn_assessment_note = ?,
+      SET status = ?, assessment_status = ?, branch_id = ?, dispatched_by = ?, recommended_tier = ?, rn_assessment_note = ?,
           rn_reviewed_by = ?, rn_reviewed_at_iso = ?, approved_client_id = ?,
           assigned_caregiver_id = ?, assigned_caregiver_name = ?,
           reviewed_by = ?, reviewed_at_iso = ?,
@@ -1663,6 +1708,8 @@ async function startServer() {
     `).run(
       nextStatus,
       nextAssessmentStatus,
+      nextBranchId,
+      nextDispatchedBy,
       nextTier || null,
       nextRnNote || null,
       nextRnReviewer || null,

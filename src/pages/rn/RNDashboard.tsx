@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { ApplicantManager } from "../admin/ApplicantManager";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
+import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
+import { useVacsData } from "../../context/VacsDataContext";
 import { auth, db } from "../../lib/firebase";
 import {
   collection,
@@ -66,14 +68,14 @@ export default function RNDashboard({ user, onLogout }: any) {
   const navigate = useNavigate();
 
   const menuItems = [
-    { path: "/rn", label: "Overview", icon: LayoutDashboard },
-    { path: "/rn/calculator", label: "Bill Calculator", icon: Calculator },
-    { path: "/rn/care-log", label: "Care Log", icon: Activity },
-    { path: "/rn/academy", label: "Academy", icon: GraduationCap },
-    { path: "/rn/security", label: "Security Desk", icon: ShieldCheck },
-    { path: "/rn/staff", label: "Profile & Credentials", icon: UserCheck },
-    { path: "/rn/enrollments", label: "Client & Careers Review", icon: Users },
-    { path: "/rn/cms", label: "VACS CMS", icon: BookOpen },
+    { path: "/admin/rm", label: "Overview", icon: LayoutDashboard },
+    { path: "/admin/rm/calculator", label: "Bill Calculator", icon: Calculator },
+    { path: "/admin/rm/care-log", label: "Care Log", icon: Activity },
+    { path: "/admin/rm/academy", label: "Academy", icon: GraduationCap },
+    { path: "/admin/rm/security", label: "Security Desk", icon: ShieldCheck },
+    { path: "/admin/rm/staff", label: "Profile & Credentials", icon: UserCheck },
+    { path: "/admin/rm/enrollments", label: "Client & Careers Review", icon: Users },
+    { path: "/admin/rm/cms", label: "VACS CMS", icon: BookOpen },
   ];
 
   return (
@@ -89,7 +91,7 @@ export default function RNDashboard({ user, onLogout }: any) {
             <SecurityDeskModule
               user={user}
               roleMode="RN"
-              onInspectKyc={(cgId) => navigate(`/rn/staff?id=${cgId}`)}
+              onInspectKyc={(cgId) => navigate(`/admin/rm/staff?id=${cgId}`)}
             />
           }
         />
@@ -138,12 +140,12 @@ function RNCareLogPage({ rnUser }: { rnUser: any }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
-          <Link to="/rn/cms">
+          <Link to="/admin/rm/cms">
             <Button className="h-11 px-4 rounded-xl text-xs font-semibold">
               Manage Client Routines
             </Button>
           </Link>
-          <Link to="/rn/audit">
+          <Link to="/admin/rm/audit">
             <Button variant="outline" className="h-11 px-4 rounded-xl text-xs font-semibold">
               Shift Sign-Off Queue
             </Button>
@@ -208,9 +210,11 @@ function RNStaffCredentialsView({ rnUser }: { rnUser: any }) {
 
 function RNOverview({ rnUser }: { rnUser: any }) {
   const navigate = useNavigate();
+  const { pendingAssessmentsCount } = useVacsData();
   const [caregivers, setCaregivers] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<any[]>([]);
+  const [incomingEmergencies, setIncomingEmergencies] = useState<any[]>([]);
   const [careLogs, setCareLogs] = useState<any[]>([]);
   const [assessments, setAssessments] = useState<any[]>([]);
   const [coursesCount, setCoursesCount] = useState<number>(DEFAULT_ACADEMY_COURSES.length);
@@ -285,6 +289,24 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       () => {}
     );
 
+    const unsubEmergencies = onSnapshot(
+      collection(db, "security_incidents"),
+      (snapshot) => {
+        const list = snapshot.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter(
+            (i: any) =>
+              (i.isEmergencyNotification === true ||
+                i.category === "Emergency Notification") &&
+              i.emergencyStatus !== "RESOLVED" &&
+              i.status !== "RESOLVED"
+          )
+          .sort((a: any, b: any) => toMs(b.createdAt) - toMs(a.createdAt));
+        setIncomingEmergencies(list);
+      },
+      () => {}
+    );
+
     return () => {
       unsubCg();
       unsubShifts();
@@ -292,6 +314,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       unsubLogs();
       unsubAssessments();
       unsubExams();
+      unsubEmergencies();
     };
   }, []);
 
@@ -431,18 +454,27 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               Monitor live client visits, verify Nigerian KYC &amp; guarantor records, review flagged Wellness Readings, and publish Academy &amp; Routine CMS updates.
             </p>
             <div className="flex flex-wrap gap-2.5 pt-1">
-              <Link to="/rn/calculator">
+              <Link to="/admin/rm/enrollments">
+                <Button className="h-11 px-5 rounded-xl bg-white text-[#212E61] hover:bg-slate-100 text-xs font-bold gap-1.5">
+                  <Users size={15} />
+                  Client Assessments ({pendingAssessmentsCount})
+                </Button>
+              </Link>
+              <Link to="/admin/rm/calculator">
                 <Button className="h-11 px-5 rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#b88f4d] text-xs font-bold gap-1.5">
                   <Calculator size={15} />
                   Care Plan Bill Calculator
                 </Button>
               </Link>
-              <Link to="/rn/staff">
-                <Button className="h-11 px-5 rounded-xl bg-white text-[#212E61] hover:bg-slate-100 text-xs font-semibold">
+              <Link to="/admin/rm/staff">
+                <Button
+                  variant="outline"
+                  className="h-11 px-5 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold"
+                >
                   Verify KYC &amp; Guarantors ({pendingKycCount})
                 </Button>
               </Link>
-              <Link to="/rn/cms">
+              <Link to="/admin/rm/cms">
                 <Button
                   variant="outline"
                   className="h-11 px-5 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold"
@@ -450,12 +482,12 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                   Open VACS CMS
                 </Button>
               </Link>
-              <Link to="/rn/security">
+              <Link to="/admin/rm/security">
                 <Button
                   variant="outline"
                   className="h-11 px-5 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold"
                 >
-                  Security Desk
+                  Security Desk ({incomingEmergencies.length})
                 </Button>
               </Link>
             </div>
@@ -472,15 +504,36 @@ function RNOverview({ rnUser }: { rnUser: any }) {
             </div>
             <div className="p-4 sm:p-5 bg-white/10 rounded-xl border border-white/15 min-w-[136px] text-center">
               <p className="text-xs font-semibold text-[#FECACA] mb-1">
-                Flagged Concerns
+                Emergency Queue
               </p>
               <p className="text-3xl font-bold text-white tabular-nums">
-                {String(activeAlerts.length).padStart(2, "0")}
+                {String(incomingEmergencies.length).padStart(2, "0")}
               </p>
             </div>
           </div>
         </div>
       </div>
+
+      {incomingEmergencies.length > 0 && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <ShieldAlert size={22} className="text-[#991B1B] shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#991B1B] tabular-nums">
+                {incomingEmergencies.length} Active Client/Caregiver Emergency Notification{incomingEmergencies.length > 1 ? "s" : ""}
+              </p>
+              <p className="text-xs text-[#7F1D1D] mt-0.5 break-words">
+                Latest: {incomingEmergencies[0]?.clientName || incomingEmergencies[0]?.reporterName} ({incomingEmergencies[0]?.watTimestamp || "Now"}). Open Security Desk to acknowledge and escalate to Personal Nurse or Preferred Hospital.
+              </p>
+            </div>
+          </div>
+          <Link to="/admin/rm/security" className="shrink-0">
+            <Button variant="danger" size="sm" className="rounded-xl">
+              Review Queue
+            </Button>
+          </Link>
+        </div>
+      )}
 
       {/* 4 Live Operational KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
@@ -497,7 +550,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         </div>
         <button
           type="button"
-          onClick={() => navigate("/rn/staff")}
+          onClick={() => navigate("/admin/rm/staff")}
           className="text-left bg-white border border-[#E6EAF0] rounded-2xl p-5 cursor-pointer hover:border-[#212E61] transition-colors min-w-0"
         >
           <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
@@ -512,7 +565,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         </button>
         <button
           type="button"
-          onClick={() => navigate("/rn/care-log")}
+          onClick={() => navigate("/admin/rm/care-log")}
           className="text-left bg-white border border-[#E6EAF0] rounded-2xl p-5 cursor-pointer hover:border-[#212E61] transition-colors min-w-0"
         >
           <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
@@ -527,7 +580,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         </button>
         <button
           type="button"
-          onClick={() => navigate("/rn/academy")}
+          onClick={() => navigate("/admin/rm/academy")}
           className="text-left bg-white border border-[#E6EAF0] rounded-2xl p-5 cursor-pointer hover:border-[#212E61] transition-colors min-w-0"
         >
           <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
@@ -541,6 +594,13 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           </p>
         </button>
       </div>
+
+      {/* Live Client Assessments & Care Readiness Queue */}
+      <ClientAssessmentsQueue
+        roleMode="RN"
+        user={rnUser}
+        branchId={rnUser?.branchId || "owerri"}
+      />
 
       {/* Live WAT Shift Timers, Discrepancies & Overtime Oversight */}
       <ShiftOversightQueue
@@ -562,7 +622,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                 <span>Escalations &amp; Wellness Alerts</span>
               </h3>
               <Link
-                to="/rn/alerts"
+                to="/admin/rm/alerts"
                 className="text-xs font-semibold text-[#212E61] hover:underline flex items-center gap-1"
               >
                 Full Ledger <ChevronRight size={14} />
@@ -620,7 +680,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                 <span>Pending Visit Reviews</span>
               </h3>
               <Link
-                to="/rn/audit"
+                to="/admin/rm/audit"
                 className="text-xs font-semibold text-[#212E61] hover:underline"
               >
                 Open Queue
@@ -736,7 +796,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                             Kit: {cg.kitStatus === "VERIFIED" ? "Approved" : "Pending"}
                           </span>
                           <Link
-                            to={`/rn/staff?id=${cg.id}`}
+                            to={`/admin/rm/staff?id=${cg.id}`}
                             className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white border border-[#E6EAF0] text-[#212E61] hover:bg-slate-100 tabular-nums"
                           >
                             KYC: {kycPct}%

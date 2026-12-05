@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, useLocation } from "react-router-dom";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import {
   Heart,
@@ -43,7 +43,7 @@ import {
   where,
   addDoc,
 } from "firebase/firestore";
-import SecuritySettings from "../../components/dashboard/SecuritySettings";
+import SecurityDeskModule from "../../components/care/SecurityDeskModule";
 import {
   formatWatScheduleRange,
   formatWatTime,
@@ -789,7 +789,7 @@ function InvoiceRow({ id, period, amount, status, onView, onPay }: any) {
   );
 }
 
-function ClientOverview({ client, wallet }: any) {
+function ClientOverview({ client, wallet, basePath }: any) {
   const [isHospitalized, setIsHospitalized] = useState(
     client?.status === "HOSPITALIZED"
   );
@@ -997,7 +997,7 @@ function ClientOverview({ client, wallet }: any) {
           </div>
           <div className="flex items-center justify-between gap-3">
             <Link
-              to="/client/billing"
+              to={`${basePath}/billing`}
               className="inline-flex items-center justify-center h-10 px-4 rounded-xl bg-[#CEA663] text-[#212E61] text-xs font-bold hover:bg-[#C1964F] transition-colors"
             >
               Manage Billing
@@ -1121,8 +1121,8 @@ function ClientOverview({ client, wallet }: any) {
             <VitalMetric
               icon={<Thermometer className="text-[#86602B]" size={16} />}
               label="Temperature"
-              value={vitals.temp || "98.6"}
-              unit="°F"
+              value={vitals.temp || "36.8"}
+              unit="°C"
             />
             <VitalMetric
               icon={<Heart className="text-rose-600" size={16} />}
@@ -1195,6 +1195,10 @@ function ClientOverview({ client, wallet }: any) {
 export default function ClientDashboard({ user: initialUser, onLogout }: any) {
   const [user, setUser] = useState(initialUser);
   const [wallet, setWallet] = useState<any>(null);
+  const location = useLocation();
+  const basePath = location.pathname.startsWith("/portal/client")
+    ? "/portal/client"
+    : "/client";
 
   useEffect(() => {
     const uid = auth.currentUser?.uid || initialUser?.uid;
@@ -1227,19 +1231,22 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
   }, [initialUser?.uid]);
 
   const menuItems = [
-    { path: "/client", label: "Care Overview", icon: Heart },
-    { path: "/client/logs", label: "Nurse Check-In Summary", icon: History },
-    { path: "/client/schedule", label: "Shift Schedule", icon: Calendar },
-    { path: "/client/billing", label: "Billing & Payments", icon: Wallet },
-    { path: "/client/support", label: "Help & Support", icon: MessageSquare },
-    { path: "/client/downloads", label: "Mobile App", icon: Download },
-    { path: "/client/security", label: "Security Settings", icon: ShieldCheck },
+    { path: basePath, label: "Care Overview", icon: Heart },
+    { path: `${basePath}/logs`, label: "Nurse Check-In Summary", icon: History },
+    { path: `${basePath}/schedule`, label: "Shift Schedule", icon: Calendar },
+    { path: `${basePath}/billing`, label: "Billing & Payments", icon: Wallet },
+    { path: `${basePath}/support`, label: "Help & Support", icon: MessageSquare },
+    { path: `${basePath}/downloads`, label: "Mobile App", icon: Download },
+    { path: `${basePath}/security`, label: "Security Desk", icon: ShieldCheck },
   ];
 
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
       <Routes>
-        <Route index element={<ClientOverview client={user} wallet={wallet} />} />
+        <Route
+          index
+          element={<ClientOverview client={user} wallet={wallet} basePath={basePath} />}
+        />
         <Route path="downloads" element={<AppDownloadCenter role="client" />} />
         <Route path="logs" element={<ClientCareLogs />} />
         <Route
@@ -1251,8 +1258,8 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
         <Route
           path="security"
           element={
-            <div className="p-2 sm:p-4 max-w-4xl mx-auto">
-              <SecuritySettings currentUserProfile={user} />
+            <div className="p-2 sm:p-4 max-w-5xl mx-auto">
+              <SecurityDeskModule user={user} roleMode="CLIENT" />
             </div>
           }
         />

@@ -41,11 +41,15 @@ import {
   requestClientUnlockAtomic,
   subscribeShiftLocks,
 } from "../../lib/shiftLocks";
-import { CORE_ACTIVITIES, type ActivityCountsMap } from "./ActivityTracker";
+import {
+  CORE_ACTIVITIES,
+  type ActivityCountsMap,
+} from "./ActivityTracker";
 import { buildInitialSeedHandover } from "../../lib/mockData";
-import type {
-  ShiftBreakInterval,
-  ShiftHandoverRecord,
+import {
+  deriveShiftFromTier,
+  type ShiftBreakInterval,
+  type ShiftHandoverRecord,
 } from "../../lib/vacsTypes";
 
 export function useNigeriaClock() {
@@ -95,7 +99,10 @@ interface ActiveShiftTimerPanelProps {
   activeShift: any;
   assignedClient?: any;
   shifts: any[];
+  embeddedSurface?: boolean;
+  hideVisitList?: boolean;
   onLocalShiftUpdate?: (updatedShift: any) => void;
+  onSelectClientId?: (clientId: string) => void;
 }
 
 export function ActiveShiftTimerPanel({
@@ -103,7 +110,10 @@ export function ActiveShiftTimerPanel({
   activeShift,
   assignedClient,
   shifts,
+  embeddedSurface = false,
+  hideVisitList = false,
   onLocalShiftUpdate,
+  onSelectClientId,
 }: ActiveShiftTimerPanelProps) {
   const { watNowMs } = useNigeriaClock();
   const [lockSnapshot, setLockSnapshot] = useState(() =>
@@ -197,6 +207,10 @@ export function ActiveShiftTimerPanel({
     displayedShift?.startTime || "08:00",
     displayedShift?.endTime || "16:00"
   )}`;
+  const derivedTierInfo = useMemo(
+    () => deriveShiftFromTier(displayedShift?.serviceTier || assignedClient?.serviceTier),
+    [displayedShift?.serviceTier, assignedClient?.serviceTier]
+  );
 
   const persistShiftPatch = async (patch: Record<string, any>) => {
     const updated = { ...(displayedShift || {}), ...patch };
@@ -560,7 +574,14 @@ export function ActiveShiftTimerPanel({
     lockConflictError || (conflictLock ? buildClockInBlockedBannerText(conflictLock) : null);
 
   return (
-    <section className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5">
+    <section
+      className={cn(
+        "border rounded-2xl space-y-5",
+        embeddedSurface
+          ? "bg-[#F8FAFC] border-[#E2E8F0] p-4 sm:p-5"
+          : "bg-white border-[#E6EAF0] p-4 sm:p-6"
+      )}
+    >
       {/* Header + Live WAT Badge */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
         <div className="min-w-0 space-y-1">
@@ -682,6 +703,21 @@ export function ActiveShiftTimerPanel({
 
       {/* Primary Shift Summary Strip */}
       <div className="p-4 sm:p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
+        <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#E2E8F0]">
+          <span className="px-2.5 py-1 rounded-lg bg-[#0F4C5C] text-white text-xs font-semibold">
+            {displayedShift?.tierLabel || derivedTierInfo.tierShortLabel}
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-white border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold">
+            Derived Shift: {displayedShift?.derivedShiftType || derivedTierInfo.derivedShiftType}
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-[#EEF6F6] border border-[#A3C7CF] text-[#0F4C5C] text-xs font-semibold">
+            {displayedShift?.tierState || derivedTierInfo.tierState}
+          </span>
+          <span className="text-xs font-medium text-[#475569] tabular-nums">
+            {displayedShift?.windowLabelWat || derivedTierInfo.windowLabelWat}
+          </span>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#667085]">Assigned Client</p>
@@ -935,7 +971,7 @@ export function ActiveShiftTimerPanel({
       </div>
 
       {/* Upcoming Visits List */}
-      {shifts.length > 0 && (
+      {!hideVisitList && !embeddedSurface && shifts.length > 0 && (
         <div className="space-y-3">
           <h4 className="text-sm font-bold text-[#263044]">
             Assigned Visit Schedule (Nigeria Time, AM/PM WAT)
@@ -951,16 +987,22 @@ export function ActiveShiftTimerPanel({
               );
               const isSelected = displayedShift?.id === s.id;
 
+              const cardTier = deriveShiftFromTier(s.serviceTier);
+
               return (
                 <div
                   key={s.id}
-                  onClick={() => setSelectedShiftId(s.id)}
+                  onClick={() => {
+                    setSelectedShiftId(s.id);
+                    if (s.clientId) onSelectClientId?.(s.clientId);
+                  }}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelectedShiftId(s.id);
+                      if (s.clientId) onSelectClientId?.(s.clientId);
                     }
                   }}
                   className={cn(
@@ -979,6 +1021,17 @@ export function ActiveShiftTimerPanel({
                         {s.date || "Today"} ·{" "}
                         {formatWatScheduleRange(s.startTime || "08:00", s.endTime || "16:00")}
                       </p>
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-semibold text-[#0F4C5C]">
+                          {s.tierLabel || cardTier.tierShortLabel}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[11px] font-semibold text-[#1E293B]">
+                          {s.derivedShiftType || cardTier.derivedShiftType}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#EEF6F6] border border-[#A3C7CF] text-[11px] font-semibold text-[#0F4C5C]">
+                          {s.tierState || cardTier.tierState}
+                        </span>
+                      </div>
                       {isCardOccupiedByOther && cardLock && (
                         <p className="text-xs font-semibold text-[#991B1B] mt-1 break-words">
                           Active: {cardLock.activeStaffName} since {cardLock.clockInTimeWAT}
@@ -1031,6 +1084,7 @@ export function ActiveShiftTimerPanel({
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedShiftId(s.id);
+                        if (s.clientId) onSelectClientId?.(s.clientId);
                       }}
                       className="h-9 px-3 text-xs shrink-0"
                     >
@@ -1074,6 +1128,8 @@ export function ShiftHandoverPanel({
     ? user.uid
     : auth.currentUser?.uid || user?.uid || "guest";
   const storageKey = `vacs_shift_handovers_v1`;
+  const clientIdScope =
+    activeShift?.clientId || assignedClient?.uid || assignedClient?.id || "";
   const clientName =
     activeShift?.clientName ||
     assignedClient?.fullName ||
@@ -1101,6 +1157,19 @@ export function ShiftHandoverPanel({
   );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSummaryNotes("");
+    setPendingItems("");
+    setFeedback(null);
+    setIsDay7RotationHandover((activeShift?.rotationDay || 0) >= 7);
+  }, [clientIdScope, activeShift?.rotationDay]);
+
+  const scopedHandovers = useMemo(() => {
+    if (!clientIdScope || roleMode !== "CAREGIVER") return handovers;
+    const filtered = handovers.filter((h) => !h.clientId || h.clientId === clientIdScope);
+    return filtered;
+  }, [handovers, clientIdScope, roleMode]);
 
   const completedList = useMemo(
     () =>
@@ -1311,7 +1380,7 @@ export function ShiftHandoverPanel({
           </div>
         </div>
         <span className="px-3 py-1.5 rounded-lg bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#263044] tabular-nums shrink-0">
-          {handovers.filter((h) => h.status === "SUBMITTED").length} Pending Acknowledgment
+          {scopedHandovers.filter((h) => h.status === "SUBMITTED").length} Pending Acknowledgment
         </span>
       </div>
 
@@ -1471,10 +1540,10 @@ export function ShiftHandoverPanel({
       {/* Handover Feed & Incoming Acknowledgment */}
       <div className="space-y-3">
         <h4 className="text-sm font-bold text-[#263044]">
-          Recent Shift Handovers ({handovers.length})
+          Recent Shift Handovers ({scopedHandovers.length})
         </h4>
         <div className="space-y-3">
-          {handovers.slice(0, 5).map((ho) => (
+          {scopedHandovers.slice(0, 5).map((ho) => (
             <div
               key={ho.id}
               className="p-4 rounded-xl border border-[#E6EAF0] bg-white space-y-3"

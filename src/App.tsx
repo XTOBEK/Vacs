@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Link } from "react-router-dom";
 import React, { useState, useEffect } from "react";
 import { auth, db, handleFirestoreError, OperationType } from "./lib/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, Lock, ArrowRight } from "lucide-react";
 import { Button } from "./components/ui/Button";
 import LandingPage from "./pages/public/LandingPage";
 import LoginPage from "./pages/public/LoginPage";
@@ -32,17 +32,77 @@ import ClientDashboard from "./pages/client/ClientDashboard";
 import LegalPage from "./pages/public/LegalPage";
 
 import { AUTO_USERS } from "./lib/autoUsers";
+import { VacsDataProvider } from "./context/VacsDataContext";
 
 function getHomePathForUser(user: any): string {
-  if (!user) return "/portals";
+  if (!user) return "/staff-login";
   const isUserSuper =
     user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     user?.isSuper === true;
-  if (isUserSuper) return "/superadmin";
-  if (user.role === "ADMIN") return "/admin";
-  if (user.role === "RN") return "/rn";
-  if (user.role === "CLIENT") return "/client";
-  return "/caregiver";
+  if (isUserSuper) return "/admin/superadmin";
+  if (user.role === "ADMIN") return "/admin/coordinator";
+  if (user.role === "RN") return "/admin/rm";
+  if (user.role === "CLIENT") return "/portal/client";
+  return "/portal/caregiver";
+}
+
+function getRoleDisplayName(user: any): string {
+  const isUserSuper =
+    user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
+    user?.isSuper === true;
+  if (isUserSuper) return "Super Admin";
+  if (user?.role === "ADMIN") return "Branch Coordinator";
+  if (user?.role === "RN") return "Registered Nurse Supervisor (RN)";
+  if (user?.role === "CLIENT") return "Client / Family";
+  if (user?.role === "CAREGIVER") return "Caregiver";
+  return "Signed-In Account";
+}
+
+function AccessRestrictedView({
+  user,
+  requiredLabel,
+}: {
+  user: any;
+  requiredLabel: string;
+}) {
+  const homePath = getHomePathForUser(user);
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4 sm:p-6 font-sans text-[#1E293B]">
+      <div className="w-full max-w-md bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 shadow-sm space-y-5 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] flex items-center justify-center mx-auto">
+          <Lock size={26} />
+        </div>
+        <div className="space-y-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#991B1B]">
+            Access Restricted · Role Isolated
+          </p>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#212E61]">
+            Portal Access Locked
+          </h1>
+          <p className="text-sm text-[#475569] leading-relaxed">
+            This area is restricted to <span className="font-semibold text-[#1E293B]">{requiredLabel}</span> accounts. You are signed in as{" "}
+            <span className="font-semibold text-[#1E293B]">{getRoleDisplayName(user)}</span> ({user?.email}).
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2.5 pt-2">
+          <Link to={homePath}>
+            <Button className="w-full h-11 rounded-xl gap-2 text-sm font-semibold">
+              <span>Return to My Portal</span>
+              <ArrowRight size={16} />
+            </Button>
+          </Link>
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="w-full h-10 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 text-xs font-semibold text-[#475569] cursor-pointer"
+          >
+            Sign Out and Switch Account
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function ProtectedRoute({
@@ -58,14 +118,13 @@ function ProtectedRoute({
 }) {
   if (auth.currentUser && (!user || user.uid !== auth.currentUser.uid)) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white">
-        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Verifying Clearance...</p>
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#212E61] text-white">
+        <div className="w-12 h-12 border-4 border-[#CEA663] border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p className="text-xs font-semibold tracking-wider text-white/80">Verifying Clearance...</p>
       </div>
     );
   }
 
-  // If no session exists, redirect to the dedicated role login portal
   if (!auth.currentUser) {
     if (role === "ADMIN") return <Navigate to={isSuperReq ? "/login/superadmin" : "/login/coordinator"} replace />;
     if (role === "RN") return <Navigate to="/login/rn-supervisor" replace />;
@@ -77,13 +136,23 @@ function ProtectedRoute({
     user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     user?.isSuper === true;
 
-  // Strict boundary: non-Super-Admin users hitting an unauthorized portal are locked back to their own portal
-  if (user && user.role !== role && !isUserSuper) {
-    return <Navigate to={getHomePathForUser(user)} replace />;
+  if (isSuperReq) {
+    if (!isUserSuper) {
+      return <AccessRestrictedView user={user} requiredLabel="Super Admin" />;
+    }
+    return <>{children}</>;
   }
 
-  if (isSuperReq && !isUserSuper) {
-    return <Navigate to={getHomePathForUser(user)} replace />;
+  if (isUserSuper || !user || user.role !== role) {
+    const requiredLabel =
+      role === "RN"
+        ? "Registered Nurse Supervisor (RN)"
+        : role === "CLIENT"
+          ? "Client / Family"
+          : role === "ADMIN"
+            ? "Branch Coordinator"
+            : "Caregiver";
+    return <AccessRestrictedView user={user} requiredLabel={requiredLabel} />;
   }
 
   return <>{children}</>;
@@ -100,9 +169,9 @@ function AdminGateRoute({
 }) {
   if (auth.currentUser && (!user || user.uid !== auth.currentUser.uid)) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white">
-        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-[10px] font-black uppercase tracking-[0.4em] opacity-40">Verifying Clearance...</p>
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#212E61] text-white">
+        <div className="w-12 h-12 border-4 border-[#CEA663] border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p className="text-xs font-semibold tracking-wider text-white/80">Verifying Clearance...</p>
       </div>
     );
   }
@@ -111,20 +180,26 @@ function AdminGateRoute({
     user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     user?.isSuper === true;
 
-  // If signed in as Caregiver, RN, or Client, strictly redirect to their own portal
   if (auth.currentUser && user && user.role !== "ADMIN" && !isUserSuper) {
-    return <Navigate to={getHomePathForUser(user)} replace />;
+    return (
+      <AccessRestrictedView
+        user={user}
+        requiredLabel={isSuperReq ? "Super Admin" : "Branch Coordinator"}
+      />
+    );
   }
 
-  // If signed in as Branch Coordinator hitting Super Admin route, strictly keep inside /admin
   if (auth.currentUser && user && isSuperReq && !isUserSuper) {
-    return <Navigate to="/admin" replace />;
+    return <AccessRestrictedView user={user} requiredLabel="Super Admin" />;
+  }
+
+  if (auth.currentUser && user && !isSuperReq && isUserSuper) {
+    return <AccessRestrictedView user={user} requiredLabel="Branch Coordinator" />;
   }
 
   const isAuthorized = Boolean(
     auth.currentUser &&
-      (user?.role === "ADMIN" || isUserSuper) &&
-      (!isSuperReq || isUserSuper)
+      (isSuperReq ? isUserSuper : user?.role === "ADMIN" && !isUserSuper)
   );
 
   if (!isAuthorized) {
@@ -382,8 +457,9 @@ export default function App() {
   }
 
   return (
-    <BrowserRouter>
-      <Routes>
+    <VacsDataProvider user={user}>
+      <BrowserRouter>
+        <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/services" element={<ServicesPage />} />
@@ -398,17 +474,20 @@ export default function App() {
         <Route path="/privacy" element={<LegalPage mode="privacy" />} />
         <Route path="/terms" element={<LegalPage mode="terms" />} />
 
-        {/* Dedicated Role-Locked Portals & Portal Gateway Directory */}
+        {/* Dedicated Role-Locked Portals, Staff Login & Portal Gateway Directory */}
         <Route path="/portals" element={<PortalDirectoryPage />} />
         <Route path="/login" element={<PortalDirectoryPage />} />
-        <Route path="/staff-login" element={<PortalDirectoryPage />} />
-        <Route path="/login/caregiver" element={<LoginPage allowedRole={["CAREGIVER"]} portalSlug="caregiver" />} />
-        <Route path="/login/rn-supervisor" element={<LoginPage allowedRole={["RN"]} portalSlug="rn-supervisor" />} />
+        <Route
+          path="/staff-login"
+          element={<LoginPage staffOnly portalSlug="staff" currentUser={user} />}
+        />
+        <Route path="/login/caregiver" element={<LoginPage allowedRole={["CAREGIVER"]} portalSlug="caregiver" currentUser={user} />} />
+        <Route path="/login/rn-supervisor" element={<LoginPage allowedRole={["RN"]} portalSlug="rn-supervisor" currentUser={user} />} />
         <Route
           path="/login/coordinator"
           element={
             <AdminGateRoute user={user} isSuperReq={false}>
-              <Navigate to="/admin" replace />
+              <Navigate to="/admin/coordinator" replace />
             </AdminGateRoute>
           }
         />
@@ -416,7 +495,7 @@ export default function App() {
           path="/login/superadmin"
           element={
             <AdminGateRoute user={user} isSuperReq={true}>
-              <Navigate to="/superadmin" replace />
+              <Navigate to="/admin/superadmin" replace />
             </AdminGateRoute>
           }
         />
@@ -424,92 +503,122 @@ export default function App() {
           path="/staff-portal"
           element={
             <Navigate
-              to={
-                !user
-                  ? "/portals"
-                  : getHomePathForUser(user)
-              }
+              to={!user ? "/staff-login" : getHomePathForUser(user)}
               replace
             />
           }
         />
         <Route path="/staff-interface" element={<Navigate to="/staff-portal" replace />} />
-        <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} portalSlug="client" />} />
+        <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} portalSlug="client" currentUser={user} />} />
         <Route path="/register/caregiver" element={<Navigate to="/careers/apply?role=HCA" replace />} />
         <Route path="/register/rn" element={<Navigate to="/careers/apply?role=RN" replace />} />
         <Route path="/register/client" element={<Navigate to="/enroll" replace />} />
         <Route path="/register/:role" element={<RegistrationPage />} />
-        
-        {/* Sovereign Super Admin Gateways */}
-        <Route 
-          path="/superadmin/*" 
+
+        {/* Unified /admin Entry Redirect */}
+        <Route
+          path="/admin"
+          element={
+            <Navigate
+              to={auth.currentUser && user ? getHomePathForUser(user) : "/staff-login"}
+              replace
+            />
+          }
+        />
+
+        {/* Super Admin Routes (/admin/superadmin/*) */}
+        <Route
+          path="/admin/superadmin/*"
           element={
             <AdminGateRoute user={user} isSuperReq={true}>
               <SuperAdminDashboard user={user} onLogout={handleLogout} />
             </AdminGateRoute>
-          } 
+          }
         />
 
-        {/* Branch Coordinator (Admin) Gateways */}
-        <Route 
-          path="/admin/*" 
+        {/* Branch Coordinator Routes (/admin/coordinator/*) */}
+        <Route
+          path="/admin/coordinator/*"
           element={
             <AdminGateRoute user={user} isSuperReq={false}>
               <AdminDashboard user={user} onLogout={handleLogout} />
             </AdminGateRoute>
-          } 
+          }
         />
 
-        {/* Decommissioned / Legacy Admin Gateway Redirects */}
-        <Route path="/branch-gate/*" element={<Navigate to="/admin" replace />} />
-        <Route path="/branch-gate" element={<Navigate to="/admin" replace />} />
-        <Route path="/vacs-control-gate/*" element={<Navigate to="/admin" replace />} />
-        <Route path="/vacs-control-gate" element={<Navigate to="/admin" replace />} />
-
-        {/* Registered Nurse Gateways (supports both casing as requested) */}
-        <Route 
-          path="/rn/*" 
+        {/* Registered Nurse Supervisor Routes (/admin/rm/* primary + legacy /admin/rn/* redirect) */}
+        <Route
+          path="/admin/rm/*"
           element={
             <ProtectedRoute user={user} role="RN">
               <RNDashboard user={user} onLogout={handleLogout} />
             </ProtectedRoute>
-          } 
+          }
         />
-        <Route 
-          path="/RN/*" 
-          element={
-            <ProtectedRoute user={user} role="RN">
-              <RNDashboard user={user} onLogout={handleLogout} />
-            </ProtectedRoute>
-          } 
-        />
+        <Route path="/admin/rn/*" element={<Navigate to="/admin/rm" replace />} />
+        <Route path="/admin/rn" element={<Navigate to="/admin/rm" replace />} />
 
-        {/* Caregivers & Home Care Aides */}
-        <Route 
-          path="/caregiver/*" 
+        {/* Caregiver Routes (/portal/caregiver/* canonical + /admin/caregiver/* alias) */}
+        <Route
+          path="/portal/caregiver/*"
           element={
             <ProtectedRoute user={user} role="CAREGIVER">
               <CaregiverDashboard user={user} onLogout={handleLogout} />
             </ProtectedRoute>
-          } 
+          }
         />
-        <Route 
-          path="/dashboard/*" 
+        <Route
+          path="/admin/caregiver/*"
           element={
             <ProtectedRoute user={user} role="CAREGIVER">
               <CaregiverDashboard user={user} onLogout={handleLogout} />
             </ProtectedRoute>
-          } 
+          }
         />
 
-        {/* Clients & Families */}
-        <Route 
-          path="/client/*" 
+        {/* Legacy Staff Route Redirects */}
+        <Route path="/superadmin/*" element={<Navigate to="/admin/superadmin" replace />} />
+        <Route path="/superadmin" element={<Navigate to="/admin/superadmin" replace />} />
+        <Route path="/rn/*" element={<Navigate to="/admin/rm" replace />} />
+        <Route path="/rn" element={<Navigate to="/admin/rm" replace />} />
+        <Route path="/RN/*" element={<Navigate to="/admin/rm" replace />} />
+        <Route path="/RN" element={<Navigate to="/admin/rm" replace />} />
+        <Route path="/caregiver/*" element={<Navigate to="/portal/caregiver" replace />} />
+        <Route path="/caregiver" element={<Navigate to="/portal/caregiver" replace />} />
+        <Route path="/dashboard/*" element={<Navigate to="/portal/caregiver" replace />} />
+        <Route path="/dashboard" element={<Navigate to="/portal/caregiver" replace />} />
+        <Route path="/branch-gate/*" element={<Navigate to="/admin/coordinator" replace />} />
+        <Route path="/branch-gate" element={<Navigate to="/admin/coordinator" replace />} />
+        <Route path="/vacs-control-gate/*" element={<Navigate to="/admin/coordinator" replace />} />
+        <Route path="/vacs-control-gate" element={<Navigate to="/admin/coordinator" replace />} />
+
+        {/* Fallback for unknown /admin/* subpaths: lock to user's own dashboard or staff login */}
+        <Route
+          path="/admin/*"
+          element={
+            <Navigate
+              to={auth.currentUser && user ? getHomePathForUser(user) : "/staff-login"}
+              replace
+            />
+          }
+        />
+
+        {/* Clients & Families (/portal/client/* canonical + /client/* alias) */}
+        <Route
+          path="/portal/client/*"
           element={
             <ProtectedRoute user={user} role="CLIENT">
               <ClientDashboard user={user} onLogout={handleLogout} />
             </ProtectedRoute>
-          } 
+          }
+        />
+        <Route
+          path="/client/*"
+          element={
+            <ProtectedRoute user={user} role="CLIENT">
+              <ClientDashboard user={user} onLogout={handleLogout} />
+            </ProtectedRoute>
+          }
         />
         
         {/* Fallback for profile creation */}
@@ -560,7 +669,7 @@ export default function App() {
 
                   const { signInWithCustomToken } = await import("firebase/auth");
                   await signInWithCustomToken(auth, result.token);
-                  window.location.href = "/";
+                  window.location.href = "/admin/superadmin";
                 } catch (err: any) {
                   setTwoFactorError(err.message);
                 }
@@ -572,6 +681,7 @@ export default function App() {
           </div>
         </div>
       )}
-    </BrowserRouter>
+      </BrowserRouter>
+    </VacsDataProvider>
   );
 }

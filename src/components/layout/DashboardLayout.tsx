@@ -7,7 +7,6 @@ import {
   LogOut,
   Bell,
   X,
-  Radio,
   Info,
   Menu,
   ChevronLeft,
@@ -24,8 +23,6 @@ import {
   doc,
 } from "firebase/firestore";
 import Logo from "../ui/Logo";
-import RolePreviewSwitcher from "../care/RolePreviewSwitcher";
-import EmergencyBroadcastModal from "../care/EmergencyBroadcastModal";
 import EmergencyBroadcastBanner from "../care/EmergencyBroadcastBanner";
 import { WatLiveClockBadge } from "../care/ShiftTimerAndHandover";
 import { formatWatTime } from "../../lib/nigeriaTime";
@@ -50,10 +47,6 @@ export default function DashboardLayout({
   const location = useLocation();
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
-  const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
-  const [broadcastFeedback, setBroadcastFeedback] = useState<string | null>(
-    null
-  );
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
@@ -119,8 +112,6 @@ export default function DashboardLayout({
   const isSuper =
     displayUser?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     displayUser?.isSuper === true;
-  const canSwitchRoleOrPersona = isSuper;
-  const isViewingSuperAdminRoute = location.pathname.startsWith("/superadmin");
 
   if (!displayUser) return null;
 
@@ -209,33 +200,80 @@ export default function DashboardLayout({
 
         <nav className="flex-1 py-4 px-2.5 lg:px-3 space-y-1.5 overflow-y-auto">
           {menuItems.map((item: any) => {
-            const isActive = location.pathname === item.path;
+            const stripQuery = (url: string) => url.split("?")[0];
+            const hasSubItems = Array.isArray(item.subItems) && item.subItems.length > 0;
+            const matchesCustomPaths =
+              Array.isArray(item.matchPaths) &&
+              item.matchPaths.some((p: string) => location.pathname === stripQuery(p));
+            const isExactActive =
+              location.pathname === stripQuery(item.path) || matchesCustomPaths;
+            const isChildActive =
+              hasSubItems &&
+              item.subItems.some(
+                (sub: any) => location.pathname === stripQuery(sub.matchPath || sub.path)
+              );
+            const isActiveCollapsed = isExactActive || (isChildActive && !isSidebarExpanded);
             return (
-              <Link
-                key={item.path}
-                to={item.path}
-                onClick={() => setIsMobileSidebarOpen(false)}
-                title={item.label}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-medium transition-colors",
-                  isSidebarExpanded
-                    ? "md:justify-center lg:justify-start"
-                    : "md:justify-center",
-                  isActive
-                    ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
-                    : "text-[#E6EAF0]/90 hover:text-white hover:bg-white/10"
-                )}
-              >
-                <item.icon size={18} className="shrink-0" />
-                <span
+              <div key={item.path} className="space-y-1">
+                <Link
+                  to={item.path}
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  title={item.label}
                   className={cn(
-                    "truncate",
-                    isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
+                    "flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-medium transition-colors",
+                    isSidebarExpanded
+                      ? "md:justify-center lg:justify-start"
+                      : "md:justify-center",
+                    isExactActive || isActiveCollapsed
+                      ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
+                      : isChildActive
+                      ? "bg-white/15 text-white font-semibold"
+                      : "text-[#E6EAF0]/90 hover:text-white hover:bg-white/10"
                   )}
                 >
-                  {item.label}
-                </span>
-              </Link>
+                  <item.icon size={18} className="shrink-0" />
+                  <span
+                    className={cn(
+                      "truncate",
+                      isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
+                    )}
+                  >
+                    {item.label}
+                  </span>
+                </Link>
+
+                {hasSubItems && (
+                  <div
+                    className={cn(
+                      "space-y-1 pl-4 ml-4 border-l border-white/15",
+                      isSidebarExpanded ? "block md:hidden lg:block" : "hidden"
+                    )}
+                  >
+                    {item.subItems.map((sub: any) => {
+                      const subActive =
+                        location.pathname === stripQuery(sub.matchPath || sub.path);
+                      const SubIcon = sub.icon;
+                      return (
+                        <Link
+                          key={sub.path}
+                          to={sub.path}
+                          onClick={() => setIsMobileSidebarOpen(false)}
+                          title={sub.label}
+                          className={cn(
+                            "flex items-center gap-2.5 px-3 py-2 min-h-[44px] rounded-xl text-sm transition-colors min-w-0",
+                            subActive
+                              ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
+                              : "text-[#E6EAF0]/80 hover:text-white hover:bg-white/10 font-medium"
+                          )}
+                        >
+                          {SubIcon && <SubIcon size={16} className="shrink-0" />}
+                          <span className="truncate">{sub.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })}
         </nav>
@@ -309,12 +347,6 @@ export default function DashboardLayout({
               <WatLiveClockBadge compact />
             </div>
 
-            {canSwitchRoleOrPersona && (
-              <div className="hidden xl:block">
-                <RolePreviewSwitcher user={displayUser} compact />
-              </div>
-            )}
-
             <button
               type="button"
               onClick={() => setIsNotifOpen(true)}
@@ -337,51 +369,12 @@ export default function DashboardLayout({
                 {shortBadgeLabel}
               </span>
             </div>
-
-            {/* STRICT VISIBILITY RULE: Emergency Broadcast button ONLY visible to Super Admin in Super Admin view */}
-            {isSuper && isViewingSuperAdminRoute && (
-              <Button
-                type="button"
-                onClick={() => setIsBroadcastModalOpen(true)}
-                variant="danger"
-                size="sm"
-                className="gap-2"
-              >
-                <Radio size={15} />
-                <span className="hidden sm:inline">Emergency Broadcast</span>
-                <span className="sm:hidden">Alert</span>
-              </Button>
-            )}
           </div>
         </header>
-
-        {/* Responsive Demo Audit Switcher on Mobile/Tablet (Super Admin ONLY) */}
-        {canSwitchRoleOrPersona && (
-          <div className="xl:hidden bg-white border-b border-[#E2E8F0] px-4 md:px-6 py-2 flex items-center justify-between gap-3 shrink-0">
-            <span className="text-xs font-semibold text-[#475569] shrink-0 hidden sm:inline">
-              Demo Audit Switcher:
-            </span>
-            <RolePreviewSwitcher user={displayUser} compact />
-          </div>
-        )}
 
         <div className="flex-1 overflow-y-auto">
           <div className="max-w-7xl mx-auto w-full p-4 md:p-6 pb-24 md:pb-8">
             <EmergencyBroadcastBanner user={displayUser} />
-
-            {broadcastFeedback && (
-              <div className="mb-6 p-4 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-sm font-semibold flex items-center justify-between gap-3">
-                <span className="min-w-0 break-words">{broadcastFeedback}</span>
-                <button
-                  type="button"
-                  onClick={() => setBroadcastFeedback(null)}
-                  className="p-1.5 hover:bg-white/60 rounded-lg cursor-pointer shrink-0"
-                  aria-label="Dismiss notice"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            )}
 
             {children}
           </div>
@@ -393,7 +386,15 @@ export default function DashboardLayout({
           className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-[#E6EAF0] grid grid-cols-5 items-center px-1 z-40 shadow-[0_-4px_16px_rgba(33,46,97,0.06)]"
         >
           {menuItems.slice(0, 4).map((item: any) => {
-            const isActive = location.pathname === item.path;
+            const stripQuery = (url: string) => url.split("?")[0];
+            const isActive =
+              location.pathname === stripQuery(item.path) ||
+              (Array.isArray(item.matchPaths) &&
+                item.matchPaths.some((p: string) => location.pathname === stripQuery(p))) ||
+              (Array.isArray(item.subItems) &&
+                item.subItems.some(
+                  (sub: any) => location.pathname === stripQuery(sub.matchPath || sub.path)
+                ));
             return (
               <Link
                 key={item.path}
@@ -405,7 +406,7 @@ export default function DashboardLayout({
               >
                 <item.icon size={18} />
                 <span className="text-[12px] leading-tight truncate w-full text-center">
-                  {item.label.split(" ")[0]}
+                  {item.mobileLabel || item.label.split(" ")[0]}
                 </span>
               </Link>
             );
@@ -419,19 +420,6 @@ export default function DashboardLayout({
             <span className="text-[12px] leading-tight">More</span>
           </button>
         </nav>
-
-        {/* Super Admin Exclusive Emergency Broadcast Modal */}
-        {isSuper && (
-          <EmergencyBroadcastModal
-            isOpen={isBroadcastModalOpen}
-            onClose={() => setIsBroadcastModalOpen(false)}
-            user={displayUser}
-            onSent={(msg) => {
-              setBroadcastFeedback(msg);
-              setTimeout(() => setBroadcastFeedback(null), 6000);
-            }}
-          />
-        )}
 
         {/* Side Notification Panel */}
         <AnimatePresence>

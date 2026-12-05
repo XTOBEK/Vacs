@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Clock,
   Lock,
-  Radio,
+  Siren,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -22,10 +24,18 @@ import {
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
-import { computeKycCompletion, type ActiveShiftLockRecord } from "../../lib/vacsTypes";
+import {
+  computeKycCompletion,
+  deriveShiftFromTier,
+  type ActiveShiftLockRecord,
+} from "../../lib/vacsTypes";
 import { formatCaregiverRank } from "../../lib/autoUsers";
 import { logAudit } from "../../lib/audit";
-import { formatWatScheduleSlot, formatWatTime } from "../../lib/nigeriaTime";
+import {
+  formatWatScheduleRange,
+  formatWatScheduleSlot,
+  formatWatTime,
+} from "../../lib/nigeriaTime";
 import {
   forceReleaseClientLockAtomic,
   getLocalShiftLockSnapshot,
@@ -35,12 +45,16 @@ import {
   subscribeShiftLocks,
 } from "../../lib/shiftLocks";
 import SecuritySettings from "../dashboard/SecuritySettings";
-import EmergencyBroadcastModal from "./EmergencyBroadcastModal";
 
 interface SecurityDeskModuleProps {
   user: any;
-  roleMode: "CAREGIVER" | "COORDINATOR" | "RN" | "SUPERADMIN";
+  roleMode: "CLIENT" | "CAREGIVER" | "COORDINATOR" | "RN" | "SUPERADMIN";
   shifts?: any[];
+  activeClient?: any;
+  activeShift?: any;
+  clientDirectory?: any[];
+  onSwitchClient?: (clientId: string) => void;
+  activePatientsPath?: string;
   onInspectKyc?: (caregiverId: string) => void;
 }
 
@@ -59,6 +73,11 @@ export default function SecurityDeskModule({
   user,
   roleMode,
   shifts = [],
+  activeClient,
+  activeShift,
+  clientDirectory = [],
+  onSwitchClient,
+  activePatientsPath = "/portal/caregiver/active-patient",
   onInspectKyc,
 }: SecurityDeskModuleProps) {
   const isSuper =
@@ -79,10 +98,24 @@ export default function SecurityDeskModule({
   const [description, setDescription] = useState("");
   const [submittingIncident, setSubmittingIncident] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const [show2FA, setShow2FA] = useState(false);
+  const [show2FA, setShow2FA] = useState(roleMode === "CLIENT");
 
-  // Super Admin Emergency Modal
-  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  // Client & Caregiver Emergency Notification Trigger state
+  const [emergencyType, setEmergencyType] = useState(
+    "Sudden Symptom Escalation (Personal Nurse / Hospital)"
+  );
+  const [emergencyClientName, setEmergencyClientName] = useState(
+    roleMode === "CLIENT" ? user?.fullName || user?.full_name || "" : ""
+  );
+  const [emergencyLocation, setEmergencyLocation] = useState(
+    user?.address || user?.stateLga || "Owerri, Imo State"
+  );
+  const [emergencyDetails, setEmergencyDetails] = useState("");
+  const [triggeringEmergency, setTriggeringEmergency] = useState(false);
+
+  // Supervisor Incoming Emergency Notification notes & action state
+  const [emergencyNoteMap, setEmergencyNoteMap] = useState<Record<string, string>>({});
+  const [updatingEmergencyId, setUpdatingEmergencyId] = useState<string | null>(null);
 
   // Active Client Shift Locks & Force-Release Override
   const [lockSnapshot, setLockSnapshot] = useState(() => getLocalShiftLockSnapshot());
@@ -91,6 +124,38 @@ export default function SecurityDeskModule({
   const [restoringDemoLock, setRestoringDemoLock] = useState(false);
 
   const uid = auth.currentUser?.uid || user?.uid;
+
+  const scopedClientId = activeClient?.id || activeShift?.clientId || "";
+  const scopedClientName =
+    activeShift?.clientName || activeClient?.fullName || "";
+  const scopedClientAddress =
+    activeShift?.location ||
+    activeClient?.address ||
+    user?.address ||
+    user?.stateLga ||
+    "Owerri, Imo State";
+  const scopedTierInfo = useMemo(
+    () =>
+      deriveShiftFromTier(
+        activeShift?.serviceTier || activeClient?.serviceTier
+      ),
+    [activeShift?.serviceTier, activeClient?.serviceTier]
+  );
+  const scopedLock = scopedClientId
+    ? lockSnapshot.locks[scopedClientId] || null
+    : null;
+
+  useEffect(() => {
+    if (roleMode !== "CAREGIVER" || !scopedClientId) return;
+    if (scopedClientName) {
+      setClientName(scopedClientName);
+      setEmergencyClientName(scopedClientName);
+    }
+    if (scopedClientAddress) {
+      setLocationText(scopedClientAddress);
+      setEmergencyLocation(scopedClientAddress);
+    }
+  }, [roleMode, scopedClientId, scopedClientName, scopedClientAddress]);
 
   useEffect(() => {
     refreshShiftLocksFromServer().then((snap) => setLockSnapshot(snap));
@@ -102,7 +167,7 @@ export default function SecurityDeskModule({
   useEffect(() => {
     if (!uid) return;
     const incQ =
-      roleMode === "CAREGIVER" && !isSuper
+      (roleMode === "CAREGIVER" || roleMode === "CLIENT") && !isSuper
         ? query(collection(db, "security_incidents"), where("reporterId", "==", uid))
         : collection(db, "security_incidents");
 
@@ -176,7 +241,9 @@ export default function SecurityDeskModule({
           active: nextLabel === "Safe on Visit" || nextLabel === "En Route to Client",
           statusLabel: nextLabel,
           checkedInAt: nowIso,
-          locationNote: user?.stateLga || "Owerri Dispatch Zone",
+          activeClientId: scopedClientId || null,
+          activeClientName: scopedClientName || null,
+          locationNote: scopedClientAddress || user?.stateLga || "Owerri Dispatch Zone",
         },
       });
       setFeedback({ type: "ok", text: `Safe Check-In updated: ${nextLabel}.` });
@@ -202,8 +269,9 @@ export default function SecurityDeskModule({
         reporterName: user?.fullName || auth.currentUser?.email || "Caregiver",
         category,
         severity,
-        clientName: clientName.trim() || "Active Visit",
-        location: locationText.trim() || user?.stateLga || "Owerri",
+        clientId: scopedClientId || "",
+        clientName: clientName.trim() || scopedClientName || "Active Visit",
+        location: locationText.trim() || scopedClientAddress || user?.stateLga || "Owerri",
         description: description.trim(),
         status: "OPEN",
         createdAt: nowIso,
@@ -213,7 +281,7 @@ export default function SecurityDeskModule({
         type: "SAFETY_INCIDENT",
         severity,
         title: `Field Safety Report: ${category}`,
-        message: `${user?.fullName || "Caregiver"} reported ${category} (${clientName.trim() || "Home Visit"}): ${description.trim()}`,
+        message: `${user?.fullName || "Caregiver"} reported ${category} (${clientName.trim() || scopedClientName || "Home Visit"}): ${description.trim()}`,
         text: `${category}: ${description.trim()}`,
         reporterId: uid,
         branchId: user?.branchId || "owerri",
@@ -223,8 +291,8 @@ export default function SecurityDeskModule({
       });
 
       setDescription("");
-      setClientName("");
-      setLocationText("");
+      setClientName(scopedClientName || "");
+      setLocationText(scopedClientAddress || "");
       setFeedback({
         type: "ok",
         text: "Field Safety Report submitted and escalated to RN Supervisor & Super Admin.",
@@ -236,6 +304,150 @@ export default function SecurityDeskModule({
       });
     } finally {
       setSubmittingIncident(false);
+    }
+  };
+
+  const handleTriggerEmergencyNotification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uid || !emergencyDetails.trim()) return;
+    if (roleMode !== "CLIENT" && roleMode !== "CAREGIVER") return;
+
+    setTriggeringEmergency(true);
+    setFeedback(null);
+    try {
+      const nowIso = new Date().toISOString();
+      const watTimestamp = formatWatTime(nowIso, false);
+      const emergencyId = `EMG-${Date.now()}`;
+      const reporterName =
+        user?.fullName ||
+        user?.full_name ||
+        auth.currentUser?.email ||
+        (roleMode === "CLIENT" ? "Client Family" : "Caregiver");
+      const targetClientName =
+        emergencyClientName.trim() ||
+        (roleMode === "CLIENT"
+          ? reporterName
+          : scopedClientName ||
+            shifts.find((s) => s.status === "ONGOING")?.clientName ||
+            "Active Client Visit");
+      const targetClientId =
+        roleMode === "CLIENT"
+          ? uid
+          : scopedClientId ||
+            shifts.find((s) => s.status === "ONGOING")?.clientId ||
+            "";
+
+      await setDoc(doc(db, "security_incidents", emergencyId), {
+        id: emergencyId,
+        reporterId: uid,
+        reporterName,
+        reporterRole: roleMode,
+        category: "Emergency Notification",
+        isEmergencyNotification: true,
+        emergencyType,
+        severity: "CRITICAL",
+        emergencyStatus: "NEW",
+        status: "NEW",
+        clientId: targetClientId,
+        clientName: targetClientName,
+        location: emergencyLocation.trim() || scopedClientAddress || user?.stateLga || "Owerri, Imo State",
+        branchId: user?.branchId || "owerri",
+        description: emergencyDetails.trim(),
+        watTimestamp,
+        createdAt: nowIso,
+      });
+
+      try {
+        await addDoc(collection(db, "notifications"), {
+          type: "EMERGENCY_NOTIFICATION",
+          severity: "CRITICAL",
+          title: `Emergency Notification: ${emergencyType}`,
+          message: `${reporterName} (${roleMode}) triggered an urgent alert for ${targetClientName} at ${watTimestamp}: ${emergencyDetails.trim()}`,
+          text: `${emergencyType}: ${emergencyDetails.trim()}`,
+          reporterId: uid,
+          reporterRole: roleMode,
+          audience: "SUPERVISORS",
+          branchId: user?.branchId || "owerri",
+          read: false,
+          resolved: false,
+          watTimestamp,
+          createdAt: nowIso,
+        });
+      } catch {
+        // security_incidents record remains persisted for supervisor queues
+      }
+
+      setEmergencyDetails("");
+      setFeedback({
+        type: "ok",
+        text: `Emergency notification sent at ${watTimestamp}. RN Supervisor, Branch Coordinator, and Super Admin have been alerted.`,
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: "err",
+        text: err?.message || "Could not send emergency notification.",
+      });
+    } finally {
+      setTriggeringEmergency(false);
+    }
+  };
+
+  const handleEmergencyTriageAction = async (
+    inc: any,
+    nextStatus: "ACKNOWLEDGED" | "RESOLVED"
+  ) => {
+    if (roleMode !== "RN" && roleMode !== "COORDINATOR" && roleMode !== "SUPERADMIN") {
+      return;
+    }
+    setUpdatingEmergencyId(inc.id);
+    setFeedback(null);
+    try {
+      const nowIso = new Date().toISOString();
+      const nowWat = formatWatTime(nowIso, false);
+      const actorName = user?.fullName || auth.currentUser?.email || roleMode;
+      const noteText = (emergencyNoteMap[inc.id] || "").trim();
+
+      const updatePayload: Record<string, any> = {
+        emergencyStatus: nextStatus,
+        status: nextStatus,
+        updatedAt: nowIso,
+        updatedBy: actorName,
+      };
+      if (noteText) {
+        updatePayload.supervisorNote = noteText;
+      }
+      if (nextStatus === "ACKNOWLEDGED") {
+        updatePayload.acknowledgedBy = actorName;
+        updatePayload.acknowledgedRole = roleMode;
+        updatePayload.acknowledgedAt = nowIso;
+        updatePayload.acknowledgedAtWat = nowWat;
+      } else {
+        updatePayload.resolvedBy = actorName;
+        updatePayload.resolvedRole = roleMode;
+        updatePayload.resolvedAt = nowIso;
+        updatePayload.resolvedAtWat = nowWat;
+      }
+
+      await updateDoc(doc(db, "security_incidents", inc.id), updatePayload);
+      await logAudit(
+        user?.email || auth.currentUser?.email || actorName,
+        nextStatus === "ACKNOWLEDGED"
+          ? "EMERGENCY_NOTIFICATION_ACKNOWLEDGED"
+          : "EMERGENCY_NOTIFICATION_RESOLVED",
+        `${nextStatus} emergency ${inc.id} (${inc.emergencyType || inc.category}) at ${nowWat}${noteText ? `. Note: ${noteText}` : ""}`,
+        user?.branchId || "owerri"
+      );
+      setFeedback({
+        type: "ok",
+        text: `Emergency ${inc.id} marked ${nextStatus} at ${nowWat}.`,
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: "err",
+        text: err?.message || "Could not update emergency status.",
+      });
+    } finally {
+      setUpdatingEmergencyId(null);
     }
   };
 
@@ -257,6 +469,22 @@ export default function SecurityDeskModule({
       setFeedback({ type: "err", text: err?.message || "Could not resolve incident." });
     }
   };
+
+  const emergencyIncidents = useMemo(
+    () =>
+      incidents.filter(
+        (i) => i.isEmergencyNotification === true || i.category === "Emergency Notification"
+      ),
+    [incidents]
+  );
+
+  const fieldSafetyIncidents = useMemo(
+    () =>
+      incidents.filter(
+        (i) => i.isEmergencyNotification !== true && i.category !== "Emergency Notification"
+      ),
+    [incidents]
+  );
 
   const activeLocksList = useMemo(
     () =>
@@ -400,27 +628,124 @@ export default function SecurityDeskModule({
           </div>
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wider">
-              VACS Safety, Compliance &amp; Dispatch Protection
+              {roleMode === "CAREGIVER"
+                ? "Patient Care Security & Safety Protection"
+                : "VACS Safety, Compliance & Dispatch Protection"}
             </p>
             <h2 className="text-2xl font-bold text-[#263044] tracking-tight break-words">
-              Security Desk
+              {roleMode === "CAREGIVER" ? "Care Security" : "Security Desk"}
             </h2>
           </div>
         </div>
 
-        {/* STRICT PERMISSION: Emergency Broadcast button ONLY visible inside Super Admin Security Desk */}
-        {showSuperAdminCommand && (
-          <Button
-            type="button"
-            variant="danger"
-            onClick={() => setBroadcastOpen(true)}
-            className="h-11 px-5 rounded-xl text-sm font-semibold gap-2 shrink-0"
-          >
-            <Radio size={16} />
-            Emergency Broadcast
-          </Button>
+        {roleMode === "CAREGIVER" && (
+          <Link to={activePatientsPath} className="shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5 min-h-[44px] rounded-xl"
+            >
+              <ArrowLeft size={15} />
+              Active Assigned Patient
+            </Button>
+          </Link>
+        )}
+
+        {(roleMode === "RN" || roleMode === "COORDINATOR" || roleMode === "SUPERADMIN") && (
+          <span className="px-3 py-1.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#991B1B] tabular-nums shrink-0">
+            {
+              emergencyIncidents.filter(
+                (e) => (e.emergencyStatus || e.status) !== "RESOLVED"
+              ).length
+            }{" "}
+            Active Emergency Alerts
+          </span>
         )}
       </div>
+
+      {/* CAREGIVER SCOPED PATIENT CONTEXT + SINGLE-STAFF LOCK GUARD */}
+      {roleMode === "CAREGIVER" && scopedClientId && (
+        <div className="rounded-2xl bg-[#EEF6F6] border border-[#A3C7CF] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <p className="text-xs font-bold text-[#0F4C5C] uppercase tracking-wider">
+                Active Assigned Patient Security Scope
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-base sm:text-lg font-bold text-[#1E293B] break-words">
+                  {scopedClientName || "Assigned Client"}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-md bg-white border border-[#A3C7CF] text-xs font-semibold text-[#0F4C5C]">
+                  {scopedTierInfo.tierShortLabel}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-md bg-[#0F4C5C] text-white text-xs font-semibold">
+                  {activeShift?.derivedShiftType || scopedTierInfo.derivedShiftType}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-md bg-white border border-[#E2E8F0] text-xs font-mono font-semibold text-[#334155] tabular-nums">
+                  {formatWatScheduleRange(
+                    activeShift?.startTime || scopedTierInfo.startTime,
+                    activeShift?.endTime || scopedTierInfo.endTime
+                  )}
+                </span>
+              </div>
+              <p className="text-xs text-[#475569] break-words">
+                Home Address: {scopedClientAddress}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border",
+                  scopedLock &&
+                    (scopedLock.shiftStatus === "ACTIVE" ||
+                      scopedLock.shiftStatus === "HANDOVER_PENDING")
+                    ? scopedLock.activeStaffId === uid
+                      ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                      : "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                    : "bg-white text-[#1E293B] border-[#CBD5E1]"
+                )}
+              >
+                <Lock size={14} className="shrink-0" />
+                {scopedLock && scopedLock.shiftStatus === "ACTIVE"
+                  ? scopedLock.activeStaffId === uid
+                    ? `Active Lock: You (${scopedLock.clockInTimeWAT})`
+                    : `Locked by ${scopedLock.activeStaffName}`
+                  : scopedLock && scopedLock.shiftStatus === "HANDOVER_PENDING"
+                  ? "Handover Pending Verification"
+                  : "Visit Lock Open"}
+              </span>
+            </div>
+          </div>
+
+          {clientDirectory.length > 1 && onSwitchClient && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#CFE0E5]">
+              <span className="text-xs font-semibold text-[#475569] mr-1">
+                Switch Assigned Patient:
+              </span>
+              {clientDirectory.map((c: any) => {
+                const isCurr = c.id === scopedClientId;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => onSwitchClient(c.id)}
+                    className={cn(
+                      "px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer",
+                      isCurr
+                        ? "bg-[#212E61] text-white border-[#212E61]"
+                        : "bg-white text-[#1E293B] border-[#E2E8F0] hover:border-[#0F4C5C]"
+                    )}
+                  >
+                    {c.fullName}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -440,35 +765,159 @@ export default function SecurityDeskModule({
         </div>
       )}
 
-      {/* SUPER ADMIN EXCLUSIVE EMERGENCY COMMAND */}
-      {showSuperAdminCommand && (
-        <div className="bg-[#FEF2F2] text-[#263044] rounded-2xl p-4 sm:p-6 border border-[#FECACA] flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA] text-xs font-semibold">
-                <Radio size={13} />
-                Super Admin Only
-              </span>
-              <span className="text-xs font-semibold text-[#991B1B] uppercase tracking-wider">
-                Emergency Command Console
-              </span>
+      {/* CLIENT & CAREGIVER ONLY: TRIGGER EMERGENCY NOTIFICATION */}
+      {(roleMode === "CLIENT" || roleMode === "CAREGIVER") && (
+        <div className="bg-white border border-[#FECACA] rounded-2xl p-4 sm:p-6 space-y-5 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#FEE2E2] pb-4">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-[#FEE2E2] text-[#991B1B] flex items-center justify-center shrink-0">
+                <Siren size={22} />
+              </div>
+              <div className="min-w-0">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#FEE2E2] text-[#991B1B] text-xs font-semibold">
+                  Urgent Escalation Desk
+                </span>
+                <h3 className="text-lg font-bold text-[#263044] mt-1">
+                  Trigger Emergency Notification
+                </h3>
+                <p className="text-sm text-[#667085] mt-0.5">
+                  Send an immediate alert to the RN Supervisor, Branch Coordinator, and Super Admin. For acute medical emergencies, also contact the Personal Nurse or Preferred Hospital right away.
+                </p>
+              </div>
             </div>
-            <h3 className="text-lg font-bold text-[#263044] tracking-tight">
-              Agency-Wide Emergency Notification Broadcast
+          </div>
+
+          <form onSubmit={handleTriggerEmergencyNotification} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                  Emergency Type
+                </label>
+                <select
+                  value={emergencyType}
+                  onChange={(e) => setEmergencyType(e.target.value)}
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
+                >
+                  <option value="Sudden Symptom Escalation (Personal Nurse / Hospital)">
+                    Sudden Symptom Escalation (Personal Nurse / Hospital)
+                  </option>
+                  <option value="Urgent Home Safety Hazard">Urgent Home Safety Hazard</option>
+                  <option value="Missing / Late Shift Coverage">Missing / Late Shift Coverage</option>
+                  <option value="Severe Fall or Distress">Severe Fall or Distress</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                  Client Name
+                </label>
+                <input
+                  type="text"
+                  value={emergencyClientName}
+                  onChange={(e) => setEmergencyClientName(e.target.value)}
+                  placeholder="e.g. Mrs. Adaeze Adebayo"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                  Home Address / Area
+                </label>
+                <input
+                  type="text"
+                  value={emergencyLocation}
+                  onChange={(e) => setEmergencyLocation(e.target.value)}
+                  placeholder="e.g. Ikenegbu Layout, Owerri"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                What is happening right now?
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={emergencyDetails}
+                onChange={(e) => setEmergencyDetails(e.target.value)}
+                placeholder="State what happened and whether the Personal Nurse or Preferred Hospital has been contacted..."
+                className="w-full p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#263044]"
+              />
+            </div>
+
+            <Button
+              type="submit"
+              variant="danger"
+              disabled={triggeringEmergency}
+              className="h-11 px-6 rounded-xl text-sm font-semibold gap-2"
+            >
+              <Siren size={16} />
+              {triggeringEmergency
+                ? "Sending Emergency Notification..."
+                : "Trigger Emergency Notification"}
+            </Button>
+          </form>
+
+          {emergencyIncidents.length > 0 && (
+            <div className="pt-4 border-t border-[#E6EAF0] space-y-2.5">
+              <p className="text-xs font-semibold text-[#667085] uppercase tracking-wider">
+                Your Sent Emergency Notifications
+              </p>
+              {emergencyIncidents.slice(0, 5).map((emg) => {
+                const emgStatus = emg.emergencyStatus || emg.status || "NEW";
+                return (
+                  <div
+                    key={emg.id}
+                    className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#263044] break-words">
+                        {emg.emergencyType || "Emergency Notification"} · {emg.clientName}
+                      </p>
+                      <p className="text-xs text-[#475569] mt-0.5 break-words">{emg.description}</p>
+                      <p className="text-xs font-mono text-[#64748B] mt-1 tabular-nums">
+                        Sent {emg.watTimestamp || formatWatTime(emg.createdAt, false)}
+                        {emg.supervisorNote ? ` · Supervisor note: ${emg.supervisorNote}` : ""}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        "px-2.5 py-1 rounded-md text-xs font-semibold border shrink-0",
+                        emgStatus === "RESOLVED"
+                          ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                          : emgStatus === "ACKNOWLEDGED"
+                          ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                          : "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                      )}
+                    >
+                      {emgStatus}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUPER ADMIN GOVERNANCE SUMMARY (NO BROADCAST TRIGGER BUTTON) */}
+      {showSuperAdminCommand && (
+        <div className="bg-[#F8FAFC] text-[#263044] rounded-2xl p-4 sm:p-6 border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#EEF6F6] text-[#0F4C5C] border border-[#CFE0E5] text-xs font-semibold">
+              Super Admin Emergency &amp; Lock Governance
+            </span>
+            <h3 className="text-lg font-bold text-[#1E293B] tracking-tight">
+              Emergency Triage Queue &amp; Shift Lock Override
             </h3>
-            <p className="text-sm text-[#667085] max-w-2xl leading-relaxed">
-              Send targeted high-priority alerts to All Staff, Active Caregivers, or RN Supervisors. All recipients must tap &quot;Acknowledge Alert&quot; and timestamps are logged to the audit trail.
+            <p className="text-sm text-[#475569] max-w-2xl leading-relaxed">
+              Clients and field caregivers trigger emergency alerts from their Security Desks. Review incoming emergency notifications below and manage shift lock overrides with full WAT audit logs.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="danger"
-            onClick={() => setBroadcastOpen(true)}
-            className="h-12 px-6 rounded-xl text-sm font-semibold gap-2 shrink-0"
-          >
-            <Radio size={16} />
-            Launch Emergency Alert
-          </Button>
+          <div className="px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] shrink-0">
+            SLA: Acknowledge within 5 mins WAT
+          </div>
         </div>
       )}
 
@@ -520,44 +969,52 @@ export default function SecurityDeskModule({
                   Shift Arrival &amp; Departure Log
                 </h3>
               </div>
-              {shifts.length === 0 ? (
-                <p className="text-sm text-[#667085] py-4">
-                  No recorded clock-in logs yet. Clock In on Overview to record an arrival.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {shifts.slice(0, 5).map((s) => (
-                    <div
-                      key={s.id}
-                      className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#263044] break-words">
-                          {s.clientName || "Assigned Client"}
-                        </p>
-                        <p className="text-xs font-mono font-medium text-[#667085] tabular-nums mt-0.5">
-                          {s.clockedInAt
-                            ? `In: ${formatWatTime(s.clockedInAt, false)}`
-                            : `${s.date || "Today"} · ${formatWatScheduleSlot(
-                                s.startTime || "08:00",
-                                true
-                              )}`}
-                        </p>
-                      </div>
-                      <span
-                        className={cn(
-                          "px-2.5 py-1 rounded-md text-xs font-semibold border shrink-0",
-                          s.status === "ONGOING" || s.status === "COMPLETED"
-                            ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                            : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                        )}
+              {(() => {
+                const patientShifts = scopedClientId
+                  ? shifts.filter((s) => s.clientId === scopedClientId)
+                  : shifts;
+                if (patientShifts.length === 0) {
+                  return (
+                    <p className="text-sm text-[#667085] py-4">
+                      No recorded clock-in logs for this patient yet. Clock In from Active Assigned Patient to record an arrival.
+                    </p>
+                  );
+                }
+                return (
+                  <div className="space-y-2.5">
+                    {patientShifts.slice(0, 5).map((s) => (
+                      <div
+                        key={s.id}
+                        className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3"
                       >
-                        {s.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#263044] break-words">
+                            {s.clientName || "Assigned Client"}
+                          </p>
+                          <p className="text-xs font-mono font-medium text-[#667085] tabular-nums mt-0.5">
+                            {s.clockedInAt
+                              ? `In: ${formatWatTime(s.clockedInAt, false)}`
+                              : `${s.date || "Today"} · ${formatWatScheduleSlot(
+                                  s.startTime || "08:00",
+                                  true
+                                )}`}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            "px-2.5 py-1 rounded-md text-xs font-semibold border shrink-0",
+                            s.status === "ONGOING" || s.status === "COMPLETED"
+                              ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                              : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                          )}
+                        >
+                          {s.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -653,12 +1110,12 @@ export default function SecurityDeskModule({
               </Button>
             </form>
 
-            {incidents.length > 0 && (
+            {fieldSafetyIncidents.length > 0 && (
               <div className="pt-4 border-t border-[#E6EAF0] space-y-2.5">
                 <p className="text-xs font-semibold text-[#667085] uppercase tracking-wider">
-                  Your Recent Reports
+                  Your Recent Field Safety Reports
                 </p>
-                {incidents.slice(0, 4).map((inc) => (
+                {fieldSafetyIncidents.slice(0, 4).map((inc) => (
                   <div
                     key={inc.id}
                     className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2"
@@ -690,6 +1147,131 @@ export default function SecurityDeskModule({
       {/* COORDINATOR, RN SUPERVISOR & SUPER ADMIN MONITORING VIEWS */}
       {(roleMode === "COORDINATOR" || roleMode === "RN" || roleMode === "SUPERADMIN") && (
         <div className="space-y-6">
+          {/* Incoming Emergency Notifications Triage Queue */}
+          <div className="bg-white border border-[#FECACA] rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#FEE2E2] pb-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FEE2E2] text-[#991B1B] flex items-center justify-center shrink-0">
+                  <Siren size={20} />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-lg font-bold text-[#263044]">
+                    Incoming Emergency Notifications
+                  </h3>
+                  <p className="text-sm text-[#667085] mt-0.5">
+                    Real-time emergency triggers from Clients and Caregivers. Acknowledge receipt and log escalation notes in WAT.
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-[#FEE2E2] border border-[#FECACA] text-xs font-mono font-semibold text-[#991B1B] tabular-nums shrink-0">
+                {
+                  emergencyIncidents.filter(
+                    (e) => (e.emergencyStatus || e.status) !== "RESOLVED"
+                  ).length
+                }{" "}
+                Open
+              </span>
+            </div>
+
+            {emergencyIncidents.length === 0 ? (
+              <div className="p-4 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-sm font-semibold text-[#065F46] flex items-center gap-2">
+                <CheckCircle2 size={18} className="shrink-0" />
+                <span>No emergency notifications triggered. All active home care visits are clear.</span>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {emergencyIncidents.map((emg) => {
+                  const emgStatus = emg.emergencyStatus || emg.status || "NEW";
+                  const watTime = emg.watTimestamp || formatWatTime(emg.createdAt, false);
+                  return (
+                    <div
+                      key={emg.id}
+                      className={cn(
+                        "p-4 rounded-xl border space-y-3",
+                        emgStatus === "RESOLVED"
+                          ? "bg-[#F8FAFC] border-[#E2E8F0]"
+                          : emgStatus === "ACKNOWLEDGED"
+                          ? "bg-[#FFFBEB] border-[#FDE68A]"
+                          : "bg-[#FEF2F2] border-[#FECACA]"
+                      )}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#1E293B] break-words">
+                            {emg.emergencyType || "Emergency Notification"} · {emg.clientName || "Client Visit"}
+                          </p>
+                          <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+                            Reported by {emg.reporterName || "User"} ({emg.reporterRole || "CAREGIVER"}) ·{" "}
+                            {emg.location || "Owerri"} · {watTime}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            "px-2.5 py-1 rounded-md text-xs font-semibold border shrink-0",
+                            emgStatus === "RESOLVED"
+                              ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                              : emgStatus === "ACKNOWLEDGED"
+                              ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                              : "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                          )}
+                        >
+                          {emgStatus}
+                        </span>
+                      </div>
+
+                      <p className="text-sm text-[#1E293B] break-words">{emg.description}</p>
+
+                      {emg.supervisorNote && (
+                        <p className="text-xs font-medium text-[#0F4C5C] bg-white px-3 py-2 rounded-lg border border-[#E2E8F0]">
+                          Supervisor Note: {emg.supervisorNote}
+                        </p>
+                      )}
+
+                      {emgStatus !== "RESOLVED" && (
+                        <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                          <input
+                            type="text"
+                            value={emergencyNoteMap[emg.id] ?? emg.supervisorNote ?? ""}
+                            onChange={(e) =>
+                              setEmergencyNoteMap((prev) => ({
+                                ...prev,
+                                [emg.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Add escalation note (e.g. Contacted Personal Nurse, ambulance en route)..."
+                            className="flex-1 h-11 px-3.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#1E293B]"
+                          />
+                          {emgStatus === "NEW" && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={updatingEmergencyId === emg.id}
+                              onClick={() =>
+                                handleEmergencyTriageAction(emg, "ACKNOWLEDGED")
+                              }
+                              className="h-11 px-4 rounded-xl text-xs font-semibold border-[#F59E0B] text-[#92400E] hover:bg-[#FEF3C7] shrink-0"
+                            >
+                              Acknowledge
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="success"
+                            disabled={updatingEmergencyId === emg.id}
+                            onClick={() => handleEmergencyTriageAction(emg, "RESOLVED")}
+                            className="h-11 px-4 rounded-xl text-xs font-semibold shrink-0"
+                          >
+                            Resolve
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Active Client Shift Locks & Super Admin Force-Release */}
           <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
@@ -952,17 +1534,17 @@ export default function SecurityDeskModule({
                 </h3>
               </div>
               <span className="px-2.5 py-1 rounded-md bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-mono font-semibold text-[#263044] tabular-nums shrink-0">
-                {incidents.filter((i) => i.status !== "RESOLVED").length} Open
+                {fieldSafetyIncidents.filter((i) => i.status !== "RESOLVED").length} Open
               </span>
             </div>
 
-            {incidents.length === 0 ? (
+            {fieldSafetyIncidents.length === 0 ? (
               <p className="text-sm text-[#667085] py-8 text-center">
-                No safety incidents reported. Active visits are clear.
+                No field safety incidents reported. Active visits are clear.
               </p>
             ) : (
               <div className="space-y-3">
-                {incidents.map((inc) => {
+                {fieldSafetyIncidents.map((inc) => {
                   const isLogisticsIncident =
                     inc.category === "Dispatch Issue" ||
                     inc.category === "Care Kit Issue";
@@ -1078,16 +1660,6 @@ export default function SecurityDeskModule({
           </div>
         )}
       </div>
-
-      {/* Super Admin Exclusive Modal */}
-      {showSuperAdminCommand && (
-        <EmergencyBroadcastModal
-          isOpen={broadcastOpen}
-          onClose={() => setBroadcastOpen(false)}
-          user={user}
-          onSent={(msg) => setFeedback({ type: "ok", text: msg })}
-        />
-      )}
     </div>
   );
 }

@@ -1845,7 +1845,7 @@ export default function FinancialManager({
                 <div className="space-y-2 text-sm">
                   <h4 className="font-bold text-[#212E61]">2. Non-Medical Scope &amp; Emergency Escalation Contacts</h4>
                   <p className="text-xs sm:text-sm text-[#475569]">
-                    VACS caregivers do not diagnose conditions, give injections, or prescribe medications. Urgent hospital runs escalate immediately to:
+                    VACS caregivers do not give clinical advice, give injections, or change medications. Urgent hospital visits escalate immediately to:
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
                     <p><strong>Primary Emergency Contact:</strong> {activeSubject?.guarantorName || "[To Be Provided]"} ({activeSubject?.guarantorPhone || "Phone"})</p>

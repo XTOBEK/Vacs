@@ -254,7 +254,7 @@ export const DEFAULT_ACADEMY_COURSES: AcademyModule[] = [
     durationMins: 10,
     summary: "Dignity, household boundaries, confidentiality, and respectful Nigerian home care standards.",
     content:
-      "Visiting Angels Caregivers Solutions (VACS) provides strictly non-medical home care guided by warmth, honesty, and respect for family privacy. Caregivers never diagnose conditions, alter prescriptions, or accept private side payments outside VACS Dispatch. Always greet clients respectfully, protect personal household information, and report any family concern directly to your RN Supervisor.",
+      "Visiting Angels Caregivers Solutions (VACS) provides strictly non-medical home care guided by warmth, honesty, and respect for family privacy. Caregivers never give clinical advice, alter medication schedules, or accept private side payments outside VACS Dispatch. Always greet clients respectfully, protect household privacy, and escalate any acute medical need to the client's Personal Nurse or Preferred Hospital while notifying your RN Supervisor.",
     passingScore: 66,
     isPublished: true,
     questions: [
@@ -262,7 +262,7 @@ export const DEFAULT_ACADEMY_COURSES: AcademyModule[] = [
         q: "What is the primary scope of VACS home care visits?",
         options: [
           "Non-medical daily living support and companionship overseen by an RN Supervisor",
-          "Prescribing medications and running hospital ward treatments",
+          "Changing doctor orders or giving clinical injections",
           "Managing client bank accounts and property documents",
         ],
         correctAnswer: "Non-medical daily living support and companionship overseen by an RN Supervisor",
@@ -433,13 +433,13 @@ export const DEFAULT_ACADEMY_COURSES: AcademyModule[] = [
         correctAnswer: "Security Desk: Field Incident / Safety Report",
       },
       {
-        q: "When Super Admin sends an Emergency Broadcast banner, what must staff do?",
+        q: "When an urgent Client or Caregiver Emergency Notification appears in Security Desk, what must supervisors do?",
         options: [
-          "Read the instructions immediately and tap 'Acknowledge Alert'",
+          "Review the alert immediately, tap 'Acknowledge', and coordinate Personal Nurse or hospital escalation",
           "Close the browser without reading",
           "Ignore it until next week",
         ],
-        correctAnswer: "Read the instructions immediately and tap 'Acknowledge Alert'",
+        correctAnswer: "Review the alert immediately, tap 'Acknowledge', and coordinate Personal Nurse or hospital escalation",
       },
     ],
   },
@@ -489,7 +489,7 @@ export const DEFAULT_ROUTINE_TEMPLATES: RoutineTemplate[] = [
     tasks: [
       "Warm morning greeting & hydration check",
       "Personal hygiene & clean dressing assist",
-      "Nutritious breakfast preparation",
+      "Reheating & tray service of approved breakfast meals",
       "Morning medication reminder (non-administering)",
       "Light bedroom tidying & fresh bedding",
     ],
@@ -570,8 +570,14 @@ export function computeKycCompletion(profile: any): {
 // 2026 NIGERIA SERVICE TIERS, RANKS, TIER 5 EPISODIC LIVE-IN & RATE CARD
 // ============================================================================
 
-export type CaregiverRankCode = "HCA_I" | "HCA_II" | "SCA_I" | "SCA_II";
+export type CaregiverRankCode = "PCA" | "HCA_I" | "HCA_II" | "SCA_I" | "SCA_II";
 export type ServiceTierId = "TIER_1" | "TIER_2" | "TIER_3" | "TIER_4" | "TIER_5";
+export type ServiceTierState = "Scheduled Routine" | "Standby" | "Active Crisis Surge";
+export type DerivedShiftType =
+  | "Morning Shift"
+  | "Daytime Shift"
+  | "Graveyard Shift"
+  | "24-Hour Live-In";
 export type PreActivationStatus =
   | "PENDING_PRE_ACTIVATION"
   | "READY_FOR_STANDBY"
@@ -781,12 +787,20 @@ export interface RateCardConfig {
 
 export const CAREGIVER_RANKS: CaregiverRankDefinition[] = [
   {
+    code: "PCA",
+    shortLabel: "PCA",
+    label: "Personal Care Assistant (PCA)",
+    multiplier: 0.9,
+    tier5SurgeEligible: false,
+    summary: "Dedicated personal companion for household tidying, errands, safety observation, and approved meal tray service.",
+  },
+  {
     code: "HCA_I",
     shortLabel: "HCA I",
     label: "Home Care Assistant I (HCA I)",
     multiplier: 1.0,
     tier5SurgeEligible: false,
-    summary: "Trained entry-level caregiver for companionship, light housekeeping, meals, and daily check-ins.",
+    summary: "Trained entry-level caregiver for companionship, light housekeeping, approved meal reheating, and daily check-ins.",
   },
   {
     code: "HCA_II",
@@ -794,7 +808,7 @@ export const CAREGIVER_RANKS: CaregiverRankDefinition[] = [
     label: "Home Care Assistant II (HCA II)",
     multiplier: 1.15,
     tier5SurgeEligible: true,
-    summary: "Experienced caregiver certified for safe mobility transfers, daily wellness logs, and Tier 5 Surge relief.",
+    summary: "Experienced caregiver certified for safe mobility transfers, daily wellness logs, and Tier 5 Call In ? Surge relief.",
   },
   {
     code: "SCA_I",
@@ -828,6 +842,7 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     targetGrossMarginMaxPct: 38.1,
   },
   rankMultipliers: {
+    PCA: 0.9,
     HCA_I: 1.0,
     HCA_II: 1.15,
     SCA_I: 1.3,
@@ -880,8 +895,8 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_5: {
       id: "TIER_5",
-      name: "Tier 5: On-Call 24-Hr Live-In Crisis Care",
-      shortName: "Tier 5: On-Call Crisis Care",
+      name: "Tier 5: Call In ? On-Call 24-Hr Crisis Care",
+      shortName: "Tier 5: Call In ?",
       baseMonthlyNgn: 25000,
       caregiverMonthlyPayNgn: 0,
       rnOversightAllocationNgn: 0,
@@ -943,7 +958,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     rnOversightAllocationNgn: 5000,
     highlights: [
       "Friendly companionship & Mind Jog activities",
-      "Meal reheating, hydration checks & light errands",
+      "Approved meal reheating, tray service & hydration checks",
       "Medication reminders (non-administering)",
       "RN Supervisor oversight & Care Log review",
     ],
@@ -981,7 +996,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     highlights: [
       "Dedicated Senior Care Assistant (SCA I or II)",
       "12-hour continuous non-medical safety companionship",
-      "Dietician coordination & reheating ready-to-eat meals",
+      "Dietary liaison & tray service of approved/dietician meals",
       "Mandatory digital Shift Handover & RN log sign-off",
     ],
   },
@@ -998,16 +1013,16 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     rnOversightAllocationNgn: 12000,
     highlights: [
       "24/7 live-in presence with mandatory Day-7 caregiver rotation",
-      "Full ADL support: bathing, reheated meals, mobility, cleaning",
-      "Direct escalation path to family, Personal Nurse & Hospital",
+      "Full ADL support: bathing, reheated approved meals, mobility, cleaning",
+      "Direct escalation path to family, Personal Nurse & Preferred Hospital",
       "Private resting space + household meals or ₦2,500/day feeding",
     ],
   },
   {
     id: "TIER_5",
     code: "Tier 5",
-    name: "Tier 5: On-Call 24-Hr Live-In Crisis Care",
-    shortName: "On-Call Crisis Care",
+    name: "Tier 5: Call In ? On-Call 24-Hr Crisis Care",
+    shortName: "Call In ? Crisis Care",
     tagline: "Built for solo-living clients who stay independent normally but face sudden mobility or standing flare-ups.",
     scheduleLabel: "₦25,000/mo Standby + 2 to 4 Hr Emergency Dispatch",
     minRank: "HCA_II",
@@ -1019,10 +1034,124 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
       "Low monthly Standby Retainer keeps file & key protocol active",
       "2 to 4 hour emergency live-in dispatch upon flare-up call-in",
       "Qualified HCA II, SCA I, or SCA II with 7-day rotation rule",
-      "Pre-agreed escalation to Personal Nurse, Dietician & Hospital",
+      "Pre-agreed escalation to Personal Nurse, Dietician & Preferred Hospital",
     ],
   },
 ];
+
+export interface DerivedShiftInfo {
+  tierId: ServiceTierId;
+  tierLabel: string;
+  tierShortLabel: string;
+  tierState: ServiceTierState;
+  derivedShiftType: DerivedShiftType;
+  windowLabelWat: string;
+  startTime: string;
+  endTime: string;
+  defaultStartTime24: string;
+  defaultEndTime24: string;
+  scheduledDurationMins: number;
+  handoverRequired: boolean;
+  rotationCycleDays?: number;
+}
+
+export function deriveShiftFromTier(
+  tierIdRaw?: string | null,
+  variant?: "MORNING" | "AFTERNOON" | "DAY" | "GRAVEYARD" | "STANDBY" | "SURGE" | string
+): DerivedShiftInfo {
+  const norm = String(tierIdRaw || "TIER_2").toUpperCase();
+  const mode = String(variant || "").toUpperCase();
+
+  if (norm === "TIER_1") {
+    const isAfternoon = mode === "AFTERNOON" || mode === "DAYTIME";
+    return {
+      tierId: "TIER_1",
+      tierLabel: "Tier 1: Companionship",
+      tierShortLabel: "Tier 1 · Companionship",
+      tierState: "Scheduled Routine",
+      derivedShiftType: isAfternoon ? "Daytime Shift" : "Morning Shift",
+      windowLabelWat: isAfternoon ? "12:00 PM - 04:00 PM WAT" : "08:00 AM - 12:00 PM WAT",
+      startTime: isAfternoon ? "12:00" : "08:00",
+      endTime: isAfternoon ? "16:00" : "12:00",
+      defaultStartTime24: isAfternoon ? "12:00" : "08:00",
+      defaultEndTime24: isAfternoon ? "16:00" : "12:00",
+      scheduledDurationMins: 240,
+      handoverRequired: false,
+    };
+  }
+
+  if (norm === "TIER_3") {
+    const isGraveyard = mode === "GRAVEYARD" || mode === "NIGHT";
+    return {
+      tierId: "TIER_3",
+      tierLabel: "Tier 3: Intensive Care",
+      tierShortLabel: "Tier 3 · Intensive Care",
+      tierState: "Scheduled Routine",
+      derivedShiftType: isGraveyard ? "Graveyard Shift" : "Daytime Shift",
+      windowLabelWat: isGraveyard ? "08:00 PM - 08:00 AM WAT" : "08:00 AM - 08:00 PM WAT",
+      startTime: isGraveyard ? "20:00" : "08:00",
+      endTime: isGraveyard ? "08:00" : "20:00",
+      defaultStartTime24: isGraveyard ? "20:00" : "08:00",
+      defaultEndTime24: isGraveyard ? "08:00" : "20:00",
+      scheduledDurationMins: 720,
+      handoverRequired: true,
+    };
+  }
+
+  if (norm === "TIER_4") {
+    return {
+      tierId: "TIER_4",
+      tierLabel: "Tier 4: 24/7 Live-In",
+      tierShortLabel: "Tier 4 · 24/7 Live-In",
+      tierState: "Scheduled Routine",
+      derivedShiftType: "24-Hour Live-In",
+      windowLabelWat: "08:00 AM - 08:00 AM WAT (24-Hr Live-In)",
+      startTime: "08:00",
+      endTime: "08:00",
+      defaultStartTime24: "08:00",
+      defaultEndTime24: "08:00",
+      scheduledDurationMins: 1440,
+      handoverRequired: true,
+      rotationCycleDays: 7,
+    };
+  }
+
+  if (norm === "TIER_5") {
+    const isStandby = mode === "STANDBY" || mode === "STANDBY_ONLY";
+    return {
+      tierId: "TIER_5",
+      tierLabel: "Tier 5: Call In ?",
+      tierShortLabel: "Tier 5 · Call In ?",
+      tierState: isStandby ? "Standby" : "Active Crisis Surge",
+      derivedShiftType: "24-Hour Live-In",
+      windowLabelWat: isStandby
+        ? "Standby Readiness (2 to 4 Hr Dispatch)"
+        : "08:00 AM - 08:00 AM WAT (24-Hr Crisis Surge)",
+      startTime: "08:00",
+      endTime: "08:00",
+      defaultStartTime24: "08:00",
+      defaultEndTime24: "08:00",
+      scheduledDurationMins: 1440,
+      handoverRequired: true,
+      rotationCycleDays: 7,
+    };
+  }
+
+  return {
+    tierId: "TIER_2",
+    tierLabel: "Tier 2: Assisted Living",
+    tierShortLabel: "Tier 2 · Assisted Living",
+    tierState: "Scheduled Routine",
+    derivedShiftType: "Daytime Shift",
+    windowLabelWat: "08:00 AM - 04:00 PM WAT",
+    startTime: "08:00",
+    endTime: "16:00",
+    defaultStartTime24: "08:00",
+    defaultEndTime24: "16:00",
+    scheduledDurationMins: 480,
+    handoverRequired: true,
+  };
+}
 
 export function formatNaira(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
@@ -1033,13 +1162,15 @@ export function getRankDefinition(rankCode?: string): CaregiverRankDefinition {
   const norm = String(rankCode || "").toUpperCase().replace(/[\s-]+/g, "_");
   return (
     CAREGIVER_RANKS.find((r) => r.code === norm) ||
-    (norm.includes("SCA_II")
-      ? CAREGIVER_RANKS[3]
-      : norm.includes("SCA")
-        ? CAREGIVER_RANKS[2]
-        : norm.includes("HCA_II")
-          ? CAREGIVER_RANKS[1]
-          : CAREGIVER_RANKS[0])
+    (norm.includes("PCA") || norm.includes("PERSONAL_CARE")
+      ? CAREGIVER_RANKS[0]
+      : norm.includes("SCA_II")
+        ? CAREGIVER_RANKS[4]
+        : norm.includes("SCA")
+          ? CAREGIVER_RANKS[3]
+          : norm.includes("HCA_II")
+            ? CAREGIVER_RANKS[2]
+            : CAREGIVER_RANKS[1])
   );
 }
 

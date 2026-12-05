@@ -44,7 +44,10 @@ export default function EmergencyBroadcastBanner({
     user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     user?.isSuper === true;
   const isRN =
-    user?.role === "RN" || location.pathname.toLowerCase().startsWith("/rn");
+    user?.role === "RN" ||
+    location.pathname.toLowerCase().startsWith("/admin/rm") ||
+    location.pathname.toLowerCase().startsWith("/admin/rn") ||
+    location.pathname.toLowerCase().startsWith("/rn");
 
   useEffect(() => {
     if (!uid) return;

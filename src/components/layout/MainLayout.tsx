@@ -130,10 +130,12 @@ export default function MainLayout({ children }: MainLayoutProps) {
   ];
 
   const portalSubLinks = [
+    { name: "Staff Login", path: "/staff-login" },
     { name: "All Portals Directory", path: "/portals" },
     { name: "Caregiver Login", path: "/login/caregiver" },
     { name: "RN Supervisor Login", path: "/login/rn-supervisor" },
     { name: "Coordinator Portal", path: "/login/coordinator" },
+    { name: "Super Admin Login", path: "/login/superadmin" },
   ];
 
   return (
@@ -312,7 +314,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   setOpenDesktopDropdown((prev) => (prev === "portals" ? null : "portals"))
                 }
                 className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors cursor-pointer ${
-                  isRouteActive("/portals") || isRouteActive("/login")
+                  isRouteActive("/staff-login") || isRouteActive("/portals") || isRouteActive("/login")
                     ? "text-[#212E61] border-[#CEA663]"
                     : "text-[#667085] border-transparent hover:text-[#212E61]"
                 }`}
@@ -329,19 +331,21 @@ export default function MainLayout({ children }: MainLayoutProps) {
               {openDesktopDropdown === "portals" && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full pt-2 w-56 z-50"
+                  className="absolute right-0 top-full pt-2 w-60 z-50"
                 >
                   <div className="bg-white rounded-xl border border-[#E6EAF0] shadow-lg py-1.5">
-                    {portalSubLinks.map((sub) => (
+                    {portalSubLinks.map((sub, idx) => (
                       <Link
                         key={sub.path}
                         to={sub.path}
                         role="menuitem"
                         onClick={() => setOpenDesktopDropdown(null)}
-                        className={`block px-4 py-2.5 text-sm font-medium transition-colors ${
+                        className={`block px-4 py-2.5 text-sm transition-colors ${
                           location.pathname === sub.path
                             ? "bg-[#F7F0E4] text-[#212E61] font-semibold"
-                            : "text-[#263044] hover:bg-[#EEF6F6] hover:text-[#212E61]"
+                            : idx === 0
+                            ? "font-bold text-[#212E61] bg-[#EEF6F6]/70 hover:bg-[#EEF6F6] border-b border-[#E6EAF0]"
+                            : "font-medium text-[#263044] hover:bg-[#EEF6F6] hover:text-[#212E61]"
                         }`}
                       >
                         {sub.name}
@@ -349,12 +353,12 @@ export default function MainLayout({ children }: MainLayoutProps) {
                     ))}
                     {isSuperUser && (
                       <Link
-                        to="/superadmin"
+                        to="/admin/superadmin"
                         role="menuitem"
                         onClick={() => setOpenDesktopDropdown(null)}
-                        className="block px-4 py-2.5 text-sm font-semibold text-[#86602B] bg-[#F7F0E4]/60 hover:bg-[#F7F0E4]"
+                        className="block px-4 py-2.5 text-sm font-semibold text-[#86602B] bg-[#F7F0E4]/60 hover:bg-[#F7F0E4] border-t border-[#E6EAF0]"
                       >
-                        Super Admin Portal
+                        My Super Admin Dashboard
                       </Link>
                     )}
                   </div>
@@ -539,7 +543,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                         setOpenMobileSub((prev) => (prev === "portals" ? null : "portals"))
                       }
                       className={`w-full flex items-center justify-between min-h-[46px] px-4 text-sm transition-colors cursor-pointer ${
-                        isRouteActive("/portals") || isRouteActive("/login")
+                        isRouteActive("/staff-login") || isRouteActive("/portals") || isRouteActive("/login")
                           ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold rounded-xl"
                           : "text-white font-medium hover:bg-white/10"
                       }`}
@@ -569,11 +573,11 @@ export default function MainLayout({ children }: MainLayoutProps) {
                         ))}
                         {isSuperUser && (
                           <Link
-                            to="/superadmin"
+                            to="/admin/superadmin"
                             onClick={() => setMobileMenuOpen(false)}
                             className="flex items-center min-h-[44px] px-3 rounded-lg text-sm font-semibold text-[#CEA663] hover:bg-white/10"
                           >
-                            Super Admin Portal
+                            My Super Admin Dashboard
                           </Link>
                         )}
                       </div>
