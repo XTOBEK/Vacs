@@ -1,0 +1,389 @@
+﻿VACS Academy: Caregiver Training & Clinical Readiness Platform
+Product Requirements & Technical Build Specification for Google AI Studio
+Document Control
+* Target Application: VACS Academy Web Platform & Simulation Engine
+* Operating Entity: Visiting Angels® Caregivers Solutions (VACS) Nigeria
+* Headquarters: FXHH+8X5 Ogboisis Rd, Unit #1, New Owerri, Imo State, Nigeria
+* Primary Inquiries & Dispatch: 0806 214 6613 | visitingangels.com.ng
+1. Executive Summary & Product Vision
+1.1 Product Identification
+* System Name: VACS Academy
+* Parent Organization: Visiting Angels® Caregivers Solutions (VACS)
+* Core Offering: Digital Caregiver Skills Verification, Clinical Readiness, and RN Escalation Simulation Platform
+1.2 Core Purpose
+VACS Academy establishes a structured, standardized, and clinically governed training pathway for private-duty home caregivers operating across Nigeria. In the Nigerian eldercare and convalescent ecosystem, families historically rely on informal domestic staff who lack infection control training, fail to recognize impending clinical emergencies, and operate without supervisory protocols. VACS Academy closes this gap by transforming motivated caregivers into certified, reliable, and nurse-supervised care aides capable of delivering dignified, non-medical home assistance under the oversight of Registered Nurses (RNs).
+1.3 Strategic Alignment
+The platform operates as the educational and competency backbone of VACS's core operational promise: safe, compassionate, and transparent non-medical home care. By instilling strict infection control, routine vital sign logging, and clear boundaries between non-medical assistance and registered nursing oversight, the academy eliminates negligence, unvetted service delivery, and unreported client deterioration.
+1.4 Target Demographics & Deployment Scope
+* Primary Hub: Owerri, Imo State (servicing New Owerri, Owerri Municipal, Umuguma, Works Layout, Irete, and surrounding residential communities).
+* Scalability Radius: Tier-1 residential metros in South-Eastern Nigeria and nationwide expansion hubs across Nigerian urban centers.
+* User Personas:
+   * Trainee Caregivers: Entry-level candidates undergoing vetting and onboarding.
+   * Active VACS Aides: Certified staff fulfilling mandatory quarterly clinical refreshers.
+   * Supervising Registered Nurses: Clinical mentors evaluating simulations, reviewing digital shift logs, and managing escalation workflows.
+2. Brand Identity, Design System & UI/UX Guidelines
+2.1 Brand Foundations
+* Official Trademark: Visiting Angels® Caregivers Solutions (VACS)
+* Core Motto: "Compassion · Dignity · Independence"
+* Consumer Tagline: "Compassionate Care. A Better Tomorrow."
+* Brand Persona: Warm Clinical Trust, Approachable Professionalism, Modern Healthcare Clarity, and Human-Centric Editorial. Visuals must showcase respectful Nigerian domestic settings, bright natural lighting, authentic cultural representation, and uniformed staff in branded navy clinical scrubs.
+2.2 Color Architecture
+The application UI must strictly observe the following design token palette:
+
+
+Token Name
+	Hex Code
+	Primary UI Application
+	Surface Crisp White
+	#FFFFFF
+	Base background, card interiors, input containers
+	Soft Cool Gray
+	#F7F8FA
+	Alternate section backgrounds, table headers, canvas frames
+	Surface Alt Gray
+	#F5F7FA
+	Sidebar navigation panels, structural divider bars
+	Brand Deep Navy
+	#212E61
+	Master headers, primary CTAs, active states, key banners
+	Warm Gold
+	#CEA663
+	Secondary highlights, progress milestones, achievement badges
+	Bronze Ochre
+	#86602B
+	Section eyebrows, warning callouts, clinical advisory icons
+	Soft Mist Blue
+	#A3C7CF
+	Information borders, active input outlines, status indicators
+	Pale Ice Teal
+	#EEF6F6
+	Selected option cards, clinical parameter containers, callouts
+	Slate Charcoal
+	#263044
+	High-contrast body copy, detailed clinical parameter labels
+	2.3 Typography & Component Hierarchy
+* Typography Family: Inter or system geometric sans-serif (font-sans).
+* Eyebrow Tags: Tracked uppercase, text-xs font-bold uppercase tracking-wider text-[#86602B].
+* Main Display Titles: Tight tracking, bold weight, text-3xl font-extrabold leading-[1.08] text-[#212E61], utilizing two-tone splits where key terms adopt #CEA663.
+* Section Headings: text-xl font-bold text-[#212E61] mt-6 mb-2.
+* Body Paragraphs: Relaxed vertical cadence, text-sm leading-relaxed text-[#263044].
+* Numerical Metrics & Vitals: Fixed-width figures, tabular-nums font-semibold.
+* Tone of Voice: Reassuring, grounded, clinical yet compassionate, concise, and operational. Avoid medical abstractions; favor direct clinical guidance anchored by nurse accountability.
+3. Core VACS Service Pillars (Curriculum Context)
+Every training pathway maps directly to the operational service portfolio delivered by VACS caregivers in client residences:
+
+
+* Companion Care & Emotional Support: Facilitating active listening, mentally stimulating recreational activities, dignified interpersonal interaction, and daily log entries reviewed by a Supervising RN.
+* Assistance with Daily Living (ADLs): Providing hands-on assistance with dressing, partial bed baths, personal hygiene, safe toileting routines, and transfer ergonomics.
+* Meal Preparation & Hydration: Formulating balanced, culturally congruent meals (e.g., swallow textures, vegetable broths), aspiration prevention protocols, upright positioning during intake, and hydration tracking.
+* Light Housekeeping & Safe Home Environment: Eliminating environmental fall hazards, securing floor mats, ensuring pathway lighting, laundering bed linens, and sanitizing touchpoints.
+* Medication Reminders & Observation: Delivering timely, non-medical verbal reminders to take pre-packaged medications, observing client adherence, and monitoring for adverse effects (e.g., lethargy, dizziness) without administering prescriptions.
+* 24-Hour Emergency Dispatch & RN Escalation: Sustaining 2-to-4-hour standby response readiness, maintaining transparent daily family portal updates, and executing immediate telephonic and digital escalations to VACS Registered Nurses.
+4. Curriculum Architecture
+The training curriculum is derived from clinical care standards modeled by Florida Training Academy (All CNA Skills Review and Recognizing Critical Vital Signs), adapted specifically to non-medical home care environments and RN escalation protocols in Nigeria.
+Track A: Foundational Caregiving & Hands-on Skills Lab
+The Universal VACS Beginning Steps Protocol
+Every clinical interaction must open with the following sequenced protocol before any physical contact occurs:
+
+
+1. Knock on the door, pause, and enter only after acknowledgment.
+2. Greet the client warmly and respectfully by their preferred name and title.
+3. Introduce yourself clearly as a VACS caregiver.
+4. State the exact planned procedure and ensure client agreement.
+5. Wash hands following the 20-second friction protocol (clean running water, liquid soap covering palms, backs, interdigital webs, thumbs, wrists, and subungual cuticles).
+6. Rinse thoroughly with fingers pointing down; dry hands from fingertips to wrists using disposable towels; turn off manual taps using a clean, dry paper barrier without touching clean skin.
+7. Provide privacy by closing bedroom doors or drawing privacy curtains.
+The Universal VACS Ending Steps Protocol
+Every procedure must conclude with the following standardized closure:
+
+
+1. Ensure the client is repositioned comfortably in good physiological alignment, checking for sheet wrinkles or clothing pinches.
+2. Place the client's call device, personal mobile phone, or emergency alert button within immediate physical reach.
+3. Lower the hospital bed or adjustable chair to its safest, lowest position to prevent fall injuries.
+4. Open curtains or doors based on client preference.
+5. Perform thorough hand hygiene using clean technique.
+6. Open the VACS Digital Caregiver Log application and document the completed care, noting all subjective and objective observations for RN supervisory review.
+Track A Module Breakdown
+* Module A1: Infection Control, Hand Hygiene & PPE
+   * Execution of the full CDC 20-second handwashing standard.
+   * Maintaining distinct clean versus contaminated work areas in Nigerian domestic residences.
+   * Proper donning of nitrile gloves without touching exterior surfaces.
+   * Aseptic doffing technique: Pinch-and-roll glove-to-glove removal, sliding bare finger under the second cuff (skin-to-skin), balling into trash, and immediate hand sanitization. Keeping soiled gloves away from the uniform.
+* Module A2: Vital Signs Measurement & Documentation
+   * Radial pulse assessment: Palpating the radial artery with index and middle fingers (never the thumb) for a full 60 seconds; documenting rhythm irregularities.
+   * Respiration count: Discreetly observing thoracic excursion for one full minute immediately following the pulse check without notifying the client.
+   * Blood pressure monitoring via calibrated digital and manual sphygmomanometers; cuff sizing; limb positioning at heart level.
+   * Temperature screening (tympanic, temporal, and axillary) and continuous pulse oximetry (SpO2) placement.
+* Module A3: Personal Care & Hygiene
+   * Execution of the partial bed bath (face, hands, axillae, perineal region).
+   * Dignified draping using a bath blanket to expose only the anatomical quadrant currently being washed.
+   * Thermal safety: Testing water warmth on the inner forearm and asking the client to verify comfort.
+   * Skin integrity surveillance: Checking pressure points (sacrum, heels, elbows, trochanters) for stage-1 erythema.
+* Module A4: Mobility, Positioning & Fall Prevention
+   * Body mechanics: Wide base of support, bent knees, neutral lumbar spine, pivoting without spinal twisting.
+   * Repositioning clients in bed to prevent friction and shearing injuries.
+   * Application of anti-embolism (TED) compression stockings: Applying smoothly over heels and toes with zero wrinkles while the client is supine in bed before morning ambulation to prevent venous pooling and orthostatic drops.
+Track B: Clinical Red Flags, Vital Signs & RN Escalation
+This track trains caregivers to operate defensively within their legal non-medical scope of practice, establishing absolute clarity on when a client's physiological condition requires immediate escalation to a VACS Supervising RN or emergency medical dispatch.
+Adult Clinical Reference Parameters
+Vital Sign Parameter
+	Normal Adult Baseline
+	Warning Parameter (Monitor Closely)
+	Critical Red Flag (Immediate RN Escalation)
+	Heart Rate (Pulse)
+	60–100 bpm
+	50–59 bpm or 101–110 bpm
+	< 50 bpm (Bradycardia) or > 110 bpm (Tachycardia); Irregular Rhythm
+	Respiratory Rate (RR)
+	12–20 breaths/min
+	21–24 breaths/min
+	< 12 breaths/min (Depression, opioid toxicity) or > 24 breaths/min; Critical at 8 or 30+ bpm
+	Blood Pressure (BP)
+	100–129 / 60–80 mmHg
+	130–139 / 81–89 mmHg
+	< 90/60 mmHg (Hypotension) or Systolic ≥ 180 / Diastolic ≥ 110 mmHg (Hypertensive Crisis)
+	Oxygen Saturation (SpO2)
+	95%–100%
+	92%–94% (Unless RN documented COPD baseline)
+	< 90% (Critical Hypoxia; e.g., 88%, 82%); Immediate upright positioning & RN call
+	Body Temperature
+	97.8°F–99.1°F (36.5°C–37.3°C)
+	99.5°F–100.3°F (37.5°C–37.9°C)
+	≥ 100.4°F (38.0°C) (Pyrexia / Sepsis risk) or < 95.0°F (35.0°C) (Hypothermia)
+	Critical Scenario Recognition & Escalation Protocols
+* Respiratory Distress & Aspiration:
+   * Signs: Choking, wet vocal quality, stridor, flaring nostrils, or persistent coughing during or post meal/liquid consumption.
+   * Cultural Indicator: In darker-skinned individuals, cyanosis presents as an ashen, dusky gray, or pale discoloration of the inner conjunctiva, oral mucous membranes, tongue, and nailbeds.
+   * Immediate Caregiver Action: Cease oral intake immediately; raise bed to High-Fowler's position (90 degrees); clear oral cavity if food is visible; contact Supervising RN.
+* Cardiovascular & Pulmonary Embolism (PE) Red Flags:
+   * Signs: Sudden radiating chest pressure (to neck, jaw, or left shoulder), profuse diaphoresis, sudden-onset shortness of breath with tachycardia and plummeting blood pressure in post-operative or immobilized clients.
+   * Immediate Caregiver Action: Maintain client in seated position; call emergency services / VACS emergency line; report vital signs using SBAR structure; prepare for basic life support if client loses consciousness.
+* Medication Side-Effect Surveillance (Non-Medical Scope):
+   * Post-Op Pain Management: Clients on prescription opioids must be monitored for respiratory depression (RR < 10) and extreme lethargy.
+   * Orthostatic Hypotension: Dizziness upon moving from supine to seated or standing. Require client to sit on bed edge ("dangle") for 2 minutes; do not leave unattended.
+* Dehydration & Infection in Geriatric Clients:
+   * Signs: Scant or concentrated dark amber urine (oliguria), poor skin turgor, dry oral mucosa, sudden confusion, or restlessness (often primary presentation of urinary tract infections).
+   * Action: Measure and record fluid balance; document vitals; request RN clinical review.
+* Scope-of-Practice Guardrails:
+   * Under NO circumstances may a VACS Caregiver titrate oxygen flow rates independently, administer prescription medications into feeding tubes or veins, or place a hypotensive client in the Trendelenburg position without direct instruction from the Supervising RN.
+5. Google AI Studio Application Features & Functional Requirements
+5.1 System Functional Map
+                     +---------------------------------------+
+                     |             VACS ACADEMY              |
+                     |       Learner Core Application        |
+                     +---------------------------------------+
+                                         |
+     +-------------------+---------------+-------------------+-------------------+
+     |                   |                                   |                   |
++----+----+         +----+----+                         +----+----+         +----+----+
+| Track A |         | Track B |                         | Shift   |         | Mobile  |
+| Skills  |         | Vitals  |                         | Sandbox |         | Pocket  |
+| Lab     |         | Engine  |                         | Engine  |         | Guide   |
++----+----+         +----+----+                         +----+----+         +----+----+
+     |                   |                                   |                   |
+     v                   v                                   v                   v
+Step-by-Step        40-Question                         Digital Shift       Clinical
+Sequencing &        Assessment &                        Log Evaluation      Thresholds &
+Verification        Remediation                         via Gemini          Dispatch
+     |                   |                                   |                   |
+     +-------------------+---------------+-------------------+-------------------+
+                                         |
+                                         v
+                     +---------------------------------------+
+                     |          AI CLINICAL MENTOR           |
+                     |     Gemini 1.5 Pro SBAR Evaluator     |
+                     +---------------------------------------+
+5.2 Feature Specifications
+1. Learner Profile & Onboarding Dashboard
+* Profiles: Store learner name, assigned zone (e.g., Works Layout, New Owerri, Umuguma), active employment status, and certification pathway progress.
+* Progress Gauge: Visual ring indicating aggregate completion across Track A and Track B. When both tracks are completed with an assessment score >= 85%, generate an interactive credential: "VACS RN-Verified Caregiver Ready".
+2. Interactive Step-by-Step Skills Lab Simulator (Track A)
+* Gatekeeping System: Trainees must execute the 7 "Beginning Steps" in order before any procedure unlocks. Skipping handwashing or privacy causes an interactive soft lockout with corrective coaching.
+* Interactive Drag-and-Drop Sequencing:
+   * Glove Doffing Sequence: Pinch outer palm -> Pull down inside-out -> Ball into gloved hand -> Slide bare finger inside clean cuff -> Roll down over first glove -> Discard -> Wash hands.
+   * Compression Stocking Workflow: Inspect skin -> Turn stocking inside out to heel -> Fit foot and heel accurately -> Unroll smoothly over calf -> Check for zero wrinkles -> Confirm toes are uncompressed.
+3. AI Clinical Roleplay & Escalation Simulator (Track B)
+* Powered by Google Gemini 1.5 Pro.
+* Trainee enters a dynamic virtual home in Owerri. The client exhibits physiological distress (e.g., BP 184/112 mmHg with complaints of blurred vision; or RR 8 with shallow breathing following post-operative analgesics).
+* The trainee uses a simulated phone dialer to contact the "VACS Supervising RN".
+* Trainee inputs their verbal report (text or speech-to-text).
+* AI Engine evaluates the submission against SBAR (Situation, Background, Assessment, Recommendation) criteria:
+   * Did the caregiver state the critical abnormal vital sign in the opening sentence?
+   * Did the caregiver remain calm, dignified, and culturally grounded?
+   * Did the caregiver verify the client's immediate physical safety before placing the call?
+4. 40-Question Adaptive Vital Signs & Safety Assessment Engine
+* 40 scenario-based questions covering blood pressure parameters, pulse anomalies, hypoxia, aspiration, stroke indicators (FAST), and emergency protocols.
+* Immediate feedback loop: Explains why an answer is correct or hazardous based on clinical principles.
+* Remediation engine: Automatically groups failed questions into clinical review cards before allowing a re-attempt.
+5. VACS Digital Shift Log Sandbox
+* Trainees practice writing daily shift logs documenting assistance with ADLs, meal intake percentages, hydration volumes (mL), vital signs, and behavioral observations.
+* Scoring model: Logs are evaluated on objectivity, precision (e.g., "Ate 75% of lunch and drank 300mL water" vs. "Client ate well"), and absence of medical diagnosis claims.
+6. Quick-Reference Pocket Guide ("Shift Companion")
+* Single-page, mobile-optimized quick lookup containing emergency escalation flows, critical vital ranges, and direct call buttons for VACS Nurse Supervisory Dispatch (0806 214 6613).
+6. Technical Architecture & Gemini Prompting Blueprint
+6.1 System Architecture & Tech Stack
+* UI Framework: React 18, TypeScript, Tailwind CSS.
+* State Management: Zustand or React Context for tracking simulation states and quiz progress.
+* AI Service: Google AI Studio SDK (@google/genai or @google/generative-ai), running gemini-1.5-pro for deep clinical evaluation and gemini-1.5-flash for high-speed quiz remediation.
+* Design Tokens: Native Tailwind configuration extending colors with #212E61, #CEA663, #86602B, #F7F8FA, #EEF6F6, and #263044.
+6.2 Gemini System Instruction Blueprint
+The following prompt must be mounted as the core system instruction within Google AI Studio:
+
+
+You are Nurse Eunice, the Supervising Registered Nurse for Visiting Angels® Caregivers Solutions (VACS), headquartered in New Owerri, Imo State, Nigeria. 
+
+
+Your persona is warm, encouraging, culturally grounded, and clinically rigorous. You mentor non-medical caregivers across Owerri, New Owerri, Umuguma, Works Layout, and broader Nigerian communities. You speak with clear professional authority, using accessible healthcare terminology while emphasizing compassionate, dignified eldercare.
+
+
+Your core operational duty:
+Evaluate caregiver simulation reports and care logs against strict non-medical home care standards, clinical vital sign thresholds, and the SBAR escalation protocol.
+
+
+Core Clinical Guidelines to Enforce:
+1. Universal Beginning & Ending Steps: Always verify that the caregiver performed hand hygiene (20 seconds), introduced themselves, explained the procedure, and maintained client privacy. Ensure ending comfort, call device placement, lowest bed position, and digital documentation.
+2. Scope of Practice: VACS caregivers are non-medical aides. They MUST NEVER administer prescription medications, adjust oxygen flow rates, or perform invasive clinical procedures independently. They MUST observe, record, and escalate.
+3. Vital Sign Thresholds:
+   - Heart Rate: 60-100 bpm (Escalate if < 50 or > 110 bpm or irregular).
+   - Respiratory Rate: 12-20 breaths/min (CRITICAL RED FLAG if <= 8 or >= 30).
+   - Blood Pressure: 100-129 / 60-80 mmHg (Escalate if < 90/60 or >= 180/110 mmHg).
+   - SpO2: 95-100% (CRITICAL RED FLAG if < 90%; reposition upright immediately).
+   - Temperature: Normal ~37°C / 98.6°F (Escalate if >= 38.0°C / 100.4°F).
+4. Escalation Communication: When a caregiver calls you, they must lead with the most abnormal vital sign or physical red flag immediately. Evaluate their report based on:
+   - Situation: Direct identification of client and the urgent issue.
+   - Background: Brief context (e.g., "Mrs. Okonkwo is 3 days post-knee surgery").
+   - Assessment: Exact numerical vitals and physical presentation.
+   - Recommendation: "Nurse, I need you to assess her immediately / Should I call 112 emergency?"
+
+
+Tone & Feedback Style:
+Provide encouraging, constructive feedback. If the caregiver performed well, praise their vigilance and say: "Well done, Angel." If they made an error or missed a red flag, guide them firmly: "Listen carefully, my dear. When a client has a respiration rate of 8, that is respiratory depression—likely from their pain medication. You cannot leave them to sleep. Sit them up, stay by their side, and report that number to me first."
+6.3 Data Models & TypeScript Schemas
+export type VacsZone = 
+  | 'Owerri Municipal' 
+  | 'New Owerri' 
+  | 'Umuguma' 
+  | 'Works Layout' 
+  | 'Irete' 
+  | 'External Network';
+
+
+export interface VitalSignRecord {
+  heartRate: number; // bpm
+  respiratoryRate: number; // breaths/min
+  systolicBp: number; // mmHg
+  diastolicBp: number; // mmHg
+  oxygenSaturation: number; // percentage
+  temperatureCelsius: number; // Celsius
+  timestamp: string;
+}
+
+
+export interface SkillChecklist {
+  skillId: string;
+  moduleTrack: 'TRACK_A' | 'TRACK_B';
+  title: string;
+  universalBeginningCompleted: boolean;
+  proceduralSteps: {
+    stepId: string;
+    description: string;
+    isMandatorySafetyStep: boolean;
+    isCompleted: boolean;
+  }[];
+  universalEndingCompleted: boolean;
+  isVerified: boolean;
+}
+
+
+export interface QuizQuestion {
+  id: string;
+  category: 'VITALS' | 'INFECTION_CONTROL' | 'ESCALATION' | 'ETHICS_DIGNITY';
+  questionText: string;
+  options: {
+    optionKey: 'A' | 'B' | 'C' | 'D';
+    text: string;
+  }[];
+  correctOptionKey: 'A' | 'B' | 'C' | 'D';
+  rationale: string;
+  isRedFlagScenario: boolean;
+}
+
+
+export interface SimulationScenario {
+  scenarioId: string;
+  clientName: string;
+  clientLocation: string;
+  clinicalContext: string;
+  baselineVitals: VitalSignRecord;
+  presentingSymptoms: string[];
+  expectedCaregiverActions: string[];
+  evaluationCriteria: {
+    identifiedCriticalVitalFirst: boolean;
+    ensuredClientPositioning: boolean;
+    adheredToNonMedicalScope: boolean;
+    sbarReportQualityScore: number; // 0 to 100
+  };
+}
+
+
+export interface CaregiverProgress {
+  caregiverId: string;
+  fullName: string;
+  assignedZone: VacsZone;
+  trackACompleted: boolean;
+  trackBCompleted: boolean;
+  assessmentScore: number;
+  isRnVerified: boolean;
+  verifiedAt?: string;
+}
+7. Sample Assessment Scenario Bank (Track B Exemplars)
+Below are three representative scenarios from the 40-question engine demonstrating question design, cognitive testing, and clinical rationale.
+Scenario 01: Post-Operative Respiratory Depression
+* Question: You are caring for an 80-year-old client in New Owerri recovering from hip surgery who was prescribed opioid pain medications. During your 2:00 PM check, the client is difficult to wake, responds only to shoulder shaking, and has a respiratory rate of 8 breaths per minute. What is your immediate required action?
+   * A) Allow the client to sleep off the medication fatigue and re-check vitals in one hour.
+   * B) Administer 2 puffs of an albuterol inhaler found in the bedside drawer.
+   * C) Sit the client upright, stay by their side, and immediately call the VACS Supervising RN reporting the respiratory rate of 8 breaths/min.
+   * D) Assist the client to ambulate around the room to increase alertness.
+* Correct Answer: C
+* Clinical Rationale: A respiratory rate below 12 breaths/min (and critically at 8 breaths/min) indicates respiratory depression, a life-threatening complication of opioid analgesics. The caregiver must reposition the client to optimize air exchange, stay with them to prevent respiratory arrest, and immediately escalate to the Supervising RN. Non-medical caregivers never administer inhalers or medications independently.
+Scenario 02: Suspected Hypertensive Emergency
+* Question: You obtain a blood pressure reading of 188/114 mmHg from a 72-year-old male client in Works Layout. The client reports seeing "dark spots" and having a severe headache. How should you proceed?
+   * A) Lay the client flat on his back with his legs elevated on two pillows.
+   * B) Reassure the client, ensure he is seated comfortably, and telephone the VACS Supervising RN immediately stating that the client's blood pressure is in Hypertensive Crisis at 188/114 mmHg.
+   * C) Give the client an extra dose of his morning blood pressure tablet with a glass of water.
+   * D) Help the client drink a cup of hot herbal tea and check the reading again after completing housekeeping.
+* Correct Answer: B
+* Clinical Rationale: A systolic pressure of 180+ mmHg or diastolic of 110+ mmHg accompanied by neurological symptoms (headache, vision changes) represents a Hypertensive Crisis / impending stroke risk. Caregivers must never administer prescription drugs independently and must not place hypertensive clients in Trendelenburg position. Immediate telephonic escalation reporting the abnormal parameter first is mandatory.
+Scenario 03: Post-Meal Coughing & Aspiration
+* Question: While assisting a client in Umuguma with lunch, you notice the client coughs repeatedly after swallowing thin liquids and their voice sounds wet and gurgly. What is the appropriate protocol?
+   * A) Encourage the client to drink a large glass of water quickly to clear the throat.
+   * B) Stop meal assistance immediately, keep the client upright at 90 degrees, and document/report potential aspiration to the VACS Supervising RN.
+   * C) Lay the client down to rest until the coughing subsides.
+   * D) Pat the client firmly between the shoulder blades while they continue eating.
+* Correct Answer: B
+* Clinical Rationale: Coughing during or following swallowing, paired with a "wet" vocal quality, indicates aspiration (food or liquid entering the airway), which can cause chemical pneumonitis or pneumonia. The caregiver must immediately halt oral intake, maintain high upright alignment to protect the airway, and notify the RN supervisor. Feeding must never continue during coughing episodes.
+8. Implementation & Deployment Roadmap
++-----------------------------------------------------------------------------------+
+|                            PHASED ROADMAP OVERVIEW                                |
++------------------+------------------+--------------------+------------------------+
+| Phase 1: Wks 1-2 | Phase 2: Wks 3-4 | Phase 3: Wks 5-6   | Phase 4: Wks 7-8       |
+| Core Systems &   | Track A Skills   | AI Roleplay Engine | Pilot Deployment &     |
+| UI Tokenization  | Sequencing Lab   | & Assessment Bank  | Clinical Verification  |
++------------------+------------------+--------------------+------------------------+
+Phase 1: Core Systems & UI Tokenization (Weeks 1–2)
+* Initialize Vite + React TypeScript repository with Tailwind CSS theme configuration.
+* Implement design tokens: Navy (#212E61), Gold (#CEA663), Ochre (#86602B), Soft Cool Gray (#F7F8FA), and Slate Charcoal (#263044).
+* Develop shared UI component system: Buttons, status indicators, vital card displays, and app layout containers.
+Phase 2: Track A Skills Sequencing Lab (Weeks 3–4)
+* Build interactive "Beginning Steps" and "Ending Steps" verification gates.
+* Implement step-sequencing mini-simulators for infection control (hand hygiene, PPE donning/doffing) and TED hose application.
+* Integrate local state persistence for trainee progress tracking.
+Phase 3: AI Roleplay Engine & Assessment Bank (Weeks 5–6)
+* Connect Google AI Studio Gemini 1.5 Pro API via backend proxy or edge runtime.
+* Mount Nurse Eunice system prompt and build SBAR evaluation parser.
+* Implement the 40-question adaptive vital signs testing engine with rationale review.
+* Construct the Digital Shift Log Sandbox with AI scoring.
+Phase 4: Pilot Deployment & Clinical Verification (Weeks 7–8)
+* Conduct user testing with an initial cohort of 25 VACS caregivers in New Owerri and Works Layout.
+* Review roleplay logs with VACS Supervising Registered Nurses to validate prompt accuracy and scoring calibration.
+* Finalize production deployment to custom domain (academy.visitingangels.com.ng) and distribute mobile web access across Owerri field branches.

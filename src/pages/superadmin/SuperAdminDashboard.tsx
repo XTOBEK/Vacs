@@ -42,7 +42,10 @@ import {
   Eye,
   Siren,
   ArrowRight,
+  Award,
+  ClipboardList,
 } from "lucide-react";
+import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
@@ -85,6 +88,7 @@ import {
 
 export default function SuperAdminDashboard({ user, onLogout }: any) {
   const navigate = useNavigate();
+  const { pendingAssessmentsCount } = useVacsData();
 
   // Silent Audit Trail for Super Admin Dashboard loaded
   useEffect(() => {
@@ -100,17 +104,25 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
 
   const menuItems = [
     { path: "/admin/superadmin", label: "Overview", icon: LayoutDashboard },
-    { path: "/admin/superadmin/enrollments", label: "Clients & Careers Review", icon: UserPlus },
-    { path: "/admin/superadmin/scheduling", label: "Scheduling", icon: Calendar },
-    { path: "/admin/superadmin/calculator", label: "Bill Calculator", icon: Calculator },
-    { path: "/admin/superadmin/care-log", label: "Care Log", icon: Activity },
-    { path: "/admin/superadmin/finances", label: "Finance & Invoicing", icon: CreditCard },
-    { path: "/admin/superadmin/academy", label: "Academy", icon: GraduationCap },
-    { path: "/admin/superadmin/security", label: "Security Desk", icon: ShieldCheck },
-    { path: "/admin/superadmin/staff", label: "Profile & Credentials", icon: UserCheck },
-    { path: "/admin/superadmin/cms", label: "VACS CMS", icon: BookOpen },
-    { path: "/admin/superadmin/access", label: "Access Control", icon: Lock },
-    { path: "/admin/superadmin/audit", label: "Audit Logs", icon: FileText },
+    {
+      path: "/admin/superadmin/assessments",
+      label: "Client Assessments",
+      icon: ClipboardList,
+      section: "Care Operations",
+      badgeCount: pendingAssessmentsCount,
+    },
+    { path: "/admin/superadmin/enrollments", label: "Clients & Careers Review", icon: UserPlus, section: "Care Operations" },
+    { path: "/admin/superadmin/scheduling", label: "Scheduling", icon: Calendar, section: "Care Operations" },
+    { path: "/admin/superadmin/care-log", label: "Care Log", icon: Activity, section: "Care Operations" },
+    { path: "/admin/superadmin/security", label: "Security Desk", icon: ShieldCheck, section: "Care Operations" },
+    { path: "/admin/superadmin/staff", label: "Profile & Credentials", icon: UserCheck, section: "Staff & Training" },
+    { path: "/admin/superadmin/academy", label: "Academy", icon: GraduationCap, section: "Staff & Training" },
+    { path: "/admin/superadmin/certificates", label: "Staff Certificates", icon: Award, section: "Staff & Training" },
+    { path: "/admin/superadmin/finances", label: "Finance & Invoicing", icon: CreditCard, section: "Finance & Billing" },
+    { path: "/admin/superadmin/calculator", label: "Bill Calculator", icon: Calculator, section: "Finance & Billing" },
+    { path: "/admin/superadmin/cms", label: "VACS CMS", icon: BookOpen, section: "System Settings" },
+    { path: "/admin/superadmin/access", label: "Access Control", icon: Lock, section: "System Settings" },
+    { path: "/admin/superadmin/audit", label: "Audit Logs", icon: FileText, section: "System Settings" },
   ];
 
   return (
@@ -130,11 +142,13 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
 
       <Routes>
         <Route index element={<SuperAdminOverview user={user} />} />
+        <Route path="assessments" element={<ClientAssessmentsQueue roleMode="SUPERADMIN" user={user} />} />
         <Route path="enrollments" element={<ApplicantManager user={user} isSuper={true} viewerRole="SUPERADMIN" />} />
         <Route path="scheduling" element={<SchedulingManager />} />
         <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
         <Route path="finances" element={<FinancialManager isSuper={true} adminEmail={user?.email || ""} branchId="global" />} />
+        <Route path="certificates" element={<CertificateGeneratorModule viewerRole="SUPERADMIN" currentUserName={user?.email || "Super Admin"} />} />
         <Route path="academy" element={<AcademyModule user={user} />} />
         <Route
           path="security"
@@ -528,6 +542,80 @@ function SuperAdminOverview({ user }: { user: any }) {
     return Math.round((passed / assessments.length) * 100);
   }, [assessments, coursesCount]);
 
+  const workforceCounts = useMemo(() => {
+    const counts = { PCA: 0, "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0 };
+    allDirectoryUsers.forEach((u) => {
+      const role = String(u.role || "").toUpperCase();
+      if (role === "RN") {
+        counts.RN += 1;
+        return;
+      }
+      if (role !== "CAREGIVER") return;
+      const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
+      if (rawRank === "PCA") counts.PCA += 1;
+      else if (rawRank === "HCA II") counts["HCA II"] += 1;
+      else if (rawRank === "SCA I") counts["SCA I"] += 1;
+      else if (rawRank === "SCA II") counts["SCA II"] += 1;
+      else counts["HCA I"] += 1;
+    });
+    return Object.entries(counts).map(([label, count]) => ({ label, count }));
+  }, [allDirectoryUsers]);
+
+  const topStaffRows = useMemo(() => {
+    return allDirectoryUsers
+      .filter((u) => u.role === "CAREGIVER" || u.role === "RN")
+      .slice(0, 5)
+      .map((u) => {
+        const status: "Active" | "On Visit" | "Pending" | "Inactive" =
+          u.shiftStatus === "ONGOING"
+            ? "On Visit"
+            : u.status === "suspended"
+            ? "Inactive"
+            : u.verificationStatus === "VERIFIED"
+            ? "Active"
+            : "Pending";
+        return {
+          id: u.id,
+          name: u.fullName || u.full_name || u.email || "Care Staff",
+          roleOrRank: u.role === "RN" ? "RN Supervisor" : String(u.rank || "HCA I").replace(/_/g, " "),
+          branchLabel: u.branchId ? `${String(u.branchId).toUpperCase()} Hub` : undefined,
+          status,
+          href: `/admin/superadmin/staff?id=${u.id}`,
+        };
+      });
+  }, [allDirectoryUsers]);
+
+  const recentClientRows = useMemo(() => {
+    const enrollRows = (sharedEnrollments.length > 0 ? sharedEnrollments : allClientEnrollments)
+      .slice(0, 5)
+      .map((e) => {
+        const norm = String(e.status || "PENDING_REVIEW").toUpperCase();
+        const status: "Active" | "Pending" | "Awaiting Info" | "Inactive" =
+          norm === "APPROVED"
+            ? "Active"
+            : norm === "NEEDS_INFO"
+            ? "Awaiting Info"
+            : norm === "REJECTED"
+            ? "Inactive"
+            : "Pending";
+        return {
+          id: e.id,
+          name: e.clientName || "Client Enrollment",
+          careTier: e.serviceTierLabel || e.serviceTier || "Home Care Plan",
+          status,
+          href: "/admin/superadmin/assessments",
+        };
+      });
+    if (enrollRows.length > 0) return enrollRows;
+    return clients.slice(0, 5).map((c) => ({
+      id: c.id,
+      name: c.fullName || "Client Household",
+      careTier: c.tier || "Home Care Plan",
+      status: (c.status === "SUSPENDED" ? "Inactive" : "Active") as "Active" | "Inactive",
+      href: "/admin/superadmin/enrollments",
+    }));
+  }, [sharedEnrollments, allClientEnrollments, clients]);
+
   const activeAuditPersona =
     AUDIT_SWITCHER_PERSONAS.find((p) => p.id === selectedAuditPersonaId) ||
     AUDIT_SWITCHER_PERSONAS[0];
@@ -643,6 +731,9 @@ function SuperAdminOverview({ user }: { user: any }) {
         bookingsSubtext="Scheduled & pending"
         recentActivities={recentActivityList}
         carePlanCounts={carePlanBreakdown}
+        workforceCounts={workforceCounts}
+        topStaffRows={topStaffRows}
+        recentClientRows={recentClientRows}
         upcomingAppointments={
           upcomingShiftsList.length > 0
             ? upcomingShiftsList
@@ -663,11 +754,9 @@ function SuperAdminOverview({ user }: { user: any }) {
           scheduleCare: "/admin/superadmin/scheduling",
           manageContent: "/admin/superadmin/cms",
           manageContentLabel: "Manage Content",
+          assessments: "/admin/superadmin/assessments",
         }}
       />
-
-      {/* Live Client Assessments & Enrollments Review Queue */}
-      <ClientAssessmentsQueue roleMode="SUPERADMIN" user={user} />
 
       {/* Secondary Live Operational Health Bar */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">

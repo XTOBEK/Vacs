@@ -42,7 +42,10 @@ import {
   Activity,
   Siren,
   ArrowRight,
+  Award,
+  ClipboardList,
 } from "lucide-react";
+import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { CaregiverAssignment } from "../../components/CaregiverAssignment";
 import { ApplicantManager } from "./ApplicantManager";
@@ -66,6 +69,7 @@ import {
   ShiftHandoverPanel,
   ShiftOversightQueue,
 } from "../../components/care/ShiftTimerAndHandover";
+import AcademyModule from "../../components/care/AcademyModule";
 import {
   VACS_CANONICAL_BRANDING,
   sanitizeCmsAbout,
@@ -113,74 +117,116 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
   }, [user]);
 
   const basePath = "/admin/coordinator";
+  const { clientEnrollments: sharedEnrollments } = useVacsData();
+  const pendingAssessmentsCount = React.useMemo(
+    () =>
+      sharedEnrollments.filter(
+        (e: any) =>
+          (isSuper || (e.branchId || "owerri") === branchId) &&
+          isUnreadPendingStatus(e.status)
+      ).length,
+    [sharedEnrollments, isSuper, branchId]
+  );
 
   const menuItems = [
     { path: basePath, label: "Overview", icon: LayoutDashboard },
     {
-      path: `${basePath}/downloads`,
-      label: "App Gateway",
-      icon: Download,
-    },
-    {
-      path: `${basePath}/staff`,
-      label: "Staff Management",
-      icon: Users,
+      path: `${basePath}/assessments`,
+      label: "Client Assessments",
+      icon: ClipboardList,
+      section: "Care Operations",
+      badgeCount: pendingAssessmentsCount,
     },
     {
       path: `${basePath}/applicants`,
       label: "Pending Review",
       icon: ShieldAlert,
+      section: "Care Operations",
     },
-    { path: `${basePath}/clients`, label: "Clients", icon: ShieldAlert },
+    { path: `${basePath}/clients`, label: "Clients", icon: Users, section: "Care Operations" },
     {
       path: `${basePath}/scheduling`,
       label: "Scheduling",
       icon: Calendar,
+      section: "Care Operations",
     },
     {
       path: `${basePath}/care-log`,
       label: "Care Log",
       icon: Activity,
+      section: "Care Operations",
     },
     {
       path: `${basePath}/security`,
       label: "Security Desk",
       icon: ShieldAlert,
+      section: "Care Operations",
     },
     {
-      path: `${basePath}/kyc`,
-      label: "KYC Status",
-      icon: ShieldCheck,
-    },
-    {
-      path: `${basePath}/finances`,
-      label: "Finances & Payments",
-      icon: CreditCard,
-    },
-    {
-      path: `${basePath}/payroll`,
-      label: "Payroll Processing",
-      icon: FileText,
-    },
-    {
-      path: `${basePath}/invoicing`,
-      label: "Invoicing",
-      icon: FileText,
-    },
-    {
-      path: `${basePath}/lms`,
-      label: "Internal Academy",
-      icon: GraduationCap,
-    },
-    {
-      path: `${basePath}/inventory`,
-      label: "Assets & Kits",
-      icon: Package,
+      path: `${basePath}/staff`,
+      label: "Staff Management",
+      icon: Users,
+      section: "Staff & Training",
     },
     {
       path: `${basePath}/supervisors`,
       label: "RN Supervisors",
       icon: ShieldCheck,
+      section: "Staff & Training",
+    },
+    {
+      path: `${basePath}/kyc`,
+      label: "KYC Status",
+      icon: ShieldCheck,
+      section: "Staff & Training",
+    },
+    {
+      path: `${basePath}/certificates`,
+      label: "Staff Certificates",
+      icon: Award,
+      section: "Staff & Training",
+    },
+    {
+      path: `${basePath}/academy`,
+      label: "Coordinator Academy",
+      icon: GraduationCap,
+      section: "Staff & Training",
+    },
+    {
+      path: `${basePath}/lms`,
+      label: "Training CMS",
+      icon: GraduationCap,
+      section: "Staff & Training",
+    },
+    {
+      path: `${basePath}/finances`,
+      label: "Finances & Payments",
+      icon: CreditCard,
+      section: "Finance & Billing",
+    },
+    {
+      path: `${basePath}/payroll`,
+      label: "Payroll Processing",
+      icon: FileText,
+      section: "Finance & Billing",
+    },
+    {
+      path: `${basePath}/invoicing`,
+      label: "Invoicing",
+      icon: FileText,
+      section: "Finance & Billing",
+    },
+    {
+      path: `${basePath}/inventory`,
+      label: "Assets & Kits",
+      icon: Package,
+      section: "System Settings",
+    },
+    {
+      path: `${basePath}/downloads`,
+      label: "App Gateway",
+      icon: Download,
+      section: "System Settings",
     },
   ];
 
@@ -203,6 +249,16 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       )}
       <Routes>
         <Route index element={<AdminOverview user={user} isSuper={isSuper} branchId={branchId} />} />
+        <Route
+          path="assessments"
+          element={
+            <ClientAssessmentsQueue
+              roleMode={isSuper ? "SUPERADMIN" : "COORDINATOR"}
+              user={user}
+              branchId={branchId}
+            />
+          }
+        />
         <Route path="downloads" element={<AppDownloadCenter role="admin" />} />
         <Route
           path="applicants"
@@ -254,6 +310,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
             <FinancialManager isSuper={isSuper} adminEmail={user?.email || ""} branchId={branchId} initialTab="INVOICES" />
           }
         />
+        <Route path="academy" element={<AcademyModule user={user} />} />
         <Route path="lms" element={<LMSManager />} />
         <Route
           path="inventory"
@@ -263,6 +320,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         />
         <Route path="supervisors" element={<RNSupervisorManager />} />
         <Route path="staff" element={<StaffManager user={user} isSuper={isSuper} branchId={branchId} />} />
+        <Route path="certificates" element={<CertificateGeneratorModule viewerRole="COORDINATOR" currentUserName={user?.email || "Branch Coordinator"} />} />
         <Route path="*" element={<Navigate to={basePath} replace />} />
       </Routes>
     </DashboardLayout>
@@ -421,6 +479,79 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
           detail: e.clientName || "Client Request",
         }));
 
+  const workforceCounts = React.useMemo(() => {
+    const counts = { PCA: 0, "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0 };
+    displayedStaff.forEach((u: any) => {
+      const role = String(u.role || "").toUpperCase();
+      if (role === "RN") {
+        counts.RN += 1;
+        return;
+      }
+      if (role !== "CAREGIVER") return;
+      const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
+      if (rawRank === "PCA") counts.PCA += 1;
+      else if (rawRank === "HCA II") counts["HCA II"] += 1;
+      else if (rawRank === "SCA I") counts["SCA I"] += 1;
+      else if (rawRank === "SCA II") counts["SCA II"] += 1;
+      else counts["HCA I"] += 1;
+    });
+    return Object.entries(counts).map(([label, count]) => ({ label, count }));
+  }, [displayedStaff]);
+
+  const topStaffRows = React.useMemo(() => {
+    return displayedStaff
+      .filter((u: any) => u.role === "CAREGIVER" || u.role === "RN")
+      .slice(0, 5)
+      .map((u: any) => {
+        const status: "Active" | "On Visit" | "Pending" | "Inactive" =
+          u.shiftStatus === "ONGOING"
+            ? "On Visit"
+            : u.status === "suspended"
+            ? "Inactive"
+            : u.verificationStatus === "VERIFIED"
+            ? "Active"
+            : "Pending";
+        return {
+          id: u.id,
+          name: u.fullName || u.full_name || u.email || "Care Staff",
+          roleOrRank: u.role === "RN" ? "RN Supervisor" : String(u.rank || "HCA I").replace(/_/g, " "),
+          branchLabel: u.branchId ? `${String(u.branchId).toUpperCase()} Hub` : undefined,
+          status,
+          href: `/admin/coordinator/kyc?id=${u.id}`,
+        };
+      });
+  }, [displayedStaff]);
+
+  const recentClientRows = React.useMemo(() => {
+    if (displayedEnrollments.length > 0) {
+      return displayedEnrollments.slice(0, 5).map((e: any) => {
+        const norm = String(e.status || "PENDING_REVIEW").toUpperCase();
+        const status: "Active" | "Pending" | "Awaiting Info" | "Inactive" =
+          norm === "APPROVED"
+            ? "Active"
+            : norm === "NEEDS_INFO"
+            ? "Awaiting Info"
+            : norm === "REJECTED"
+            ? "Inactive"
+            : "Pending";
+        return {
+          id: e.id,
+          name: e.clientName || "Client Enrollment",
+          careTier: e.serviceTierLabel || e.serviceTier || "Home Care Plan",
+          status,
+          href: "/admin/coordinator/assessments",
+        };
+      });
+    }
+    return displayedClients.slice(0, 5).map((c: any) => ({
+      id: c.id,
+      name: c.fullName || "Client Household",
+      careTier: c.tier || "Home Care Plan",
+      status: (c.status === "SUSPENDED" ? "Inactive" : "Active") as "Active" | "Inactive",
+      href: "/admin/coordinator/clients",
+    }));
+  }, [displayedEnrollments, displayedClients]);
+
   if (loading) {
     return (
       <div className="p-16 text-center text-sm font-semibold text-[#667085]">
@@ -477,6 +608,9 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
           pending: pendingEnrollments.length,
           completed: completedShifts,
         }}
+        workforceCounts={workforceCounts}
+        topStaffRows={topStaffRows}
+        recentClientRows={recentClientRows}
         upcomingAppointments={upcomingAppointments}
         paths={{
           clients: "/admin/coordinator/clients",
@@ -489,14 +623,8 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
           scheduleCare: "/admin/coordinator/scheduling",
           manageContent: "/admin/coordinator/care-log",
           manageContentLabel: "Review Care Logs",
+          assessments: "/admin/coordinator/assessments",
         }}
-      />
-
-      {/* Live Branch Client Assessments & Caregiver Dispatch Queue */}
-      <ClientAssessmentsQueue
-        roleMode={isSuper ? "SUPERADMIN" : "COORDINATOR"}
-        user={user}
-        branchId={branchId}
       />
 
       {isSuper && <CeoTodoList />}

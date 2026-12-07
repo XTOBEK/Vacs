@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { logAudit } from "../../lib/audit";
+import PayrollLedgerModule from "../../components/admin/PayrollLedgerModule";
 import {
   BILLING_CATEGORY_META,
   BillingCategory,
@@ -1672,67 +1673,15 @@ export default function FinancialManager({
 
         {/* TAB 2: STAFF PAYOUTS */}
         {activeTab === "PAYOUTS" && (
-          <div className="p-5 sm:p-6 overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#E2E8F0] text-xs font-semibold uppercase tracking-wider text-[#475569]">
-                  <th className="py-3 pr-4">Reference</th>
-                  <th className="py-3 pr-4">Staff Member</th>
-                  <th className="py-3 pr-4">Amount</th>
-                  <th className="py-3 pr-4">Notes</th>
-                  <th className="py-3 pr-4">Status</th>
-                  <th className="py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0] text-sm">
-                {filteredPayouts.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-[#475569]">
-                      No caregiver or RN payouts in this queue yet.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredPayouts.map((p) => (
-                    <tr key={p.id}>
-                      <td className="py-4 pr-4 font-mono text-xs text-[#475569]">{p.id.slice(0, 14)}</td>
-                      <td className="py-4 pr-4 font-bold text-[#1E293B]">
-                        {p.caregiverName || p.caregiverId}
-                      </td>
-                      <td className="py-4 pr-4 font-bold tabular-nums">{formatNaira(p.amount || 0)}</td>
-                      <td className="py-4 pr-4 text-xs text-[#475569]">{p.notes || "Payroll"}</td>
-                      <td className="py-4 pr-4">
-                        <span
-                          className={cn(
-                            "px-2.5 py-1 rounded-md text-xs font-semibold border",
-                            p.status === "COMPLETED"
-                              ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
-                              : "bg-[#E0F2FE] border-[#BAE6FD] text-[#212E61]"
-                          )}
-                        >
-                          {p.status}
-                        </span>
-                      </td>
-                      <td className="py-4 text-right">
-                        {p.status !== "COMPLETED" ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => handleCompletePayout(p.id)}
-                            className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                          >
-                            Mark Completed
-                          </Button>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#065F46]">
-                            <ShieldCheck size={15} /> Paid
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+          <div className="p-5 sm:p-6">
+            <PayrollLedgerModule
+              isSuper={isSuper}
+              actorName={adminEmail || "Admin"}
+              branchId={branchId}
+              rateCard={rateCard}
+              onPayoutSynced={loadSqlFinanceData}
+              onToast={notify}
+            />
           </div>
         )}
 

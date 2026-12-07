@@ -16,6 +16,7 @@ import {
   isPreActivationChecklistComplete,
   isRankEligibleForTier5Surge,
 } from "../../lib/vacsTypes";
+import { evaluateShiftRankEligibility } from "../../lib/academyTieredCurriculum";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import {
@@ -1114,9 +1115,15 @@ export default function ClientAssessmentsQueue({
                         <option value="">Select caregiver to dispatch...</option>
                         {caregivers.map((cg) => {
                           const cgRank = cg.requestedRank || cg.rank || cg.tier;
-                          const ineligible =
+                          const surgeBlocked =
                             activeRecord.serviceTier === "TIER_5" &&
                             !isRankEligibleForTier5Surge(cgRank);
+                          const rankCheck = evaluateShiftRankEligibility({
+                            caregiverRank: cgRank,
+                            serviceTier: activeRecord.serviceTier,
+                            careSpecialty: (activeRecord as any).careSpecialty || "GENERAL",
+                          });
+                          const ineligible = surgeBlocked || !rankCheck.eligible;
                           return (
                             <option
                               key={cg.id}
@@ -1124,7 +1131,7 @@ export default function ClientAssessmentsQueue({
                               disabled={ineligible}
                             >
                               {cg.fullName || cg.full_name} ({getRankDefinition(cgRank).shortLabel})
-                              {ineligible ? " (Requires HCA II+)" : ""}
+                              {ineligible ? ` (Requires ${rankCheck.requiredRankLabel})` : ""}
                             </option>
                           );
                         })}

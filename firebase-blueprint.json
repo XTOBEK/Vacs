@@ -475,6 +475,100 @@
         "status": { "type": "string", "enum": ["DRAFT", "PENDING_COUNTERSIGN", "EXECUTED"] }
       },
       "required": ["clientName", "agreementType", "status"]
+    },
+    "PayrollShift": {
+      "title": "Shift-Based Multi-Client Payroll Record",
+      "description": "Verified shift payout line item tied to a specific caregiver, client, service tier, WAT window, and RN handover status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "caregiverId": { "type": "string", "maxLength": 128 },
+        "caregiverName": { "type": "string", "maxLength": 120 },
+        "rank": { "type": "string", "enum": ["PCA", "HCA I", "HCA II", "SCA I", "SCA II"] },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "serviceTier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
+        "shiftCategory": { "type": "string", "enum": ["Morning Shift", "Daytime Shift", "Graveyard Shift", "24-Hour Live-In"] },
+        "shiftDate": { "type": "string", "maxLength": 40 },
+        "clockIn12hWAT": { "type": "string", "maxLength": 40 },
+        "clockOut12hWAT": { "type": "string", "maxLength": 40 },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "PENDING_REVIEW", "FLAGGED", "APPROVED", "PAID"] },
+        "basePayNGN": { "type": "number" },
+        "rankMultiplier": { "type": "number" },
+        "appliedMultiplier": { "type": "number" },
+        "completionFactor": { "type": "number" },
+        "subsistenceNGN": { "type": "number" },
+        "deductionNGN": { "type": "number" },
+        "shiftCarePayNGN": { "type": "number" },
+        "shiftPayoutNGN": { "type": "number" },
+        "overtimeApproved": { "type": "boolean" },
+        "concurrencyBlocked": { "type": "boolean" },
+        "handoverCompleted": { "type": "boolean" },
+        "rnVerified": { "type": "boolean" },
+        "rnReviewNote": { "type": "string", "maxLength": 1000 },
+        "payoutBatchId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["caregiverId", "clientId", "serviceTier", "verificationStatus"]
+    },
+    "AcademyCourseTiered": {
+      "title": "Tiered VACS Academy Course",
+      "description": "Mandatory curriculum course locked to a specific VACS Academy tier and caregiver rank.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tierId": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4"] },
+        "tierNumber": { "type": "number" },
+        "orderIndex": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "durationMins": { "type": "number" },
+        "requiredRankLabel": { "type": "string", "maxLength": 80 },
+        "nonMedicalGuardrail": { "type": "string", "maxLength": 500 },
+        "isPublished": { "type": "boolean" }
+      },
+      "required": ["id", "tierId", "title", "content", "isPublished"]
+    },
+    "AcademyQuestionTiered": {
+      "title": "Tiered VACS Academy Question",
+      "description": "Non-medical scenario assessment question tied to a specific tier and course.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "tierId": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4"] },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "scenarioLevel": { "type": "string", "enum": ["FOUNDATION", "INTERMEDIATE", "ADVANCED", "MASTERY"] },
+        "questionText": { "type": "string", "maxLength": 1000 },
+        "correctOptionKey": { "type": "string", "enum": ["A", "B", "C", "D"] },
+        "rationale": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "tierId", "courseId", "questionText", "correctOptionKey"]
+    },
+    "UserCertification": {
+      "title": "Caregiver Academy Rank Certification & Locks",
+      "description": "Tracks unlocked tiers, passed exams, 48-hour cooldowns, shift thresholds, and RN/Super Admin promotion approvals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "caregiverName": { "type": "string", "maxLength": 120 },
+        "currentRank": { "type": "string", "enum": ["NCA", "PCA", "HCA_I", "HCA_II", "SCA_I", "SCA_II"] },
+        "unlockedTiers": { "type": "array", "items": { "type": "string" } },
+        "passedTiers": { "type": "array", "items": { "type": "string" } },
+        "completedModuleIds": { "type": "array", "items": { "type": "string" } },
+        "earnedBadges": { "type": "array", "items": { "type": "string" } },
+        "verifiedShiftsCount": { "type": "number" },
+        "criticalInfractions": { "type": "number" },
+        "tier3PromotionApproved": { "type": "boolean" },
+        "tier4PromotionApproved": { "type": "boolean" },
+        "rnSignOffTier4": { "type": "boolean" },
+        "promotionApprovedBy": { "type": "string", "maxLength": 160 },
+        "promotionApprovedAtIso": { "type": "string", "maxLength": 64 },
+        "cooldowns": { "type": "object" },
+        "recentAttempts": { "type": "array", "items": { "type": "object" } },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "currentRank", "unlockedTiers", "passedTiers"]
     }
   },
   "firestore": {
@@ -561,6 +655,22 @@
     "/audit_logs/{logId}": {
       "schema": "AuditLog",
       "description": "Immutable Super Admin audit trail"
+    },
+    "/payroll_shifts/{shiftId}": {
+      "schema": "PayrollShift",
+      "description": "Shift-based multi-client payroll records with strict RBAC isolation"
+    },
+    "/academy_courses/{courseId}": {
+      "schema": "AcademyCourseTiered",
+      "description": "Tiered VACS Academy mandatory curriculum courses"
+    },
+    "/academy_questions/{questionId}": {
+      "schema": "AcademyQuestionTiered",
+      "description": "Tiered VACS Academy non-medical exam question banks (Admin/RN managed)"
+    },
+    "/user_certifications/{userId}": {
+      "schema": "UserCertification",
+      "description": "Per-caregiver rank gating, passed tiers, 48h cooldowns, and promotion approvals"
     }
   }
 }

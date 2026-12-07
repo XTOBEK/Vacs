@@ -157,6 +157,69 @@ service cloud.firestore {
         && data.status in ['DRAFT', 'PENDING_COUNTERSIGN', 'EXECUTED'];
     }
 
+    function isValidPayrollShift(data) {
+      return data.keys().hasAll(['caregiverId', 'clientId', 'serviceTier', 'verificationStatus'])
+        && data.caregiverId is string && data.caregiverId.size() <= 128
+        && data.clientId is string && data.clientId.size() <= 128
+        && data.serviceTier in ['TIER_1', 'TIER_2', 'TIER_3', 'TIER_4', 'TIER_5']
+        && data.verificationStatus in ['VERIFIED', 'PENDING_REVIEW', 'FLAGGED', 'APPROVED', 'PAID']
+        && (!('caregiverName' in data) || (data.caregiverName is string && data.caregiverName.size() <= 120))
+        && (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 120))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60))
+        && (!('shiftCategory' in data) || data.shiftCategory in ['Morning Shift', 'Daytime Shift', 'Graveyard Shift', '24-Hour Live-In'])
+        && (!('basePayNGN' in data) || (data.basePayNGN is number && data.basePayNGN >= 0))
+        && (!('completionFactor' in data) || (data.completionFactor is number && data.completionFactor >= 0 && data.completionFactor <= 1))
+        && (!('subsistenceNGN' in data) || (data.subsistenceNGN is number && data.subsistenceNGN >= 0))
+        && (!('deductionNGN' in data) || (data.deductionNGN is number && data.deductionNGN >= 0))
+        && (!('shiftPayoutNGN' in data) || (data.shiftPayoutNGN is number && data.shiftPayoutNGN >= 0))
+        && (!('rnReviewNote' in data) || (data.rnReviewNote is string && data.rnReviewNote.size() <= 1000))
+        && (!('payoutBatchId' in data) || (data.payoutBatchId is string && data.payoutBatchId.size() <= 128));
+    }
+
+    function isValidAcademyCourseTiered(data) {
+      return data.keys().hasAll(['id', 'tierId', 'tierNumber', 'title'])
+        && data.id is string && data.id.size() <= 128
+        && data.tierId in ['TIER_1', 'TIER_2', 'TIER_3', 'TIER_4']
+        && data.tierNumber is int && data.tierNumber >= 1 && data.tierNumber <= 4
+        && data.title is string && data.title.size() <= 200
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 500))
+        && (!('content' in data) || (data.content is string && data.content.size() <= 5000))
+        && (!('durationMins' in data) || (data.durationMins is int && data.durationMins >= 1 && data.durationMins <= 240))
+        && (!('requiredRankLabel' in data) || (data.requiredRankLabel is string && data.requiredRankLabel.size() <= 60))
+        && (!('nonMedicalGuardrail' in data) || (data.nonMedicalGuardrail is string && data.nonMedicalGuardrail.size() <= 500))
+        && (!('isPublished' in data) || data.isPublished is bool);
+    }
+
+    function isValidAcademyQuestionTiered(data) {
+      return data.keys().hasAll(['id', 'tierId', 'courseId', 'questionText', 'correctOptionKey'])
+        && data.id is string && data.id.size() <= 128
+        && data.tierId in ['TIER_1', 'TIER_2', 'TIER_3', 'TIER_4']
+        && data.courseId is string && data.courseId.size() <= 128
+        && data.questionText is string && data.questionText.size() <= 1000
+        && data.correctOptionKey in ['A', 'B', 'C', 'D']
+        && (!('scenarioLevel' in data) || data.scenarioLevel in ['FOUNDATION', 'INTERMEDIATE', 'ADVANCED', 'MASTERY'])
+        && (!('rationale' in data) || (data.rationale is string && data.rationale.size() <= 1000));
+    }
+
+    function isValidUserCertification(data) {
+      return data.keys().hasAll(['userId', 'currentRank', 'unlockedTiers', 'passedTiers'])
+        && data.userId is string && data.userId.size() <= 128
+        && data.currentRank in ['NCA', 'PCA', 'HCA_I', 'HCA_II', 'SCA_I', 'SCA_II']
+        && data.unlockedTiers is list && data.unlockedTiers.size() <= 4
+        && data.passedTiers is list && data.passedTiers.size() <= 4
+        && (!('caregiverName' in data) || (data.caregiverName is string && data.caregiverName.size() <= 120))
+        && (!('completedModuleIds' in data) || (data.completedModuleIds is list && data.completedModuleIds.size() <= 40))
+        && (!('earnedBadges' in data) || (data.earnedBadges is list && data.earnedBadges.size() <= 12))
+        && (!('verifiedShiftsCount' in data) || (data.verifiedShiftsCount is int && data.verifiedShiftsCount >= 0))
+        && (!('criticalInfractions' in data) || (data.criticalInfractions is int && data.criticalInfractions >= 0))
+        && (!('tier3PromotionApproved' in data) || data.tier3PromotionApproved is bool)
+        && (!('tier4PromotionApproved' in data) || data.tier4PromotionApproved is bool)
+        && (!('rnSignOffTier4' in data) || data.rnSignOffTier4 is bool)
+        && (!('promotionApprovedBy' in data) || data.promotionApprovedBy == null || (data.promotionApprovedBy is string && data.promotionApprovedBy.size() <= 160))
+        && (!('promotionApprovedAtIso' in data) || data.promotionApprovedAtIso == null || (data.promotionApprovedAtIso is string && data.promotionApprovedAtIso.size() <= 64))
+        && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 64));
+    }
+
     // --- Global Catch-all ---
     match /{document=**} {
       allow read, write: if false;
@@ -522,6 +585,65 @@ service cloud.firestore {
            !incoming().diff(existing()).affectedKeys().hasAny(['forceReleasedBy', 'forceReleaseReason']))
         );
       allow delete: if isSuperAdmin() && isValidId(clientId);
+    }
+
+    match /payroll_shifts/{shiftId} {
+      allow get: if isSignedIn() && isValidId(shiftId) && (
+        resource.data.caregiverId == request.auth.uid ||
+        isAdmin() ||
+        isRN()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.caregiverId == request.auth.uid ||
+        isAdmin() ||
+        isRN()
+      );
+      allow create: if isAdmin() && isValidId(shiftId) && isValidPayrollShift(incoming());
+      allow update: if isSignedIn() && isValidId(shiftId) && isValidPayrollShift(incoming()) && (
+        isSuperAdmin() ||
+        (isAdmin() && !isSuperAdmin() &&
+         incoming().caregiverId == existing().caregiverId &&
+         incoming().clientId == existing().clientId &&
+         incoming().get('concurrencyOverridden', false) == existing().get('concurrencyOverridden', false)) ||
+        (isRN() &&
+         incoming().caregiverId == existing().caregiverId &&
+         incoming().clientId == existing().clientId &&
+         incoming().basePayNGN == existing().basePayNGN &&
+         incoming().rankMultiplier == existing().rankMultiplier &&
+         incoming().appliedMultiplier == existing().appliedMultiplier &&
+         incoming().subsistenceNGN == existing().subsistenceNGN &&
+         incoming().deductionNGN == existing().deductionNGN &&
+         incoming().get('payoutBatchId', '') == existing().get('payoutBatchId', '') &&
+         incoming().get('paidAtWAT', '') == existing().get('paidAtWAT', '') &&
+         incoming().verificationStatus in ['VERIFIED', 'PENDING_REVIEW', 'FLAGGED'] &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'rnVerified', 'rnReviewNote', 'rnReviewedBy', 'rnReviewedAtWAT',
+           'handoverCompleted', 'overtimeApproved', 'overtimePayNGN',
+           'verificationStatus', 'completionFactor', 'shiftCarePayNGN', 'shiftPayoutNGN',
+           'earlyExitFlagged', 'updatedAtIso'
+         ]))
+      );
+      allow delete: if isSuperAdmin() && isValidId(shiftId);
+    }
+
+    match /academy_courses/{courseId} {
+      allow read: if isSignedIn();
+      allow create, update: if (isSuperAdmin() || isRN()) && isValidId(courseId) && isValidAcademyCourseTiered(incoming());
+      allow delete: if isSuperAdmin() && isValidId(courseId);
+    }
+
+    match /academy_questions/{questionId} {
+      allow read: if isSuperAdmin() || isRN();
+      allow create, update: if (isSuperAdmin() || isRN()) && isValidId(questionId) && isValidAcademyQuestionTiered(incoming());
+      allow delete: if isSuperAdmin() && isValidId(questionId);
+    }
+
+    match /user_certifications/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin() || isRN());
+      allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.userId == request.auth.uid);
+      allow create: if isValidId(userId) && isValidUserCertification(incoming()) && incoming().userId == userId && (isSuperAdmin() || isRN());
+      allow update: if isValidId(userId) && isValidUserCertification(incoming()) && incoming().userId == existing().userId && (isSuperAdmin() || isRN());
+      allow delete: if isSuperAdmin() && isValidId(userId);
     }
   }
 }

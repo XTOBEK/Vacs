@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { Button } from "../ui/Button";
 import {
@@ -11,6 +11,10 @@ import {
   Menu,
   ChevronLeft,
   ChevronRight,
+  Search,
+  Inbox,
+  ArrowRight,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { auth, db } from "../../lib/firebase";
@@ -26,6 +30,7 @@ import Logo from "../ui/Logo";
 import EmergencyBroadcastBanner from "../care/EmergencyBroadcastBanner";
 import { WatLiveClockBadge } from "../care/ShiftTimerAndHandover";
 import { formatWatTime } from "../../lib/nigeriaTime";
+import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
 
 const toMs = (val: any): number => {
   if (!val) return 0;
@@ -45,10 +50,25 @@ export default function DashboardLayout({
   menuItems,
 }: any) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { clientEnrollments } = useVacsData();
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [headerQuery, setHeaderQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid || user?.uid;
@@ -106,12 +126,71 @@ export default function DashboardLayout({
     }
   };
 
-  const unreadCount = notifications.filter((n: any) => !n.read).length;
-
   const displayUser = user;
   const isSuper =
     displayUser?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     displayUser?.isSuper === true;
+
+  const isStaffOps =
+    isSuper ||
+    displayUser?.role === "ADMIN" ||
+    displayUser?.role === "RN";
+
+  const pendingAssessments = useMemo(
+    () => clientEnrollments.filter((e) => isUnreadPendingStatus(e.status)),
+    [clientEnrollments]
+  );
+
+  const unreadCount = notifications.filter((n: any) => !n.read).length;
+  const combinedBadgeCount =
+    unreadCount + (isStaffOps ? pendingAssessments.length : 0);
+
+  const assessmentTargetRoute = useMemo(() => {
+    const found = (menuItems || []).find(
+      (item: any) =>
+        item.path?.includes("/assessments") ||
+        item.path?.includes("/enrollments") ||
+        item.path?.includes("/applicants")
+    );
+    return found?.path || (menuItems?.[0]?.path ?? "/");
+  }, [menuItems]);
+
+  const searchResults = useMemo(() => {
+    const q = headerQuery.trim().toLowerCase();
+    if (!q) return [];
+    const navMatches = (menuItems || [])
+      .filter(
+        (m: any) =>
+          String(m.label || "").toLowerCase().includes(q) ||
+          String(m.section || "").toLowerCase().includes(q)
+      )
+      .slice(0, 5)
+      .map((m: any) => ({
+        id: `nav-${m.path}`,
+        label: m.label,
+        meta: m.section || "Workspace Section",
+        path: m.path,
+      }));
+
+    const enrollmentMatches = isStaffOps
+      ? clientEnrollments
+          .filter(
+            (e) =>
+              String(e.clientName || "").toLowerCase().includes(q) ||
+              String(e.id || "").toLowerCase().includes(q) ||
+              String(e.serviceTierLabel || "").toLowerCase().includes(q)
+          )
+          .slice(0, 4)
+          .map((e) => ({
+            id: `enroll-${e.id}`,
+            label: e.clientName || "Client Assessment",
+            meta: `${e.serviceTierLabel || e.serviceTier} · ${e.status}`,
+            path: assessmentTargetRoute,
+          }))
+      : [];
+
+    return [...navMatches, ...enrollmentMatches].slice(0, 7);
+  }, [headerQuery, menuItems, clientEnrollments, isStaffOps, assessmentTargetRoute]);
 
   if (!displayUser) return null;
 
@@ -198,8 +277,12 @@ export default function DashboardLayout({
           </button>
         </div>
 
-        <nav className="flex-1 py-4 px-2.5 lg:px-3 space-y-1.5 overflow-y-auto">
-          {menuItems.map((item: any) => {
+        <nav className="flex-1 py-4 px-2.5 lg:px-3 space-y-1 overflow-y-auto">
+          {menuItems.map((item: any, idx: number) => {
+            const prevSection = idx > 0 ? menuItems[idx - 1]?.section : undefined;
+            const showSectionHeader =
+              Boolean(item.section) && item.section !== prevSection;
+
             const stripQuery = (url: string) => url.split("?")[0];
             const hasSubItems = Array.isArray(item.subItems) && item.subItems.length > 0;
             const matchesCustomPaths =
@@ -213,16 +296,35 @@ export default function DashboardLayout({
                 (sub: any) => location.pathname === stripQuery(sub.matchPath || sub.path)
               );
             const isActiveCollapsed = isExactActive || (isChildActive && !isSidebarExpanded);
+            const badgeCount =
+              typeof item.badgeCount === "number" && item.badgeCount > 0
+                ? item.badgeCount
+                : 0;
+
             return (
               <div key={item.path} className="space-y-1">
+                {showSectionHeader && (
+                  <div
+                    className={cn(
+                      "pt-4 pb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-[#A3C7CF]/80",
+                      isSidebarExpanded ? "block md:hidden lg:block" : "hidden"
+                    )}
+                  >
+                    {item.section}
+                  </div>
+                )}
+                {showSectionHeader && !isSidebarExpanded && (
+                  <div className="my-2 border-t border-white/10" />
+                )}
+
                 <Link
                   to={item.path}
                   onClick={() => setIsMobileSidebarOpen(false)}
                   title={item.label}
                   className={cn(
-                    "flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-medium transition-colors",
+                    "relative flex items-center justify-between gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-sm font-medium transition-colors",
                     isSidebarExpanded
-                      ? "md:justify-center lg:justify-start"
+                      ? "md:justify-center lg:justify-between"
                       : "md:justify-center",
                     isExactActive || isActiveCollapsed
                       ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
@@ -231,15 +333,31 @@ export default function DashboardLayout({
                       : "text-[#E6EAF0]/90 hover:text-white hover:bg-white/10"
                   )}
                 >
-                  <item.icon size={18} className="shrink-0" />
-                  <span
-                    className={cn(
-                      "truncate",
-                      isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
-                    )}
-                  >
-                    {item.label}
+                  <span className="flex items-center gap-3 min-w-0">
+                    <item.icon size={18} className="shrink-0" />
+                    <span
+                      className={cn(
+                        "truncate",
+                        isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
+                      )}
+                    >
+                      {item.label}
+                    </span>
                   </span>
+
+                  {badgeCount > 0 && (
+                    <span
+                      className={cn(
+                        "shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center tabular-nums",
+                        isExactActive || isActiveCollapsed
+                          ? "bg-[#212E61] text-[#CEA663]"
+                          : "bg-[#CEA663] text-[#212E61]",
+                        isSidebarExpanded ? "inline-flex md:hidden lg:inline-flex" : "hidden"
+                      )}
+                    >
+                      {badgeCount}
+                    </span>
+                  )}
                 </Link>
 
                 {hasSubItems && (
@@ -260,7 +378,7 @@ export default function DashboardLayout({
                           onClick={() => setIsMobileSidebarOpen(false)}
                           title={sub.label}
                           className={cn(
-                            "flex items-center gap-2.5 px-3 py-2 min-h-[44px] rounded-xl text-sm transition-colors min-w-0",
+                            "flex items-center gap-2.5 px-3 py-2 min-h-[42px] rounded-xl text-sm transition-colors min-w-0",
                             subActive
                               ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
                               : "text-[#E6EAF0]/80 hover:text-white hover:bg-white/10 font-medium"
@@ -326,9 +444,9 @@ export default function DashboardLayout({
 
       {/* Main Content Workspace */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-        {/* Top Bar Contract: Compact single row matching Dashboard Reference */}
+        {/* Top Bar Contract: Search + WAT Clock + Inbox + Notifications + User Pill */}
         <header className="h-16 bg-white border-b border-[#E6EAF0] flex items-center justify-between gap-3 px-4 md:px-6 shrink-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(true)}
@@ -337,15 +455,80 @@ export default function DashboardLayout({
             >
               <Menu size={20} />
             </button>
-            <h1 className="text-base sm:text-lg font-bold text-[#212E61] tracking-tight truncate min-w-0">
+
+            <h1 className="text-base sm:text-lg font-bold text-[#212E61] tracking-tight truncate shrink-0">
               Welcome back, {greetingSubject}!
             </h1>
+
+            {/* Quick Search Bar (Desktop) */}
+            <div ref={searchRef} className="relative hidden lg:block max-w-xs w-full ml-3">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
+              <input
+                type="text"
+                value={headerQuery}
+                onFocus={() => setSearchFocused(true)}
+                onChange={(e) => {
+                  setHeaderQuery(e.target.value);
+                  setSearchFocused(true);
+                }}
+                placeholder="Search modules, clients, or assessments..."
+                className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs sm:text-sm text-[#263044] placeholder:text-[#667085] focus:outline-none focus:border-[#212E61] focus:bg-white transition-colors"
+              />
+              {searchFocused && headerQuery.trim().length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#E6EAF0] rounded-xl shadow-lg py-1.5 z-50">
+                  {searchResults.length > 0 ? (
+                    searchResults.map((res) => (
+                      <button
+                        key={res.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(res.path);
+                          setHeaderQuery("");
+                          setSearchFocused(false);
+                        }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-[#EEF6F6] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#212E61] truncate">
+                            {res.label}
+                          </p>
+                          <p className="text-[11px] text-[#667085] truncate">
+                            {res.meta}
+                          </p>
+                        </div>
+                        <ArrowRight size={13} className="text-[#667085] shrink-0" />
+                      </button>
+                    ))
+                  ) : (
+                    <div className="px-3.5 py-3 text-xs text-[#667085]">
+                      No matching workspace routes or records.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <div className="hidden md:block">
               <WatLiveClockBadge compact />
             </div>
+
+            {isStaffOps && (
+              <Link
+                to={assessmentTargetRoute}
+                title="Pending Client Assessments & Enrollments"
+                className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-[#212E61] bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl hover:bg-[#EEF6F6] transition-colors"
+                aria-label="Open Client Assessments Queue"
+              >
+                <Inbox size={18} />
+                {pendingAssessments.length > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#212E61] text-[#CEA663] text-[11px] flex items-center justify-center rounded-full border-2 border-white font-bold tabular-nums">
+                    {pendingAssessments.length}
+                  </span>
+                )}
+              </Link>
+            )}
 
             <button
               type="button"
@@ -354,9 +537,9 @@ export default function DashboardLayout({
               aria-label="Open notifications"
             >
               <Bell size={18} />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#991B1B] text-white text-xs flex items-center justify-center rounded-full border-2 border-white font-semibold tabular-nums">
-                  {unreadCount}
+              {combinedBadgeCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#991B1B] text-white text-[11px] flex items-center justify-center rounded-full border-2 border-white font-semibold tabular-nums">
+                  {combinedBadgeCount}
                 </span>
               )}
             </button>
@@ -421,7 +604,7 @@ export default function DashboardLayout({
           </button>
         </nav>
 
-        {/* Side Notification Panel */}
+        {/* Side Notification & Inbox Drawer */}
         <AnimatePresence>
           {isNotifOpen && (
             <>
@@ -445,7 +628,7 @@ export default function DashboardLayout({
                       Care Notifications
                     </h3>
                     <p className="text-xs text-[#A3C7CF] mt-0.5">
-                      Live care updates and alerts
+                      Live care updates, assessments &amp; alerts
                     </p>
                   </div>
                   <button
@@ -459,6 +642,27 @@ export default function DashboardLayout({
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F7F8FA]">
+                  {isStaffOps && pendingAssessments.length > 0 && (
+                    <Link
+                      to={assessmentTargetRoute}
+                      onClick={() => setIsNotifOpen(false)}
+                      className="block p-4 bg-[#F7F0E4] rounded-xl border border-[#CEA663]/60 hover:border-[#212E61] transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#86602B]">
+                          <ClipboardList size={15} />
+                          Pending Client Assessments
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-xs font-bold tabular-nums">
+                          {pendingAssessments.length}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#263044] leading-relaxed">
+                        Latest: {pendingAssessments[0]?.clientName} ({pendingAssessments[0]?.serviceTierLabel || pendingAssessments[0]?.serviceTier}). Click to open review queue.
+                      </p>
+                    </Link>
+                  )}
+
                   <div className="p-4 bg-white rounded-xl border border-[#E6EAF0]">
                     <div className="flex items-center gap-2 mb-1.5 text-[#212E61]">
                       <ShieldAlert size={16} />
@@ -505,7 +709,7 @@ export default function DashboardLayout({
                     </div>
                   ))}
 
-                  {notifications.length === 0 && (
+                  {notifications.length === 0 && pendingAssessments.length === 0 && (
                     <div className="py-12 text-center">
                       <Bell
                         size={36}

@@ -30,6 +30,7 @@ import RNDashboard from "./pages/rn/RNDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
 import LegalPage from "./pages/public/LegalPage";
+import VerifyCertificatePage from "./pages/public/VerifyCertificatePage";
 
 import { AUTO_USERS } from "./lib/autoUsers";
 import { VacsDataProvider } from "./context/VacsDataContext";
@@ -473,6 +474,8 @@ export default function App() {
         <Route path="/enroll" element={<RegistrationPage />} />
         <Route path="/privacy" element={<LegalPage mode="privacy" />} />
         <Route path="/terms" element={<LegalPage mode="terms" />} />
+        <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
+        <Route path="/verify" element={<Navigate to="/verify-certificate" replace />} />
 
         {/* Dedicated Role-Locked Portals, Staff Login & Portal Gateway Directory */}
         <Route path="/portals" element={<PortalDirectoryPage />} />

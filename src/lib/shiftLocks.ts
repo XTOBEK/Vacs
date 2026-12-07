@@ -182,9 +182,11 @@ export async function acquireClientShiftLockAtomic(params: {
   staffName: string;
   staffRank: string;
   shiftId: string;
+  serviceTier?: string;
+  careSpecialty?: string;
 }): Promise<
   | { ok: true; lock: ActiveShiftLockRecord }
-  | { ok: false; conflictLock: ActiveShiftLockRecord; message: string }
+  | { ok: false; conflictLock: ActiveShiftLockRecord | null; message: string }
 > {
   try {
     const resp = await fetch("/api/shift-locks/clock-in", {
@@ -193,6 +195,15 @@ export async function acquireClientShiftLockAtomic(params: {
       body: JSON.stringify(params),
     });
     const data = await resp.json();
+    if (resp.status === 403) {
+      return {
+        ok: false,
+        conflictLock: null,
+        message:
+          data?.message ||
+          "Clock-In Blocked: Your current VACS Academy certification rank does not cover this client's service tier or care specialty.",
+      };
+    }
     if (resp.status === 409 && data?.conflictLock) {
       const snap = readLocalSnapshot();
       snap.locks[data.conflictLock.clientId] = data.conflictLock;

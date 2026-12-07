@@ -30,6 +30,7 @@ import {
   getRankDefinition,
   isRankEligibleForTier5Surge,
 } from "../lib/vacsTypes";
+import { evaluateShiftRankEligibility } from "../lib/academyTieredCurriculum";
 import { formatWatTime, getWatNowIso } from "../lib/nigeriaTime";
 import { logAudit } from "../lib/audit";
 
@@ -1460,7 +1461,23 @@ export function VacsDataProvider({
         if (!isRankEligibleForTier5Surge(params.caregiverRank)) {
           return {
             ok: false,
-            message: `${params.caregiverName} holds ${getRankDefinition(params.caregiverRank).shortLabel}. Tier 5 Call In ? Surge requires HCA II, SCA I, or SCA II.`,
+            message: `${params.caregiverName} holds ${getRankDefinition(params.caregiverRank).shortLabel}. Tier 5 Call In Surge requires HCA II, SCA I, or SCA II.`,
+          };
+        }
+      }
+
+      if (params.caregiverId) {
+        const academyCheck = evaluateShiftRankEligibility({
+          caregiverRank: params.caregiverRank,
+          serviceTier: target.serviceTier,
+          careSpecialty: (target as any).careSpecialty || "GENERAL",
+        });
+        if (!academyCheck.eligible) {
+          return {
+            ok: false,
+            message:
+              academyCheck.reason ||
+              `${params.caregiverName} requires ${academyCheck.requiredRankLabel} for this client tier.`,
           };
         }
       }

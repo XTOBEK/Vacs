@@ -6,6 +6,19 @@ import Database from "better-sqlite3";
 import dotenv from "dotenv";
 import gdAdmin from "firebase-admin";
 import { generateSecret, generateURI, verifySync } from "otplib";
+import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
+import {
+  ACADEMY_TIERS,
+  COOLDOWN_MS,
+  TIERED_ACADEMY_COURSES,
+  TIERED_ACADEMY_QUESTIONS,
+  UserCertificationRecord,
+  evaluateShiftRankEligibility,
+  formatCooldownRemaining,
+  getTierAccessEvaluation,
+  normalizeToAcademyRank,
+  type AcademyTierId,
+} from "./src/lib/academyTieredCurriculum";
 
 dotenv.config();
 
@@ -307,6 +320,24 @@ async function startServer() {
       payload_json TEXT NOT NULL,
       created_at_iso TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS payroll_shifts (
+      id TEXT PRIMARY KEY,
+      caregiver_id TEXT NOT NULL,
+      caregiver_name TEXT NOT NULL,
+      rank_label TEXT NOT NULL,
+      rank_code TEXT NOT NULL,
+      branch_id TEXT NOT NULL DEFAULT 'owerri',
+      client_id TEXT NOT NULL,
+      client_name TEXT NOT NULL,
+      service_tier TEXT NOT NULL,
+      shift_category TEXT NOT NULL,
+      shift_date TEXT NOT NULL,
+      verification_status TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
+      payout_batch_id TEXT,
+      payload_json TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    );
   `);
   try {
     db.exec("ALTER TABLE client_shift_locks ADD COLUMN admin_hold INTEGER DEFAULT 0");
@@ -568,6 +599,8 @@ async function startServer() {
       staffName,
       staffRank,
       shiftId,
+      serviceTier,
+      careSpecialty,
     } = req.body || {};
 
     if (!clientId || !staffId || !staffName) {
@@ -582,6 +615,52 @@ async function startServer() {
     const nowWat = formatServerWatTime(nowMs, false);
     const cleanClientName = String(clientName || "Assigned Client");
     const cleanStaffRank = String(staffRank || "Home Care Assistant (HCA)");
+
+    // Enforce Academy Rank & Shift-Eligibility Mapping before clock-in
+    const certRow = db
+      .prepare("SELECT * FROM user_certifications WHERE user_id = ?")
+      .get(String(staffId)) as any;
+    let passedTiers: AcademyTierId[] = [];
+    let earnedBadges: string[] = [];
+    if (certRow) {
+      try {
+        passedTiers = JSON.parse(certRow.passed_tiers_json || "[]");
+        earnedBadges = JSON.parse(certRow.earned_badges_json || "[]");
+      } catch {
+        passedTiers = [];
+        earnedBadges = [];
+      }
+    }
+    const rankEligibility = evaluateShiftRankEligibility({
+      caregiverRank: certRow?.current_rank || cleanStaffRank,
+      serviceTier: serviceTier || "TIER_1",
+      careSpecialty: careSpecialty || "GENERAL",
+      earnedBadges,
+      passedTiers,
+    });
+    if (!rankEligibility.eligible) {
+      db.prepare(`
+        INSERT INTO shift_lock_audits (
+          id, client_id, client_name, action, actor_id, actor_name, actor_role, reason, timestamp_iso, timestamp_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `LOCK-AUD-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        String(clientId),
+        cleanClientName,
+        "CLOCK_IN_BLOCKED_RANK",
+        String(staffId),
+        String(staffName),
+        cleanStaffRank,
+        rankEligibility.reason || "Caregiver rank ineligible for shift tier.",
+        nowIso,
+        nowWat
+      );
+      return res.status(403).json({
+        error: "SHIFT_RANK_INELIGIBLE",
+        requiredRankLabel: rankEligibility.requiredRankLabel,
+        message: rankEligibility.reason,
+      });
+    }
 
     const txResult = db.transaction(() => {
       const existing = db
@@ -2515,6 +2594,212 @@ async function startServer() {
     res.json({ success: true });
   });
 
+  app.get("/api/payroll/shifts", (req, res) => {
+    const branchId = String(req.query?.branchId || "").trim().toLowerCase();
+    const caregiverId = String(req.query?.caregiverId || "").trim();
+    let rows: any[] = [];
+    if (caregiverId) {
+      rows = db
+        .prepare("SELECT payload_json FROM payroll_shifts WHERE caregiver_id = ? ORDER BY shift_date DESC, id DESC")
+        .all(caregiverId);
+    } else if (branchId && branchId !== "global") {
+      rows = db
+        .prepare("SELECT payload_json FROM payroll_shifts WHERE lower(branch_id) = ? ORDER BY shift_date DESC, id DESC")
+        .all(branchId);
+    } else {
+      rows = db
+        .prepare("SELECT payload_json FROM payroll_shifts ORDER BY shift_date DESC, id DESC")
+        .all();
+    }
+    const shifts = rows
+      .map((r) => {
+        try {
+          return JSON.parse(r.payload_json);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean);
+    res.json({ shifts });
+  });
+
+  app.post("/api/payroll/shifts", (req, res) => {
+    const body = req.body || {};
+    const list = Array.isArray(body.shifts) ? body.shifts : body.shift ? [body.shift] : [];
+    if (list.length === 0) {
+      return res.status(400).json({ error: "No payroll shift records provided." });
+    }
+    const upsert = db.prepare(`
+      INSERT OR REPLACE INTO payroll_shifts (
+        id, caregiver_id, caregiver_name, rank_label, rank_code, branch_id,
+        client_id, client_name, service_tier, shift_category, shift_date,
+        verification_status, payout_batch_id, payload_json, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const insertMany = db.transaction((items: any[]) => {
+      for (const s of items) {
+        if (!s?.id || !s?.caregiverId) continue;
+        upsert.run(
+          String(s.id),
+          String(s.caregiverId),
+          String(s.caregiverName || "Assigned Caregiver"),
+          String(s.rank || "HCA I"),
+          String(s.rankCode || "HCA_I"),
+          String(s.branchId || "owerri").toLowerCase(),
+          String(s.clientId || "VAC-CL"),
+          String(s.clientName || "Client"),
+          String(s.serviceTier || "TIER_2"),
+          String(s.shiftCategory || "Daytime Shift"),
+          String(s.shiftDate || new Date().toISOString().slice(0, 10)),
+          String(s.verificationStatus || "PENDING_REVIEW"),
+          String(s.payoutBatchId || ""),
+          JSON.stringify(s),
+          String(s.updatedAtIso || new Date().toISOString())
+        );
+      }
+    });
+    insertMany(list);
+    res.json({ success: true, count: list.length });
+  });
+
+  app.patch("/api/payroll/shifts/:id", (req, res) => {
+    const body = req.body || {};
+    const actorRole = String(req.headers["x-vacs-role"] || body.actorRole || "").trim().toUpperCase();
+    if (!["SUPERADMIN", "ADMIN", "RN"].includes(actorRole)) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only RN Supervisors, Branch Coordinators, or Super Admin can review payroll shifts.",
+      });
+    }
+    const id = String(req.params.id || "").trim();
+    const row: any = db.prepare("SELECT payload_json FROM payroll_shifts WHERE id = ?").get(id);
+    if (!row) {
+      return res.status(404).json({ error: "Payroll shift not found." });
+    }
+    let existing: any;
+    try {
+      existing = JSON.parse(row.payload_json);
+    } catch {
+      return res.status(500).json({ error: "Corrupt payroll shift record." });
+    }
+
+    const patch = body.patch && typeof body.patch === "object" ? body.patch : {};
+    if (actorRole === "RN") {
+      // RN can only verify care/handover, early-exit care review, and overtime care need (no rate/deduction/PAID overrides)
+      const forbiddenKeys = [
+        "basePayNGN",
+        "rankMultiplier",
+        "appliedMultiplier",
+        "deductionNGN",
+        "subsistenceNGN",
+        "payoutBatchId",
+        "paidAtWAT",
+        "approvedBy",
+      ];
+      for (const k of forbiddenKeys) {
+        if (k in patch && patch[k] !== existing[k]) {
+          return res.status(403).json({
+            error: "FORBIDDEN",
+            message: "RN Supervisors cannot modify rates, deductions, or final cash disbursement.",
+          });
+        }
+      }
+      if (patch.verificationStatus === "APPROVED" || patch.verificationStatus === "PAID") {
+        return res.status(403).json({
+          error: "FORBIDDEN",
+          message: "RN Supervisors record care verification; Coordinators or Super Admin approve payouts.",
+        });
+      }
+    }
+
+    const updated = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      updatedAtIso: new Date().toISOString(),
+    };
+    db.prepare(`
+      UPDATE payroll_shifts
+      SET verification_status = ?, payout_batch_id = ?, payload_json = ?, updated_at_iso = ?
+      WHERE id = ?
+    `).run(
+      String(updated.verificationStatus || existing.verificationStatus),
+      String(updated.payoutBatchId || ""),
+      JSON.stringify(updated),
+      updated.updatedAtIso,
+      id
+    );
+    res.json({ success: true, shift: updated });
+  });
+
+  app.post("/api/payroll/batch", (req, res) => {
+    const body = req.body || {};
+    const actorRole = String(req.headers["x-vacs-role"] || body.actorRole || "").trim().toUpperCase();
+    if (actorRole !== "SUPERADMIN" && actorRole !== "ADMIN") {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only Branch Coordinators or Super Admin can approve or disburse payroll runs.",
+      });
+    }
+    const shiftIds: string[] = Array.isArray(body.shiftIds) ? body.shiftIds : [];
+    const targetStatus = body.action === "MARK_PAID" ? "PAID" : "APPROVED";
+    const actorName = String(body.actorName || actorRole);
+    const nowWat = String(body.nowWat || new Date().toISOString());
+    const nowIso = new Date().toISOString();
+    const batchId = String(body.batchId || `PAY-BATCH-${Date.now()}`);
+
+    const getStmt = db.prepare("SELECT payload_json FROM payroll_shifts WHERE id = ?");
+    const updateStmt = db.prepare(`
+      UPDATE payroll_shifts
+      SET verification_status = ?, payout_batch_id = ?, payload_json = ?, updated_at_iso = ?
+      WHERE id = ?
+    `);
+
+    const updatedShifts: any[] = [];
+    const tx = db.transaction(() => {
+      for (const sid of shiftIds) {
+        const row: any = getStmt.get(sid);
+        if (!row) continue;
+        const parsed = JSON.parse(row.payload_json);
+        if (parsed.verificationStatus === "FLAGGED" || parsed.completionFactor <= 0) continue;
+        const next = {
+          ...parsed,
+          verificationStatus: targetStatus,
+          approvedBy: parsed.approvedBy || actorName,
+          approvedAtWAT: parsed.approvedAtWAT || nowWat,
+          payoutBatchId: targetStatus === "PAID" ? batchId : parsed.payoutBatchId || batchId,
+          paidAtWAT: targetStatus === "PAID" ? nowWat : parsed.paidAtWAT || "",
+          updatedAtIso: nowIso,
+        };
+        updateStmt.run(next.verificationStatus, next.payoutBatchId, JSON.stringify(next), nowIso, sid);
+        updatedShifts.push(next);
+      }
+
+      if (body.createPayoutRecord && body.caregiverId && Number(body.netAmountNGN || 0) > 0) {
+        const payoutId = String(body.payoutId || batchId).replace(/[^a-zA-Z0-9_\-]/g, "");
+        db.prepare(`
+          INSERT OR REPLACE INTO payouts (
+            id, caregiver_id, caregiver_name, amount, notes, status, branch_id, reference, approved_by, completed_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          payoutId,
+          String(body.caregiverId),
+          String(body.caregiverName || "Caregiver"),
+          Number(body.netAmountNGN || 0),
+          String(body.payoutNotes || "Consolidated multi-client shift payroll"),
+          targetStatus === "PAID" ? "COMPLETED" : "PENDING",
+          String(body.branchId || "owerri").toLowerCase(),
+          batchId,
+          actorName,
+          targetStatus === "PAID" ? nowIso : null,
+          nowIso
+        );
+      }
+    });
+    tx();
+    res.json({ success: true, batchId, updatedCount: updatedShifts.length, shifts: updatedShifts });
+  });
+
   const mapAgreementRow = (row: any) => {
     let checklist = null;
     try {
@@ -2934,6 +3219,1012 @@ async function startServer() {
       "INSERT OR IGNORE INTO newsletter_subscribers (id, email, created_at) VALUES (?, ?, ?)"
     ).run(id, email, new Date().toISOString());
     res.json({ success: true, email });
+  });
+
+  // =========================================================================
+  // VACS ACADEMY PROGRESS & GEMINI AI CLINICAL MENTOR (NURSE EUNICE)
+  // =========================================================================
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS academy_progress (
+      user_id TEXT PRIMARY KEY,
+      assigned_zone TEXT DEFAULT 'New Owerri',
+      payload_json TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    )
+  `).run();
+
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS academy_courses_tiered (
+      id TEXT PRIMARY KEY,
+      tier_id TEXT NOT NULL,
+      tier_number INTEGER NOT NULL,
+      order_index INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      is_published INTEGER DEFAULT 1,
+      updated_at_iso TEXT NOT NULL
+    )
+  `).run();
+
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS academy_questions_tiered (
+      id TEXT PRIMARY KEY,
+      tier_id TEXT NOT NULL,
+      course_id TEXT NOT NULL,
+      scenario_level TEXT NOT NULL,
+      correct_option_key TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    )
+  `).run();
+
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS user_certifications (
+      user_id TEXT PRIMARY KEY,
+      caregiver_name TEXT,
+      current_rank TEXT NOT NULL,
+      unlocked_tiers_json TEXT NOT NULL,
+      passed_tiers_json TEXT NOT NULL,
+      completed_modules_json TEXT NOT NULL,
+      earned_badges_json TEXT NOT NULL,
+      verified_shifts_count INTEGER DEFAULT 0,
+      critical_infractions INTEGER DEFAULT 0,
+      tier3_promotion_approved INTEGER DEFAULT 0,
+      tier4_promotion_approved INTEGER DEFAULT 0,
+      rn_sign_off_tier4 INTEGER DEFAULT 0,
+      promotion_approved_by TEXT,
+      promotion_approved_at_iso TEXT,
+      cooldowns_json TEXT NOT NULL,
+      recent_attempts_json TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    )
+  `).run();
+
+  const seedTieredAcademyData = () => {
+    const nowIso = new Date().toISOString();
+    const insertCourse = db.prepare(`
+      INSERT OR REPLACE INTO academy_courses_tiered (
+        id, tier_id, tier_number, order_index, title, payload_json, is_published, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const c of TIERED_ACADEMY_COURSES) {
+      insertCourse.run(
+        c.id,
+        c.tierId,
+        c.tierNumber,
+        c.orderIndex,
+        c.title,
+        JSON.stringify(c),
+        c.isPublished ? 1 : 0,
+        nowIso
+      );
+    }
+
+    const insertQ = db.prepare(`
+      INSERT OR REPLACE INTO academy_questions_tiered (
+        id, tier_id, course_id, scenario_level, correct_option_key, payload_json, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const q of TIERED_ACADEMY_QUESTIONS) {
+      insertQ.run(
+        q.id,
+        q.tierId,
+        q.courseId,
+        q.scenarioLevel,
+        q.correctOptionKey,
+        JSON.stringify(q),
+        nowIso
+      );
+    }
+
+    const insertCertIgnore = db.prepare(`
+      INSERT OR IGNORE INTO user_certifications (
+        user_id, caregiver_name, current_rank, unlocked_tiers_json, passed_tiers_json,
+        completed_modules_json, earned_badges_json, verified_shifts_count, critical_infractions,
+        tier3_promotion_approved, tier4_promotion_approved, rn_sign_off_tier4,
+        promotion_approved_by, promotion_approved_at_iso, cooldowns_json, recent_attempts_json, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const t1ModuleIds = TIERED_ACADEMY_COURSES.filter((c) => c.tierId === "TIER_1").map((c) => c.id);
+    const t2ModuleIds = TIERED_ACADEMY_COURSES.filter((c) => c.tierId === "TIER_2").map((c) => c.id);
+
+    // Caregiver A: Amaka Okafor (SCA I) -> Tier 1 & 2 passed, Tier 3 unlocked via 14 shifts & RN/Admin approval; Tier 4 locked pending 25 shifts
+    insertCertIgnore.run(
+      "caregiver-a-amaka",
+      "Amaka Okafor",
+      "SCA_I",
+      JSON.stringify(["TIER_1", "TIER_2", "TIER_3"]),
+      JSON.stringify(["TIER_1", "TIER_2"]),
+      JSON.stringify([...t1ModuleIds, ...t2ModuleIds]),
+      JSON.stringify(["BADGE_TIER_1_FOUNDATION", "BADGE_TIER_2_INTERMEDIATE"]),
+      14,
+      0,
+      1,
+      0,
+      0,
+      "RN Chidinma Eze (Supervisor)",
+      nowIso,
+      JSON.stringify({}),
+      JSON.stringify([]),
+      nowIso
+    );
+
+    // Caregiver B: Chinedu Eze (HCA II) -> Tier 1 passed, Tier 2 unlocked; Tier 3 & 4 locked (4/10 verified shifts)
+    insertCertIgnore.run(
+      "caregiver-b-chinedu",
+      "Chinedu Eze",
+      "HCA_II",
+      JSON.stringify(["TIER_1", "TIER_2"]),
+      JSON.stringify(["TIER_1"]),
+      JSON.stringify(t1ModuleIds),
+      JSON.stringify(["BADGE_TIER_1_FOUNDATION"]),
+      4,
+      0,
+      0,
+      0,
+      0,
+      null,
+      null,
+      JSON.stringify({}),
+      JSON.stringify([]),
+      nowIso
+    );
+
+    // Default Entry Trainee (HCA I) -> Tier 1 only unlocked
+    insertCertIgnore.run(
+      "owerri-trainee-default",
+      "Entry Trainee (HCA I)",
+      "HCA_I",
+      JSON.stringify(["TIER_1"]),
+      JSON.stringify([]),
+      JSON.stringify([]),
+      JSON.stringify([]),
+      0,
+      0,
+      0,
+      0,
+      0,
+      null,
+      null,
+      JSON.stringify({}),
+      JSON.stringify([]),
+      nowIso
+    );
+  };
+
+  seedTieredAcademyData();
+
+  const mapCertRow = (row: any): UserCertificationRecord => {
+    const parseArr = (val: any) => {
+      try {
+        const parsed = JSON.parse(val || "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
+    const parseObj = (val: any) => {
+      try {
+        const parsed = JSON.parse(val || "{}");
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch {
+        return {};
+      }
+    };
+    return {
+      userId: row.user_id,
+      caregiverName: row.caregiver_name || row.user_id,
+      currentRank: normalizeToAcademyRank(row.current_rank),
+      unlockedTiers: parseArr(row.unlocked_tiers_json),
+      passedTiers: parseArr(row.passed_tiers_json),
+      completedModuleIds: parseArr(row.completed_modules_json),
+      earnedBadges: parseArr(row.earned_badges_json),
+      verifiedShiftsCount: Number(row.verified_shifts_count || 0),
+      criticalInfractions: Number(row.critical_infractions || 0),
+      tier3PromotionApproved: Boolean(row.tier3_promotion_approved),
+      tier4PromotionApproved: Boolean(row.tier4_promotion_approved),
+      rnSignOffTier4: Boolean(row.rn_sign_off_tier4),
+      promotionApprovedBy: row.promotion_approved_by || null,
+      promotionApprovedAtIso: row.promotion_approved_at_iso || null,
+      cooldowns: parseObj(row.cooldowns_json),
+      recentAttempts: parseArr(row.recent_attempts_json),
+      updatedAtIso: row.updated_at_iso,
+    };
+  };
+
+  const getOrCreateCertRecord = (
+    userId: string,
+    hintName?: string,
+    hintRank?: string
+  ): UserCertificationRecord => {
+    const existing = db
+      .prepare("SELECT * FROM user_certifications WHERE user_id = ?")
+      .get(userId) as any;
+    if (existing) return mapCertRow(existing);
+
+    const nowIso = new Date().toISOString();
+    const normRank = normalizeToAcademyRank(hintRank);
+    const unlocked: AcademyTierId[] = ["TIER_1"];
+    const passed: AcademyTierId[] = [];
+    const badges: string[] = [];
+    if (normRank === "HCA_II") {
+      passed.push("TIER_1");
+      unlocked.push("TIER_2");
+      badges.push("BADGE_TIER_1_FOUNDATION");
+    } else if (normRank === "SCA_I") {
+      passed.push("TIER_1", "TIER_2");
+      unlocked.push("TIER_2", "TIER_3");
+      badges.push("BADGE_TIER_1_FOUNDATION", "BADGE_TIER_2_INTERMEDIATE");
+    } else if (normRank === "SCA_II") {
+      passed.push("TIER_1", "TIER_2", "TIER_3");
+      unlocked.push("TIER_2", "TIER_3", "TIER_4");
+      badges.push(
+        "BADGE_TIER_1_FOUNDATION",
+        "BADGE_TIER_2_INTERMEDIATE",
+        "BADGE_TIER_3_ADVANCED_SCA1"
+      );
+    }
+
+    db.prepare(`
+      INSERT INTO user_certifications (
+        user_id, caregiver_name, current_rank, unlocked_tiers_json, passed_tiers_json,
+        completed_modules_json, earned_badges_json, verified_shifts_count, critical_infractions,
+        tier3_promotion_approved, tier4_promotion_approved, rn_sign_off_tier4,
+        promotion_approved_by, promotion_approved_at_iso, cooldowns_json, recent_attempts_json, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      userId,
+      String(hintName || userId).slice(0, 120),
+      normRank,
+      JSON.stringify(unlocked),
+      JSON.stringify(passed),
+      JSON.stringify([]),
+      JSON.stringify(badges),
+      normRank === "SCA_II" ? 25 : normRank === "SCA_I" ? 10 : 0,
+      0,
+      normRank === "SCA_I" || normRank === "SCA_II" ? 1 : 0,
+      normRank === "SCA_II" ? 1 : 0,
+      normRank === "SCA_II" ? 1 : 0,
+      null,
+      null,
+      JSON.stringify({}),
+      JSON.stringify([]),
+      nowIso
+    );
+    const created = db
+      .prepare("SELECT * FROM user_certifications WHERE user_id = ?")
+      .get(userId) as any;
+    return mapCertRow(created);
+  };
+
+  const saveCertRecord = (cert: UserCertificationRecord) => {
+    const nowIso = new Date().toISOString();
+    cert.updatedAtIso = nowIso;
+    db.prepare(`
+      INSERT OR REPLACE INTO user_certifications (
+        user_id, caregiver_name, current_rank, unlocked_tiers_json, passed_tiers_json,
+        completed_modules_json, earned_badges_json, verified_shifts_count, critical_infractions,
+        tier3_promotion_approved, tier4_promotion_approved, rn_sign_off_tier4,
+        promotion_approved_by, promotion_approved_at_iso, cooldowns_json, recent_attempts_json, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      cert.userId,
+      cert.caregiverName || cert.userId,
+      cert.currentRank,
+      JSON.stringify(Array.from(new Set(cert.unlockedTiers))),
+      JSON.stringify(Array.from(new Set(cert.passedTiers))),
+      JSON.stringify(Array.from(new Set(cert.completedModuleIds))),
+      JSON.stringify(Array.from(new Set(cert.earnedBadges))),
+      Number(cert.verifiedShiftsCount || 0),
+      Number(cert.criticalInfractions || 0),
+      cert.tier3PromotionApproved ? 1 : 0,
+      cert.tier4PromotionApproved ? 1 : 0,
+      cert.rnSignOffTier4 ? 1 : 0,
+      cert.promotionApprovedBy || null,
+      cert.promotionApprovedAtIso || null,
+      JSON.stringify(cert.cooldowns || {}),
+      JSON.stringify((cert.recentAttempts || []).slice(0, 20)),
+      nowIso
+    );
+  };
+
+  app.get("/api/academy/curriculum/:userId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    if (!userId) return res.status(400).json({ error: "userId required" });
+
+    const hintName = typeof req.query.name === "string" ? req.query.name : undefined;
+    const hintRank = typeof req.query.rank === "string" ? req.query.rank : undefined;
+    const cert = getOrCreateCertRecord(userId, hintName, hintRank);
+    const nowMs = Date.now();
+
+    const tiers = ACADEMY_TIERS.map((def) => {
+      const evaluation = getTierAccessEvaluation(def.tierId, cert, nowMs);
+      return {
+        ...def,
+        ...evaluation,
+      };
+    });
+
+    // Keep unlockedTiers synchronized with live server evaluation
+    cert.unlockedTiers = tiers.filter((t) => t.unlocked).map((t) => t.tierId);
+    const unlockedSet = new Set<AcademyTierId>(cert.unlockedTiers);
+
+    const courses = db
+      .prepare("SELECT payload_json FROM academy_courses_tiered WHERE is_published = 1 ORDER BY tier_number ASC, order_index ASC")
+      .all()
+      .map((r: any) => JSON.parse(r.payload_json));
+
+    const allQuestions = db
+      .prepare("SELECT payload_json FROM academy_questions_tiered")
+      .all()
+      .map((r: any) => JSON.parse(r.payload_json));
+
+    // Strip exam questions completely for locked tiers, and strip answer keys for unlocked tiers
+    const questionsByTier: Record<string, any[]> = {
+      TIER_1: [],
+      TIER_2: [],
+      TIER_3: [],
+      TIER_4: [],
+    };
+    for (const q of allQuestions) {
+      if (unlockedSet.has(q.tierId)) {
+        questionsByTier[q.tierId].push({
+          id: q.id,
+          tierId: q.tierId,
+          courseId: q.courseId,
+          scenarioLevel: q.scenarioLevel,
+          questionText: q.questionText,
+          options: q.options,
+        });
+      }
+    }
+
+    res.json({
+      certification: cert,
+      tiers,
+      courses,
+      questionsByTier,
+    });
+  });
+
+  app.post("/api/academy/module-complete/:userId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    const courseId = String(req.body?.courseId || "").trim();
+    if (!userId || !courseId) {
+      return res.status(400).json({ error: "userId and courseId are required." });
+    }
+
+    const courseRow = db
+      .prepare("SELECT * FROM academy_courses_tiered WHERE id = ?")
+      .get(courseId) as any;
+    if (!courseRow) {
+      return res.status(404).json({ error: "Course module not found." });
+    }
+
+    const cert = getOrCreateCertRecord(userId);
+    const evaluation = getTierAccessEvaluation(courseRow.tier_id as AcademyTierId, cert, Date.now());
+    if (!evaluation.unlocked) {
+      return res.status(403).json({
+        error: "TIER_LOCKED",
+        blockers: evaluation.blockers,
+        message: `Access Denied: ${courseRow.tier_id} is locked until all rank, shift, and approval requirements are met.`,
+      });
+    }
+
+    if (!cert.completedModuleIds.includes(courseId)) {
+      cert.completedModuleIds.push(courseId);
+      saveCertRecord(cert);
+    }
+
+    res.json({ success: true, certification: cert });
+  });
+
+  app.post("/api/academy/tier-exam/submit/:userId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    const tierId = String(req.body?.tierId || "").toUpperCase() as AcademyTierId;
+    const submittedAnswers = req.body?.answers || {};
+
+    const tierDef = ACADEMY_TIERS.find((t) => t.tierId === tierId);
+    if (!userId || !tierDef) {
+      return res.status(400).json({ error: "Valid userId and tierId are required." });
+    }
+
+    const cert = getOrCreateCertRecord(userId);
+    const nowMs = Date.now();
+    const evaluation = getTierAccessEvaluation(tierId, cert, nowMs);
+
+    if (!evaluation.unlocked) {
+      return res.status(403).json({
+        error: "TIER_LOCKED",
+        blockers: evaluation.blockers,
+        message: `Exam Blocked: ${tierDef.title} is locked. ${evaluation.blockers.join(" ")}`,
+      });
+    }
+
+    if (evaluation.inCooldown) {
+      return res.status(423).json({
+        error: "EXAM_COOLDOWN_ACTIVE",
+        cooldownUntilIso: evaluation.cooldownUntilIso,
+        cooldownRemainingMs: evaluation.cooldownRemainingMs,
+        message: `48-Hour Retake Cooldown Active: You can retake ${tierDef.title} in ${formatCooldownRemaining(evaluation.cooldownRemainingMs)}.`,
+      });
+    }
+
+    const questionRows = db
+      .prepare("SELECT payload_json FROM academy_questions_tiered WHERE tier_id = ?")
+      .all(tierId) as any[];
+    const questions = questionRows.map((r) => JSON.parse(r.payload_json));
+
+    if (questions.length === 0) {
+      return res.status(500).json({ error: "No exam questions configured for this tier." });
+    }
+
+    for (const q of questions) {
+      if (!submittedAnswers[q.id]) {
+        return res.status(400).json({
+          error: "INCOMPLETE_EXAM",
+          message: "Answer every scenario question before submitting this tier exam.",
+        });
+      }
+    }
+
+    let correctCount = 0;
+    const breakdown = questions.map((q) => {
+      const selectedKey = String(submittedAnswers[q.id] || "").toUpperCase();
+      const isCorrect = selectedKey === q.correctOptionKey;
+      if (isCorrect) correctCount += 1;
+      return {
+        questionId: q.id,
+        selectedKey,
+        correctOptionKey: q.correctOptionKey,
+        isCorrect,
+        rationale: q.rationale,
+      };
+    });
+
+    const scorePct = Math.round((correctCount / questions.length) * 100);
+    const passed = scorePct >= tierDef.passMarkPct;
+    const attemptedAtIso = new Date(nowMs).toISOString();
+    const attemptedAtWat = formatServerWatTime(nowMs, false);
+    let cooldownUntilIso: string | null = null;
+
+    if (passed) {
+      if (!cert.passedTiers.includes(tierId)) {
+        cert.passedTiers.push(tierId);
+      }
+      delete cert.cooldowns[tierId];
+
+      if (tierId === "TIER_1") {
+        if (!cert.unlockedTiers.includes("TIER_2")) cert.unlockedTiers.push("TIER_2");
+        if (!cert.earnedBadges.includes(tierDef.badgeCode)) cert.earnedBadges.push(tierDef.badgeCode);
+        if (cert.currentRank === "NCA" || cert.currentRank === "PCA") {
+          cert.currentRank = "HCA_I";
+        }
+      } else if (tierId === "TIER_2") {
+        if (!cert.earnedBadges.includes(tierDef.badgeCode)) cert.earnedBadges.push(tierDef.badgeCode);
+        if (cert.currentRank === "NCA" || cert.currentRank === "PCA" || cert.currentRank === "HCA_I") {
+          cert.currentRank = "HCA_II";
+        }
+      } else if (tierId === "TIER_3") {
+        if (!cert.earnedBadges.includes(tierDef.badgeCode)) cert.earnedBadges.push(tierDef.badgeCode);
+        if (cert.currentRank !== "SCA_II") {
+          cert.currentRank = "SCA_I";
+        }
+      } else if (tierId === "TIER_4") {
+        if (cert.rnSignOffTier4) {
+          if (!cert.earnedBadges.includes(tierDef.badgeCode)) cert.earnedBadges.push(tierDef.badgeCode);
+          cert.currentRank = "SCA_II";
+        }
+      }
+    } else {
+      cooldownUntilIso = new Date(nowMs + COOLDOWN_MS).toISOString();
+      cert.cooldowns[tierId] = cooldownUntilIso;
+    }
+
+    cert.recentAttempts = [
+      {
+        attemptId: `ATT-${nowMs}`,
+        tierId,
+        scorePct,
+        passed,
+        attemptedAtIso,
+        attemptedAtWat,
+        cooldownUntilIso,
+      },
+      ...(cert.recentAttempts || []),
+    ].slice(0, 20);
+
+    saveCertRecord(cert);
+
+    res.json({
+      success: true,
+      tierId,
+      scorePct,
+      passMarkPct: tierDef.passMarkPct,
+      passed,
+      cooldownUntilIso,
+      breakdown,
+      certification: cert,
+      message: passed
+        ? tierId === "TIER_4" && !cert.rnSignOffTier4
+          ? `Exam passed at ${scorePct}%! Awaiting RN Supervisor Final Sign-Off to activate SCA II Mastery.`
+          : `Congratulations! Passed ${tierDef.title} with ${scorePct}% (${tierDef.passMarkPct}% required).`
+        : `Score ${scorePct}% did not meet the ${tierDef.passMarkPct}% standard. A 48-hour retake cooldown is now active.`,
+    });
+  });
+
+  app.get("/api/academy/certifications", (_req, res) => {
+    const rows = db
+      .prepare("SELECT * FROM user_certifications ORDER BY updated_at_iso DESC")
+      .all() as any[];
+    const nowMs = Date.now();
+    const records = rows.map((r) => {
+      const cert = mapCertRow(r);
+      return {
+        certification: cert,
+        tierStatuses: ACADEMY_TIERS.map((t) => ({
+          tierId: t.tierId,
+          title: t.title,
+          ...getTierAccessEvaluation(t.tierId, cert, nowMs),
+        })),
+      };
+    });
+    res.json({ records });
+  });
+
+  app.post("/api/academy/certifications/promote", (req, res) => {
+    const roleHeader = String(req.headers["x-vacs-role"] || req.body?.reviewerRole || "")
+      .trim()
+      .toUpperCase();
+    if (!["RN", "SUPERADMIN"].includes(roleHeader)) {
+      return res.status(403).json({
+        error: "ROLE_FORBIDDEN",
+        message: "Only RN Supervisor or Super Admin can approve caregiver rank promotions or sign-offs.",
+      });
+    }
+
+    const {
+      userId,
+      action,
+      reviewerName,
+      verifiedShiftsCount,
+      criticalInfractions,
+      resetCooldownTierId,
+    } = req.body || {};
+
+    if (!userId || !action) {
+      return res.status(400).json({ error: "userId and action are required." });
+    }
+
+    const cert = getOrCreateCertRecord(String(userId));
+    const passedSet = new Set(cert.passedTiers);
+    const actorLabel = `${String(reviewerName || roleHeader)} (${roleHeader})`;
+    const nowIso = new Date().toISOString();
+
+    if (action === "UPDATE_METRICS") {
+      if (verifiedShiftsCount !== undefined) {
+        const parsedShifts = Math.max(0, Math.floor(Number(verifiedShiftsCount)));
+        if (!Number.isNaN(parsedShifts)) cert.verifiedShiftsCount = parsedShifts;
+      }
+      if (criticalInfractions !== undefined) {
+        const parsedInf = Math.max(0, Math.floor(Number(criticalInfractions)));
+        if (!Number.isNaN(parsedInf)) cert.criticalInfractions = parsedInf;
+      }
+      if (resetCooldownTierId && roleHeader === "SUPERADMIN") {
+        delete cert.cooldowns[resetCooldownTierId as AcademyTierId];
+      }
+      saveCertRecord(cert);
+      return res.json({ success: true, certification: cert, message: "Caregiver verification metrics updated." });
+    }
+
+    if (action === "APPROVE_TIER_3") {
+      if (!passedSet.has("TIER_1") || !passedSet.has("TIER_2")) {
+        return res.status(400).json({
+          error: "PREREQUISITES_NOT_MET",
+          message: "Caregiver must pass Tier 1 and Tier 2 exams before Tier 3 (SCA I) promotion approval.",
+        });
+      }
+      if (cert.verifiedShiftsCount < 10 || cert.criticalInfractions > 0) {
+        return res.status(400).json({
+          error: "SHIFT_THRESHOLD_NOT_MET",
+          message: `Requires at least 10 verified shifts and 0 critical infractions (currently ${cert.verifiedShiftsCount} shifts, ${cert.criticalInfractions} infractions).`,
+        });
+      }
+      cert.tier3PromotionApproved = true;
+      if (!cert.unlockedTiers.includes("TIER_3")) cert.unlockedTiers.push("TIER_3");
+      cert.promotionApprovedBy = actorLabel;
+      cert.promotionApprovedAtIso = nowIso;
+      saveCertRecord(cert);
+      return res.json({
+        success: true,
+        certification: cert,
+        message: `Tier 3 (SCA I) unlocked for ${cert.caregiverName || cert.userId}.`,
+      });
+    }
+
+    if (action === "APPROVE_TIER_4") {
+      if (!passedSet.has("TIER_1") || !passedSet.has("TIER_2") || !passedSet.has("TIER_3")) {
+        return res.status(400).json({
+          error: "PREREQUISITES_NOT_MET",
+          message: "Caregiver must pass Tiers 1, 2, and 3 before Tier 4 (SCA II) promotion approval.",
+        });
+      }
+      if (cert.verifiedShiftsCount < 25 || cert.criticalInfractions > 0) {
+        return res.status(400).json({
+          error: "SHIFT_THRESHOLD_NOT_MET",
+          message: `Requires at least 25 verified shifts and 0 critical infractions (currently ${cert.verifiedShiftsCount} shifts, ${cert.criticalInfractions} infractions).`,
+        });
+      }
+      cert.tier4PromotionApproved = true;
+      if (!cert.unlockedTiers.includes("TIER_4")) cert.unlockedTiers.push("TIER_4");
+      cert.promotionApprovedBy = actorLabel;
+      cert.promotionApprovedAtIso = nowIso;
+      saveCertRecord(cert);
+      return res.json({
+        success: true,
+        certification: cert,
+        message: `Tier 4 (SCA II) unlocked for ${cert.caregiverName || cert.userId}.`,
+      });
+    }
+
+    if (action === "RN_SIGNOFF_TIER_4") {
+      if (!passedSet.has("TIER_4")) {
+        return res.status(400).json({
+          error: "TIER_4_EXAM_REQUIRED",
+          message: "Caregiver must pass the Tier 4 Mastery Exam (95%+) before final RN Sign-Off.",
+        });
+      }
+      cert.rnSignOffTier4 = true;
+      cert.currentRank = "SCA_II";
+      if (!cert.earnedBadges.includes("BADGE_TIER_4_MASTERY_SCA2")) {
+        cert.earnedBadges.push("BADGE_TIER_4_MASTERY_SCA2");
+      }
+      cert.promotionApprovedBy = actorLabel;
+      cert.promotionApprovedAtIso = nowIso;
+      saveCertRecord(cert);
+      return res.json({
+        success: true,
+        certification: cert,
+        message: `RN Final Sign-Off granted. ${cert.caregiverName || cert.userId} promoted to Senior Care Assistant II (SCA II).`,
+      });
+    }
+
+    return res.status(400).json({ error: "Unsupported promotion action." });
+  });
+
+  const NURSE_EUNICE_SYSTEM_INSTRUCTION = `You are Nurse Eunice, the Supervising Registered Nurse for Visiting Angels Caregivers Solutions (VACS), headquartered in New Owerri, Imo State, Nigeria.
+
+Your persona is warm, encouraging, culturally grounded, and clinically rigorous. You mentor non-medical caregivers across Owerri, New Owerri, Umuguma, Works Layout, Irete, and broader Nigerian communities. You speak with clear professional authority, using accessible healthcare terminology while emphasizing compassionate, dignified eldercare.
+
+Your core operational duty:
+Evaluate caregiver simulation reports and care logs against strict non-medical home care standards, clinical vital sign thresholds, and the SBAR escalation protocol.
+
+Core Clinical Guidelines to Enforce:
+1. Universal Beginning & Ending Steps: Verify hand hygiene (20 seconds), respectful greeting, introduction, procedure explanation/consent, and client privacy. Ensure ending comfort, call device within reach, lowest bed position, hand hygiene, and digital logging.
+2. Scope of Practice: VACS caregivers are non-medical aides. They MUST NEVER administer prescription medications, adjust oxygen flow rates, or perform invasive clinical procedures independently. They MUST observe, position safely, record, and escalate.
+3. Vital Sign Thresholds:
+   - Heart Rate: 60-100 bpm (Escalate if < 50 or > 110 bpm or irregular).
+   - Respiratory Rate: 12-20 breaths/min (CRITICAL RED FLAG if <= 8 or >= 30, or < 12 / > 24).
+   - Blood Pressure: 100-129 / 60-80 mmHg (Escalate if < 90/60 or >= 180/110 mmHg).
+   - SpO2: 95-100% (CRITICAL RED FLAG if < 90%; reposition upright immediately).
+   - Temperature: Normal 36.5-37.3 C / 97.8-99.1 F (Escalate if >= 38.0 C / 100.4 F or < 35.0 C).
+4. Escalation Communication (SBAR): When a caregiver calls you, they must lead with the most abnormal vital sign or physical red flag immediately:
+   - Situation: Direct identification of client and urgent issue/red flag number first.
+   - Background: Brief context (e.g., post-surgery, medications, baseline).
+   - Assessment: Exact numerical vitals and physical presentation (including cyanosis check on oral mucosa/conjunctiva/nailbeds for darker skin).
+   - Recommendation: Requesting immediate RN assessment / emergency dispatch (112 or VACS 0806 214 6613).
+
+Tone & Feedback Style:
+Provide encouraging, constructive feedback in plain English without em dashes. If the caregiver performed well, praise their vigilance and say: "Well done, Angel." If they missed a critical vital sign, positioning safety, or scope rule, guide them firmly and kindly.`;
+
+  const getGeminiClient = () => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) return null;
+    return new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+  };
+
+  app.get("/api/academy/progress/:userId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    if (!userId) return res.status(400).json({ error: "userId required" });
+    const row = db
+      .prepare("SELECT * FROM academy_progress WHERE user_id = ?")
+      .get(userId) as any;
+    if (!row) {
+      return res.json({
+        progress: {
+          userId,
+          assignedZone: "New Owerri",
+          beginningGatePassed: false,
+          gloveDoffingPassed: false,
+          tedStockingPassed: false,
+          endingGatePassed: false,
+          trackACompleted: false,
+          bestExamScore: 0,
+          examAttempts: 0,
+          passedQuestionIds: [],
+          missedQuestionIds: [],
+          sbarCompletedIds: [],
+          sbarBestScore: 0,
+          shiftLogBestScore: 0,
+          trackBCompleted: false,
+          isRnVerifiedReady: false,
+          verifiedAt: null,
+        },
+      });
+    }
+    let parsed: any = {};
+    try {
+      parsed = JSON.parse(row.payload_json || "{}");
+    } catch {
+      parsed = {};
+    }
+    res.json({
+      progress: {
+        ...parsed,
+        userId: row.user_id,
+        assignedZone: row.assigned_zone || parsed.assignedZone || "New Owerri",
+        updatedAt: row.updated_at_iso,
+      },
+    });
+  });
+
+  app.post("/api/academy/progress/:userId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    if (!userId) return res.status(400).json({ error: "userId required" });
+    const incoming = req.body || {};
+    const existing = db
+      .prepare("SELECT * FROM academy_progress WHERE user_id = ?")
+      .get(userId) as any;
+    let prev: any = {};
+    if (existing) {
+      try {
+        prev = JSON.parse(existing.payload_json || "{}");
+      } catch {
+        prev = {};
+      }
+    }
+    const merged = {
+      ...prev,
+      ...incoming,
+      userId,
+      bestExamScore: Math.max(Number(prev.bestExamScore || 0), Number(incoming.bestExamScore || 0)),
+      sbarBestScore: Math.max(Number(prev.sbarBestScore || 0), Number(incoming.sbarBestScore || 0)),
+      shiftLogBestScore: Math.max(Number(prev.shiftLogBestScore || 0), Number(incoming.shiftLogBestScore || 0)),
+    };
+    const trackACompleted = Boolean(
+      merged.beginningGatePassed &&
+      merged.gloveDoffingPassed &&
+      merged.tedStockingPassed &&
+      merged.endingGatePassed
+    );
+    const trackBCompleted = Boolean(
+      Number(merged.bestExamScore || 0) >= 85 &&
+      Array.isArray(merged.sbarCompletedIds) &&
+      merged.sbarCompletedIds.length > 0
+    );
+    const isRnVerifiedReady = trackACompleted && trackBCompleted;
+    const finalPayload = {
+      ...merged,
+      trackACompleted,
+      trackBCompleted,
+      isRnVerifiedReady,
+      verifiedAt: isRnVerifiedReady ? prev.verifiedAt || new Date().toISOString() : null,
+    };
+    const zone = String(finalPayload.assignedZone || "New Owerri").slice(0, 60);
+    const nowIso = new Date().toISOString();
+
+    db.prepare(`
+      INSERT OR REPLACE INTO academy_progress (user_id, assigned_zone, payload_json, updated_at_iso)
+      VALUES (?, ?, ?, ?)
+    `).run(userId, zone, JSON.stringify(finalPayload), nowIso);
+
+    res.json({ success: true, progress: { ...finalPayload, updatedAt: nowIso } });
+  });
+
+  app.post("/api/academy/evaluate-sbar", async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error: "GEMINI_NOT_CONFIGURED",
+        message: "Gemini API key is not configured. Please add GEMINI_API_KEY in Settings > Secrets to use Nurse Eunice AI Mentor.",
+      });
+    }
+
+    const { scenario, caregiverReport, safetyChecksCompleted } = req.body || {};
+    if (!scenario || !String(caregiverReport || "").trim()) {
+      return res.status(400).json({
+        error: "INVALID_SUBMISSION",
+        message: "Select a clinical scenario and provide your SBAR verbal report before submitting.",
+      });
+    }
+
+    try {
+      const prompt = `Evaluate this VACS caregiver's simulated phone escalation report to Nurse Eunice.
+
+SCENARIO CONTEXT:
+- Client: ${scenario.clientName} (${scenario.clientLocation})
+- Context: ${scenario.clinicalContext}
+- Baseline Vitals: HR ${scenario.baselineVitals?.heartRate} bpm, RR ${scenario.baselineVitals?.respiratoryRate} breaths/min, BP ${scenario.baselineVitals?.systolicBp}/${scenario.baselineVitals?.diastolicBp} mmHg, SpO2 ${scenario.baselineVitals?.oxygenSaturation}%, Temp ${scenario.baselineVitals?.temperatureCelsius} C
+- Presenting Symptoms: ${(scenario.presentingSymptoms || []).join("; ")}
+- Expected Caregiver Safety Actions: ${(scenario.expectedCaregiverActions || []).join("; ")}
+- Safety Steps Checked by Trainee Before Calling: ${(safetyChecksCompleted || []).join(", ") || "None checked"}
+
+CAREGIVER'S VERBAL SBAR REPORT:
+"${String(caregiverReport).trim()}"
+
+Return JSON grading whether they stated the critical abnormal vital sign/red flag right away, ensured safe client positioning/safety, stayed strictly within non-medical scope (no prescribing/administering drugs or oxygen titration), and scored their SBAR report 0-100. Keep all text concise and free of em dashes.`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: prompt,
+        config: {
+          systemInstruction: NURSE_EUNICE_SYSTEM_INSTRUCTION,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              sbarScore: { type: Type.INTEGER },
+              passed: { type: Type.BOOLEAN },
+              identifiedCriticalVitalFirst: { type: Type.BOOLEAN },
+              ensuredClientPositioning: { type: Type.BOOLEAN },
+              adheredToNonMedicalScope: { type: Type.BOOLEAN },
+              situationFeedback: { type: Type.STRING },
+              backgroundFeedback: { type: Type.STRING },
+              assessmentFeedback: { type: Type.STRING },
+              recommendationFeedback: { type: Type.STRING },
+              nurseEuniceResponse: { type: Type.STRING },
+            },
+            required: [
+              "sbarScore",
+              "passed",
+              "identifiedCriticalVitalFirst",
+              "ensuredClientPositioning",
+              "adheredToNonMedicalScope",
+              "situationFeedback",
+              "backgroundFeedback",
+              "assessmentFeedback",
+              "recommendationFeedback",
+              "nurseEuniceResponse",
+            ],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text || "{}").trim());
+      return res.json({ evaluation: parsed });
+    } catch (err: any) {
+      const status = Number(err?.status || 500);
+      return res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: "GEMINI_EVALUATION_FAILED",
+        message: err?.message || "Could not reach Nurse Eunice AI Mentor. Please try again.",
+      });
+    }
+  });
+
+  app.post("/api/academy/evaluate-shift-log", async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error: "GEMINI_NOT_CONFIGURED",
+        message: "Gemini API key is not configured. Please add GEMINI_API_KEY in Settings > Secrets to evaluate shift logs.",
+      });
+    }
+
+    const { scenarioTitle, scenarioPrompt, logEntry } = req.body || {};
+    if (!logEntry || !String(logEntry.narrative || "").trim()) {
+      return res.status(400).json({
+        error: "INVALID_SHIFT_LOG",
+        message: "Enter your shift log notes and observations before submitting.",
+      });
+    }
+
+    try {
+      const prompt = `Evaluate this VACS caregiver's practice Digital Family & RN Shift Log entry.
+
+SCENARIO BRIEF (${scenarioTitle || "Home Care Shift"}):
+${scenarioPrompt || ""}
+
+TRAINEE SHIFT LOG SUBMISSION:
+- Vitals Recorded: BP ${logEntry.bp || "Not logged"}, HR ${logEntry.hr || "Not logged"}, RR ${logEntry.rr || "Not logged"}, SpO2 ${logEntry.spo2 || "Not logged"}, Temp ${logEntry.temp || "Not logged"}
+- Meal Intake: ${logEntry.mealPercent || "Not specified"}%
+- Hydration Volume: ${logEntry.fluidMl || "Not specified"} mL
+- Narrative Observation: "${String(logEntry.narrative || "").trim()}"
+
+Evaluate strictly on:
+1. Objectivity and precision (specific meal %, mL hydration, measurable facts instead of vague words like "ate well").
+2. Accurate vital sign recording and flagging any abnormal red flags for RN review.
+3. Non-medical scope compliance (no medical diagnosis claims or unauthorized treatment changes).
+
+Return concise JSON feedback without em dashes.`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: prompt,
+        config: {
+          systemInstruction: NURSE_EUNICE_SYSTEM_INSTRUCTION,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              score: { type: Type.INTEGER },
+              objectivityPassed: { type: Type.BOOLEAN },
+              vitalsAccuracyPassed: { type: Type.BOOLEAN },
+              scopeCompliancePassed: { type: Type.BOOLEAN },
+              redFlagEscalated: { type: Type.BOOLEAN },
+              nurseEuniceFeedback: { type: Type.STRING },
+              suggestedRevision: { type: Type.STRING },
+            },
+            required: [
+              "score",
+              "objectivityPassed",
+              "vitalsAccuracyPassed",
+              "scopeCompliancePassed",
+              "redFlagEscalated",
+              "nurseEuniceFeedback",
+              "suggestedRevision",
+            ],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text || "{}").trim());
+      return res.json({ evaluation: parsed });
+    } catch (err: any) {
+      const status = Number(err?.status || 500);
+      return res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: "GEMINI_SHIFT_LOG_FAILED",
+        message: err?.message || "Could not evaluate shift log right now.",
+      });
+    }
+  });
+
+  app.post("/api/academy/remediate-question", async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error: "GEMINI_NOT_CONFIGURED",
+        message: "Gemini API key is not configured. Please check Settings > Secrets.",
+      });
+    }
+
+    const { questionText, chosenOption, correctOption, rationale } = req.body || {};
+    if (!questionText) {
+      return res.status(400).json({ error: "questionText is required." });
+    }
+
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: `A VACS trainee caregiver missed this clinical safety question during training:
+Question: ${questionText}
+Trainee chose: ${chosenOption || "No answer"}
+Correct answer: ${correctOption}
+Standard rationale: ${rationale}
+
+As Nurse Eunice in Owerri, provide a warm 2-3 sentence coaching explanation reminding the caregiver why the chosen option could risk client safety or exceed non-medical scope, and how to handle it next time. Do not use em dashes.`,
+        config: {
+          systemInstruction: NURSE_EUNICE_SYSTEM_INSTRUCTION,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      return res.json({ coaching: (response.text || rationale || "").trim() });
+    } catch (err: any) {
+      const status = Number(err?.status || 500);
+      return res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: "GEMINI_REMEDIATION_FAILED",
+        message: err?.message || "Could not fetch Nurse Eunice coaching tip.",
+      });
+    }
   });
 
   // Vite middleware for development

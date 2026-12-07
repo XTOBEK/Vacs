@@ -65,6 +65,8 @@ import {
   WatLiveClockBadge,
 } from "../../components/care/ShiftTimerAndHandover";
 import CameraProofModal from "../../components/care/CameraProofModal";
+import CaregiverEarningsView from "../../components/care/CaregiverEarningsView";
+import { Wallet } from "lucide-react";
 
 export default function CaregiverDashboard({ user: initialUser, onLogout }: any) {
   const location = useLocation();
@@ -394,6 +396,12 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
       icon: Users,
     },
     {
+      path: `${basePath}/earnings`,
+      label: "My Shift Earnings",
+      mobileLabel: "Earnings",
+      icon: Wallet,
+    },
+    {
       path: `${basePath}/academy`,
       label: "Academy",
       mobileLabel: "Academy",
@@ -519,6 +527,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
             />
           }
         />
+        <Route path="earnings" element={<CaregiverEarningsView user={effectiveCaregiver} basePath={basePath} />} />
         <Route
           path="active-patient"
           element={

@@ -27,6 +27,10 @@ import {
   getRankDefinition,
   isRankEligibleForTier5Surge,
 } from "../../lib/vacsTypes";
+import {
+  AcademyCareSpecialty,
+  evaluateShiftRankEligibility,
+} from "../../lib/academyTieredCurriculum";
 
 export default function SchedulingManager() {
   const [shifts, setShifts] = useState<any[]>([]);
@@ -40,6 +44,7 @@ export default function SchedulingManager() {
   const [selectedCaregiver, setSelectedCaregiver] = useState("");
   const [selectedClient, setSelectedClient] = useState("");
   const [serviceTier, setServiceTier] = useState<ServiceTierId>("TIER_2");
+  const [careSpecialty, setCareSpecialty] = useState<AcademyCareSpecialty>("GENERAL");
   const [tierVariant, setTierVariant] = useState<"MORNING" | "AFTERNOON" | "DAY" | "GRAVEYARD" | "STANDBY" | "SURGE_ACTIVE">("DAY");
   const [isEpisodicLiveIn, setIsEpisodicLiveIn] = useState(false);
   const [rotationDay, setRotationDay] = useState<number>(1);
@@ -146,6 +151,18 @@ export default function SchedulingManager() {
         );
       }
 
+      const rankCheck = evaluateShiftRankEligibility({
+        caregiverRank: cgRank,
+        serviceTier,
+        careSpecialty,
+      });
+      if (!rankCheck.eligible) {
+        throw new Error(
+          rankCheck.reason ||
+            `Rank mismatch: requires ${rankCheck.requiredRankLabel}.`
+        );
+      }
+
       const caregiverShifts = shifts.filter(s => s.caregiverId === selectedCaregiver && s.status !== "CANCELLED");
       const hasConflict = caregiverShifts.some(s => {
         const sStart = new Date(s.startTime);
@@ -166,6 +183,7 @@ export default function SchedulingManager() {
         clientName: clObj?.fullName || clObj?.full_name || "Client",
         branchId: cgObj?.branchId || clObj?.branchId || "owerri",
         serviceTier,
+        careSpecialty,
         tierLabel: derivedShift.tierShortLabel,
         tierState: derivedShift.tierState,
         derivedShiftType: derivedShift.derivedShiftType,
@@ -272,6 +290,19 @@ export default function SchedulingManager() {
                   </select>
                </div>
 
+               <div className="space-y-2">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Clinical Care Specialty Gate</label>
+                  <select
+                    value={careSpecialty}
+                    onChange={(e) => setCareSpecialty(e.target.value as AcademyCareSpecialty)}
+                    className="w-full h-12 bg-slate-50 border border-slate-100 rounded-2xl px-5 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none"
+                  >
+                     <option value="GENERAL">General Non-Medical Support (Tier Rank Applies)</option>
+                     <option value="DEMENTIA_MEMORY">Dementia &amp; Memory Care (Requires SCA I / II Badge)</option>
+                     <option value="BEDBOUND_PALLIATIVE">Bedbound &amp; Palliative Comfort (Requires SCA II Mastery)</option>
+                  </select>
+               </div>
+
                {(serviceTier === "TIER_1" || serviceTier === "TIER_3" || serviceTier === "TIER_5") && (
                  <div className="space-y-2">
                    <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">
@@ -326,10 +357,16 @@ export default function SchedulingManager() {
                      <option value="">Select Caregiver...</option>
                      {caregivers.map(c => {
                        const rankCode = c.requestedRank || c.rank || c.tier || "HCA_I";
-                       const ineligible = (serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(rankCode);
+                       const surgeBlocked = (serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(rankCode);
+                       const academyEval = evaluateShiftRankEligibility({
+                         caregiverRank: rankCode,
+                         serviceTier,
+                         careSpecialty,
+                       });
+                       const ineligible = surgeBlocked || !academyEval.eligible;
                        return (
                          <option key={c.id} value={c.id} disabled={ineligible}>
-                           {c.fullName || c.full_name} ({getRankDefinition(rankCode).shortLabel}){ineligible ? " (Not Tier 5 Eligible)" : ""}
+                           {c.fullName || c.full_name} ({getRankDefinition(rankCode).shortLabel}){ineligible ? ` (Requires ${academyEval.requiredRankLabel})` : ""}
                          </option>
                        );
                      })}

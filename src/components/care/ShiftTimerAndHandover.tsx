@@ -234,6 +234,8 @@ export function ActiveShiftTimerPanel({
       staffName: currentStaffName,
       staffRank: currentStaffRank,
       shiftId: displayedShift?.id || `SHIFT-${Date.now()}`,
+      serviceTier: displayedShift?.serviceTier || assignedClient?.serviceTier || "TIER_1",
+      careSpecialty: displayedShift?.careSpecialty || assignedClient?.careSpecialty || "GENERAL",
     });
 
     if (!lockRes.ok || !("lock" in lockRes)) {

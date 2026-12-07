@@ -17,11 +17,15 @@ import {
   ChevronRight,
   Users,
   Calculator,
+  Award,
+  ClipboardList,
 } from "lucide-react";
+import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import { ApplicantManager } from "../admin/ApplicantManager";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
-import { useVacsData } from "../../context/VacsDataContext";
+import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
+import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
 import { auth, db } from "../../lib/firebase";
 import {
   collection,
@@ -40,6 +44,7 @@ import AcademyModule from "../../components/care/AcademyModule";
 import CmsManagerModule from "../../components/care/CmsManagerModule";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
+import RNPayrollReviewView from "../../components/rn/RNPayrollReviewView";
 import { formatCaregiverRank } from "../../lib/autoUsers";
 import { computeKycCompletion, DEFAULT_ACADEMY_COURSES } from "../../lib/vacsTypes";
 import {
@@ -66,22 +71,42 @@ function toMs(val: any): number {
 
 export default function RNDashboard({ user, onLogout }: any) {
   const navigate = useNavigate();
+  const { pendingAssessmentsCount } = useVacsData();
 
   const menuItems = [
     { path: "/admin/rm", label: "Overview", icon: LayoutDashboard },
-    { path: "/admin/rm/calculator", label: "Bill Calculator", icon: Calculator },
-    { path: "/admin/rm/care-log", label: "Care Log", icon: Activity },
-    { path: "/admin/rm/academy", label: "Academy", icon: GraduationCap },
-    { path: "/admin/rm/security", label: "Security Desk", icon: ShieldCheck },
-    { path: "/admin/rm/staff", label: "Profile & Credentials", icon: UserCheck },
-    { path: "/admin/rm/enrollments", label: "Client & Careers Review", icon: Users },
-    { path: "/admin/rm/cms", label: "VACS CMS", icon: BookOpen },
+    {
+      path: "/admin/rm/assessments",
+      label: "Client Assessments",
+      icon: ClipboardList,
+      section: "Care Operations",
+      badgeCount: pendingAssessmentsCount,
+    },
+    { path: "/admin/rm/enrollments", label: "Client & Careers Review", icon: Users, section: "Care Operations" },
+    { path: "/admin/rm/care-log", label: "Care Log", icon: Activity, section: "Care Operations" },
+    { path: "/admin/rm/security", label: "Security Desk", icon: ShieldCheck, section: "Care Operations" },
+    { path: "/admin/rm/staff", label: "Profile & Credentials", icon: UserCheck, section: "Staff & Training" },
+    { path: "/admin/rm/academy", label: "Academy", icon: GraduationCap, section: "Staff & Training" },
+    { path: "/admin/rm/certificates", label: "Staff Certificates", icon: Award, section: "Staff & Training" },
+    { path: "/admin/rm/payroll-review", label: "Shift & Payroll Review", icon: ShieldCheck, section: "Finance & Oversight" },
+    { path: "/admin/rm/calculator", label: "Bill Calculator", icon: Calculator, section: "Finance & Oversight" },
+    { path: "/admin/rm/cms", label: "VACS CMS", icon: BookOpen, section: "System Settings" },
   ];
 
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
       <Routes>
         <Route index element={<RNOverview rnUser={user} />} />
+        <Route
+          path="assessments"
+          element={
+            <ClientAssessmentsQueue
+              roleMode="RN"
+              user={user}
+              branchId={user?.branchId || "owerri"}
+            />
+          }
+        />
         <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route path="care-log" element={<RNCareLogPage rnUser={user} />} />
         <Route path="academy" element={<AcademyModule user={user} />} />
@@ -96,6 +121,8 @@ export default function RNDashboard({ user, onLogout }: any) {
           }
         />
         <Route path="staff" element={<RNStaffCredentialsView rnUser={user} />} />
+        <Route path="payroll-review" element={<RNPayrollReviewView rnUser={user} />} />
+        <Route path="certificates" element={<CertificateGeneratorModule viewerRole="RN" currentUserName={user?.email || "RN Supervisor"} />} />
         <Route
           path="enrollments"
           element={
@@ -210,8 +237,10 @@ function RNStaffCredentialsView({ rnUser }: { rnUser: any }) {
 
 function RNOverview({ rnUser }: { rnUser: any }) {
   const navigate = useNavigate();
-  const { pendingAssessmentsCount } = useVacsData();
+  const { pendingAssessmentsCount, clientEnrollments } = useVacsData();
   const [caregivers, setCaregivers] = useState<any[]>([]);
+  const [rnStaff, setRnStaff] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [incomingEmergencies, setIncomingEmergencies] = useState<any[]>([]);
@@ -234,6 +263,23 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         console.warn("Caregiver stream restricted:", error.message);
         setLoading(false);
       }
+    );
+
+    const rnQ = query(collection(db, "users"), where("role", "==", "RN"));
+    const unsubRn = onSnapshot(
+      rnQ,
+      (snapshot) => {
+        setRnStaff(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
+
+    const unsubClients = onSnapshot(
+      collection(db, "clients"),
+      (snapshot) => {
+        setClients(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
     );
 
     const unsubShifts = onSnapshot(
@@ -309,6 +355,8 @@ function RNOverview({ rnUser }: { rnUser: any }) {
 
     return () => {
       unsubCg();
+      unsubRn();
+      unsubClients();
       unsubShifts();
       unsubAlerts();
       unsubLogs();
@@ -426,6 +474,88 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       ).toFixed(1)
     : "98.0";
 
+  const workforceCounts = useMemo(() => {
+    const counts = { PCA: 0, "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: rnStaff.length || 1 };
+    caregivers.forEach((u) => {
+      const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
+      if (rawRank === "PCA") counts.PCA += 1;
+      else if (rawRank === "HCA II") counts["HCA II"] += 1;
+      else if (rawRank === "SCA I") counts["SCA I"] += 1;
+      else if (rawRank === "SCA II") counts["SCA II"] += 1;
+      else counts["HCA I"] += 1;
+    });
+    return Object.entries(counts).map(([label, count]) => ({ label, count }));
+  }, [caregivers, rnStaff.length]);
+
+  const topStaffRows = useMemo(() => {
+    return [...caregivers, ...rnStaff].slice(0, 5).map((u) => {
+      const status: "Active" | "On Visit" | "Pending" | "Inactive" =
+        u.shiftStatus === "ONGOING"
+          ? "On Visit"
+          : u.status === "suspended"
+          ? "Inactive"
+          : u.verificationStatus === "VERIFIED"
+          ? "Active"
+          : "Pending";
+      return {
+        id: u.id,
+        name: u.fullName || u.full_name || u.email || "Care Staff",
+        roleOrRank: u.role === "RN" ? "RN Supervisor" : String(u.rank || "HCA I").replace(/_/g, " "),
+        branchLabel: u.branchId ? `${String(u.branchId).toUpperCase()} Hub` : undefined,
+        status,
+        href: `/admin/rm/staff?id=${u.id}`,
+      };
+    });
+  }, [caregivers, rnStaff]);
+
+  const recentClientRows = useMemo(() => {
+    if (clientEnrollments.length > 0) {
+      return clientEnrollments.slice(0, 5).map((e) => {
+        const norm = String(e.status || "PENDING_REVIEW").toUpperCase();
+        const status: "Active" | "Pending" | "Awaiting Info" | "Inactive" =
+          norm === "APPROVED"
+            ? "Active"
+            : norm === "NEEDS_INFO"
+            ? "Awaiting Info"
+            : norm === "REJECTED"
+            ? "Inactive"
+            : "Pending";
+        return {
+          id: e.id,
+          name: e.clientName || "Client Enrollment",
+          careTier: e.serviceTierLabel || e.serviceTier || "Home Care Plan",
+          status,
+          href: "/admin/rm/assessments",
+        };
+      });
+    }
+    return clients.slice(0, 5).map((c) => ({
+      id: c.id,
+      name: c.fullName || "Client Household",
+      careTier: c.tier || "Home Care Plan",
+      status: (c.status === "SUSPENDED" ? "Inactive" : "Active") as "Active" | "Inactive",
+      href: "/admin/rm/enrollments",
+    }));
+  }, [clientEnrollments, clients]);
+
+  const rnActiveClients = clients.filter((c) => (c.status || "ACTIVE") === "ACTIVE").length;
+  const rnPendingAssessments = clientEnrollments.filter((e) => isUnreadPendingStatus(e.status)).length;
+  const rnCompletedShifts = shifts.filter((s) => s.status === "COMPLETED").length;
+  const rnUpcomingShifts = shifts
+    .filter((s) => s.status === "SCHEDULED" || s.status === "PENDING" || s.status === "ONGOING")
+    .slice(0, 4)
+    .map((s) => ({
+      id: s.id,
+      timeLabel: s.startTime ? formatWatDateTime(s.startTime) : s.shiftType || "Scheduled Visit",
+      detail: s.clientName || s.caregiverName || "Home Visit",
+    }));
+  const rnRecentActivities = alerts.slice(0, 4).map((n, idx) => ({
+    id: n.id || `rn-act-${idx}`,
+    text: n.title || n.message || n.text || "Care quality update logged",
+    time: n.createdAt ? formatWatDateTime(n.createdAt) : "Recent",
+    tone: (idx % 3 === 0 ? "teal" : idx % 3 === 1 ? "navy" : "gold") as "teal" | "navy" | "gold",
+  }));
+
   return (
     <div className="space-y-6">
       {statusMessage && (
@@ -454,7 +584,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               Monitor live client visits, verify Nigerian KYC &amp; guarantor records, review flagged Wellness Readings, and publish Academy &amp; Routine CMS updates.
             </p>
             <div className="flex flex-wrap gap-2.5 pt-1">
-              <Link to="/admin/rm/enrollments">
+              <Link to="/admin/rm/assessments">
                 <Button className="h-11 px-5 rounded-xl bg-white text-[#212E61] hover:bg-slate-100 text-xs font-bold gap-1.5">
                   <Users size={15} />
                   Client Assessments ({pendingAssessmentsCount})
@@ -535,7 +665,44 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         </div>
       )}
 
-      {/* 4 Live Operational KPI Cards */}
+      {/* VACS Analytics, Workforce Ranks & Operational Directories */}
+      <VacsDashboardOverview
+        title="Care Quality Overview"
+        subtitle="Non-Medical Home Care Oversight · RN Supervisor Desk"
+        clientsCount={clients.length + rnPendingAssessments}
+        caregiversCount={caregivers.length}
+        activeCarePlansCount={rnActiveClients}
+        upcomingBookingsCount={rnUpcomingShifts.length + rnPendingAssessments}
+        clientSubtext={`${rnPendingAssessments} assessments awaiting review`}
+        caregiverSubtext={`${caregivers.filter((c) => c.verificationStatus === "VERIFIED").length} verified`}
+        plansSubtext={`${activeVisitsNow} visits active now`}
+        bookingsSubtext="Scheduled & pending"
+        recentActivities={rnRecentActivities}
+        carePlanCounts={{
+          active: rnActiveClients,
+          pending: rnPendingAssessments,
+          completed: rnCompletedShifts,
+        }}
+        workforceCounts={workforceCounts}
+        topStaffRows={topStaffRows}
+        recentClientRows={recentClientRows}
+        upcomingAppointments={rnUpcomingShifts}
+        paths={{
+          clients: "/admin/rm/assessments",
+          caregivers: "/admin/rm/staff",
+          plans: "/admin/rm/calculator",
+          bookings: "/admin/rm/payroll-review",
+          activities: "/admin/rm/care-log",
+          planDetails: "/admin/rm/calculator",
+          addNewClient: "/enroll",
+          scheduleCare: "/admin/rm/enrollments",
+          manageContent: "/admin/rm/cms",
+          manageContentLabel: "Manage Care Routines",
+          assessments: "/admin/rm/assessments",
+        }}
+      />
+
+      {/* 4 Live Clinical Oversight KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
@@ -594,13 +761,6 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           </p>
         </button>
       </div>
-
-      {/* Live Client Assessments & Care Readiness Queue */}
-      <ClientAssessmentsQueue
-        roleMode="RN"
-        user={rnUser}
-        branchId={rnUser?.branchId || "owerri"}
-      />
 
       {/* Live WAT Shift Timers, Discrepancies & Overtime Oversight */}
       <ShiftOversightQueue
