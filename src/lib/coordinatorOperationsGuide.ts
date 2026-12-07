@@ -29,6 +29,11 @@ export interface CoordinatorCompetencyQuestion {
   rationale: string;
 }
 
+export type SanitizedCoordinatorQuestion = Omit<
+  CoordinatorCompetencyQuestion,
+  "correctOptionKey" | "rationale"
+>;
+
 export interface RoleGuideSection {
   sectionNumber: number;
   id: string;
@@ -40,6 +45,7 @@ export interface RoleGuideSection {
     detail: string;
     actionSteps: string[];
     badgeLabel?: string;
+    routePath?: string;
   }[];
 }
 
@@ -50,9 +56,11 @@ export const ROLE_GUIDE_PRESETS: RoleGuideConfig[] = [
     scopeLevel: "Branch / State operations management under non-medical care boundaries",
     dashboardSections: [
       "Overview/Dispatch Board",
+      "Applicant & Enrollment Intake",
+      "Client Care Assessments",
+      "Active Clients & Care Plans",
       "Shifts (12-hour AM/PM WAT)",
       "Caregivers & Ranks",
-      "Clients & Care Plans",
       "Proof & Wellness Logs",
       "Alerts/Escalations",
       "Reports",
@@ -64,7 +72,8 @@ export const ROLE_GUIDE_PRESETS: RoleGuideConfig[] = [
     roleName: "RN Supervisor (Clinical Quality Lead)",
     scopeLevel: "Branch / State non-medical care plan oversight, vitals triage & rank clearance",
     dashboardSections: [
-      "Care Readiness Assessments",
+      "Applicant & Enrollment Intake",
+      "Client Care Assessments",
       "Caregivers & Academy Promotions",
       "Care Logs & Vitals Thresholds",
       "Emergency Alerts & SBAR",
@@ -78,9 +87,11 @@ export const ROLE_GUIDE_PRESETS: RoleGuideConfig[] = [
     scopeLevel: "Multi-branch workforce coverage, quality parity & dispatch SLA oversight",
     dashboardSections: [
       "Regional Overview Board",
+      "Applicant & Enrollment Intake",
+      "Client Care Assessments",
       "Cross-Branch Shifts (12-hour AM/PM WAT)",
       "Caregivers & Ranks",
-      "Clients & Care Plans",
+      "Active Clients & Care Plans",
       "Alerts/Escalations",
       "Payroll & Branch Reports",
     ],
@@ -111,19 +122,19 @@ export const COORDINATOR_ACADEMY_MODULES: CoordinatorAcademyModuleItem[] = [
   {
     id: "coord-2-dashboard-nav",
     moduleNumber: 2,
-    title: "Dashboard Navigation",
-    coreFocus: "Finding queues, filters, and live statuses fast",
+    title: "Dashboard Navigation & Intake-to-Care Sequence",
+    coreFocus: "Moving cleanly from intake screening to care assessment and active scheduling",
     keyTasks: [
-      "Navigate Overview/Dispatch Board, active shifts, and caregiver rosters",
-      "Inspect client enrollments, care plans, and landmark notes quickly",
-      "Monitor alert queues, Security Desk flags, and daily 12-hour WAT resets",
+      "Stage 1 (Applicant & Enrollment Intake): Screen incoming Client Enrollments separately from Careers job applications",
+      "Stage 2 (Client Care Assessments): Evaluate care needs, non-medical scope, service tier fit, and 12-hour shift expectations",
+      "Stage 3 (Active Clients & Scheduling): Activate vetted client records and monitor alert queues in Security Desk",
     ],
     summary:
-      "Move cleanly between queues using the left navigation sections: Care Operations for daily shifts and alerts, Staff & Training for roster readiness, and Finance & Billing for payout visibility.",
+      "Keep intake screening, care-need evaluation, and active client onboarding separate so no client is approved before care needs are checked or left waiting once cleared.",
     operationalStandard:
-      "Start every morning check on Overview, review red Emergency Notification banners first, then clear Pending Client Assessments and Scheduling gaps.",
+      "Follow the exact 3-step order every day: check red Emergency banners on Overview first, triage Applicant & Enrollment Intake completeness, then complete Client Care Assessments before Scheduling.",
     escalationBoundary:
-      "Do not modify Super Admin CMS pricing, void invoices, or unlock active shift concurrency locks without Super Admin review.",
+      "Do not approve final Super Admin hiring/client overrides, modify CMS pricing, void invoices, or unlock active shift concurrency locks without Super Admin review.",
   },
   {
     id: "coord-3-shift-coverage",
@@ -245,7 +256,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
       },
       {
         optionKey: "B",
-        text: "Do NOT assign Tunde; Tier 3 Dementia & Memory Care shifts require an SCA I or SCA II certified caregiver—select an eligible SCA caregiver or escalate coverage options.",
+        text: "Do NOT assign Tunde; Tier 3 Dementia & Memory Care shifts require an SCA I or SCA II certified caregiver. Select an eligible SCA caregiver or escalate coverage options.",
       },
       {
         optionKey: "C",
@@ -395,9 +406,39 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
     rationale:
       "SpO2 < 90% is a critical clinical red flag. Coordinators never issue medical orders; they ensure immediate RN Admin and emergency dispatch escalation while tracking live resolution.",
   },
+  {
+    id: "COORD-Q9",
+    moduleId: "coord-2-dashboard-nav",
+    questionText:
+      "Where do you separate incoming Caregiver Careers applications from incoming family care requests, and which view evaluates the client's care needs and shift expectations before final active onboarding?",
+    options: [
+      {
+        optionKey: "A",
+        text: "Do everything inside Assets & Kits so nothing is missed.",
+      },
+      {
+        optionKey: "B",
+        text: "Use Applicant & Enrollment Intake for dual-stream intake screening (Clients vs Careers), use Client Care Assessments to match care needs, scope, and shifts, then manage the finalized record in Clients.",
+      },
+      {
+        optionKey: "C",
+        text: "Skip Client Care Assessments and move every new submission straight into Scheduling.",
+      },
+      {
+        optionKey: "D",
+        text: "Merge caregiver job applications into Active Clients for faster dispatch.",
+      },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Applicant & Enrollment Intake handles initial dual-stream screening (Clients vs Careers), Client Care Assessments handles care-need evaluation and tier/shift readiness, and Clients holds active onboarded records.",
+  },
 ];
 
-export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideSection[] {
+export function buildParameterizedRoleGuide(
+  config: RoleGuideConfig,
+  basePath = "/admin/coordinator"
+): RoleGuideSection[] {
   const escList = config.escalationTargets.join(" and ");
   const sectionsText = config.dashboardSections.join(", ");
 
@@ -441,16 +482,47 @@ export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideS
         "Use this section-by-section map to move directly between queues without losing context during busy morning and evening WAT shift turnovers.",
       blocks: config.dashboardSections.map((sectionName, idx) => {
         const lower = sectionName.toLowerCase();
+        const intakeRoute = basePath.includes("/coordinator")
+          ? `${basePath}/applicants`
+          : `${basePath}/enrollments`;
+
         if (lower.includes("overview") || lower.includes("dispatch")) {
           return {
             title: sectionName,
             detail:
-              "Your operational command center showing active clients, caregiver headcount by rank, pending enrollments, upcoming shifts, and unresolved emergency banners.",
+              "Your operational command center showing active clients, caregiver headcount by rank, pending intake counts, upcoming shifts, and unresolved emergency banners.",
             actionSteps: [
               "Check top red Emergency Notification banner before any routine work.",
-              "Verify Pending Review client assessment counts and Pending Care Kit counts.",
+              "Verify Pending Review client care assessment counts and Pending Care Kit counts.",
             ],
             badgeLabel: `View ${idx + 1}`,
+            routePath: basePath,
+          };
+        }
+        if (lower.includes("intake") || lower.includes("applicant") || lower.includes("career")) {
+          return {
+            title: sectionName,
+            detail:
+              "Stage 1 dual-stream intake triage: screen incoming Client Enrollments separately from Careers staff applications and verify completeness.",
+            actionSteps: [
+              "Keep Incoming Client Enrollments separate from Careers Staff Applicants.",
+              "Verify contact, branch, and submission completeness before Client Care Assessment or Super Admin sign-off.",
+            ],
+            badgeLabel: "Stage 1: Intake",
+            routePath: intakeRoute,
+          };
+        }
+        if (lower.includes("assessment")) {
+          return {
+            title: sectionName,
+            detail:
+              "Stage 2 care matching and readiness: evaluate client care requirements, non-medical scope boundaries, service tier fit, RN readiness, and 12-hour shift expectations.",
+            actionSteps: [
+              "Confirm RN Care Readiness and non-medical boundaries before activating care.",
+              "Verify caregiver rank matches the client care tier before finalizing assignment.",
+            ],
+            badgeLabel: "Stage 2: Care Match",
+            routePath: `${basePath}/assessments`,
           };
         }
         if (lower.includes("shift") || lower.includes("scheduling")) {
@@ -463,6 +535,7 @@ export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideS
               "Verify Care Specialty Gate (General, Dementia/Memory, Bedbound/Palliative) matches caregiver rank.",
             ],
             badgeLabel: `View ${idx + 1}`,
+            routePath: `${basePath}/scheduling`,
           };
         }
         if (lower.includes("caregiver") || lower.includes("rank")) {
@@ -475,18 +548,20 @@ export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideS
               "Monitor compliance strikes and refer Tier 3/4 promotion candidates to RN/Super Admin.",
             ],
             badgeLabel: `View ${idx + 1}`,
+            routePath: `${basePath}/staff`,
           };
         }
-        if (lower.includes("client") || lower.includes("plan") || lower.includes("assessment")) {
+        if (lower.includes("client") || lower.includes("plan")) {
           return {
             title: sectionName,
             detail:
-              "Client households, intake assessments, RN Care Readiness status, service tier quotes, and coordinator dispatch drawer.",
+              "Stage 3 active client records: finalized onboarded households, landmarks, care plans, and Day-7 rotation schedules.",
             actionSteps: [
-              "Confirm RN Care Readiness is signed off before activating field dispatch.",
-              "Verify landmark directions and Day-7 rotation notes in the dispatch drawer.",
+              "Confirm client passed Stage 1 Intake and Stage 2 Care Assessment before scheduling shifts.",
+              "Verify landmark directions and Day-7 rotation notes in the client record.",
             ],
-            badgeLabel: `View ${idx + 1}`,
+            badgeLabel: "Stage 3: Active",
+            routePath: `${basePath}/clients`,
           };
         }
         if (lower.includes("proof") || lower.includes("log") || lower.includes("wellness")) {
@@ -499,6 +574,7 @@ export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideS
               "Escalate any abnormal vital thresholds or missing logs to RN Admin immediately.",
             ],
             badgeLabel: `View ${idx + 1}`,
+            routePath: `${basePath}/care-log`,
           };
         }
         if (lower.includes("alert") || lower.includes("escalation") || lower.includes("emergency")) {
@@ -511,6 +587,7 @@ export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideS
               `Route clinical emergencies and shift-lock force-release requests to ${escList}.`,
             ],
             badgeLabel: `View ${idx + 1}`,
+            routePath: `${basePath}/security`,
           };
         }
         return {
@@ -522,6 +599,7 @@ export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideS
             `Share concise daily coverage and exception summary with ${escList}.`,
           ],
           badgeLabel: `View ${idx + 1}`,
+          routePath: `${basePath}/finances`,
         };
       }),
     },
@@ -593,7 +671,7 @@ export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideS
             "Prevent under-trained staff from entering high-acuity, dementia, or bedbound homes.",
           actionSteps: [
             "Direct Action: Respect the dashboard lock; filter roster strictly to HCA II+, SCA I+, or SCA II as required by tier/specialty.",
-            "Escalate: If zero eligible staff exist in your hub, escalate to State Operations / Super Admin for cross-branch temporary dispatch—never override rank.",
+            "Escalate: If zero eligible staff exist in your hub, escalate to State Operations / Super Admin for cross-branch temporary dispatch. Never override rank.",
           ],
           badgeLabel: "Rank Gate",
         },
@@ -644,7 +722,8 @@ export function buildParameterizedRoleGuide(config: RoleGuideConfig): RoleGuideS
             "Complete every verification item before taking command of live branch operations.",
           actionSteps: [
             "Confirm understanding of VACS non-medical boundaries and 12-hour AM/PM WAT shift windows.",
-            "Demonstrate filtering caregivers by rank (PCA, HCA I/II, SCA I/II) and care specialty in Scheduling & Assessments.",
+            "Distinguish Stage 1 (Applicant & Enrollment Intake) from Stage 2 (Client Care Assessments) and Stage 3 (Active Clients).",
+            "Demonstrate filtering caregivers by rank (PCA, HCA I/II, SCA I/II) and care specialty in Scheduling & Client Care Assessments.",
             "Locate unresolved Emergency Notifications, Proof & Wellness Logs, and Super Admin Unlock Request controls.",
             "Pass the Coordinator Operations Competency Exam at 85% or higher.",
           ],

@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Award,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Lock,
   RotateCcw,
   ShieldAlert,
   Sparkles,
@@ -34,11 +36,19 @@ interface AdaptiveAssessmentTabProps {
     missedIds: string[],
     modeLabel: string
   ) => void;
+  examSettings?: {
+    examOpen: boolean;
+    durationMinutes: number;
+    windowNote: string;
+  };
+  canBypassExamGate?: boolean;
 }
 
 export default function AdaptiveAssessmentTab({
   progress,
   onExamCompleted,
+  examSettings,
+  canBypassExamGate = false,
 }: AdaptiveAssessmentTabProps) {
   const [mode, setMode] = useState<ExamMode>("ALL_40");
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -47,6 +57,10 @@ export default function AdaptiveAssessmentTab({
   const [coachingMap, setCoachingMap] = useState<Record<string, string>>({});
   const [coachingLoadingId, setCoachingLoadingId] = useState<string | null>(null);
   const [coachingError, setCoachingError] = useState<string | null>(null);
+  const totalExamSeconds = Math.max(5, Number(examSettings?.durationMinutes || 30)) * 60;
+  const [secondsLeft, setSecondsLeft] = useState<number>(totalExamSeconds);
+  const mainExamOpen = examSettings ? examSettings.examOpen || canBypassExamGate : true;
+  const isTimedMainExam = mode === "ALL_40";
 
   const missedSet = useMemo(
     () => new Set(progress.missedQuestionIds || []),
@@ -65,12 +79,17 @@ export default function AdaptiveAssessmentTab({
   const currentQuestion = activeQuestions[currentIndex] || null;
   const answeredCount = activeQuestions.filter((q) => Boolean(selectedAnswers[q.id])).length;
 
+  useEffect(() => {
+    setSecondsLeft(totalExamSeconds);
+  }, [totalExamSeconds, mode]);
+
   const handleChangeMode = (nextMode: ExamMode) => {
     setMode(nextMode);
     setCurrentIndex(0);
     setSelectedAnswers({});
     setFinished(false);
     setCoachingError(null);
+    setSecondsLeft(totalExamSeconds);
   };
 
   const handleChooseOption = (qId: string, optionKey: "A" | "B" | "C" | "D") => {
@@ -78,7 +97,7 @@ export default function AdaptiveAssessmentTab({
     setSelectedAnswers((prev) => ({ ...prev, [qId]: optionKey }));
   };
 
-  const handleFinishRun = () => {
+  const handleFinishRun = useCallback(() => {
     if (activeQuestions.length === 0) return;
     const passedIds: string[] = [];
     const missedIds: string[] = [];
@@ -94,7 +113,19 @@ export default function AdaptiveAssessmentTab({
     const scorePct = Math.round((passedIds.length / activeQuestions.length) * 100);
     setFinished(true);
     onExamCompleted(scorePct, passedIds, missedIds, mode);
-  };
+  }, [activeQuestions, mode, onExamCompleted, selectedAnswers]);
+
+  useEffect(() => {
+    if (!isTimedMainExam || !mainExamOpen || finished || activeQuestions.length === 0) return;
+    if (secondsLeft <= 0) {
+      handleFinishRun();
+      return;
+    }
+    const id = setInterval(() => {
+      setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isTimedMainExam, mainExamOpen, finished, activeQuestions.length, secondsLeft, handleFinishRun]);
 
   const handleFetchCoaching = async (q: QuizQuestion) => {
     setCoachingLoadingId(q.id);
@@ -127,15 +158,15 @@ export default function AdaptiveAssessmentTab({
   };
 
   const modeTabs: { id: ExamMode; label: string }[] = [
-    { id: "ALL_40", label: "Full 40-Q Certification Exam (>= 85%)" },
-    { id: "RED_FLAGS", label: "Red-Flag Scenarios (15)" },
-    { id: "VITALS", label: "Vitals (10)" },
-    { id: "INFECTION_CONTROL", label: "Infection Control (8)" },
-    { id: "ESCALATION", label: "Escalation (12)" },
-    { id: "ETHICS_DIGNITY", label: "Ethics & Dignity (10)" },
+    { id: "ALL_40", label: "Main 40-Question Exam (85% to Pass)" },
+    { id: "RED_FLAGS", label: "Practice: Urgent Signs (15)" },
+    { id: "VITALS", label: "Practice: Health Checks (10)" },
+    { id: "INFECTION_CONTROL", label: "Practice: Clean Care (8)" },
+    { id: "ESCALATION", label: "Practice: Calling for Help (12)" },
+    { id: "ETHICS_DIGNITY", label: "Practice: Kindness & Rules (10)" },
     {
       id: "REMEDIATION",
-      label: `Adaptive Remediation (${(progress.missedQuestionIds || []).length})`,
+      label: `Review Missed (${(progress.missedQuestionIds || []).length})`,
     },
   ];
 
@@ -156,13 +187,32 @@ export default function AdaptiveAssessmentTab({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
-              Adaptive Clinical Safety &amp; Vital Signs Assessment Engine
+              Study Practice &amp; Timed Main Exam
             </p>
             <h3 className="text-lg sm:text-xl font-bold text-[#263044]">
-              40-Question Certification Exam &amp; Adaptive Remediation
+              40-Question Exam &amp; Study Practice
             </h3>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {isTimedMainExam && !finished && (
+              <div
+                className={cn(
+                  "px-3.5 py-2 rounded-xl border text-xs font-mono font-bold tabular-nums flex items-center gap-1.5",
+                  !mainExamOpen
+                    ? "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]"
+                    : secondsLeft <= 120
+                      ? "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+                      : "bg-[#EEF6F6] border-[#A3C7CF] text-[#212E61]"
+                )}
+              >
+                <Clock size={14} />
+                {!mainExamOpen
+                  ? "Main Exam Closed"
+                  : `Timer: ${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(
+                      secondsLeft % 60
+                    ).padStart(2, "0")}`}
+              </div>
+            )}
             <div className="px-3.5 py-2 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-bold text-[#212E61] tabular-nums">
               Best Score: {progress.bestExamScore}% (Pass: 85%)
             </div>
@@ -188,12 +238,23 @@ export default function AdaptiveAssessmentTab({
         </div>
       </div>
 
-      {activeQuestions.length === 0 ? (
+      {isTimedMainExam && !mainExamOpen ? (
+        <div className="bg-white border border-[#FDE68A] rounded-2xl p-8 text-center space-y-3">
+          <Lock size={34} className="text-[#92400E] mx-auto" />
+          <h4 className="text-lg font-bold text-[#212E61]">
+            Main Exam Is Closed for Study Prep
+          </h4>
+          <p className="text-sm text-[#667085] max-w-lg mx-auto">
+            {examSettings?.windowNote ||
+              "Use the Practice buttons above to study first. Your supervisor will open the timed Main Exam when everyone is ready."}
+          </p>
+        </div>
+      ) : activeQuestions.length === 0 ? (
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-10 text-center space-y-3">
           <CheckCircle2 size={36} className="text-emerald-600 mx-auto" />
-          <h4 className="text-lg font-bold text-[#263044]">No Missed Questions to Remediate</h4>
+          <h4 className="text-lg font-bold text-[#263044]">No Missed Questions to Review</h4>
           <p className="text-sm text-[#667085] max-w-md mx-auto">
-            You do not have any missed items queued for remediation. Take the Full 40-Question Certification Exam or practice Red-Flag Scenarios above.
+            You do not have any missed items to review right now. Pick a study topic above or take the Main 40-Question Exam when it is open.
           </p>
         </div>
       ) : finished ? (

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   BRANCH_OPTIONS,
   CanonicalShiftType,
@@ -21,6 +22,7 @@ import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import {
   AlertTriangle,
+  ArrowRight,
   Building2,
   Calendar,
   CheckCircle2,
@@ -341,6 +343,17 @@ export default function ClientAssessmentsQueue({
       ? "Check daily care needs, Personal Nurse and Preferred Hospital details, and sign off Care Readiness."
       : `Review ${branchId.toUpperCase()} Hub requests, check landmarks, and assign a caregiver for the shift.`;
 
+  const portalBasePath =
+    roleMode === "SUPERADMIN"
+      ? "/admin/superadmin"
+      : roleMode === "RN"
+      ? "/admin/rm"
+      : "/admin/coordinator";
+  const intakeRoutePath =
+    roleMode === "COORDINATOR"
+      ? "/admin/coordinator/applicants"
+      : `${portalBasePath}/enrollments`;
+
   return (
     <section className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-5 shadow-sm font-sans">
       {/* Header + Live Pending Counter */}
@@ -352,7 +365,7 @@ export default function ClientAssessmentsQueue({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-lg sm:text-xl font-bold text-[#212E61] tracking-tight">
-                Client Assessments &amp; Enrollments
+                Client Care Assessments
               </h3>
               <span className="px-2.5 py-0.5 rounded-md bg-[#F7F0E4] text-[#86602B] border border-[#CEA663]/50 text-xs font-bold tabular-nums">
                 {counts.pendingReview} Pending Review
@@ -377,6 +390,58 @@ export default function ClientAssessmentsQueue({
             className="w-full h-11 pl-9 pr-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs sm:text-sm font-medium text-[#263044] focus:border-[#212E61] outline-none"
           />
         </div>
+      </div>
+
+      {/* 3-Stage Intake to Active Care Sequence */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+        <Link
+          to={intakeRoutePath}
+          className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors block"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+            Stage 1 · Intake Triage
+          </p>
+          <p className="text-xs font-bold text-[#212E61] mt-0.5">
+            Applicant &amp; Enrollment Intake
+          </p>
+          <p className="text-[11px] text-[#667085] mt-0.5">
+            Initial screening for incoming client requests and Careers staff applications.
+          </p>
+        </Link>
+        <div className="p-3 rounded-xl bg-[#212E61] text-white border border-[#212E61]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#CEA663]">
+            Stage 2 (Current View)
+          </p>
+          <p className="text-xs font-bold mt-0.5">Client Care Assessments</p>
+          <p className="text-[11px] text-white/80 mt-0.5">
+            Evaluate care needs, non-medical scope boundaries, service tier fit, and shift schedule.
+          </p>
+        </div>
+        {roleMode !== "RN" ? (
+          <Link
+            to={`${portalBasePath}/clients`}
+            className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors block"
+          >
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#065F46] flex items-center justify-between gap-1">
+              <span>Stage 3 · Final Onboarding</span>
+              <ArrowRight size={12} />
+            </p>
+            <p className="text-xs font-bold text-[#212E61] mt-0.5">Active Clients &amp; Dispatch</p>
+            <p className="text-[11px] text-[#667085] mt-0.5">
+              Onboarded client records ready for rank-eligible caregiver scheduling.
+            </p>
+          </Link>
+        ) : (
+          <div className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#065F46]">
+              Stage 3 · Final Onboarding
+            </p>
+            <p className="text-xs font-bold text-[#212E61] mt-0.5">Active Clients &amp; Dispatch</p>
+            <p className="text-[11px] text-[#667085] mt-0.5">
+              Finalized after RN Care Readiness and Super Admin activation.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Filter Tabs (Default: PENDING_REVIEW) */}

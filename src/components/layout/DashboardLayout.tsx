@@ -9,6 +9,7 @@ import {
   X,
   Info,
   Menu,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Search,
@@ -56,19 +57,31 @@ export default function DashboardLayout({
   const [notifications, setNotifications] = useState<any[]>([]);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isQuickFindOpen, setIsQuickFindOpen] = useState(false);
   const [headerQuery, setHeaderQuery] = useState("");
-  const [searchFocused, setSearchFocused] = useState(false);
-  const searchRef = useRef<HTMLDivElement | null>(null);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const quickFindInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-        setSearchFocused(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsQuickFindOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setIsQuickFindOpen(false);
       }
     };
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (isQuickFindOpen) {
+      setTimeout(() => quickFindInputRef.current?.focus(), 20);
+    } else {
+      setHeaderQuery("");
+    }
+  }, [isQuickFindOpen]);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid || user?.uid;
@@ -157,20 +170,26 @@ export default function DashboardLayout({
 
   const searchResults = useMemo(() => {
     const q = headerQuery.trim().toLowerCase();
-    if (!q) return [];
-    const navMatches = (menuItems || [])
+    const allNav = (menuItems || []).map((m: any) => ({
+      id: `nav-${m.path}`,
+      label: m.label,
+      meta: m.section || "Main Menu",
+      path: m.path,
+      keywords: String(m.keywords || "").toLowerCase(),
+    }));
+
+    if (!q) {
+      return allNav;
+    }
+
+    const navMatches = allNav
       .filter(
         (m: any) =>
           String(m.label || "").toLowerCase().includes(q) ||
-          String(m.section || "").toLowerCase().includes(q)
+          String(m.meta || "").toLowerCase().includes(q) ||
+          m.keywords.includes(q)
       )
-      .slice(0, 5)
-      .map((m: any) => ({
-        id: `nav-${m.path}`,
-        label: m.label,
-        meta: m.section || "Workspace Section",
-        path: m.path,
-      }));
+      .slice(0, 8);
 
     const enrollmentMatches = isStaffOps
       ? clientEnrollments
@@ -183,14 +202,42 @@ export default function DashboardLayout({
           .slice(0, 4)
           .map((e) => ({
             id: `enroll-${e.id}`,
-            label: e.clientName || "Client Assessment",
+            label: e.clientName || "Client Care Assessment",
             meta: `${e.serviceTierLabel || e.serviceTier} · ${e.status}`,
             path: assessmentTargetRoute,
           }))
       : [];
 
-    return [...navMatches, ...enrollmentMatches].slice(0, 7);
+    return [...navMatches, ...enrollmentMatches].slice(0, 10);
   }, [headerQuery, menuItems, clientEnrollments, isStaffOps, assessmentTargetRoute]);
+
+  const activeSectionName = useMemo(() => {
+    const stripQuery = (url: string) => url.split("?")[0];
+    const active = (menuItems || []).find((item: any) => {
+      if (location.pathname === stripQuery(item.path)) return true;
+      if (
+        Array.isArray(item.matchPaths) &&
+        item.matchPaths.some((p: string) => location.pathname === stripQuery(p))
+      ) {
+        return true;
+      }
+      if (
+        Array.isArray(item.subItems) &&
+        item.subItems.some((sub: any) => location.pathname === stripQuery(sub.matchPath || sub.path))
+      ) {
+        return true;
+      }
+      return false;
+    });
+    return active?.section || "";
+  }, [menuItems, location.pathname]);
+
+  const toggleSection = (sectionName: string) => {
+    setCollapsedSections((prev) => ({
+      ...prev,
+      [sectionName]: !prev[sectionName],
+    }));
+  };
 
   if (!displayUser) return null;
 
@@ -301,66 +348,81 @@ export default function DashboardLayout({
                 ? item.badgeCount
                 : 0;
 
+            const sectionKey = String(item.section || "");
+            const isSectionCollapsed =
+              Boolean(sectionKey) &&
+              sectionKey !== activeSectionName &&
+              Boolean(collapsedSections[sectionKey]);
+
             return (
               <div key={item.path} className="space-y-1">
                 {showSectionHeader && (
-                  <div
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(sectionKey)}
                     className={cn(
-                      "pt-4 pb-1 px-3 text-[11px] font-bold uppercase tracking-wider text-[#A3C7CF]/80",
-                      isSidebarExpanded ? "block md:hidden lg:block" : "hidden"
+                      "w-full pt-4 pb-1 px-3 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#A3C7CF]/85 hover:text-white transition-colors cursor-pointer",
+                      isSidebarExpanded ? "flex md:hidden lg:flex" : "hidden"
                     )}
                   >
-                    {item.section}
-                  </div>
+                    <span>{item.section}</span>
+                    {isSectionCollapsed ? (
+                      <ChevronRight size={13} className="shrink-0 opacity-75" />
+                    ) : (
+                      <ChevronDown size={13} className="shrink-0 opacity-75" />
+                    )}
+                  </button>
                 )}
                 {showSectionHeader && !isSidebarExpanded && (
                   <div className="my-2 border-t border-white/10" />
                 )}
 
-                <Link
-                  to={item.path}
-                  onClick={() => setIsMobileSidebarOpen(false)}
-                  title={item.label}
-                  className={cn(
-                    "relative flex items-center justify-between gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-sm font-medium transition-colors",
-                    isSidebarExpanded
-                      ? "md:justify-center lg:justify-between"
-                      : "md:justify-center",
-                    isExactActive || isActiveCollapsed
-                      ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
-                      : isChildActive
-                      ? "bg-white/15 text-white font-semibold"
-                      : "text-[#E6EAF0]/90 hover:text-white hover:bg-white/10"
-                  )}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <item.icon size={18} className="shrink-0" />
-                    <span
-                      className={cn(
-                        "truncate",
-                        isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
-                      )}
-                    >
-                      {item.label}
+                {(!isSectionCollapsed || !isSidebarExpanded) && (
+                  <Link
+                    to={item.path}
+                    onClick={() => setIsMobileSidebarOpen(false)}
+                    title={item.label}
+                    className={cn(
+                      "relative flex items-center justify-between gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-sm font-medium transition-colors",
+                      isSidebarExpanded
+                        ? "md:justify-center lg:justify-between"
+                        : "md:justify-center",
+                      isExactActive || isActiveCollapsed
+                        ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
+                        : isChildActive
+                        ? "bg-white/15 text-white font-semibold"
+                        : "text-[#E6EAF0]/90 hover:text-white hover:bg-white/10"
+                    )}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <item.icon size={18} className="shrink-0" />
+                      <span
+                        className={cn(
+                          "truncate",
+                          isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
+                        )}
+                      >
+                        {item.label}
+                      </span>
                     </span>
-                  </span>
 
-                  {badgeCount > 0 && (
-                    <span
-                      className={cn(
-                        "shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center tabular-nums",
-                        isExactActive || isActiveCollapsed
-                          ? "bg-[#212E61] text-[#CEA663]"
-                          : "bg-[#CEA663] text-[#212E61]",
-                        isSidebarExpanded ? "inline-flex md:hidden lg:inline-flex" : "hidden"
-                      )}
-                    >
-                      {badgeCount}
-                    </span>
-                  )}
-                </Link>
+                    {badgeCount > 0 && (
+                      <span
+                        className={cn(
+                          "shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center tabular-nums",
+                          isExactActive || isActiveCollapsed
+                            ? "bg-[#212E61] text-[#CEA663]"
+                            : "bg-[#CEA663] text-[#212E61]",
+                          isSidebarExpanded ? "inline-flex md:hidden lg:inline-flex" : "hidden"
+                        )}
+                      >
+                        {badgeCount}
+                      </span>
+                    )}
+                  </Link>
+                )}
 
-                {hasSubItems && (
+                {hasSubItems && !isSectionCollapsed && (
                   <div
                     className={cn(
                       "space-y-1 pl-4 ml-4 border-l border-white/15",
@@ -460,56 +522,32 @@ export default function DashboardLayout({
               Welcome back, {greetingSubject}!
             </h1>
 
-            {/* Quick Search Bar (Desktop) */}
-            <div ref={searchRef} className="relative hidden lg:block max-w-xs w-full ml-3">
-              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667085] pointer-events-none" />
-              <input
-                type="text"
-                value={headerQuery}
-                onFocus={() => setSearchFocused(true)}
-                onChange={(e) => {
-                  setHeaderQuery(e.target.value);
-                  setSearchFocused(true);
-                }}
-                placeholder="Search modules, clients, or assessments..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs sm:text-sm text-[#263044] placeholder:text-[#667085] focus:outline-none focus:border-[#212E61] focus:bg-white transition-colors"
-              />
-              {searchFocused && headerQuery.trim().length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#E6EAF0] rounded-xl shadow-lg py-1.5 z-50">
-                  {searchResults.length > 0 ? (
-                    searchResults.map((res) => (
-                      <button
-                        key={res.id}
-                        type="button"
-                        onClick={() => {
-                          navigate(res.path);
-                          setHeaderQuery("");
-                          setSearchFocused(false);
-                        }}
-                        className="w-full px-3.5 py-2 text-left hover:bg-[#EEF6F6] flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#212E61] truncate">
-                            {res.label}
-                          </p>
-                          <p className="text-[11px] text-[#667085] truncate">
-                            {res.meta}
-                          </p>
-                        </div>
-                        <ArrowRight size={13} className="text-[#667085] shrink-0" />
-                      </button>
-                    ))
-                  ) : (
-                    <div className="px-3.5 py-3 text-xs text-[#667085]">
-                      No matching workspace routes or records.
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            {/* Quick Find Trigger (Works on All Screens) */}
+            <button
+              type="button"
+              onClick={() => setIsQuickFindOpen(true)}
+              className="hidden sm:inline-flex items-center justify-between gap-3 h-10 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] text-xs text-[#667085] transition-colors cursor-pointer min-w-[200px] lg:min-w-[250px] ml-2"
+            >
+              <span className="inline-flex items-center gap-2 truncate">
+                <Search size={14} className="text-[#212E61] shrink-0" />
+                <span>Jump to any page or task...</span>
+              </span>
+              <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-bold text-[#212E61] bg-white border border-[#E6EAF0] rounded">
+                Ctrl+K
+              </kbd>
+            </button>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsQuickFindOpen(true)}
+              aria-label="Quick find page"
+              className="sm:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-[#212E61] bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl hover:bg-[#EEF6F6] transition-colors cursor-pointer"
+            >
+              <Search size={18} />
+            </button>
+
             <div className="hidden md:block">
               <WatLiveClockBadge compact />
             </div>
@@ -517,9 +555,9 @@ export default function DashboardLayout({
             {isStaffOps && (
               <Link
                 to={assessmentTargetRoute}
-                title="Pending Client Assessments & Enrollments"
+                title="Pending Client Care Assessments"
                 className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-[#212E61] bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl hover:bg-[#EEF6F6] transition-colors"
-                aria-label="Open Client Assessments Queue"
+                aria-label="Open Client Care Assessments Queue"
               >
                 <Inbox size={18} />
                 {pendingAssessments.length > 0 && (
@@ -651,7 +689,7 @@ export default function DashboardLayout({
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#86602B]">
                           <ClipboardList size={15} />
-                          Pending Client Assessments
+                          Pending Client Care Assessments
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-xs font-bold tabular-nums">
                           {pendingAssessments.length}
@@ -730,6 +768,109 @@ export default function DashboardLayout({
                   >
                     Mark All Read
                   </Button>
+                </div>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+
+        {/* Quick Find Navigation Modal (Ctrl+K) */}
+        <AnimatePresence>
+          {isQuickFindOpen && (
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsQuickFindOpen(false)}
+                className="fixed inset-0 bg-[#212E61]/45 backdrop-blur-xs z-[110]"
+              />
+              <motion.div
+                initial={{ opacity: 0, y: -12, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 0.98 }}
+                transition={{ duration: 0.16 }}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Jump to any page or task"
+                className="fixed inset-x-4 top-16 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-lg bg-white rounded-2xl border border-[#E6EAF0] shadow-2xl z-[111] overflow-hidden"
+              >
+                <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#E6EAF0] bg-[#F7F8FA]">
+                  <Search size={18} className="text-[#212E61] shrink-0" />
+                  <input
+                    ref={quickFindInputRef}
+                    type="text"
+                    value={headerQuery}
+                    onChange={(e) => setHeaderQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && searchResults.length > 0) {
+                        e.preventDefault();
+                        navigate(searchResults[0].path);
+                        setIsQuickFindOpen(false);
+                      }
+                    }}
+                    placeholder="Type a page or task (e.g. assessments, payroll, shifts)..."
+                    className="flex-1 min-w-0 bg-transparent text-sm text-[#263044] placeholder:text-[#667085] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setIsQuickFindOpen(false)}
+                    aria-label="Close quick find"
+                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#667085] hover:bg-[#E6EAF0]/60 hover:text-[#212E61] cursor-pointer shrink-0"
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+
+                <div className="max-h-[60vh] overflow-y-auto p-2.5 space-y-1">
+                  <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+                    <span>
+                      {headerQuery.trim()
+                        ? `Matching Pages & Records (${searchResults.length})`
+                        : "Quick Jump to Any Section"}
+                    </span>
+                    <span className="font-semibold normal-case text-[#667085]">
+                      Press Enter to open top match
+                    </span>
+                  </div>
+
+                  {searchResults.length > 0 ? (
+                    searchResults.map((res: any, idx: number) => (
+                      <button
+                        key={res.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(res.path);
+                          setIsQuickFindOpen(false);
+                        }}
+                        className={cn(
+                          "w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors cursor-pointer",
+                          idx === 0 && headerQuery.trim()
+                            ? "bg-[#EEF6F6] border border-[#A3C7CF] text-[#212E61]"
+                            : "hover:bg-[#F7F8FA] text-[#263044]"
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#212E61] truncate">
+                            {res.label}
+                          </p>
+                          <p className="text-xs text-[#667085] truncate">
+                            {res.meta}
+                          </p>
+                        </div>
+                        <ArrowRight size={15} className="text-[#667085] shrink-0" />
+                      </button>
+                    ))
+                  ) : (
+                    <div className="py-10 px-4 text-center">
+                      <p className="text-sm font-semibold text-[#263044]">
+                        No matching page or assessment found
+                      </p>
+                      <p className="text-xs text-[#667085] mt-1">
+                        Try searching for intake, assessments, clients, scheduling, care log, or payroll.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </motion.div>
             </>

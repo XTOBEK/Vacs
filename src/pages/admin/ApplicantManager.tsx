@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { Link } from "react-router-dom";
 import {
   collection,
   onSnapshot,
@@ -12,6 +13,7 @@ import {
 import { db } from "../../lib/firebase";
 import { Button } from "../../components/ui/Button";
 import {
+  ArrowRight,
   Trash2,
   UserCheck,
   UserX,
@@ -124,6 +126,12 @@ export const ApplicantManager = ({
   const isSuperReviewer = effectiveRole === "SUPERADMIN";
   const isRnReviewer = effectiveRole === "RN";
   const isCoordinatorReviewer = effectiveRole === "COORDINATOR";
+  const portalBasePath =
+    effectiveRole === "SUPERADMIN"
+      ? "/admin/superadmin"
+      : effectiveRole === "RN"
+      ? "/admin/rm"
+      : "/admin/coordinator";
 
   const { clientEnrollments: sharedEnrollments } = useVacsData();
   const [activeQueue, setActiveQueue] = useState<"CLIENTS" | "CAREERS">("CLIENTS");
@@ -1035,14 +1043,56 @@ export const ApplicantManager = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
-              Client Enrollments &amp; Careers Review
+              Applicant &amp; Enrollment Intake
             </h2>
             <p className="text-sm font-medium text-[#667085] mt-1">
               {isSuperReviewer
-                ? "Review family home care requests (Enroll) separately from caregiver & staff job applications (Careers)."
+                ? "Screen incoming client enrollment requests separately from caregiver and staff job applications so hiring and care onboarding stay clear."
                 : isRnReviewer
-                ? `Review Client care needs and Caregiver (SCA/HCA) qualifications for ${branchId.toUpperCase()} Hub. Super Admin handles final approval.`
-                : `Read-only queue view for ${branchId.toUpperCase()} Hub. Super Admin handles approvals.`}
+                ? `Vet incoming client requests and caregiver (SCA/HCA) job applications for ${branchId.toUpperCase()} Hub before care evaluation or Super Admin sign-off.`
+                : `Intake screening queue for ${branchId.toUpperCase()} Hub. Check submission completeness before Client Care Assessment and Super Admin sign-off.`}
+            </p>
+          </div>
+
+          <Link
+            to={`${portalBasePath}/assessments`}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-xs font-bold text-[#212E61] hover:bg-[#E1F0F0] transition-colors shrink-0"
+          >
+            <span>Next Stage: Client Care Assessments</span>
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        {/* 3-Stage Onboarding Sequence Banner */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          <div className="p-3 rounded-xl bg-[#212E61] text-white border border-[#212E61]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#CEA663]">
+              Stage 1 (Current View)
+            </p>
+            <p className="text-xs font-bold mt-0.5">Applicant &amp; Enrollment Intake</p>
+            <p className="text-[11px] text-white/80 mt-0.5">
+              Intake screening: separate client requests from Careers staff applications and check completeness.
+            </p>
+          </div>
+          <Link
+            to={`${portalBasePath}/assessments`}
+            className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors block"
+          >
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#86602B]">
+              Stage 2 · Care Matching
+            </p>
+            <p className="text-xs font-bold text-[#212E61] mt-0.5">Client Care Assessments</p>
+            <p className="text-[11px] text-[#667085] mt-0.5">
+              Evaluate client care needs, non-medical scope, service tier, and 12-hour shift readiness.
+            </p>
+          </Link>
+          <div className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#065F46]">
+              Stage 3 · Ready for Care
+            </p>
+            <p className="text-xs font-bold text-[#212E61] mt-0.5">Active Clients &amp; Dispatch</p>
+            <p className="text-[11px] text-[#667085] mt-0.5">
+              Finalized client record cleared for rank-eligible caregiver assignment and scheduling.
             </p>
           </div>
         </div>
@@ -1065,7 +1115,7 @@ export const ApplicantManager = ({
               )}
             >
               <HeartHandshake size={16} />
-              <span>Client Care Requests</span>
+              <span>Incoming Client Enrollments</span>
               <span
                 className={cn(
                   "px-2 py-0.5 rounded-md text-xs font-bold tabular-nums",

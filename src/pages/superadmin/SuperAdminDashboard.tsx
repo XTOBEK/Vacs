@@ -44,14 +44,17 @@ import {
   ArrowRight,
   Award,
   ClipboardList,
+  Users,
 } from "lucide-react";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
 import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
+import CeoTodoList from "../../components/admin/CeoTodoList";
 import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
 import { ApplicantManager } from "../admin/ApplicantManager";
+import { ClientManager } from "../admin/AdminDashboard";
 import FinancialManager from "../admin/FinancialManager";
 import SchedulingManager from "../admin/SchedulingManager";
 import { logAudit } from "../../lib/audit";
@@ -103,26 +106,36 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
   }, [user]);
 
   const menuItems = [
-    { path: "/admin/superadmin", label: "Overview", icon: LayoutDashboard },
+    { path: "/admin/superadmin", label: "Home", mobileLabel: "Home", icon: LayoutDashboard, keywords: "home overview dashboard summary metrics" },
+    {
+      path: "/admin/superadmin/enrollments",
+      label: "New Requests & Jobs",
+      mobileLabel: "Requests",
+      icon: UserPlus,
+      section: "Daily Care",
+      keywords: "intake careers job applications new client enrollments requests onboarding",
+    },
     {
       path: "/admin/superadmin/assessments",
-      label: "Client Assessments",
+      label: "Care Checklists",
+      mobileLabel: "Checklists",
       icon: ClipboardList,
-      section: "Care Operations",
+      section: "Daily Care",
       badgeCount: pendingAssessmentsCount,
+      keywords: "assessments checklists care tier home evaluation matching",
     },
-    { path: "/admin/superadmin/enrollments", label: "Clients & Careers Review", icon: UserPlus, section: "Care Operations" },
-    { path: "/admin/superadmin/scheduling", label: "Scheduling", icon: Calendar, section: "Care Operations" },
-    { path: "/admin/superadmin/care-log", label: "Care Log", icon: Activity, section: "Care Operations" },
-    { path: "/admin/superadmin/security", label: "Security Desk", icon: ShieldCheck, section: "Care Operations" },
-    { path: "/admin/superadmin/staff", label: "Profile & Credentials", icon: UserCheck, section: "Staff & Training" },
-    { path: "/admin/superadmin/academy", label: "Academy", icon: GraduationCap, section: "Staff & Training" },
-    { path: "/admin/superadmin/certificates", label: "Staff Certificates", icon: Award, section: "Staff & Training" },
-    { path: "/admin/superadmin/finances", label: "Finance & Invoicing", icon: CreditCard, section: "Finance & Billing" },
-    { path: "/admin/superadmin/calculator", label: "Bill Calculator", icon: Calculator, section: "Finance & Billing" },
-    { path: "/admin/superadmin/cms", label: "VACS CMS", icon: BookOpen, section: "System Settings" },
-    { path: "/admin/superadmin/access", label: "Access Control", icon: Lock, section: "System Settings" },
-    { path: "/admin/superadmin/audit", label: "Audit Logs", icon: FileText, section: "System Settings" },
+    { path: "/admin/superadmin/clients", label: "Clients", icon: Users, section: "Daily Care", keywords: "clients active households families" },
+    { path: "/admin/superadmin/scheduling", label: "Shifts", mobileLabel: "Shifts", icon: Calendar, section: "Daily Care", keywords: "shifts scheduling roster assign calendar" },
+    { path: "/admin/superadmin/care-log", label: "Care Notes", mobileLabel: "Notes", icon: Activity, section: "Daily Care", keywords: "care log notes wellness vitals shift logs" },
+    { path: "/admin/superadmin/security", label: "Safety & Alerts", mobileLabel: "Safety", icon: ShieldCheck, section: "Daily Care", keywords: "alerts emergency security desk safety incidents" },
+    { path: "/admin/superadmin/staff", label: "Staff & ID Checks", mobileLabel: "Staff", icon: UserCheck, section: "Care Team", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
+    { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Care Team", keywords: "certificates id badge awards" },
+    { path: "/admin/superadmin/finances", label: "Payments & Bills", mobileLabel: "Bills", icon: CreditCard, section: "Money & Bills", keywords: "finance billing invoices payments payroll revenue" },
+    { path: "/admin/superadmin/calculator", label: "Price Quote", mobileLabel: "Quote", icon: Calculator, section: "Money & Bills", keywords: "quote estimate bill calculator pricing care plan" },
+    { path: "/admin/superadmin/academy", label: "Training & Exams", mobileLabel: "Training", icon: GraduationCap, section: "System Settings", keywords: "academy training courses lessons exams timer open close certifications" },
+    { path: "/admin/superadmin/cms", label: "Edit Website & Lessons", mobileLabel: "Edit Site", icon: BookOpen, section: "System Settings", keywords: "cms website content courses routines sops rate card edit" },
+    { path: "/admin/superadmin/access", label: "Users & Roles", mobileLabel: "Roles", icon: Lock, section: "System Settings", keywords: "users roles access control permissions accounts" },
+    { path: "/admin/superadmin/audit", label: "Activity History", mobileLabel: "History", icon: FileText, section: "System Settings", keywords: "audit logs history security actions" },
   ];
 
   return (
@@ -144,6 +157,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route index element={<SuperAdminOverview user={user} />} />
         <Route path="assessments" element={<ClientAssessmentsQueue roleMode="SUPERADMIN" user={user} />} />
         <Route path="enrollments" element={<ApplicantManager user={user} isSuper={true} viewerRole="SUPERADMIN" />} />
+        <Route path="clients" element={<ClientManager user={user} isSuper={true} branchId="global" />} />
         <Route path="scheduling" element={<SchedulingManager />} />
         <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
@@ -232,7 +246,7 @@ function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
               : "text-[#667085] hover:text-[#263044]"
           )}
         >
-          Academy Courses, SOPs &amp; Care Routines
+          Lessons, Guides &amp; Daily Routines
         </button>
         <button
           type="button"
@@ -244,7 +258,7 @@ function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
               : "text-[#667085] hover:text-[#263044]"
           )}
         >
-          Public Website &amp; Plans CMS
+          Website Pages &amp; Prices
         </button>
       </div>
 
@@ -327,6 +341,7 @@ function SuperAdminOverview({ user }: { user: any }) {
   const [selectedAuditPersonaId, setSelectedAuditPersonaId] = useState<string>("caregiver_a");
   const [auditSwitchFeedback, setAuditSwitchFeedback] = useState<string | null>(null);
   const [switchingSession, setSwitchingSession] = useState(false);
+  const [overviewTab, setOverviewTab] = useState<"ops" | "intake" | "governance" | "checklist">("ops");
 
   useEffect(() => {
     let fsApps: any[] = [];
@@ -718,9 +733,86 @@ function SuperAdminOverview({ user }: { user: any }) {
         </div>
       )}
 
+      {/* Start Here: 4-Step Common Tasks Strip */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 className="text-sm font-bold text-[#212E61]">
+              Start Here · Quick Daily Steps
+            </h2>
+            <p className="text-xs text-[#667085]">
+              Follow these four steps in order, or press Ctrl+K anytime to jump to any page.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <Link
+            to="/admin/superadmin/enrollments"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">1. New Requests</p>
+              <p className="text-[11px] text-[#667085] truncate">Client care &amp; job forms</p>
+            </div>
+            {(pendingClientEnrollments.length + pendingApplications.length) > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-[11px] font-bold tabular-nums shrink-0">
+                {pendingClientEnrollments.length + pendingApplications.length}
+              </span>
+            )}
+          </Link>
+          <Link
+            to="/admin/superadmin/assessments"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">2. Care Checklists</p>
+              <p className="text-[11px] text-[#667085] truncate">Pick care level before shifts</p>
+            </div>
+            {pendingAssessmentsCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-[11px] font-bold tabular-nums shrink-0">
+                {pendingAssessmentsCount}
+              </span>
+            )}
+          </Link>
+          <Link
+            to="/admin/superadmin/scheduling"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">3. Assign Shifts</p>
+              <p className="text-[11px] text-[#667085] truncate">Pick caregivers &amp; times</p>
+            </div>
+            <ArrowRight size={14} className="text-[#667085] shrink-0" />
+          </Link>
+          <Link
+            to="/admin/superadmin/security"
+            className={cn(
+              "flex items-center justify-between gap-2.5 p-3 rounded-xl border transition-colors",
+              incomingEmergencyList.length > 0
+                ? "bg-[#FEF2F2] border-[#FECACA] hover:border-[#991B1B]"
+                : "bg-[#F7F8FA] border-[#E6EAF0] hover:border-[#212E61]"
+            )}
+          >
+            <div className="min-w-0">
+              <p className={cn("text-xs font-bold", incomingEmergencyList.length > 0 ? "text-[#991B1B]" : "text-[#212E61]")}>
+                4. Safety &amp; Alerts
+              </p>
+              <p className="text-[11px] text-[#667085] truncate">Urgent calls &amp; safety checks</p>
+            </div>
+            {incomingEmergencyList.length > 0 ? (
+              <span className="px-2 py-0.5 rounded-full bg-[#991B1B] text-white text-[11px] font-bold tabular-nums shrink-0">
+                {incomingEmergencyList.length}
+              </span>
+            ) : (
+              <ArrowRight size={14} className="text-[#667085] shrink-0" />
+            )}
+          </Link>
+        </div>
+      </div>
+
       <VacsDashboardOverview
-        title="Dashboard Overview"
-        subtitle="Visiting Angels Caregivers Solutions · Agency-Wide Control"
+        title="Overview"
+        subtitle="Visiting Angels Caregivers Solutions · Main Control"
         clientsCount={totalClientsCount}
         caregiversCount={caregivers.length}
         activeCarePlansCount={carePlanBreakdown.active}
@@ -744,282 +836,325 @@ function SuperAdminOverview({ user }: { user: any }) {
               }))
         }
         paths={{
-          clients: "/admin/superadmin/enrollments",
+          clients: "/admin/superadmin/clients",
           caregivers: "/admin/superadmin/staff",
           plans: "/admin/superadmin/calculator",
           bookings: "/admin/superadmin/scheduling",
           activities: "/admin/superadmin/care-log",
           planDetails: "/admin/superadmin/calculator",
-          addNewClient: "/enroll",
+          addNewClient: "/admin/superadmin/enrollments",
+          addNewClientLabel: "New Requests & Jobs",
           scheduleCare: "/admin/superadmin/scheduling",
+          scheduleCareLabel: "Assign Shifts",
           manageContent: "/admin/superadmin/cms",
-          manageContentLabel: "Manage Content",
+          manageContentLabel: "Edit Website & Lessons",
           assessments: "/admin/superadmin/assessments",
         }}
       />
 
-      {/* Secondary Live Operational Health Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-        <OverviewCard
-          title="Active Visits Now"
-          value={activeVisitsNow}
-          description="Live caregiver visits in progress"
-          iconBg="bg-[#212E61]/10 text-[#212E61]"
-          icon={<Activity size={20} />}
-          onClick={() => navigate("/admin/superadmin/care-log")}
-        />
-        <OverviewCard
-          title="Pending KYC / Guarantors"
-          value={pendingKycCount}
-          description="Caregivers awaiting full clearance"
-          iconBg="bg-[#FEF3C7] text-[#92400E]"
-          icon={<UserCheck size={20} />}
-          onClick={() => navigate("/admin/superadmin/staff")}
-        />
-        <OverviewCard
-          title="Flagged Wellness Readings"
-          value={flaggedWellnessCount}
-          description="Out-of-range checks & alerts"
-          iconBg="bg-[#FEE2E2] text-[#991B1B]"
-          icon={<Heart size={20} />}
-          onClick={() => navigate("/admin/superadmin/care-log")}
-        />
-        <OverviewCard
-          title="Incoming Emergencies"
-          value={incomingEmergencyList.length}
-          description="Client & caregiver escalations"
-          iconBg="bg-[#FEE2E2] text-[#991B1B]"
-          icon={<Siren size={20} />}
-          onClick={() => navigate("/admin/superadmin/security")}
-        />
-      </div>
-
-      {/* Super Admin Governance & Emergency Alert Management (Read/Triage Only, No Broadcast Trigger) */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3.5">
-          <div className="flex flex-wrap items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-[#0F4C5C]/10 border border-[#0F4C5C]/20 flex items-center justify-center text-[#0F4C5C] shrink-0">
-              <ShieldCheck size={20} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-lg font-bold text-[#1E293B]">
-                  Super Admin Governance &amp; Emergency Alert Management
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-md bg-[#EEF6F6] text-[#0F4C5C] border border-[#A3C7CF] text-xs font-semibold">
-                  Super Admin Only
-                </span>
-              </div>
-              <p className="text-xs text-[#475569] font-medium mt-0.5">
-                Rate card &amp; margins control, bill estimates, KYC oversight, and incoming emergency response
-              </p>
-            </div>
-          </div>
-          <span className="px-3 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] tabular-nums">
-            Academy Pass Rate: {academyCompletionRate}%
-          </span>
-        </div>
-        <p className="text-sm text-[#475569] leading-relaxed max-w-3xl">
-          Review incoming emergency notifications sent from Client and Caregiver Security Desks, update Nigeria Tier 1 to 5 rates and margins, audit caregiver clearances, or open the Care Plan Bill Calculator.
-        </p>
-        <div className="flex flex-wrap gap-2.5 pt-1">
-          <Link
-            to="/admin/superadmin/calculator"
-            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550] transition-colors"
-          >
-            <Calculator size={15} />
-            Care Plan Bill Calculator
-          </Link>
-          <Link
-            to="/admin/superadmin/cms?tab=rate_card"
-            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold hover:bg-[#0B3945] transition-colors"
-          >
-            Rate Card &amp; Margin Settings
-          </Link>
-          <Link
-            to="/admin/superadmin/security"
-            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold hover:bg-[#FEE2E2] transition-colors"
-          >
-            <Siren size={14} />
-            Emergency Alert Queue ({incomingEmergencyList.length})
-          </Link>
-          <Link
-            to="/admin/superadmin/staff"
-            className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
-          >
-            Staff KYC Vault
-          </Link>
-          <Link
-            to="/admin/superadmin/cms"
-            className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
-          >
-            VACS CMS Manager
-          </Link>
-          <Link
-            to="/admin/superadmin/scheduling"
-            className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
-          >
-            Shift Scheduling
-          </Link>
-        </div>
-      </div>
-
-      {/* Super Admin Exclusive Multi-Role Audit Switcher */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center shrink-0">
-              <Eye size={19} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base sm:text-lg font-bold text-[#1E293B]">
-                  Multi-Role Audit Switcher
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold">
-                  Super Admin Exclusive
-                </span>
-              </div>
-              <p className="text-xs text-[#475569] mt-0.5">
-                Inspect Caregiver A, Caregiver B, RN Supervisor, Branch Coordinator, and Client views without affecting active shifts.
-              </p>
-            </div>
-          </div>
-          <Link
-            to="/admin/superadmin/access"
-            className="text-xs font-semibold text-[#0F4C5C] hover:underline shrink-0"
-          >
-            Open Full Directory Switcher
-          </Link>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {AUDIT_SWITCHER_PERSONAS.map((persona) => {
-            const active = persona.id === activeAuditPersona.id;
-            return (
-              <button
-                key={persona.id}
-                type="button"
-                onClick={() => {
-                  setSelectedAuditPersonaId(persona.id);
-                  setAuditSwitchFeedback(null);
-                }}
-                className={cn(
-                  "px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer min-h-[40px]",
-                  active
-                    ? "bg-[#212E61] text-white border-[#212E61]"
-                    : "bg-[#F8FAFC] text-[#1E293B] border-[#E2E8F0] hover:border-[#0F4C5C]"
-                )}
-              >
-                {persona.roleLabel}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-bold text-[#1E293B]">
-                {matchedDirectoryUser?.fullName || matchedDirectoryUser?.full_name || activeAuditPersona.name}
-              </p>
-              <span className="px-2 py-0.5 rounded-md bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0F4C5C]">
-                Route: {activeAuditPersona.portalRoute}
-              </span>
-              {matchedDirectoryUser?.email && (
-                <span className="text-xs text-[#475569] truncate">
-                  {matchedDirectoryUser.email}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-[#475569] leading-relaxed">
-              {activeAuditPersona.scopeNote}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
-            <Button
+      {/* Focused 4-Tab Workspace Switcher (Prevents Long Page Scrolling) */}
+      <div className="space-y-4">
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-2 flex flex-wrap gap-1.5">
+          {[
+            { id: "ops", label: "Live Shifts & Care Notes" },
+            {
+              id: "intake",
+              label: `New Requests (${pendingClientEnrollments.length + pendingApplications.length})`,
+            },
+            { id: "governance", label: "Prices & Role Preview" },
+            { id: "checklist", label: "Launch Checklist" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
               type="button"
-              variant="outline"
-              onClick={handleLivePersonaSwitch}
-              disabled={switchingSession}
-              className="h-10 px-4 rounded-xl text-xs font-semibold border-[#FDE68A] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]"
+              onClick={() => setOverviewTab(tab.id as any)}
+              className={cn(
+                "px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer min-h-[42px]",
+                overviewTab === tab.id
+                  ? "bg-[#212E61] text-white"
+                  : "text-[#667085] hover:text-[#212E61] hover:bg-[#F7F8FA]"
+              )}
             >
-              {switchingSession ? "Switching..." : `Switch Session to ${activeAuditPersona.roleLabel}`}
-            </Button>
-          </div>
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        {auditSwitchFeedback && (
-          <div className="p-3 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold">
-            {auditSwitchFeedback}
+        {overviewTab === "ops" && (
+          <div className="space-y-6">
+            {/* Secondary Live Operational Health Bar */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+              <OverviewCard
+                title="Active Visits Now"
+                value={activeVisitsNow}
+                description="Live caregiver visits in progress"
+                iconBg="bg-[#212E61]/10 text-[#212E61]"
+                icon={<Activity size={20} />}
+                onClick={() => navigate("/admin/superadmin/care-log")}
+              />
+              <OverviewCard
+                title="Pending KYC / Guarantors"
+                value={pendingKycCount}
+                description="Caregivers awaiting full clearance"
+                iconBg="bg-[#FEF3C7] text-[#92400E]"
+                icon={<UserCheck size={20} />}
+                onClick={() => navigate("/admin/superadmin/staff")}
+              />
+              <OverviewCard
+                title="Flagged Wellness Readings"
+                value={flaggedWellnessCount}
+                description="Out-of-range checks & alerts"
+                iconBg="bg-[#FEE2E2] text-[#991B1B]"
+                icon={<Heart size={20} />}
+                onClick={() => navigate("/admin/superadmin/care-log")}
+              />
+              <OverviewCard
+                title="Incoming Emergencies"
+                value={incomingEmergencyList.length}
+                description="Client & caregiver escalations"
+                iconBg="bg-[#FEE2E2] text-[#991B1B]"
+                icon={<Siren size={20} />}
+                onClick={() => navigate("/admin/superadmin/security")}
+              />
+            </div>
+
+            {/* Live WAT Shift Timers, Discrepancies & Overtime Oversight */}
+            <ShiftOversightQueue
+              reviewerUser={user}
+              reviewerRole="SUPERADMIN"
+              shifts={shifts}
+            />
+
+            {/* Live Wellness & Shift Logs Oversight Feed */}
+            <CareLogsFeed reviewerUser={user} viewerRole="SUPERADMIN" maxItems={12} />
           </div>
         )}
-      </div>
 
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center shrink-0">
-              <UserPlus size={20} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base sm:text-lg font-bold text-[#263044]">
-                  Client Care Requests &amp; Careers Applicants
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-md bg-[#EEF6F6] text-[#212E61] border border-[#A3C7CF] text-xs font-semibold tabular-nums">
-                  {pendingClientEnrollments.length} Client Requests
-                </span>
-                <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold tabular-nums">
-                  {pendingApplications.length} Careers Applicants
-                </span>
-              </div>
-              <p className="text-xs text-[#667085] mt-0.5">
-                Approve client home care requests, create client profiles, verify KYC/Guarantors, and activate new staff accounts.
-              </p>
-            </div>
-          </div>
-          <Link to="/admin/superadmin/enrollments" className="shrink-0">
-            <Button className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold">
-              Open Enrollment Queue
-            </Button>
-          </Link>
-        </div>
-
-        {pendingApplications.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-            {pendingApplications.slice(0, 4).map((app) => (
-              <div
-                key={app.id}
-                className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3"
-              >
+        {overviewTab === "intake" && (
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center shrink-0">
+                  <UserPlus size={20} />
+                </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#263044] truncate">{app.fullName}</p>
-                  <p className="text-xs text-[#667085] truncate">
-                    {app.rankLabel || app.requestedRank || app.role} · {app.dispatchedBy || app.branchId}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-bold text-[#263044]">
+                      Applicant &amp; Enrollment Intake Queue
+                    </h3>
+                    <span className="px-2.5 py-0.5 rounded-md bg-[#EEF6F6] text-[#212E61] border border-[#A3C7CF] text-xs font-semibold tabular-nums">
+                      {pendingClientEnrollments.length} Incoming Client Enrollments
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold tabular-nums">
+                      {pendingApplications.length} Careers Applicants
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#667085] mt-0.5">
+                    Screen incoming client home care requests separately from caregiver and staff job applications before care assessment.
                   </p>
                 </div>
-                <Link
-                  to="/admin/superadmin/enrollments"
-                  className="px-3 py-1.5 rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:border-[#212E61] shrink-0"
-                >
-                  Review
-                </Link>
               </div>
-            ))}
+              <Link to="/admin/superadmin/enrollments" className="shrink-0">
+                <Button className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold">
+                  Open Intake Queue
+                </Button>
+              </Link>
+            </div>
+
+            {pendingApplications.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                {pendingApplications.slice(0, 4).map((app) => (
+                  <div
+                    key={app.id}
+                    className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#263044] truncate">{app.fullName}</p>
+                      <p className="text-xs text-[#667085] truncate">
+                        {app.rankLabel || app.requestedRank || app.role} · {app.dispatchedBy || app.branchId}
+                      </p>
+                    </div>
+                    <Link
+                      to="/admin/superadmin/enrollments"
+                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:border-[#212E61] shrink-0"
+                    >
+                      Review
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
+
+        {overviewTab === "governance" && (
+          <div className="space-y-6">
+            {/* Super Admin Governance & Emergency Alert Management */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3.5">
+                <div className="flex flex-wrap items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-xl bg-[#0F4C5C]/10 border border-[#0F4C5C]/20 flex items-center justify-center text-[#0F4C5C] shrink-0">
+                    <ShieldCheck size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg font-bold text-[#1E293B]">
+                        Pricing, Margins &amp; Safety Oversight
+                      </h3>
+                      <span className="px-2.5 py-0.5 rounded-md bg-[#EEF6F6] text-[#0F4C5C] border border-[#A3C7CF] text-xs font-semibold">
+                        Super Admin Only
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#475569] font-medium mt-0.5">
+                      Rate card &amp; margins control, bill estimates, staff KYC checks, and incoming emergency response
+                    </p>
+                  </div>
+                </div>
+                <span className="px-3 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] tabular-nums">
+                  Academy Pass Rate: {academyCompletionRate}%
+                </span>
+              </div>
+              <p className="text-sm text-[#475569] leading-relaxed max-w-3xl">
+                Review incoming emergency notifications sent from Client and Caregiver Security Desks, update Nigeria Tier 1 to 5 rates and margins, audit caregiver clearances, or open the Care Plan Bill Calculator.
+              </p>
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                <Link
+                  to="/admin/superadmin/calculator"
+                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550] transition-colors"
+                >
+                  <Calculator size={15} />
+                  Care Plan Bill Calculator
+                </Link>
+                <Link
+                  to="/admin/superadmin/cms?tab=rate_card"
+                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#0F4C5C] text-white text-xs font-semibold hover:bg-[#0B3945] transition-colors"
+                >
+                  Rate Card &amp; Margin Settings
+                </Link>
+                <Link
+                  to="/admin/superadmin/security"
+                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold hover:bg-[#FEE2E2] transition-colors"
+                >
+                  <Siren size={14} />
+                  Emergency Alert Queue ({incomingEmergencyList.length})
+                </Link>
+                <Link
+                  to="/admin/superadmin/staff"
+                  className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+                >
+                  Staff &amp; KYC Vault
+                </Link>
+                <Link
+                  to="/admin/superadmin/cms"
+                  className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+                >
+                  Website &amp; Course Editor
+                </Link>
+                <Link
+                  to="/admin/superadmin/scheduling"
+                  className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
+                >
+                  Shift Scheduling
+                </Link>
+              </div>
+            </div>
+
+            {/* Super Admin Exclusive Multi-Role Audit Switcher */}
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center shrink-0">
+                    <Eye size={19} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base sm:text-lg font-bold text-[#1E293B]">
+                        Switch &amp; Preview Other Portals
+                      </h3>
+                      <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold">
+                        Super Admin Exclusive
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#475569] mt-0.5">
+                      Check Caregiver, RN Supervisor, Branch Coordinator, and Client views without affecting active shifts.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/admin/superadmin/access"
+                  className="text-xs font-semibold text-[#0F4C5C] hover:underline shrink-0"
+                >
+                  Open Users &amp; Roles Directory
+                </Link>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {AUDIT_SWITCHER_PERSONAS.map((persona) => {
+                  const active = persona.id === activeAuditPersona.id;
+                  return (
+                    <button
+                      key={persona.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedAuditPersonaId(persona.id);
+                        setAuditSwitchFeedback(null);
+                      }}
+                      className={cn(
+                        "px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer min-h-[40px]",
+                        active
+                          ? "bg-[#212E61] text-white border-[#212E61]"
+                          : "bg-[#F8FAFC] text-[#1E293B] border-[#E2E8F0] hover:border-[#0F4C5C]"
+                      )}
+                    >
+                      {persona.roleLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-[#1E293B]">
+                      {matchedDirectoryUser?.fullName || matchedDirectoryUser?.full_name || activeAuditPersona.name}
+                    </p>
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0F4C5C]">
+                      Route: {activeAuditPersona.portalRoute}
+                    </span>
+                    {matchedDirectoryUser?.email && (
+                      <span className="text-xs text-[#475569] truncate">
+                        {matchedDirectoryUser.email}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#475569] leading-relaxed">
+                    {activeAuditPersona.scopeNote}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleLivePersonaSwitch}
+                    disabled={switchingSession}
+                    className="h-10 px-4 rounded-xl text-xs font-semibold border-[#FDE68A] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]"
+                  >
+                    {switchingSession ? "Switching..." : `Switch Session to ${activeAuditPersona.roleLabel}`}
+                  </Button>
+                </div>
+              </div>
+
+              {auditSwitchFeedback && (
+                <div className="p-3 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold">
+                  {auditSwitchFeedback}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {overviewTab === "checklist" && <CeoTodoList />}
       </div>
-
-      {/* Live WAT Shift Timers, Discrepancies & Overtime Oversight */}
-      <ShiftOversightQueue
-        reviewerUser={user}
-        reviewerRole="SUPERADMIN"
-        shifts={shifts}
-      />
-
-      {/* Live Wellness & Shift Logs Oversight Feed */}
-      <CareLogsFeed reviewerUser={user} viewerRole="SUPERADMIN" maxItems={12} />
     </div>
   );
 }

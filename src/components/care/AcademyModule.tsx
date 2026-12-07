@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Award,
   BookOpen,
@@ -161,6 +162,70 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
   const [caregiverCert, setCaregiverCert] =
     useState<CaregiverCertificateRecord | null>(null);
   const [previewCertModal, setPreviewCertModal] = useState<boolean>(false);
+  const [examSettings, setExamSettings] = useState<{
+    examOpen: boolean;
+    durationMinutes: number;
+    windowNote: string;
+  }>({
+    examOpen: true,
+    durationMinutes: 30,
+    windowNote: "Study your lessons first. Take the timed exam when Super Admin opens it.",
+  });
+  const [savingExamSettings, setSavingExamSettings] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/academy/exam-settings", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.settings) {
+          setExamSettings({
+            examOpen: Boolean(data.settings.examOpen),
+            durationMinutes: Number(data.settings.durationMinutes || 30),
+            windowNote: String(data.settings.windowNote || ""),
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleUpdateExamSettings = async (patch: {
+    examOpen?: boolean;
+    durationMinutes?: number;
+    windowNote?: string;
+  }) => {
+    if (!isSupervisor) return;
+    setSavingExamSettings(true);
+    try {
+      const resp = await fetch("/api/academy/exam-settings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vacs-role": isSuperAdmin ? "SUPERADMIN" : "RN",
+        },
+        body: JSON.stringify({
+          ...examSettings,
+          ...patch,
+          updatedBy: user?.fullName || user?.email || "Super Admin",
+        }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (resp.ok && data?.settings) {
+        setExamSettings({
+          examOpen: Boolean(data.settings.examOpen),
+          durationMinutes: Number(data.settings.durationMinutes || 30),
+          windowNote: String(data.settings.windowNote || ""),
+        });
+        setStatusBanner(
+          data.settings.examOpen
+            ? `Exams are now OPEN (${data.settings.durationMinutes} min timer).`
+            : "Exams are now CLOSED for study prep."
+        );
+        setTimeout(() => setStatusBanner(null), 4000);
+      }
+    } finally {
+      setSavingExamSettings(false);
+    }
+  };
 
   // Sync SQLite + localStorage Academy Readiness Progress
   useEffect(() => {
@@ -515,58 +580,58 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
     ? [
         {
           id: "coordinator",
-          label: "Coordinator Operations & Guide",
+          label: "Manager Guide & Check",
           icon: <Compass size={15} />,
         },
         {
           id: "pocket-guide",
-          label: "Escalation & Dispatch Directory",
+          label: "Quick Help Contacts",
           icon: <PhoneCall size={15} />,
         },
       ]
     : [
         {
           id: "tiered",
-          label: "Tiered Rank Curriculum",
+          label: "Levels & Lessons",
           icon: <Lock size={15} />,
         },
         ...(isSupervisor
           ? [
               {
                 id: "coordinator" as AcademyTab,
-                label: "Coordinator & Role Guide",
+                label: "Manager Guide",
                 icon: <Compass size={15} />,
               },
             ]
           : []),
         {
           id: "overview",
-          label: "Overview & Modules",
+          label: "All Lessons",
           icon: <GraduationCap size={15} />,
         },
         {
           id: "track-a",
-          label: "Track A: Skills Lab",
+          label: "Hands-On Skills",
           icon: <ShieldCheck size={15} />,
         },
         {
           id: "track-b",
-          label: "Track B: Vitals & AI Mentor",
+          label: "Health Checks & Practice",
           icon: <Stethoscope size={15} />,
         },
         {
           id: "exam",
-          label: "40-Q Adaptive Exam",
+          label: "Practice & Main Exam",
           icon: <Award size={15} />,
         },
         {
           id: "shift-log",
-          label: "Shift Log Sandbox",
+          label: "Practice Care Notes",
           icon: <ClipboardCheck size={15} />,
         },
         {
           id: "pocket-guide",
-          label: "Shift Companion Guide",
+          label: "Quick Help Guide",
           icon: <PhoneCall size={15} />,
         },
       ];
@@ -582,13 +647,13 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
             </div>
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#86602B] uppercase tracking-wider">
-                Visiting Angels Caregivers Academy · {VACS_ACADEMY_CONTACT.motto}
+                VACS Training Center · {VACS_ACADEMY_CONTACT.motto}
               </p>
               <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight break-words">
-                Caregiver Training &amp; Clinical Readiness Platform
+                Staff Training &amp; Exams
               </h2>
               <p className="text-xs text-[#667085] mt-0.5">
-                Trainee: {user?.fullName || auth.currentUser?.email || "VACS Caregiver"} · Supervisory Dispatch: {VACS_ACADEMY_CONTACT.dispatchPhone}
+                Learner: {user?.fullName || auth.currentUser?.email || "VACS Staff"} · Dispatch Line: {VACS_ACADEMY_CONTACT.dispatchPhone}
               </p>
             </div>
           </div>
@@ -750,6 +815,78 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
         </div>
       </div>
 
+      {/* Super Admin / RN Supervisor General Exam Timer & Open/Close Controls */}
+      {isSupervisor && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Clock size={16} className="text-[#212E61] shrink-0" />
+              <h3 className="text-sm font-bold text-[#212E61]">
+                Exam Timer &amp; Access Settings ({isSuperAdmin ? "Super Admin Control" : "Supervisor Control"})
+              </h3>
+              <span
+                className={cn(
+                  "px-2.5 py-0.5 rounded-full text-[11px] font-bold border",
+                  examSettings.examOpen
+                    ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                    : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                )}
+              >
+                {examSettings.examOpen ? "Exam Open" : "Closed for Prep"}
+              </span>
+            </div>
+            <p className="text-xs text-[#667085]">
+              Choose how many minutes learners get once they start, and open or close the exam after study prep.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#212E61]">
+              <span>General Timer:</span>
+              <select
+                value={examSettings.durationMinutes}
+                disabled={savingExamSettings}
+                onChange={(e) =>
+                  handleUpdateExamSettings({ durationMinutes: Number(e.target.value) })
+                }
+                className="bg-transparent font-bold text-[#212E61] focus:outline-none cursor-pointer"
+              >
+                {[15, 20, 30, 45, 60, 90].map((mins) => (
+                  <option key={mins} value={mins}>
+                    {mins} mins
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <Button
+              type="button"
+              disabled={savingExamSettings}
+              onClick={() =>
+                handleUpdateExamSettings({ examOpen: !examSettings.examOpen })
+              }
+              className={cn(
+                "h-10 px-4 rounded-xl text-xs font-bold gap-1.5",
+                examSettings.examOpen
+                  ? "bg-[#92400E] hover:bg-[#78350F] text-white"
+                  : "bg-[#065F46] hover:bg-[#064E3B] text-white"
+              )}
+            >
+              {examSettings.examOpen ? <Lock size={14} /> : <Unlock size={14} />}
+              {examSettings.examOpen ? "Close Exam (Study Prep)" : "Open Exam Now"}
+            </Button>
+
+            <Link
+              to={isSuperAdmin ? "/admin/superadmin/cms" : "/admin/rm/cms"}
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] text-xs font-bold text-[#212E61] transition-colors"
+            >
+              <BookOpen size={14} />
+              Edit Lessons &amp; Uploads
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* Tab Content Views */}
       {activeTab === "coordinator" && (
         <CoordinatorOperationsTab
@@ -764,6 +901,8 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
         <TieredCurriculumTab
           effectiveUserId={effectiveUserId}
           user={user}
+          examSettings={examSettings}
+          canBypassExamGate={isSupervisor}
         />
       )}
 
@@ -785,6 +924,8 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
         <AdaptiveAssessmentTab
           progress={academyProgress}
           onExamCompleted={handleAdaptiveExamCompleted}
+          examSettings={examSettings}
+          canBypassExamGate={isSupervisor}
         />
       )}
 

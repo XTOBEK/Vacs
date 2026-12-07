@@ -78,6 +78,12 @@ interface CertificationQueueItem {
 interface TieredCurriculumTabProps {
   effectiveUserId: string;
   user?: any;
+  examSettings?: {
+    examOpen: boolean;
+    durationMinutes: number;
+    windowNote: string;
+  };
+  canBypassExamGate?: boolean;
 }
 
 const RANK_LABELS: Record<string, string> = {
@@ -92,6 +98,8 @@ const RANK_LABELS: Record<string, string> = {
 export default function TieredCurriculumTab({
   effectiveUserId,
   user,
+  examSettings,
+  canBypassExamGate = false,
 }: TieredCurriculumTabProps) {
   const userRoleUpper = String(user?.role || "").toUpperCase();
   const isSuperAdmin =
@@ -136,11 +144,20 @@ export default function TieredCurriculumTab({
   const [shiftDrafts, setShiftDrafts] = useState<Record<string, number>>({});
   const [infractionDrafts, setInfractionDrafts] = useState<Record<string, number>>({});
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const examDurationSecs = Math.max(5, Number(examSettings?.durationMinutes || 30)) * 60;
+  const [examSecondsLeft, setExamSecondsLeft] = useState<number>(examDurationSecs);
+  const examOpenForLearner = examSettings ? examSettings.examOpen || canBypassExamGate : true;
 
   useEffect(() => {
     const timer = setInterval(() => setNowTick(Date.now()), 30000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!examStarted) {
+      setExamSecondsLeft(examDurationSecs);
+    }
+  }, [examDurationSecs, examStarted]);
 
   useEffect(() => {
     if (!isReviewer) {
@@ -277,12 +294,12 @@ export default function TieredCurriculumTab({
     }
   };
 
-  const handleSubmitTierExam = async () => {
+  const handleSubmitTierExam = useCallback(async (timedOut = false) => {
     if (!selectedTierStatus) return;
-    if (tierQuestions.some((q) => !examAnswers[q.id])) {
+    if (!timedOut && tierQuestions.some((q) => !examAnswers[q.id])) {
       setBanner({
         type: "error",
-        text: "Answer all scenario questions before submitting the tier exam.",
+        text: "Answer all questions before submitting the exam.",
       });
       return;
     }
@@ -293,10 +310,14 @@ export default function TieredCurriculumTab({
         `/api/academy/tier-exam/submit/${encodeURIComponent(activeTargetUserId)}`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(reviewerRoleHeader ? { "x-vacs-role": reviewerRoleHeader } : {}),
+          },
           body: JSON.stringify({
             tierId: selectedTierId,
             answers: examAnswers,
+            timedOut,
           }),
         }
       );
@@ -313,7 +334,7 @@ export default function TieredCurriculumTab({
         passed: Boolean(data.passed),
         scorePct: Number(data.scorePct || 0),
         passMarkPct: Number(data.passMarkPct || selectedTierStatus.passMarkPct),
-        message: data.message,
+        message: timedOut ? `Time is up! Exam auto-submitted. ${data.message}` : data.message,
         cooldownUntilIso: data.cooldownUntilIso || null,
         breakdown: data.breakdown || [],
       });
@@ -325,7 +346,19 @@ export default function TieredCurriculumTab({
     } finally {
       setSubmittingExam(false);
     }
-  };
+  }, [activeTargetUserId, examAnswers, loadCurriculum, loadQueue, reviewerRoleHeader, selectedTierId, selectedTierStatus, tierQuestions]);
+
+  useEffect(() => {
+    if (!examStarted || submittingExam) return;
+    if (examSecondsLeft <= 0) {
+      handleSubmitTierExam(true);
+      return;
+    }
+    const id = setInterval(() => {
+      setExamSecondsLeft((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [examStarted, examSecondsLeft, submittingExam, handleSubmitTierExam]);
 
   const handlePromotionAction = async (
     targetUserId: string,
@@ -763,28 +796,48 @@ export default function TieredCurriculumTab({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6EAF0]">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                  Tier Assessment · {selectedTierStatus.passMarkPct}% Pass Mark · 48h Retake Cooldown
+                  Level Exam · {selectedTierStatus.passMarkPct}% Pass Mark · {Math.round(examDurationSecs / 60)} Min Timer
                 </p>
                 <h4 className="text-lg font-bold text-[#212E61]">
-                  {selectedTierStatus.title} Certification Exam
+                  {selectedTierStatus.title} Exam
                 </h4>
                 <p className="text-xs text-[#667085] mt-0.5">
                   Focus: {selectedTierStatus.assessmentFocus}
                 </p>
               </div>
 
-              {selectedTierStatus.unlocked && !examStarted && liveCooldownRemainingMs === 0 && (
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setExamAnswers({});
-                    setExamOutcome(null);
-                    setExamStarted(true);
-                  }}
-                  className="h-11 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white shrink-0"
+              {examStarted ? (
+                <div
+                  className={cn(
+                    "px-4 py-2 rounded-xl border text-xs font-mono font-bold tabular-nums flex items-center gap-2 shrink-0",
+                    examSecondsLeft <= 120
+                      ? "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+                      : "bg-[#EEF6F6] border-[#A3C7CF] text-[#212E61]"
+                  )}
                 >
-                  {selectedTierStatus.passed ? "Retake Certification Exam" : "Start Tier Exam"}
-                </Button>
+                  <Clock size={15} />
+                  <span>
+                    Time Left: {String(Math.floor(examSecondsLeft / 60)).padStart(2, "0")}:
+                    {String(examSecondsLeft % 60).padStart(2, "0")}
+                  </span>
+                </div>
+              ) : (
+                selectedTierStatus.unlocked &&
+                examOpenForLearner &&
+                liveCooldownRemainingMs === 0 && (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setExamAnswers({});
+                      setExamOutcome(null);
+                      setExamSecondsLeft(examDurationSecs);
+                      setExamStarted(true);
+                    }}
+                    className="h-11 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white shrink-0"
+                  >
+                    {selectedTierStatus.passed ? "Retake Exam" : "Start Timed Exam"}
+                  </Button>
+                )
               )}
             </div>
 
@@ -792,16 +845,22 @@ export default function TieredCurriculumTab({
               <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs text-[#667085] flex items-center gap-2.5">
                 <Lock size={16} className="shrink-0" />
                 <span>
-                  Exam questions are strictly withheld by the server until {selectedTierStatus.title}{" "}
-                  is unlocked.
+                  Exam questions stay locked until {selectedTierStatus.title} is unlocked.
+                </span>
+              </div>
+            ) : !examOpenForLearner ? (
+              <div className="p-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold flex items-center gap-2.5">
+                <Clock size={16} className="shrink-0" />
+                <span>
+                  Exam is closed right now for study prep.{" "}
+                  {examSettings?.windowNote || "Read your lessons and wait for Super Admin to open the exam."}
                 </span>
               </div>
             ) : liveCooldownRemainingMs > 0 ? (
               <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="flex items-center gap-2">
                   <Clock size={16} className="shrink-0" />
-                  Retake locked for 48 hours following an unsuccessful attempt. Review your lessons
-                  and non-medical red flags before retrying.
+                  Retake locked for 48 hours after a failed try. Review your lessons before trying again.
                 </span>
                 <span className="font-mono font-bold tabular-nums shrink-0">
                   Time left: {formatCooldownRemaining(liveCooldownRemainingMs)}
@@ -852,10 +911,10 @@ export default function TieredCurriculumTab({
                   <Button
                     type="button"
                     disabled={submittingExam}
-                    onClick={handleSubmitTierExam}
+                    onClick={() => handleSubmitTierExam(false)}
                     className="h-10 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white"
                   >
-                    {submittingExam ? "Grading..." : "Submit Tier Exam"}
+                    {submittingExam ? "Grading..." : "Submit Exam"}
                   </Button>
                 </div>
               </div>

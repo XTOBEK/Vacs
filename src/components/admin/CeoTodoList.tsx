@@ -1,97 +1,143 @@
 import React, { useState } from "react";
+import { Check, RotateCcw } from "lucide-react";
 
 interface CeoTask {
   id: string;
   text: string;
   desc: string;
   status: "COMPLETED" | "PENDING";
-  category: string;
+  category: "Working" | "Needs Module" | "Needs Keys" | "Needs Attention";
+  area: string;
 }
 
 const DEFAULT_CEO_TASKS: CeoTask[] = [
   {
     id: "sovereign-auth",
-    text: "Super Admin Gate & Unified Login Credentials",
-    desc: "Verified email/password login (princewill.iwuoha@gmail.com / princewill.iwuoha) across Firebase Auth and local SQLite fallback.",
+    text: "Super Admin Gate & Multi-Role Portals",
+    desc: "Verified email login and isolated role dashboards for Super Admin, RN Supervisor, Branch Coordinator, Caregiver, and Client/Family.",
     status: "COMPLETED",
-    category: "Auth",
+    category: "Working",
+    area: "Auth & Roles",
   },
   {
     id: "two-factor-auth",
-    text: "Optional TOTP 2FA, Backup Codes & Remote Disable",
-    desc: "Fixed otplib v13 integration, backup code consumption, and Super Admin remote 2FA disable persisted via Firestore.",
+    text: "Optional TOTP 2FA, Backup Codes & Remote Reset",
+    desc: "Authenticator app pairing, backup code verification, and Super Admin remote 2FA disable saved in Firestore.",
     status: "COMPLETED",
-    category: "Security",
-  },
-  {
-    id: "rbac-portals",
-    text: "Role Portals, Scheduling, LMS & Compliance Ledgers",
-    desc: "Admin, Super Admin, RN Supervisor, Caregiver, and Client/Family portals wired to live Firestore collections with strike tracking.",
-    status: "COMPLETED",
-    category: "Operations",
-  },
-  {
-    id: "cms-legal",
-    text: "Dynamic CMS, Legal Pages & Unified Navigation",
-    desc: "Removed split-brain routes and orphan pages; wired /privacy, /terms, and /superadmin/cms to live content.",
-    status: "COMPLETED",
-    category: "CMS",
+    category: "Working",
+    area: "Security",
   },
   {
     id: "firestore-rules",
-    text: "Hardened & Deployed Firestore Security Rules",
-    desc: "Updated self-service 2FA field permissions with strict role immutability, linted cleanly, and deployed live.",
+    text: "Hardened Firestore Rules & Server Role Checks",
+    desc: "Deployed rules enforcing role immutability, self-service 2FA safety, and server-side exam key protection.",
     status: "COMPLETED",
-    category: "Security",
+    category: "Working",
+    area: "Security",
+  },
+  {
+    id: "three-stage-intake",
+    text: "3-Stage Intake, Care Assessments & Active Clients",
+    desc: "Separated Applicant & Enrollment Intake (Clients vs Careers) from Client Care Assessments and Active Clients across dashboards.",
+    status: "COMPLETED",
+    category: "Working",
+    area: "Operations",
+  },
+  {
+    id: "tiered-academy-coord",
+    text: "Tiered VACS Academy & Coordinator Track",
+    desc: "4-tier caregiver syllabus (HCA I/II, SCA I/II), 48-hour exam cooldowns, RN/Super Admin promotion desk, and Coordinator Operations Playbook.",
+    status: "COMPLETED",
+    category: "Working",
+    area: "Academy",
+  },
+  {
+    id: "certificates-verify",
+    text: "Staff Certificates & Public Verification Portal",
+    desc: "Multi-role clearance workflow (RN + Coordinator approval, Super Admin download gate) with live public lookup at /verify.",
+    status: "COMPLETED",
+    category: "Working",
+    area: "Credentials",
+  },
+  {
+    id: "wat-shifts-sbar",
+    text: "12-Hour WAT Shift Locks, Care Logs & Nurse Eunice SBAR",
+    desc: "Single-staff shift concurrency, Day-7 live-in rotation reminders, live camera proof enforcement, and Gemini SBAR coaching.",
+    status: "COMPLETED",
+    category: "Working",
+    area: "Care Ops",
+  },
+  {
+    id: "dashboard-arrangement",
+    text: "Dashboard Arrangement & Role-Accurate Quick Actions",
+    desc: "Added Active Clients to Super Admin, aligned RN and Coordinator action routes, and placed this status checklist on Super Admin Overview.",
+    status: "COMPLETED",
+    category: "Working",
+    area: "Dashboards",
   },
   {
     id: "payment-webhooks",
     text: "Live Paystack & Flutterwave Checkout Webhooks",
-    desc: "Ledgers and invoices persist to Firestore, but real payment checkout modals and verified server webhook keys (PAYSTACK_SECRET_KEY / FLW_SECRET_KEY) are not yet connected.",
+    desc: "Invoices and Care Plan estimates persist cleanly, but live checkout modals and webhook keys (PAYSTACK_SECRET_KEY / FLW_SECRET_KEY) still need connecting.",
     status: "PENDING",
-    category: "Missing Node",
+    category: "Needs Keys",
+    area: "Billing",
   },
   {
-    id: "impersonation-iam",
-    text: "Super Admin Live Impersonation (Firebase IAM Upgrade)",
-    desc: "Impersonation endpoints are in place, but Firebase createCustomToken requires upgrading from Starter Tier to a user-owned Blaze project with Service Account Token Creator IAM.",
+    id: "caregiver-payout-transfers",
+    text: "Automated Caregiver Bank Payout Disbursements",
+    desc: "Payroll calculation and Bank Payout Vault verification are built; automated bank transfer disbursements via Paystack Transfers API still need a payout module.",
     status: "PENDING",
-    category: "Missing Node",
+    category: "Needs Module",
+    area: "Payroll",
   },
   {
     id: "cloud-storage",
-    text: "Cloud Storage Binary File & Document Uploads",
-    desc: "Care Kit verification and applicant files record metadata in Firestore; Firebase Storage bucket upload handlers are not yet wired.",
+    text: "Firebase Cloud Storage Binary Upload Handlers",
+    desc: "Care Kit verification and KYC forms store metadata; direct photo and ID document uploads to a Firebase Storage bucket still need wiring.",
     status: "PENDING",
-    category: "Missing Node",
+    category: "Needs Module",
+    area: "Files & KYC",
   },
   {
     id: "messaging-alerts",
-    text: "Automated Transactional Email & SMS Notifications",
-    desc: "In-app notifications are live; external Email (Resend) and SMS (Termii) dispatch triggers for invoices and shift alerts are not yet connected.",
+    text: "Automated Email & SMS Notifications (Resend / Termii)",
+    desc: "In-app notifications and Emergency Broadcasts work; external Email and SMS triggers for invoices, shift alerts, and onboarding updates need API keys.",
     status: "PENDING",
-    category: "Missing Node",
+    category: "Needs Module",
+    area: "Messaging",
+  },
+  {
+    id: "impersonation-iam",
+    text: "Super Admin Live Session Impersonation (Blaze IAM)",
+    desc: "Audit Switcher preview works safely; full Firebase custom-token session swap requires upgrading to a Blaze project with Token Creator IAM permissions.",
+    status: "PENDING",
+    category: "Needs Attention",
+    area: "Auth & IAM",
   },
   {
     id: "vercel-env-tests",
-    text: "Vercel Production Env Sync & Automated Rules Emulator Tests",
-    desc: "Sync VITE_FIREBASE_* and GEMINI_API_KEY in Vercel for visitingangels.com.ng and add runnable firestore.rules.test.ts emulator tests.",
+    text: "Production Env Sync & Firestore Emulator Tests",
+    desc: "Confirm all VITE_FIREBASE_* and GEMINI_API_KEY variables on visitingangels.com.ng and add automated firestore.rules emulator tests.",
     status: "PENDING",
-    category: "Deployment",
+    category: "Needs Attention",
+    area: "Deployment",
   },
 ];
 
-const STORAGE_KEY = "vacs_ceo_tasks_v2";
+const STORAGE_KEY = "vacs_ceo_tasks_v3";
 
 export default function CeoTodoList() {
+  const [filterMode, setFilterMode] = useState<"ALL" | "PENDING" | "COMPLETED">("ALL");
   const [ceoTasks, setCeoTasks] = useState<CeoTask[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.warn("Could not load CEO tasks:", e);
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
+    } catch (e) {
+      console.warn("Could not load CEO tasks:", e);
     }
     return DEFAULT_CEO_TASKS;
   });
@@ -107,120 +153,148 @@ export default function CeoTodoList() {
       return t;
     });
     setCeoTasks(updated);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const resetDefaults = () => {
+    setCeoTasks(DEFAULT_CEO_TASKS);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_CEO_TASKS));
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const completedCount = ceoTasks.filter((t) => t.status === "COMPLETED").length;
+  const pendingCount = ceoTasks.length - completedCount;
   const percent = Math.round((completedCount / ceoTasks.length) * 100);
 
-  return (
-    <div id="ceo-priority-checklist" className="bg-slate-900 border border-white/10 text-white rounded-[3rem] p-8 md:p-10 mt-10 shadow-2xl relative overflow-hidden">
-      <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
+  const visibleTasks = ceoTasks.filter((t) =>
+    filterMode === "ALL" ? true : t.status === filterMode
+  );
 
-      <div className="relative z-10 font-sans">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-8 border-b border-white/5 pb-8">
-          <div>
-            <div className="flex items-center gap-3 mb-3">
-              <span className="px-3 py-1 bg-[#CEA663] text-[#212E61] text-[9px] font-black rounded-lg uppercase tracking-[0.2em] font-sans">
-                CEO Operational Board
-              </span>
-              <span className="text-slate-400 text-[10px] font-extrabold uppercase tracking-widest font-mono">
-                Verified Build Status & Missing Nodes
+  return (
+    <section
+      id="ceo-priority-checklist"
+      className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 shadow-xs space-y-5 font-sans"
+    >
+      {/* Header Row */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-[#E6EAF0]">
+        <div className="space-y-1 min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+            CEO Operational Checklist · Verified Status &amp; Missing Modules
+          </p>
+          <h3 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight">
+            Platform Readiness &amp; Attention Tracker
+          </h3>
+          <p className="text-xs sm:text-sm text-[#667085] max-w-2xl leading-relaxed">
+            Shows what is currently working in production vs. modules, payment keys, and deployment items that still need attention. Click any item to toggle status.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="px-4 py-3 rounded-xl bg-[#212E61] text-white min-w-[175px]">
+            <p className="text-[11px] font-semibold text-[#CEA663] uppercase tracking-wider">
+              Build Readiness
+            </p>
+            <div className="flex items-baseline justify-between gap-3 mt-0.5">
+              <span className="text-2xl font-extrabold tabular-nums">{percent}%</span>
+              <span className="text-xs text-[#A3C7CF] tabular-nums">
+                {completedCount}/{ceoTasks.length} Ready
               </span>
             </div>
-            <h3 className="text-3xl font-black tracking-tighter uppercase italic text-white font-sans">
-              CEO Priority Checklist
-            </h3>
-            <p className="text-slate-400 text-xs font-medium mt-2 leading-relaxed max-w-xl font-sans">
-              Verified built capabilities and actual remaining unbuilt nodes for Princewill Iwuoha. Click any card to toggle status.
-            </p>
-          </div>
-
-          <div className="text-left shrink-0 bg-white/5 border border-white/10 px-8 py-5 rounded-3xl min-w-[180px]">
-            <p className="text-[10px] font-black text-[#CEA663] uppercase tracking-widest mb-1 font-mono">
-              Progress Metric
-            </p>
-            <p className="text-4xl font-black text-white tracking-tighter font-mono">
-              {percent}% <span className="text-sm text-slate-400 uppercase font-bold tracking-widest font-sans">Done</span>
-            </p>
-            <div className="w-full h-1.5 bg-white/10 rounded-full mt-2 overflow-hidden">
+            <div className="w-full h-1.5 bg-white/15 rounded-full mt-2 overflow-hidden">
               <div
                 className="h-full bg-[#CEA663] transition-[width] duration-200"
                 style={{ width: `${percent}%` }}
-              ></div>
+              />
             </div>
           </div>
         </div>
+      </div>
 
-        <div className="grid md:grid-cols-2 gap-6 font-sans">
-          {ceoTasks.map((task) => {
-            const isCompleted = task.status === "COMPLETED";
-            return (
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#F1F5F9] rounded-xl">
+          {[
+            { key: "ALL" as const, label: `All (${ceoTasks.length})` },
+            { key: "PENDING" as const, label: `Needs Module / Attention (${pendingCount})` },
+            { key: "COMPLETED" as const, label: `Working (${completedCount})` },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setFilterMode(tab.key)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                filterMode === tab.key
+                  ? "bg-[#212E61] text-white"
+                  : "text-[#667085] hover:text-[#263044]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={resetDefaults}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#667085] hover:text-[#212E61] hover:bg-[#F7F8FA] transition-colors cursor-pointer"
+          title="Restore latest verified audit status"
+        >
+          <RotateCcw size={13} />
+          <span>Sync Latest Audit</span>
+        </button>
+      </div>
+
+      {/* Checklist Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        {visibleTasks.map((task) => {
+          const isCompleted = task.status === "COMPLETED";
+          return (
+            <button
+              key={task.id}
+              type="button"
+              onClick={() => toggleTask(task.id)}
+              className={`text-left p-4 rounded-xl border transition-colors flex gap-3.5 items-start cursor-pointer ${
+                isCompleted
+                  ? "bg-[#F7F8FA] border-[#E6EAF0] hover:border-[#059669]/40"
+                  : "bg-[#FFFBEB]/60 border-[#FDE68A] hover:border-[#D97706]"
+              }`}
+            >
               <div
-                key={task.id}
-                onClick={() => toggleTask(task.id)}
-                className={`p-6 rounded-2xl border transition-colors duration-150 cursor-pointer flex gap-4 items-start select-none text-left group ${
+                className={`mt-0.5 w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
                   isCompleted
-                    ? "bg-white/5 border-emerald-500/20 hover:border-emerald-500/30 shadow-lg shadow-emerald-500/5"
-                    : "bg-white/5 border-white/5 hover:bg-white/10 hover:border-white/10"
+                    ? "bg-[#059669] border-[#059669] text-white"
+                    : "bg-white border-[#D97706] text-transparent"
                 }`}
               >
-                <div className="pt-1 shrink-0">
-                  <div
-                    className={`w-5 h-5 rounded flex items-center justify-center border transition-colors duration-150 ${
-                      isCompleted
-                        ? "bg-emerald-500 border-emerald-500 text-slate-900"
-                        : "border-slate-500 group-hover:border-[#CEA663]"
+                {isCompleted && <Check size={13} strokeWidth={3} />}
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4
+                    className={`text-sm font-bold leading-snug ${
+                      isCompleted ? "text-[#212E61]" : "text-[#92400E]"
                     }`}
                   >
-                    {isCompleted && (
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="w-3.5 h-3.5"
-                      >
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                    )}
-                  </div>
+                    {task.text}
+                  </h4>
                 </div>
-
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <h4
-                      className={`text-sm font-black tracking-tight ${
-                        isCompleted ? "text-slate-400 line-through decoration-slate-600" : "text-white"
-                      }`}
-                    >
-                      {task.text}
-                    </h4>
-                    <span
-                      className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${
-                        isCompleted
-                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                          : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                      }`}
-                    >
-                      {task.status}
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider bg-white/5 px-1.5 py-0.5 rounded">
-                      {task.category}
-                    </span>
-                  </div>
-                  <p className="text-slate-400 text-xs leading-relaxed opacity-90">
-                    {task.desc}
-                  </p>
-                </div>
+                <p className="text-[11px] font-semibold text-[#667085]">
+                  {task.area} · {isCompleted ? "Working" : task.category}
+                </p>
+                <p className="text-xs text-[#475569] leading-relaxed">{task.desc}</p>
               </div>
-            );
-          })}
-        </div>
+            </button>
+          );
+        })}
       </div>
-    </div>
+    </section>
   );
 }

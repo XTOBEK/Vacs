@@ -129,104 +129,140 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
   );
 
   const menuItems = [
-    { path: basePath, label: "Overview", icon: LayoutDashboard },
-    {
-      path: `${basePath}/assessments`,
-      label: "Client Assessments",
-      icon: ClipboardList,
-      section: "Care Operations",
-      badgeCount: pendingAssessmentsCount,
-    },
+    { path: basePath, label: "Home", mobileLabel: "Home", icon: LayoutDashboard, keywords: "home overview dashboard summary metrics" },
     {
       path: `${basePath}/applicants`,
-      label: "Pending Review",
+      label: "New Requests & Jobs",
+      mobileLabel: "Requests",
       icon: ShieldAlert,
-      section: "Care Operations",
+      section: "Daily Care",
+      keywords: "intake careers job applications client requests onboarding",
     },
-    { path: `${basePath}/clients`, label: "Clients", icon: Users, section: "Care Operations" },
+    {
+      path: `${basePath}/assessments`,
+      label: "Care Checklists",
+      mobileLabel: "Checklists",
+      icon: ClipboardList,
+      section: "Daily Care",
+      badgeCount: pendingAssessmentsCount,
+      keywords: "assessments checklists care tier evaluation matching",
+    },
+    { path: `${basePath}/clients`, label: "Clients", icon: Users, section: "Daily Care", keywords: "clients active households families" },
     {
       path: `${basePath}/scheduling`,
-      label: "Scheduling",
+      label: "Shifts",
+      mobileLabel: "Shifts",
       icon: Calendar,
-      section: "Care Operations",
+      section: "Daily Care",
+      keywords: "shifts scheduling roster assign calendar",
     },
     {
       path: `${basePath}/care-log`,
-      label: "Care Log",
+      label: "Care Notes",
+      mobileLabel: "Notes",
       icon: Activity,
-      section: "Care Operations",
+      section: "Daily Care",
+      keywords: "care log notes wellness vitals shift notes",
     },
     {
       path: `${basePath}/security`,
-      label: "Security Desk",
+      label: "Safety & Alerts",
+      mobileLabel: "Safety",
       icon: ShieldAlert,
-      section: "Care Operations",
+      section: "Daily Care",
+      keywords: "alerts emergency security desk safety incidents",
     },
     {
       path: `${basePath}/staff`,
-      label: "Staff Management",
+      label: "Staff List",
+      mobileLabel: "Staff",
       icon: Users,
-      section: "Staff & Training",
+      section: "Care Team",
+      keywords: "caregivers staff roster profiles",
     },
     {
       path: `${basePath}/supervisors`,
-      label: "RN Supervisors",
+      label: "Nurse Supervisors",
+      mobileLabel: "Nurses",
       icon: ShieldCheck,
-      section: "Staff & Training",
+      section: "Care Team",
+      keywords: "rn nurses supervisors clinical oversight",
     },
     {
       path: `${basePath}/kyc`,
-      label: "KYC Status",
+      label: "ID Checks",
+      mobileLabel: "IDs",
       icon: ShieldCheck,
-      section: "Staff & Training",
+      section: "Care Team",
+      keywords: "kyc verification id guarantors nin clearance",
     },
     {
       path: `${basePath}/certificates`,
-      label: "Staff Certificates",
+      label: "Certificates",
+      mobileLabel: "Badges",
       icon: Award,
-      section: "Staff & Training",
+      section: "Care Team",
+      keywords: "certificates id badge awards",
     },
     {
       path: `${basePath}/academy`,
-      label: "Coordinator Academy",
+      label: "Manager Guide",
+      mobileLabel: "Guide",
       icon: GraduationCap,
-      section: "Staff & Training",
+      section: "Care Team",
+      keywords: "academy training coordinator guide exam courses",
     },
-    {
-      path: `${basePath}/lms`,
-      label: "Training CMS",
-      icon: GraduationCap,
-      section: "Staff & Training",
-    },
+    ...(isSuper
+      ? [
+          {
+            path: `${basePath}/lms`,
+            label: "Edit Lessons",
+            mobileLabel: "Edit",
+            icon: GraduationCap,
+            section: "Care Team",
+            keywords: "cms courses modules lms training editor",
+          },
+        ]
+      : []),
     {
       path: `${basePath}/finances`,
-      label: "Finances & Payments",
+      label: "Payments",
+      mobileLabel: "Payments",
       icon: CreditCard,
-      section: "Finance & Billing",
+      section: "Money & Bills",
+      keywords: "finances payments money billing ledger",
     },
     {
       path: `${basePath}/payroll`,
-      label: "Payroll Processing",
+      label: "Staff Pay",
+      mobileLabel: "Pay",
       icon: FileText,
-      section: "Finance & Billing",
+      section: "Money & Bills",
+      keywords: "payroll pay salaries wages caregivers",
     },
     {
       path: `${basePath}/invoicing`,
-      label: "Invoicing",
+      label: "Client Bills",
+      mobileLabel: "Bills",
       icon: FileText,
-      section: "Finance & Billing",
+      section: "Money & Bills",
+      keywords: "invoices bills client statements",
     },
     {
       path: `${basePath}/inventory`,
-      label: "Assets & Kits",
+      label: "Supplies & Kits",
+      mobileLabel: "Supplies",
       icon: Package,
       section: "System Settings",
+      keywords: "assets kits supplies inventory equipment",
     },
     {
       path: `${basePath}/downloads`,
-      label: "App Gateway",
+      label: "Phone App",
+      mobileLabel: "App",
       icon: Download,
       section: "System Settings",
+      keywords: "app download mobile android ios install",
     },
   ];
 
@@ -311,7 +347,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
           }
         />
         <Route path="academy" element={<AcademyModule user={user} />} />
-        <Route path="lms" element={<LMSManager />} />
+        <Route path="lms" element={isSuper ? <LMSManager /> : <Navigate to={`${basePath}/academy`} replace />} />
         <Route
           path="inventory"
           element={
@@ -587,12 +623,72 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
         </div>
       )}
 
+      {/* Start Here: 4-Step Common Coordinator Tasks Strip */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5">
+        <div className="mb-3">
+          <h2 className="text-sm font-bold text-[#212E61]">
+            Start Here · Quick Daily Steps
+          </h2>
+          <p className="text-xs text-[#667085]">
+            Follow these four steps in order, or press Ctrl+K anytime to jump to any page.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <Link
+            to="/admin/coordinator/applicants"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">1. New Requests</p>
+              <p className="text-[11px] text-[#667085] truncate">Client care &amp; job forms</p>
+            </div>
+            <ArrowRight size={14} className="text-[#667085] shrink-0" />
+          </Link>
+          <Link
+            to="/admin/coordinator/assessments"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">2. Care Checklists</p>
+              <p className="text-[11px] text-[#667085] truncate">Check needs before assigning</p>
+            </div>
+            {pendingEnrollments.length > 0 ? (
+              <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-[11px] font-bold tabular-nums shrink-0">
+                {pendingEnrollments.length}
+              </span>
+            ) : (
+              <ArrowRight size={14} className="text-[#667085] shrink-0" />
+            )}
+          </Link>
+          <Link
+            to="/admin/coordinator/scheduling"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">3. Assign Shifts</p>
+              <p className="text-[11px] text-[#667085] truncate">Pick caregivers &amp; times</p>
+            </div>
+            <ArrowRight size={14} className="text-[#667085] shrink-0" />
+          </Link>
+          <Link
+            to="/admin/coordinator/care-log"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">4. Care Notes</p>
+              <p className="text-[11px] text-[#667085] truncate">Read live visit check-ins</p>
+            </div>
+            <ArrowRight size={14} className="text-[#667085] shrink-0" />
+          </Link>
+        </div>
+      </div>
+
       <VacsDashboardOverview
-        title="Dashboard Overview"
+        title="Overview"
         subtitle={
           isSuper
-            ? "Super Admin Operations View"
-            : `Branch Coordinator · ${branchId.toUpperCase()} Hub`
+            ? "Main Office View"
+            : `Branch Manager · ${branchId.toUpperCase()} Hub`
         }
         clientsCount={displayedClients.length + pendingEnrollments.length}
         caregiversCount={caregiversOnly.length || displayedStaff.length}
@@ -619,10 +715,12 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
           bookings: "/admin/coordinator/scheduling",
           activities: "/admin/coordinator/care-log",
           planDetails: "/admin/coordinator/clients",
-          addNewClient: "/enroll",
+          addNewClient: "/admin/coordinator/applicants",
+          addNewClientLabel: "New Requests & Jobs",
           scheduleCare: "/admin/coordinator/scheduling",
+          scheduleCareLabel: "Assign Shifts",
           manageContent: "/admin/coordinator/care-log",
-          manageContentLabel: "Review Care Logs",
+          manageContentLabel: "Read Care Notes",
           assessments: "/admin/coordinator/assessments",
         }}
       />
@@ -2425,7 +2523,7 @@ function CMSField({ label, defaultValue, type = "text", onChange }: any) {
   );
 }
 
-function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
+export function ClientManager({ user, isSuper = false, branchId = "owerri" }: any) {
   const [activeTab, setActiveTab] = React.useState("registry");
   const [clients, setClients] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);

@@ -74,23 +74,32 @@ export default function RNDashboard({ user, onLogout }: any) {
   const { pendingAssessmentsCount } = useVacsData();
 
   const menuItems = [
-    { path: "/admin/rm", label: "Overview", icon: LayoutDashboard },
+    { path: "/admin/rm", label: "Home", mobileLabel: "Home", icon: LayoutDashboard, keywords: "home overview dashboard summary quality metrics" },
+    {
+      path: "/admin/rm/enrollments",
+      label: "New Requests & Jobs",
+      mobileLabel: "Requests",
+      icon: Users,
+      section: "Daily Care",
+      keywords: "intake careers job applications client requests onboarding",
+    },
     {
       path: "/admin/rm/assessments",
-      label: "Client Assessments",
+      label: "Care Checklists",
+      mobileLabel: "Checklists",
       icon: ClipboardList,
-      section: "Care Operations",
+      section: "Daily Care",
       badgeCount: pendingAssessmentsCount,
+      keywords: "assessments checklists care tier evaluation home matching",
     },
-    { path: "/admin/rm/enrollments", label: "Client & Careers Review", icon: Users, section: "Care Operations" },
-    { path: "/admin/rm/care-log", label: "Care Log", icon: Activity, section: "Care Operations" },
-    { path: "/admin/rm/security", label: "Security Desk", icon: ShieldCheck, section: "Care Operations" },
-    { path: "/admin/rm/staff", label: "Profile & Credentials", icon: UserCheck, section: "Staff & Training" },
-    { path: "/admin/rm/academy", label: "Academy", icon: GraduationCap, section: "Staff & Training" },
-    { path: "/admin/rm/certificates", label: "Staff Certificates", icon: Award, section: "Staff & Training" },
-    { path: "/admin/rm/payroll-review", label: "Shift & Payroll Review", icon: ShieldCheck, section: "Finance & Oversight" },
-    { path: "/admin/rm/calculator", label: "Bill Calculator", icon: Calculator, section: "Finance & Oversight" },
-    { path: "/admin/rm/cms", label: "VACS CMS", icon: BookOpen, section: "System Settings" },
+    { path: "/admin/rm/care-log", label: "Care Notes", mobileLabel: "Notes", icon: Activity, section: "Daily Care", keywords: "care log notes wellness vitals shift notes" },
+    { path: "/admin/rm/security", label: "Safety & Alerts", mobileLabel: "Safety", icon: ShieldCheck, section: "Daily Care", keywords: "alerts emergency security desk safety incidents" },
+    { path: "/admin/rm/staff", label: "Staff & ID Checks", mobileLabel: "Staff", icon: UserCheck, section: "Care Team", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
+    { path: "/admin/rm/academy", label: "Training & Exams", mobileLabel: "Training", icon: GraduationCap, section: "Care Team", keywords: "training academy courses exams certifications" },
+    { path: "/admin/rm/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Care Team", keywords: "certificates id badge awards" },
+    { path: "/admin/rm/payroll-review", label: "Shift & Pay Check", mobileLabel: "Pay Check", icon: ShieldCheck, section: "Money & Quotes", keywords: "payroll shifts hours overtime pay review" },
+    { path: "/admin/rm/calculator", label: "Price Quote", mobileLabel: "Quote", icon: Calculator, section: "Money & Quotes", keywords: "quote estimate bill calculator pricing care plan" },
+    { path: "/admin/rm/cms", label: "Edit Care Guides", mobileLabel: "Guides", icon: BookOpen, section: "System Settings", keywords: "cms routines sops courses academy templates edit" },
   ];
 
   return (
@@ -587,13 +596,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               <Link to="/admin/rm/assessments">
                 <Button className="h-11 px-5 rounded-xl bg-white text-[#212E61] hover:bg-slate-100 text-xs font-bold gap-1.5">
                   <Users size={15} />
-                  Client Assessments ({pendingAssessmentsCount})
-                </Button>
-              </Link>
-              <Link to="/admin/rm/calculator">
-                <Button className="h-11 px-5 rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#b88f4d] text-xs font-bold gap-1.5">
-                  <Calculator size={15} />
-                  Care Plan Bill Calculator
+                  Client Care Assessments ({pendingAssessmentsCount})
                 </Button>
               </Link>
               <Link to="/admin/rm/staff">
@@ -602,14 +605,6 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                   className="h-11 px-5 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold"
                 >
                   Verify KYC &amp; Guarantors ({pendingKycCount})
-                </Button>
-              </Link>
-              <Link to="/admin/rm/cms">
-                <Button
-                  variant="outline"
-                  className="h-11 px-5 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold"
-                >
-                  Open VACS CMS
                 </Button>
               </Link>
               <Link to="/admin/rm/security">
@@ -665,15 +660,81 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         </div>
       )}
 
+      {/* Start Here: 4-Step Common RN Tasks Strip */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5">
+        <div className="mb-3">
+          <h3 className="text-sm font-bold text-[#212E61]">
+            Start Here · Quick Daily Steps
+          </h3>
+          <p className="text-xs text-[#667085]">
+            Follow these four steps for daily checks, or press Ctrl+K anytime to jump to any page.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <Link
+            to="/admin/rm/assessments"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">1. Care Checklists</p>
+              <p className="text-[11px] text-[#667085] truncate">Check client needs &amp; care level</p>
+            </div>
+            {pendingAssessmentsCount > 0 ? (
+              <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-[11px] font-bold tabular-nums shrink-0">
+                {pendingAssessmentsCount}
+              </span>
+            ) : (
+              <ChevronRight size={14} className="text-[#667085] shrink-0" />
+            )}
+          </Link>
+          <Link
+            to="/admin/rm/staff"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">2. Staff &amp; ID Checks</p>
+              <p className="text-[11px] text-[#667085] truncate">Check IDs &amp; guarantors</p>
+            </div>
+            {pendingKycCount > 0 ? (
+              <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold tabular-nums shrink-0">
+                {pendingKycCount}
+              </span>
+            ) : (
+              <ChevronRight size={14} className="text-[#667085] shrink-0" />
+            )}
+          </Link>
+          <Link
+            to="/admin/rm/care-log"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">3. Care Notes</p>
+              <p className="text-[11px] text-[#667085] truncate">Read daily health checks</p>
+            </div>
+            <ChevronRight size={14} className="text-[#667085] shrink-0" />
+          </Link>
+          <Link
+            to="/admin/rm/academy"
+            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#212E61]">4. Training &amp; Exams</p>
+              <p className="text-[11px] text-[#667085] truncate">Lessons, exams &amp; timer</p>
+            </div>
+            <ChevronRight size={14} className="text-[#667085] shrink-0" />
+          </Link>
+        </div>
+      </div>
+
       {/* VACS Analytics, Workforce Ranks & Operational Directories */}
       <VacsDashboardOverview
-        title="Care Quality Overview"
-        subtitle="Non-Medical Home Care Oversight · RN Supervisor Desk"
+        title="Overview"
+        subtitle="Home Care Quality · Nurse Supervisor Desk"
         clientsCount={clients.length + rnPendingAssessments}
         caregiversCount={caregivers.length}
         activeCarePlansCount={rnActiveClients}
         upcomingBookingsCount={rnUpcomingShifts.length + rnPendingAssessments}
-        clientSubtext={`${rnPendingAssessments} assessments awaiting review`}
+        clientSubtext={`${rnPendingAssessments} waiting for review`}
         caregiverSubtext={`${caregivers.filter((c) => c.verificationStatus === "VERIFIED").length} verified`}
         plansSubtext={`${activeVisitsNow} visits active now`}
         bookingsSubtext="Scheduled & pending"
@@ -694,10 +755,12 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           bookings: "/admin/rm/payroll-review",
           activities: "/admin/rm/care-log",
           planDetails: "/admin/rm/calculator",
-          addNewClient: "/enroll",
-          scheduleCare: "/admin/rm/enrollments",
+          addNewClient: "/admin/rm/enrollments",
+          addNewClientLabel: "New Requests & Jobs",
+          scheduleCare: "/admin/rm/care-log",
+          scheduleCareLabel: "Read Care Notes",
           manageContent: "/admin/rm/cms",
-          manageContentLabel: "Manage Care Routines",
+          manageContentLabel: "Edit Care Guides",
           assessments: "/admin/rm/assessments",
         }}
       />

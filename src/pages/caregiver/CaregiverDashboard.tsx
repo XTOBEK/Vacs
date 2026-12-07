@@ -379,9 +379,10 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
   const menuItems = [
     {
       path: basePath,
-      label: "Overview",
-      mobileLabel: "Overview",
+      label: "Home",
+      mobileLabel: "Home",
       icon: LayoutDashboard,
+      keywords: "home overview dashboard",
     },
     {
       path: `${basePath}/active-patient`,
@@ -391,27 +392,31 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
         `${basePath}/care-log`,
         `${basePath}/security`,
       ],
-      label: "Active Assigned Patient",
-      mobileLabel: "Patients",
+      label: "My Clients",
+      mobileLabel: "Clients",
       icon: Users,
+      keywords: "clients patients shifts timer care log",
     },
     {
       path: `${basePath}/earnings`,
-      label: "My Shift Earnings",
-      mobileLabel: "Earnings",
+      label: "My Pay",
+      mobileLabel: "Pay",
       icon: Wallet,
+      keywords: "earnings pay money shifts wages",
     },
     {
       path: `${basePath}/academy`,
-      label: "Academy",
-      mobileLabel: "Academy",
+      label: "Training & Exams",
+      mobileLabel: "Training",
       icon: GraduationCap,
+      keywords: "academy training lessons exams",
     },
     {
       path: `${basePath}/profile`,
-      label: "Profile / Credentials",
+      label: "My Profile & ID",
       mobileLabel: "Profile",
       icon: UserCheck,
+      keywords: "profile kyc id guarantors account",
     },
   ];
 

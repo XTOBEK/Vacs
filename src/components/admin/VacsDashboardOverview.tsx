@@ -77,7 +77,9 @@ export interface VacsDashboardOverviewProps {
     activities: string;
     planDetails: string;
     addNewClient: string;
+    addNewClientLabel?: string;
     scheduleCare: string;
+    scheduleCareLabel?: string;
     manageContent: string;
     manageContentLabel?: string;
     assessments?: string;
@@ -531,7 +533,7 @@ export default function VacsDashboardOverview({
                 className="w-full min-h-[46px] px-4 rounded-xl bg-[#212E61] text-white text-sm font-semibold hover:bg-[#18234C] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
               >
                 <UserPlus size={17} />
-                <span>Add New Client</span>
+                <span>{paths.addNewClientLabel || "Add New Client"}</span>
               </Link>
 
               <Link
@@ -539,7 +541,7 @@ export default function VacsDashboardOverview({
                 className="w-full min-h-[46px] px-4 rounded-xl bg-[#CEA663] text-[#212E61] text-sm font-bold hover:bg-[#C1964F] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
               >
                 <Calendar size={17} />
-                <span>Schedule Care</span>
+                <span>{paths.scheduleCareLabel || "Schedule Care"}</span>
               </Link>
 
               {paths.assessments && (
@@ -548,7 +550,7 @@ export default function VacsDashboardOverview({
                   className="w-full min-h-[46px] px-4 rounded-xl bg-[#0F4C5C] text-white text-sm font-semibold hover:bg-[#0B3945] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
                 >
                   <ClipboardList size={17} />
-                  <span>Client Assessments</span>
+                  <span>Client Care Assessments</span>
                 </Link>
               )}
 

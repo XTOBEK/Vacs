@@ -425,18 +425,18 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
       <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wider">
-            VACS Content Management System (RN Supervisor &amp; Super Admin)
+            Training &amp; Care Guide Editor (Super Admin &amp; Nurse Supervisors)
           </p>
           <h2 className="text-2xl font-bold text-[#263044] tracking-tight mt-1 break-words">
-            Academy Courses, SOPs &amp; Care Routines CMS
+            Lessons, Guides &amp; Daily Routines
           </h2>
         </div>
 
         <div className="flex flex-wrap gap-1.5 p-1.5 bg-[#F1F5F9] rounded-xl shrink-0">
           {[
-            { id: "courses" as const, label: "Academy Courses", icon: BookOpen },
-            { id: "sops" as const, label: "SOP Guidelines", icon: FileText },
-            { id: "routines" as const, label: "Care Routines", icon: ClipboardList },
+            { id: "courses" as const, label: "Lessons & Quizzes", icon: BookOpen },
+            { id: "sops" as const, label: "Care Guides", icon: FileText },
+            { id: "routines" as const, label: "Daily Routines", icon: ClipboardList },
           ].map((t) => {
             const Icon = t.icon;
             return (

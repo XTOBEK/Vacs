@@ -19,6 +19,7 @@ import {
   normalizeToAcademyRank,
   type AcademyTierId,
 } from "./src/lib/academyTieredCurriculum";
+import { COORDINATOR_COMPETENCY_QUESTIONS } from "./src/lib/coordinatorOperationsGuide";
 
 dotenv.config();
 
@@ -3280,6 +3281,45 @@ async function startServer() {
     )
   `).run();
 
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS academy_exam_settings (
+      id TEXT PRIMARY KEY,
+      exam_open INTEGER DEFAULT 1,
+      duration_minutes INTEGER DEFAULT 30,
+      window_note TEXT DEFAULT 'Study your lessons first. Take the timed exam when Super Admin opens it.',
+      updated_by TEXT,
+      updated_at_iso TEXT NOT NULL
+    )
+  `).run();
+
+  db.prepare(`
+    INSERT OR IGNORE INTO academy_exam_settings (
+      id, exam_open, duration_minutes, window_note, updated_by, updated_at_iso
+    ) VALUES (?, ?, ?, ?, ?, ?)
+  `).run(
+    "global",
+    1,
+    30,
+    "Study your lessons first. Take the timed exam when Super Admin opens it.",
+    "Super Admin",
+    new Date().toISOString()
+  );
+
+  const getExamSettings = () => {
+    const row = db
+      .prepare("SELECT * FROM academy_exam_settings WHERE id = 'global'")
+      .get() as any;
+    return {
+      examOpen: row ? Boolean(row.exam_open) : true,
+      durationMinutes: row ? Math.max(5, Math.min(180, Number(row.duration_minutes || 30))) : 30,
+      windowNote:
+        row?.window_note ||
+        "Study your lessons first. Take the timed exam when Super Admin opens it.",
+      updatedBy: row?.updated_by || "Super Admin",
+      updatedAtIso: row?.updated_at_iso || new Date().toISOString(),
+    };
+  };
+
   const seedTieredAcademyData = () => {
     const nowIso = new Date().toISOString();
     const insertCourse = db.prepare(`
@@ -3529,6 +3569,38 @@ async function startServer() {
     );
   };
 
+  app.get("/api/academy/exam-settings", (_req, res) => {
+    res.json({ settings: getExamSettings() });
+  });
+
+  app.post("/api/academy/exam-settings", (req, res) => {
+    const roleHeader = String(req.headers["x-vacs-role"] || "").toUpperCase();
+    if (roleHeader !== "SUPERADMIN" && roleHeader !== "RN") {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only Super Admin or Nurse Supervisors can change exam open/timer settings.",
+      });
+    }
+    const current = getExamSettings();
+    const examOpen =
+      typeof req.body?.examOpen === "boolean" ? req.body.examOpen : current.examOpen;
+    const rawMins = Number(req.body?.durationMinutes ?? current.durationMinutes);
+    const durationMinutes = Number.isFinite(rawMins)
+      ? Math.max(5, Math.min(180, Math.round(rawMins)))
+      : current.durationMinutes;
+    const windowNote = String(req.body?.windowNote ?? current.windowNote).trim().slice(0, 280);
+    const updatedBy = String(req.body?.updatedBy || roleHeader).trim().slice(0, 120);
+    const nowIso = new Date().toISOString();
+
+    db.prepare(`
+      INSERT OR REPLACE INTO academy_exam_settings (
+        id, exam_open, duration_minutes, window_note, updated_by, updated_at_iso
+      ) VALUES ('global', ?, ?, ?, ?, ?)
+    `).run(examOpen ? 1 : 0, durationMinutes, windowNote, updatedBy, nowIso);
+
+    res.json({ success: true, settings: getExamSettings() });
+  });
+
   app.get("/api/academy/curriculum/:userId", (req, res) => {
     const userId = String(req.params.userId || "").trim().slice(0, 128);
     if (!userId) return res.status(400).json({ error: "userId required" });
@@ -3651,6 +3723,15 @@ async function startServer() {
       });
     }
 
+    const examSettings = getExamSettings();
+    const roleHeader = String(req.headers["x-vacs-role"] || "").toUpperCase();
+    if (!examSettings.examOpen && roleHeader !== "SUPERADMIN" && roleHeader !== "RN") {
+      return res.status(423).json({
+        error: "EXAM_CLOSED",
+        message: examSettings.windowNote || "Exams are closed for study prep right now.",
+      });
+    }
+
     const questionRows = db
       .prepare("SELECT payload_json FROM academy_questions_tiered WHERE tier_id = ?")
       .all(tierId) as any[];
@@ -3660,12 +3741,15 @@ async function startServer() {
       return res.status(500).json({ error: "No exam questions configured for this tier." });
     }
 
-    for (const q of questions) {
-      if (!submittedAnswers[q.id]) {
-        return res.status(400).json({
-          error: "INCOMPLETE_EXAM",
-          message: "Answer every scenario question before submitting this tier exam.",
-        });
+    const timedOut = Boolean(req.body?.timedOut);
+    if (!timedOut) {
+      for (const q of questions) {
+        if (!submittedAnswers[q.id]) {
+          return res.status(400).json({
+            error: "INCOMPLETE_EXAM",
+            message: "Answer every question before submitting this exam.",
+          });
+        }
       }
     }
 
@@ -4027,6 +4111,117 @@ Provide encouraging, constructive feedback in plain English without em dashes. I
     `).run(userId, zone, JSON.stringify(finalPayload), nowIso);
 
     res.json({ success: true, progress: { ...finalPayload, updatedAt: nowIso } });
+  });
+
+  app.get("/api/academy/coordinator-guide/:userId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    if (!userId) return res.status(400).json({ error: "userId required" });
+
+    const existing = db
+      .prepare("SELECT * FROM academy_progress WHERE user_id = ?")
+      .get(userId) as any;
+    let parsed: any = {};
+    if (existing) {
+      try {
+        parsed = JSON.parse(existing.payload_json || "{}");
+      } catch {
+        parsed = {};
+      }
+    }
+
+    const sanitizedQuestions = COORDINATOR_COMPETENCY_QUESTIONS.map(
+      ({ correctOptionKey: _omitKey, rationale: _omitRationale, ...rest }) => rest
+    );
+
+    return res.json({
+      questions: sanitizedQuestions,
+      passMarkPct: 85,
+      progress: {
+        coordinatorCompletedModuleIds: Array.isArray(parsed.coordinatorCompletedModuleIds)
+          ? parsed.coordinatorCompletedModuleIds
+          : [],
+        coordinatorChecklistIds: Array.isArray(parsed.coordinatorChecklistIds)
+          ? parsed.coordinatorChecklistIds
+          : [],
+        coordinatorExamBestScore: Number(parsed.coordinatorExamBestScore || 0),
+        coordinatorCleared: Boolean(parsed.coordinatorCleared),
+      },
+    });
+  });
+
+  app.post("/api/academy/coordinator-exam/submit/:userId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    if (!userId) return res.status(400).json({ error: "userId required" });
+
+    const answers = (req.body?.answers || {}) as Record<string, string>;
+    const validKeys = new Set(["A", "B", "C", "D"]);
+    for (const q of COORDINATOR_COMPETENCY_QUESTIONS) {
+      const chosen = String(answers[q.id] || "").trim().toUpperCase();
+      if (!validKeys.has(chosen)) {
+        return res.status(400).json({
+          error: "INCOMPLETE_ANSWERS",
+          message: `Answer all ${COORDINATOR_COMPETENCY_QUESTIONS.length} operational scenarios before submitting.`,
+        });
+      }
+    }
+
+    let correctCount = 0;
+    const breakdown = COORDINATOR_COMPETENCY_QUESTIONS.map((q) => {
+      const selectedKey = String(answers[q.id] || "").trim().toUpperCase();
+      const isCorrect = selectedKey === q.correctOptionKey;
+      if (isCorrect) correctCount += 1;
+      return {
+        id: q.id,
+        selectedKey,
+        correctKey: q.correctOptionKey,
+        isCorrect,
+        rationale: q.rationale,
+      };
+    });
+
+    const scorePct = Math.round(
+      (correctCount / COORDINATOR_COMPETENCY_QUESTIONS.length) * 100
+    );
+    const passed = scorePct >= 85;
+
+    const existing = db
+      .prepare("SELECT * FROM academy_progress WHERE user_id = ?")
+      .get(userId) as any;
+    let prev: any = {};
+    if (existing) {
+      try {
+        prev = JSON.parse(existing.payload_json || "{}");
+      } catch {
+        prev = {};
+      }
+    }
+
+    const bestExamScore = Math.max(Number(prev.coordinatorExamBestScore || 0), scorePct);
+    const coordinatorCleared = Boolean(prev.coordinatorCleared) || passed;
+    const nowIso = new Date().toISOString();
+    const zone = String(existing?.assigned_zone || prev.assignedZone || "New Owerri").slice(0, 60);
+
+    const updatedPayload = {
+      ...prev,
+      userId,
+      coordinatorExamBestScore: bestExamScore,
+      coordinatorCleared,
+      coordinatorLastExamAtIso: nowIso,
+    };
+
+    db.prepare(`
+      INSERT OR REPLACE INTO academy_progress (user_id, assigned_zone, payload_json, updated_at_iso)
+      VALUES (?, ?, ?, ?)
+    `).run(userId, zone, JSON.stringify(updatedPayload), nowIso);
+
+    return res.json({
+      success: true,
+      scorePct,
+      passed,
+      bestExamScore,
+      coordinatorCleared,
+      breakdown,
+    });
   });
 
   app.post("/api/academy/evaluate-sbar", async (req, res) => {

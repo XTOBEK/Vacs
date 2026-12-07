@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Award,
   BookOpen,
@@ -6,7 +7,10 @@ import {
   ClipboardCheck,
   Compass,
   Copy,
+  ExternalLink,
+  Eye,
   LayoutDashboard,
+  Loader2,
   Lock,
   ShieldAlert,
   ShieldCheck,
@@ -16,12 +20,12 @@ import { Button } from "../../ui/Button";
 import { cn } from "../../../lib/utils";
 import {
   COORDINATOR_ACADEMY_MODULES,
-  COORDINATOR_COMPETENCY_QUESTIONS,
   DEFAULT_COORDINATOR_GUIDE_CONFIG,
   ROLE_GUIDE_PRESETS,
   buildParameterizedRoleGuide,
   buildReusableGuidePromptText,
   type RoleGuideConfig,
+  type SanitizedCoordinatorQuestion,
 } from "../../../lib/coordinatorOperationsGuide";
 
 interface CoordinatorOperationsTabProps {
@@ -34,6 +38,7 @@ interface CoordinatorOperationsTabProps {
 type SubView = "modules" | "guide" | "exam";
 
 export default function CoordinatorOperationsTab({
+  effectiveUserId,
   user,
   progressPayload,
   onSaveCoordinatorProgress,
@@ -48,6 +53,7 @@ export default function CoordinatorOperationsTab({
     DEFAULT_COORDINATOR_GUIDE_CONFIG
   );
   const [showParamEditor, setShowParamEditor] = useState(false);
+  const [showPromptTemplate, setShowPromptTemplate] = useState(false);
   const [sectionsInput, setSectionsInput] = useState(
     DEFAULT_COORDINATOR_GUIDE_CONFIG.dashboardSections.join(", ")
   );
@@ -69,7 +75,10 @@ export default function CoordinatorOperationsTab({
     : [];
   const bestExamScore = Number(progressPayload?.coordinatorExamBestScore || 0);
 
-  // Exam State
+  // Server-delivered sanitized exam questions & grading state
+  const [examQuestions, setExamQuestions] = useState<SanitizedCoordinatorQuestion[]>([]);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [submittingExam, setSubmittingExam] = useState(false);
   const [examStarted, setExamStarted] = useState(false);
   const [examAnswers, setExamAnswers] = useState<Record<string, "A" | "B" | "C" | "D">>({});
   const [examError, setExamError] = useState<string | null>(null);
@@ -85,6 +94,38 @@ export default function CoordinatorOperationsTab({
     }[];
   } | null>(null);
 
+  const resolvedUserId = effectiveUserId || user?.id || user?.uid || "coordinator-default";
+  const isSuper = user?.role === "SUPER_ADMIN" || user?.role === "SUPERADMIN";
+  const enableRouteLinks = user?.role === "ADMIN" || isSuper;
+  const dashboardBasePath = isSuper ? "/admin/superadmin" : "/admin/coordinator";
+
+  useEffect(() => {
+    let active = true;
+    const loadQuestions = async () => {
+      setLoadingQuestions(true);
+      try {
+        const res = await fetch(
+          `/api/academy/coordinator-guide/${encodeURIComponent(resolvedUserId)}`
+        );
+        if (!res.ok) throw new Error("Could not load coordinator scenarios.");
+        const data = await res.json();
+        if (active && Array.isArray(data?.questions)) {
+          setExamQuestions(data.questions);
+        }
+      } catch (err: any) {
+        if (active) {
+          setExamError(err?.message || "Unable to load competency scenarios right now.");
+        }
+      } finally {
+        if (active) setLoadingQuestions(false);
+      }
+    };
+    loadQuestions();
+    return () => {
+      active = false;
+    };
+  }, [resolvedUserId]);
+
   const selectedModule = useMemo(
     () =>
       COORDINATOR_ACADEMY_MODULES.find((m) => m.id === selectedModuleId) ||
@@ -93,8 +134,8 @@ export default function CoordinatorOperationsTab({
   );
 
   const guideSections = useMemo(
-    () => buildParameterizedRoleGuide(guideConfig),
-    [guideConfig]
+    () => buildParameterizedRoleGuide(guideConfig, dashboardBasePath),
+    [guideConfig, dashboardBasePath]
   );
 
   const promptTemplateText = useMemo(
@@ -152,39 +193,49 @@ export default function CoordinatorOperationsTab({
     onSaveCoordinatorProgress({ coordinatorChecklistIds: nextIds });
   };
 
-  const handleSubmitExam = () => {
+  const handleSubmitExam = async () => {
     setExamError(null);
-    if (COORDINATOR_COMPETENCY_QUESTIONS.some((q) => !examAnswers[q.id])) {
-      setExamError("Answer all 8 operational scenarios before submitting.");
+    if (examQuestions.length === 0) {
+      setExamError("Scenarios are still loading. Please try again in a moment.");
+      return;
+    }
+    if (examQuestions.some((q) => !examAnswers[q.id])) {
+      setExamError(`Answer all ${examQuestions.length} operational scenarios before submitting.`);
       return;
     }
 
-    let correctCount = 0;
-    const breakdown = COORDINATOR_COMPETENCY_QUESTIONS.map((q) => {
-      const selectedKey = examAnswers[q.id];
-      const isCorrect = selectedKey === q.correctOptionKey;
-      if (isCorrect) correctCount += 1;
-      return {
-        id: q.id,
-        selectedKey,
-        correctKey: q.correctOptionKey,
-        isCorrect,
-        rationale: q.rationale,
-      };
-    });
+    setSubmittingExam(true);
+    try {
+      const res = await fetch(
+        `/api/academy/coordinator-exam/submit/${encodeURIComponent(resolvedUserId)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ answers: examAnswers }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.message || data?.error || "Failed to grade competency exam.");
+      }
 
-    const scorePct = Math.round(
-      (correctCount / COORDINATOR_COMPETENCY_QUESTIONS.length) * 100
-    );
-    const passed = scorePct >= 85;
-    setExamResult({ scorePct, passed, breakdown });
-    setExamStarted(false);
-
-    if (onSaveCoordinatorProgress) {
-      onSaveCoordinatorProgress({
-        coordinatorExamBestScore: Math.max(bestExamScore, scorePct),
-        coordinatorCleared: passed || bestExamScore >= 85,
+      setExamResult({
+        scorePct: Number(data.scorePct || 0),
+        passed: Boolean(data.passed),
+        breakdown: Array.isArray(data.breakdown) ? data.breakdown : [],
       });
+      setExamStarted(false);
+
+      if (onSaveCoordinatorProgress) {
+        onSaveCoordinatorProgress({
+          coordinatorExamBestScore: Number(data.bestExamScore || data.scorePct || 0),
+          coordinatorCleared: Boolean(data.coordinatorCleared || data.passed),
+        });
+      }
+    } catch (err: any) {
+      setExamError(err?.message || "Unable to submit competency exam.");
+    } finally {
+      setSubmittingExam(false);
     }
   };
 
@@ -196,6 +247,10 @@ export default function CoordinatorOperationsTab({
     {
       id: "chk-non-medical",
       text: "Confirmed non-medical scope boundaries and escalation routes to RN Admin and Super Admin",
+    },
+    {
+      id: "chk-intake-sequence",
+      text: "Separated Stage 1 (Applicant & Enrollment Intake) from Stage 2 (Client Care Assessments) and Stage 3 (Active Clients)",
     },
     {
       id: "chk-wat-shifts",
@@ -457,6 +512,16 @@ export default function CoordinatorOperationsTab({
                 <Button
                   type="button"
                   variant="outline"
+                  onClick={() => setShowPromptTemplate((v) => !v)}
+                  className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5"
+                >
+                  <Eye size={14} />
+                  {showPromptTemplate ? "Hide Prompt Template" : "Show Prompt Template"}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
                   onClick={handleCopyPrompt}
                   className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5"
                 >
@@ -465,6 +530,17 @@ export default function CoordinatorOperationsTab({
                 </Button>
               </div>
             </div>
+
+            {showPromptTemplate && (
+              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
+                  Reusable Parameterized Prompt Template
+                </p>
+                <pre className="whitespace-pre-wrap text-xs text-[#263044] font-mono leading-relaxed bg-white p-3.5 rounded-lg border border-[#E6EAF0] overflow-x-auto">
+                  {promptTemplateText}
+                </pre>
+              </div>
+            )}
 
             {showParamEditor && (
               <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-3">
@@ -579,6 +655,17 @@ export default function CoordinatorOperationsTab({
                           <li key={sIdx}>{step}</li>
                         ))}
                       </ul>
+                      {enableRouteLinks && blk.routePath && (
+                        <div className="pt-1">
+                          <Link
+                            to={blk.routePath}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#212E61] hover:text-[#86602B] transition-colors"
+                          >
+                            <span>Open View</span>
+                            <ExternalLink size={12} />
+                          </Link>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -666,42 +753,50 @@ export default function CoordinatorOperationsTab({
 
           {examStarted ? (
             <div className="space-y-6">
-              {COORDINATOR_COMPETENCY_QUESTIONS.map((q, idx) => (
-                <div key={q.id} className="space-y-2.5">
-                  <p className="text-sm font-bold text-[#263044]">
-                    {idx + 1}. {q.questionText}
-                  </p>
-                  <div className="grid gap-2">
-                    {q.options.map((opt) => {
-                      const chosen = examAnswers[q.id] === opt.optionKey;
-                      return (
-                        <button
-                          key={opt.optionKey}
-                          type="button"
-                          onClick={() =>
-                            setExamAnswers((prev) => ({ ...prev, [q.id]: opt.optionKey }))
-                          }
-                          className={cn(
-                            "w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer",
-                            chosen
-                              ? "bg-[#212E61] text-white border-[#212E61]"
-                              : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
-                          )}
-                        >
-                          <strong className="mr-2">{opt.optionKey}.</strong>
-                          {opt.text}
-                        </button>
-                      );
-                    })}
-                  </div>
+              {loadingQuestions ? (
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#667085] py-6">
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Loading coordinator scenarios...</span>
                 </div>
-              ))}
+              ) : (
+                examQuestions.map((q, idx) => (
+                  <div key={q.id} className="space-y-2.5">
+                    <p className="text-sm font-bold text-[#263044]">
+                      {idx + 1}. {q.questionText}
+                    </p>
+                    <div className="grid gap-2">
+                      {q.options.map((opt) => {
+                        const chosen = examAnswers[q.id] === opt.optionKey;
+                        return (
+                          <button
+                            key={opt.optionKey}
+                            type="button"
+                            onClick={() =>
+                              setExamAnswers((prev) => ({ ...prev, [q.id]: opt.optionKey }))
+                            }
+                            className={cn(
+                              "w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer",
+                              chosen
+                                ? "bg-[#212E61] text-white border-[#212E61]"
+                                : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
+                            )}
+                          >
+                            <strong className="mr-2">{opt.optionKey}.</strong>
+                            {opt.text}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
 
               <div className="flex flex-wrap gap-3 pt-4 border-t border-[#E6EAF0]">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setExamStarted(false)}
+                  disabled={submittingExam}
                   className="h-10 px-5 rounded-xl text-xs font-bold"
                 >
                   Cancel
@@ -709,9 +804,11 @@ export default function CoordinatorOperationsTab({
                 <Button
                   type="button"
                   onClick={handleSubmitExam}
-                  className="h-10 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white"
+                  disabled={submittingExam || loadingQuestions || examQuestions.length === 0}
+                  className="h-10 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white gap-2"
                 >
-                  Submit Operations Exam
+                  {submittingExam && <Loader2 size={14} className="animate-spin" />}
+                  <span>{submittingExam ? "Grading Exam..." : "Submit Operations Exam"}</span>
                 </Button>
               </div>
             </div>
@@ -753,7 +850,7 @@ export default function CoordinatorOperationsTab({
           ) : (
             <p className="text-xs text-[#667085]">
               Review all 5 Coordinator Academy modules and the Role Operations Playbook, then take
-              the 8-scenario competency check (85% minimum required). Best recorded score:{" "}
+              the {examQuestions.length || 9}-scenario competency check (85% minimum required). Best recorded score:{" "}
               <strong className="text-[#212E61] tabular-nums">{bestExamScore}%</strong>.
             </p>
           )}
