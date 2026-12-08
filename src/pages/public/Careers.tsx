@@ -11,6 +11,8 @@ export default function CareersPage() {
       role: "PCA",
       badge: "Entry Care",
       desc: "Help older adults with light chores, friendly company, errands, and reheating approved meals.",
+      monthlyPay: "₦65,000 / mo",
+      hourlyPay: "≈ ₦400 / hr",
       icon: UserPlus,
     },
     {
@@ -18,6 +20,8 @@ export default function CareersPage() {
       role: "HCA_I",
       badge: "Daily Living Care",
       desc: "Assist with bathing, safe movement, meal tray service, and everyday companionship.",
+      monthlyPay: "₦75,000 / mo",
+      hourlyPay: "≈ ₦468 / hr",
       icon: UserPlus,
     },
     {
@@ -25,6 +29,8 @@ export default function CareersPage() {
       role: "HCA_II",
       badge: "Mobility & Call In Eligible",
       desc: "Assist with bathing, safe walking, wellness checks, and Tier 5 live-in visits.",
+      monthlyPay: "₦90,000 / mo",
+      hourlyPay: "≈ ₦562 / hr",
       icon: UserPlus,
     },
     {
@@ -32,6 +38,8 @@ export default function CareersPage() {
       role: "SCA_I",
       badge: "Senior & Live-In Care",
       desc: "Provide 12-hour shifts and 7-day rotated live-in care during sudden flare-ups.",
+      monthlyPay: "₦120,000 / mo",
+      hourlyPay: "≈ ₦750 / hr",
       icon: Heart,
     },
     {
@@ -39,6 +47,8 @@ export default function CareersPage() {
       role: "SCA_II",
       badge: "Lead Caregiver",
       desc: "Lead 24-hour home care, mind routines, family updates, and caregiver handovers.",
+      monthlyPay: "₦155,000 / mo",
+      hourlyPay: "≈ ₦968 / hr",
       icon: Heart,
     },
     {
@@ -46,6 +56,8 @@ export default function CareersPage() {
       role: "RN",
       badge: "Care Oversight",
       desc: "Review care assessments, guide caregivers, and check daily wellness logs.",
+      monthlyPay: "₦180,000 / mo",
+      hourlyPay: "≈ ₦1,125 / hr",
       icon: Stethoscope,
     },
     {
@@ -53,6 +65,8 @@ export default function CareersPage() {
       role: "COORDINATOR",
       badge: "Hub Operations",
       desc: "Schedule caregiver visits and support families across Owerri, Lagos, and Abuja.",
+      monthlyPay: "₦150,000 / mo",
+      hourlyPay: "≈ ₦937 / hr",
       icon: Users,
     },
   ];
@@ -82,7 +96,7 @@ export default function CareersPage() {
               Build a Caring Career with VACS
             </h1>
             <p className="text-sm sm:text-base text-[#667085] leading-relaxed">
-              Choose a role below to apply. Share your profile, bank details, ID records, and two guarantors.
+              Explore transparent monthly salaries and hourly earnings for each role, then apply with your profile, bank details, ID records, and guarantors.
             </p>
           </div>
 
@@ -104,7 +118,15 @@ export default function CareersPage() {
                   </div>
                   <div>
                     <h2 className="text-lg font-bold text-[#212E61]">{r.title}</h2>
-                    <p className="text-sm text-[#667085] leading-relaxed mt-2">{r.desc}</p>
+                    <div className="flex items-baseline gap-2 mt-2">
+                      <span className="text-base font-extrabold text-[#065F46] bg-[#D1FAE5] px-2.5 py-0.5 rounded-md">
+                        {r.monthlyPay}
+                      </span>
+                      <span className="text-xs font-semibold text-[#667085]">
+                        ({r.hourlyPay})
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#667085] leading-relaxed mt-2.5">{r.desc}</p>
                   </div>
                 </div>
 

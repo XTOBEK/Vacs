@@ -99,7 +99,7 @@ export default function ApplicationForm() {
   const initialParam = (searchParams.get("role") || "HCA_I").toUpperCase();
   const matchedRank = normalizeRankParam(initialParam);
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [loading, setLoading] = useState(false);
@@ -115,12 +115,8 @@ export default function ApplicationForm() {
   const [selectedRank, setSelectedRank] = useState(matchedRank);
   const [branchId, setBranchId] = useState("owerri");
 
-  // Step 2: Bank & Nigerian KYC
-  const [bankName, setBankName] = useState(NIGERIAN_BANKS[0]);
-  const [accountNumber, setAccountNumber] = useState("");
-  const [accountName, setAccountName] = useState("");
+  // Step 2: Nigerian ID & Academic Records (NIN, O'Level, JAMB) - Bank & Guarantors filled post-hire
   const [nin, setNin] = useState("");
-  const [bvn, setBvn] = useState("");
   const [oLevelBody, setOLevelBody] = useState("WAEC");
   const [oLevelYear, setOLevelYear] = useState("");
   const [oLevelExamNumber, setOLevelExamNumber] = useState("");
@@ -131,22 +127,7 @@ export default function ApplicationForm() {
   const [licenseNumber, setLicenseNumber] = useState("");
   const [experience, setExperience] = useState("");
 
-  // Step 3: Guarantors 1 & 2
-  const [g1Name, setG1Name] = useState("");
-  const [g1Phone, setG1Phone] = useState("");
-  const [g1Relationship, setG1Relationship] = useState("");
-  const [g1Occupation, setG1Occupation] = useState("");
-  const [g1Address, setG1Address] = useState("");
-  const [g1IdType, setG1IdType] = useState(GUARANTOR_ID_TYPES[0]);
-
-  const [g2Name, setG2Name] = useState("");
-  const [g2Phone, setG2Phone] = useState("");
-  const [g2Relationship, setG2Relationship] = useState("");
-  const [g2Occupation, setG2Occupation] = useState("");
-  const [g2Address, setG2Address] = useState("");
-  const [g2IdType, setG2IdType] = useState(GUARANTOR_ID_TYPES[0]);
-
-  // Step 4: Attestation
+  // Step 3: Attestation
   const [attested, setAttested] = useState(false);
 
   useEffect(() => {
@@ -179,33 +160,14 @@ export default function ApplicationForm() {
   };
 
   const validateStep2 = () => {
-    if (!/^\d{10}$/.test(accountNumber.trim())) {
-      return "Please enter a valid 10-digit NUBAN bank account number.";
-    }
-    if (!accountName.trim()) {
-      return "Please enter the account holder name matching your bank.";
-    }
     if (!/^\d{11}$/.test(nin.trim())) {
       return "Please enter your 11-digit National Identification Number (NIN).";
-    }
-    if (!/^\d{11}$/.test(bvn.trim())) {
-      return "Please enter your 11-digit Bank Verification Number (BVN). We only store a masked version for safety.";
     }
     if (!oLevelExamNumber.trim() || !oLevelGrades.trim()) {
       return "Please complete your O'Level (WAEC/NECO/NABTEB) exam number and grades summary.";
     }
     if (!jambRegNumber.trim() || !jambScore.trim()) {
       return "Please enter your JAMB registration number and score (or N/A if exempt).";
-    }
-    return "";
-  };
-
-  const validateStep3 = () => {
-    if (!g1Name.trim() || !g1Phone.trim() || !g1Relationship.trim() || !g1Address.trim()) {
-      return "Please complete all required fields for Guarantor 1.";
-    }
-    if (!g2Name.trim() || !g2Phone.trim() || !g2Relationship.trim() || !g2Address.trim()) {
-      return "Please complete all required fields for Guarantor 2.";
     }
     return "";
   };
@@ -220,10 +182,6 @@ export default function ApplicationForm() {
       const err = validateStep2();
       if (err) return setErrorMsg(err);
       setStep(3);
-    } else if (step === 3) {
-      const err = validateStep3();
-      if (err) return setErrorMsg(err);
-      setStep(4);
     }
   };
 
@@ -241,34 +199,26 @@ export default function ApplicationForm() {
       setStep(2);
       return setErrorMsg(s2Err);
     }
-    const s3Err = validateStep3();
-    if (s3Err) {
-      setStep(3);
-      return setErrorMsg(s3Err);
-    }
     if (!attested) {
       return setErrorMsg("Please confirm that all submitted details are true and accurate.");
     }
 
     setLoading(true);
     const cleanEmail = email.trim().toLowerCase();
-    const maskedBvn = maskBvn(bvn.trim());
-    const bvnLast4 = bvn.trim().slice(-4);
     const nowIso = new Date().toISOString();
     const appId = `APP-${Date.now()}`;
 
     const bankInfo = {
-      bankName,
-      accountNumber: accountNumber.trim(),
-      accountName: accountName.trim(),
+      bankName: "",
+      accountNumber: "",
+      accountName: "",
       verifiedStatus: "PENDING",
     };
 
     const kyc = {
       nin: nin.trim(),
       ninStatus: "PENDING",
-      bvnMasked: maskedBvn,
-      bvnLast4,
+      bvnMasked: "",
       bvnStatus: "PENDING",
       oLevel: {
         body: oLevelBody,
@@ -286,26 +236,7 @@ export default function ApplicationForm() {
       licenseNumber: licenseNumber.trim() || undefined,
     };
 
-    const guarantors = [
-      {
-        fullName: g1Name.trim(),
-        phone: g1Phone.trim(),
-        relationship: g1Relationship.trim(),
-        occupation: g1Occupation.trim(),
-        address: g1Address.trim(),
-        idType: g1IdType,
-        idVerified: false,
-      },
-      {
-        fullName: g2Name.trim(),
-        phone: g2Phone.trim(),
-        relationship: g2Relationship.trim(),
-        occupation: g2Occupation.trim(),
-        address: g2Address.trim(),
-        idType: g2IdType,
-        idVerified: false,
-      },
-    ];
+    const guarantors: any[] = [];
 
     const completion = computeKycCompletion({
       fullName: fullName.trim(),
@@ -415,13 +346,45 @@ export default function ApplicationForm() {
 
       setSubmittedRecord(applicationPayload);
     } catch (err: any) {
-      if (err?.code === "auth/email-already-in-use") {
-        setErrorMsg(
-          "This email address already has a VACS account. Please use a different email or sign in from the Portals Directory."
-        );
-      } else {
-        setErrorMsg(err?.message || "Enrollment submission failed. Please review your entries and try again.");
+      if (err?.code === "auth/email-already-in-use" || String(err?.message || "").includes("email-already-in-use")) {
+        // If email already registered in auth, still record/upsert the application in Firestore and SQLite
+        try {
+          const applicationPayload = {
+            id: appId,
+            applicantUid: null,
+            fullName: fullName.trim(),
+            email: cleanEmail,
+            phone: phone.trim(),
+            address: address.trim(),
+            stateLga,
+            requestedRank: rankMeta.value,
+            rankLabel: rankMeta.label,
+            role: rankMeta.role,
+            dispatchedBy: branchMeta.label,
+            branchId: branchMeta.id,
+            status: "PENDING_REVIEW",
+            guarantorStatus: "PENDING",
+            kycStatus: "PENDING",
+            kycCompletionPct: completion.pct,
+            bankInfo,
+            kyc,
+            guarantors,
+            experience: experience.trim(),
+            createdAt: nowIso,
+          };
+          await setDoc(doc(db, "applications", appId), applicationPayload, { merge: true });
+          await fetch("/api/applications", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(applicationPayload),
+          });
+          setSubmittedRecord(applicationPayload);
+          return;
+        } catch (fallbackErr) {
+          console.warn("Fallback application write warning:", fallbackErr);
+        }
       }
+      setErrorMsg(err?.message || "Enrollment submission failed. Please review your entries and try again.");
     } finally {
       try {
         await signOut(secondaryAuth);
@@ -701,68 +664,18 @@ export default function ApplicationForm() {
               </div>
             )}
 
-            {/* STEP 2: BANK & NIGERIAN KYC */}
+            {/* STEP 2: NIGERIAN KYC & ACADEMICS */}
             {step === 2 && (
               <div className="space-y-6">
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
-                    <CreditCard size={18} />
-                    <h2>Bank Payout Details</h2>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        Nigerian Bank *
-                      </label>
-                      <select
-                        value={bankName}
-                        onChange={(e) => setBankName(e.target.value)}
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                      >
-                        {NIGERIAN_BANKS.map((bk) => (
-                          <option key={bk} value={bk}>
-                            {bk}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        10-Digit Account Number *
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={10}
-                        value={accountNumber}
-                        onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))}
-                        placeholder="0123456789"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#212E61] outline-none tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        Account Name *
-                      </label>
-                      <input
-                        type="text"
-                        value={accountName}
-                        onChange={(e) => setAccountName(e.target.value)}
-                        placeholder="Matches bank records"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-4 border-t border-[#E2E8F0] pt-5">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                     <ShieldCheck size={18} />
-                    <h2>Identity &amp; Academic Records (Nigeria KYC)</h2>
+                    <h2>Identity &amp; Academic Records (NIN &amp; O'Level)</h2>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
+                    <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        11-Digit NIN *
+                        11-Digit National Identification Number (NIN) *
                       </label>
                       <input
                         type="text"
@@ -770,19 +683,6 @@ export default function ApplicationForm() {
                         value={nin}
                         onChange={(e) => setNin(e.target.value.replace(/\D/g, ""))}
                         placeholder="11 digits"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#212E61] outline-none tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        11-Digit BVN (Stored Masked) *
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={11}
-                        value={bvn}
-                        onChange={(e) => setBvn(e.target.value.replace(/\D/g, ""))}
-                        placeholder="11 digits (masked before save)"
                         className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#212E61] outline-none tabular-nums"
                       />
                     </div>
@@ -907,124 +807,8 @@ export default function ApplicationForm() {
               </div>
             )}
 
-            {/* STEP 3: GUARANTORS 1 & 2 */}
+            {/* STEP 3: REVIEW & SUBMIT */}
             {step === 3 && (
-              <div className="space-y-6">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
-                  <Users size={18} />
-                  <h2>Two Nigerian Guarantors Required</h2>
-                </div>
-
-                {/* Guarantor 1 */}
-                <div className="p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
-                  <p className="text-sm font-bold text-[#1E293B]">Guarantor 1 Details</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <input
-                      type="text"
-                      placeholder="Full Legal Name *"
-                      value={g1Name}
-                      onChange={(e) => setG1Name(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <input
-                      type="tel"
-                      placeholder="Mobile Phone Number *"
-                      value={g1Phone}
-                      onChange={(e) => setG1Phone(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Relationship (e.g., Uncle, Mentor) *"
-                      value={g1Relationship}
-                      onChange={(e) => setG1Relationship(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Occupation / Workplace"
-                      value={g1Occupation}
-                      onChange={(e) => setG1Occupation(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Residential Address *"
-                      value={g1Address}
-                      onChange={(e) => setG1Address(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <select
-                      value={g1IdType}
-                      onChange={(e) => setG1IdType(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    >
-                      {GUARANTOR_ID_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Guarantor 2 */}
-                <div className="p-4 sm:p-5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-4">
-                  <p className="text-sm font-bold text-[#1E293B]">Guarantor 2 Details</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <input
-                      type="text"
-                      placeholder="Full Legal Name *"
-                      value={g2Name}
-                      onChange={(e) => setG2Name(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <input
-                      type="tel"
-                      placeholder="Mobile Phone Number *"
-                      value={g2Phone}
-                      onChange={(e) => setG2Phone(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Relationship (e.g., Community Elder, Sibling) *"
-                      value={g2Relationship}
-                      onChange={(e) => setG2Relationship(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Occupation / Workplace"
-                      value={g2Occupation}
-                      onChange={(e) => setG2Occupation(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Residential Address *"
-                      value={g2Address}
-                      onChange={(e) => setG2Address(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    />
-                    <select
-                      value={g2IdType}
-                      onChange={(e) => setG2IdType(e.target.value)}
-                      className="w-full h-11 px-3.5 bg-white border border-[#E2E8F0] rounded-xl text-sm font-medium"
-                    >
-                      {GUARANTOR_ID_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* STEP 4: REVIEW & SUBMIT */}
-            {step === 4 && (
               <div className="space-y-5">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <Building2 size={18} />
@@ -1042,26 +826,16 @@ export default function ApplicationForm() {
                     <p className="font-bold text-[#1E293B] mt-0.5">{rankMeta.label}</p>
                     <p className="text-xs text-[#475569]">{branchMeta.label}</p>
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#475569]">Bank Payout</p>
-                    <p className="font-semibold text-[#1E293B] mt-0.5">
-                      {bankName} · {accountNumber}
-                    </p>
-                    <p className="text-xs text-[#475569]">{accountName}</p>
-                  </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <p className="text-xs font-semibold text-[#475569]">KYC &amp; Academic</p>
                     <p className="font-semibold text-[#1E293B] mt-0.5 font-mono">
-                      NIN: {nin} · BVN: {maskBvn(bvn)}
+                      NIN: {nin}
                     </p>
-                    <p className="text-xs text-[#475569]">
-                      {oLevelBody} ({oLevelExamNumber}) · JAMB: {jambScore}
+                    <p className="text-xs text-[#475569] mt-1">
+                      {oLevelBody} ({oLevelExamNumber}) · JAMB Score: {jambScore}
                     </p>
-                  </div>
-                  <div className="sm:col-span-2 border-t border-[#E2E8F0] pt-3">
-                    <p className="text-xs font-semibold text-[#475569]">Guarantors Submitted</p>
-                    <p className="text-xs text-[#1E293B] font-medium mt-1">
-                      1. {g1Name} ({g1Relationship}): {g1Phone} &nbsp;|&nbsp; 2. {g2Name} ({g2Relationship}): {g2Phone}
+                    <p className="text-[11px] text-[#86602B] mt-2 font-medium">
+                      * Bank payout details and guarantors will be filled out post-hire upon successful onboarding.
                     </p>
                   </div>
                 </div>
@@ -1074,7 +848,7 @@ export default function ApplicationForm() {
                     className="mt-1 w-4 h-4 accent-[#212E61]"
                   />
                   <span>
-                    I confirm my personal, bank, ID, school, and guarantor details are true. My account stays in <span className="font-semibold">Pending Review</span> until verified by VACS.
+                    I confirm my personal, NIN, and school details are true. My account stays in <span className="font-semibold">Pending Review</span> until verified by VACS.
                   </span>
                 </label>
               </div>
@@ -1088,7 +862,7 @@ export default function ApplicationForm() {
                   variant="outline"
                   onClick={() => {
                     setErrorMsg("");
-                    setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3 | 4) : 1));
+                    setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : 1));
                   }}
                   className="h-11 px-5 rounded-xl text-sm font-semibold gap-2"
                 >
@@ -1103,7 +877,7 @@ export default function ApplicationForm() {
                 </Link>
               )}
 
-              {step < 4 ? (
+              {step < 3 ? (
                 <Button
                   type="button"
                   onClick={handleNextStep}
