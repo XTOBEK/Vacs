@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { ShieldCheck, Heart } from "lucide-react";
 import { db } from "../../lib/firebase";
 import { doc, onSnapshot } from "firebase/firestore";
@@ -21,6 +22,15 @@ export default function AboutPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="About VACS | Visiting Angels Caregivers Solutions Nigeria"
+        description="Learn about VACS Nigeria, our mission of safe, dignified, and accountable non-medical home care supervised by Registered Nurses in Owerri and across Nigeria."
+        schema={{
+          "@type": "AboutPage",
+          "name": "About VACS Nigeria",
+          "description": "Visiting Angels Caregivers Solutions (VACS) provides professional RN-supervised home care in Nigeria."
+        }}
+      />
       <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
         <div className="max-w-7xl mx-auto space-y-16">
           <div className="text-center max-w-3xl mx-auto space-y-4">

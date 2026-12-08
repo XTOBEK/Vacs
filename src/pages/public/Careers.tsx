@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { Stethoscope, Heart, UserPlus, Users, ArrowRight } from "lucide-react";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
 
 export default function CareersPage() {
@@ -73,6 +74,15 @@ export default function CareersPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="Caregiver Careers & Nursing Jobs in Nigeria | VACS Recruitment"
+        description="Join VACS as a Caregiver, Home Care Assistant (HCA), Senior Care Assistant (SCA), or Registered Nurse Supervisor (RN). Transparent monthly salaries and hourly rates."
+        schema={{
+          "@type": "WebPage",
+          "name": "VACS Caregiver Careers & Nursing Jobs",
+          "description": "Apply for caregiving and nursing career opportunities with Visiting Angels Caregivers Solutions in Nigeria."
+        }}
+      />
       <div className="min-h-screen bg-[#F7F8FA] pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
         <div className="max-w-6xl mx-auto space-y-10">
           {/* Switch notice for families seeking care */}

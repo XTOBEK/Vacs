@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { Stethoscope, Heart, Zap, Shield, ChevronRight, Activity, Users, Clock, CheckCircle2 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Link } from "react-router-dom";
@@ -59,6 +60,15 @@ export default function ServicesPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="Professional Home Care & Caregiver Services in Nigeria | VACS"
+        description="Explore VACS home care services including elderly companionship, post-operative recovery, vitals tracking, and nurse-supervised daily care in Nigeria."
+        schema={{
+          "@type": "WebPage",
+          "name": "VACS Professional Home Care Services",
+          "description": "RN-supervised non-medical home care services across Nigeria."
+        }}
+      />
       <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
         <div className="max-w-7xl mx-auto space-y-12">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">

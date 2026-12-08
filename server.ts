@@ -1,6 +1,7 @@
 import express from "express";
 import { createServer as createViteServer } from "vite";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 import Database from "better-sqlite3";
 import dotenv from "dotenv";
@@ -39,9 +40,26 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // Initialize DB
-  const db = new Database("vacs.db");
-  db.pragma("journal_mode = WAL");
+  // Initialize DB with resilience against corruption
+  let db: any;
+  try {
+    db = new Database("vacs.db");
+    db.pragma("journal_mode = WAL");
+  } catch (err) {
+    console.warn("[Database] Detected corrupt database, archiving and re-initializing:", err);
+    try {
+      const ts = Date.now();
+      ["vacs.db", "vacs.db-wal", "vacs.db-shm"].forEach((file) => {
+        if (fs.existsSync(file)) {
+          fs.renameSync(file, `${file}.corrupt.${ts}`);
+        }
+      });
+    } catch (e) {
+      console.error("[Database] Failed to archive corrupted files:", e);
+    }
+    db = new Database("vacs.db");
+    db.pragma("journal_mode = WAL");
+  }
 
   // Create Tables
   db.exec(`

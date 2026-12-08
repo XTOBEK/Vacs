@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { MapPin, Phone, Mail, Clock, ShieldCheck, Send, CheckCircle2 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { db } from "../../lib/firebase";
@@ -70,6 +71,15 @@ export default function ContactPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="Contact VACS Nigeria | Home Care Inquiries & Support"
+        description="Contact Visiting Angels Caregivers Solutions (VACS) in Owerri, Lagos, and Abuja. Reach out for nurse-supervised home care and caregiver support."
+        schema={{
+          "@type": "ContactPage",
+          "name": "Contact VACS Nigeria",
+          "description": "Get in touch with VACS for professional home care inquiries and family support."
+        }}
+      />
       <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
         <div className="max-w-7xl mx-auto">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">

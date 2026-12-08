@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { Link } from "react-router-dom";
 import { Plus, Minus, Stethoscope, Zap, Heart, MessageSquare } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -60,6 +61,14 @@ export default function FAQPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="Frequently Asked Questions (FAQ) | VACS Home Care Nigeria"
+        description="Find answers about VACS home care plans, Registered Nurse supervision, caregiver vetting, pricing, and care schedules in Nigeria."
+        schema={{
+          "@type": "FAQPage",
+          "name": "VACS Home Care FAQ"
+        }}
+      />
       <section className="pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
         <div className="max-w-4xl mx-auto space-y-12">
           <div className="text-center space-y-3">

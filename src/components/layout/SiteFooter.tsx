@@ -175,7 +175,7 @@ export default function SiteFooter({
                 </Link>
               </li>
               <li>
-                <Link to="/staff-login" className="hover:text-[#CEA663] transition-colors inline-block py-0.5 font-semibold text-[#CEA663]">
+                <Link to="/staff-login" className="hover:text-[#CEA663] transition-colors inline-block py-0.5 font-semibold text-white">
                   Staff Login
                 </Link>
               </li>

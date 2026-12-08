@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { db } from "../../lib/firebase";
 import { doc, onSnapshot } from "firebase/firestore";
 import vacsNurseHeroImg from "../../assets/images/vacs_nurse_hero_1796387873384.jpg";
@@ -38,6 +39,25 @@ export default function LandingPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="VACS | Visiting Angels Caregivers Solutions Nigeria – Professional Home Care"
+        description="Safe, dignified, and accountable non-medical home care in Nigeria, clinically supervised by Registered Nurses. Elderly care, post-op recovery, and skilled caregiver services."
+        schema={{
+          "@type": "MedicalBusiness",
+          "name": "Visiting Angels Caregivers Solutions (VACS)",
+          "alternateName": "VACS Nigeria",
+          "url": "https://visitingangels.ng",
+          "logo": "https://visitingangels.ng/assets/vacs-icon-192.png",
+          "description": "Safe, dignified, and accountable non-medical home care in Nigeria, supervised by Registered Nurses.",
+          "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "Owerri",
+            "addressRegion": "Imo State",
+            "addressCountry": "NG"
+          },
+          "telephone": "+2348000000000"
+        }}
+      />
       {/* Hero Section: Balanced 7/5 Grid Above the Fold + Clean Mobile Card */}
       <section className="pt-[64px] sm:pt-[80px] lg:pt-[116px] bg-[#F5F7FA] border-b border-[#E6EAF0] overflow-hidden relative">
         {/* Desktop Full-Bleed Background Image + Smooth Left Light Fade */}
