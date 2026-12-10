@@ -1554,6 +1554,9 @@ export const STUDY_LIBRARY_UNITS: Record<string, StudyLibrarySubjectUnit> = Obje
 export const COURSE_PROGRAM_SUMMARY = {
   totalWeeks: 16,
   totalMonthsLabel: "3–4 Months (16 Weeks)",
+  expressDaysPerSubject: 2,
+  expressTotalDays: Object.keys(STUDY_LIBRARY_UNITS).length * 2,
+  expressDurationLabel: "Express Track (~5 Weeks · 2 Days/Subject)",
   totalSubjects: Object.keys(STUDY_LIBRARY_UNITS).length,
   totalChapters: Object.values(STUDY_LIBRARY_UNITS).reduce((sum, u) => sum + u.chapters.length, 0),
   totalHours: Object.values(STUDY_LIBRARY_UNITS).reduce((sum, u) => sum + u.estimatedHours, 0),

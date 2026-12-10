@@ -13,6 +13,10 @@ import {
   ACADEMY_TIERS,
   COOLDOWN_HOURS,
   COOLDOWN_MS,
+  EXAM_RETAKE_PENALTY_NGN,
+  EXPRESS_GRACE_HOURS,
+  EXPRESS_MISSED_WINDOW_PENALTY_NGN,
+  FULL_PROGRAM_TUITION_NGN,
   TIERED_ACADEMY_COURSES,
   TIERED_ACADEMY_QUESTIONS,
   UserCertificationRecord,
@@ -20,13 +24,17 @@ import {
   evaluateShiftRankEligibility,
   evaluateTierSubjects,
   formatCooldownRemaining,
+  getFullProgramBalanceNgn,
   getTierAccessEvaluation,
   normalizeAcademyUserType,
   normalizeToAcademyRank,
+  resolveEffectiveLearnerPacing,
   type AcademyPacingMode,
+  type AcademyPenaltyType,
   type AcademyTierId,
   type AcademyTierNumber,
   type AcademyUserType,
+  type LearnerStudyPace,
   type MintedAcademyCertificate,
 } from "./src/lib/academyTieredCurriculum";
 import {
@@ -3326,6 +3334,13 @@ async function startServer() {
     ["user_type", "TEXT DEFAULT 'STAFF'"],
     ["highest_certified_level", "INTEGER DEFAULT 0"],
     ["paid_levels_json", "TEXT DEFAULT '[]'"],
+    ["full_tuition_paid", "INTEGER DEFAULT 0"],
+    ["study_pace", "TEXT DEFAULT 'STANDARD_FOUR_MONTH'"],
+    ["pending_penalty_ngn", "INTEGER DEFAULT 0"],
+    ["penalty_type", "TEXT"],
+    ["penalty_tier_id", "TEXT"],
+    ["penalty_reason", "TEXT"],
+    ["total_penalties_paid_ngn", "INTEGER DEFAULT 0"],
     ["prep_progress_json", "TEXT DEFAULT '{}'"],
     ["certificates_json", "TEXT DEFAULT '{}'"],
     ["subject_progress_json", "TEXT DEFAULT '{}'"],
@@ -3363,10 +3378,22 @@ async function startServer() {
       amount_ngn INTEGER NOT NULL,
       status TEXT NOT NULL,
       provider TEXT NOT NULL,
+      payment_type TEXT DEFAULT 'LEVEL',
+      study_pace TEXT,
       created_at_iso TEXT NOT NULL,
       verified_at_iso TEXT
     )
   `).run();
+
+  const paymentCols = new Set(
+    (db.prepare("PRAGMA table_info(academy_tuition_payments)").all() as any[]).map((c) => c.name)
+  );
+  if (!paymentCols.has("payment_type")) {
+    db.prepare("ALTER TABLE academy_tuition_payments ADD COLUMN payment_type TEXT DEFAULT 'LEVEL'").run();
+  }
+  if (!paymentCols.has("study_pace")) {
+    db.prepare("ALTER TABLE academy_tuition_payments ADD COLUMN study_pace TEXT").run();
+  }
 
   db.prepare(`
     CREATE TABLE IF NOT EXISTS academy_exam_settings (
@@ -3723,13 +3750,30 @@ async function startServer() {
       }
     }
 
+    const rawStudyPace = String(row.study_pace || "STANDARD_FOUR_MONTH").toUpperCase();
+    const studyPace: LearnerStudyPace =
+      rawStudyPace === "EXPRESS_TWO_DAY" ? "EXPRESS_TWO_DAY" : "STANDARD_FOUR_MONTH";
+    const paidLevels = parseArr(row.paid_levels_json)
+      .map(Number)
+      .filter((n) => [1, 2, 3, 4].includes(n)) as AcademyTierNumber[];
+    const fullTuitionPaid =
+      Boolean(row.full_tuition_paid) ||
+      ([1, 2, 3, 4] as AcademyTierNumber[]).every((lvl) => paidLevels.includes(lvl));
+
     return {
       userId: row.user_id,
       caregiverName: row.caregiver_name || row.user_id,
       userType: normalizeAcademyUserType(row.user_type),
       currentRank: normalizeToAcademyRank(row.current_rank),
       highestCertifiedLevel: highestLevel,
-      paidLevels: parseArr(row.paid_levels_json).map(Number).filter((n) => [1, 2, 3, 4].includes(n)) as AcademyTierNumber[],
+      paidLevels,
+      fullTuitionPaid,
+      studyPace,
+      pendingPenaltyNgn: Math.max(0, Number(row.pending_penalty_ngn || 0)),
+      penaltyType: (row.penalty_type as AcademyPenaltyType) || null,
+      penaltyTierId: (row.penalty_tier_id as AcademyTierId) || null,
+      penaltyReason: row.penalty_reason || null,
+      totalPenaltiesPaidNgn: Math.max(0, Number(row.total_penalties_paid_ngn || 0)),
       prepProgress: prepObj,
       certificates: parseObj(row.certificates_json),
       unlockedTiers: parseArr(row.unlocked_tiers_json),
@@ -3849,23 +3893,38 @@ async function startServer() {
     cert.updatedAtIso = nowIso;
     if (!cert.enrolledAtIso) cert.enrolledAtIso = nowIso;
     cert.highestCertifiedLevel = deriveHighestCertifiedLevel(cert);
+    const paidLevelsUnique = Array.from(new Set(cert.paidLevels || []));
+    const isFullPaid =
+      Boolean(cert.fullTuitionPaid) ||
+      ([1, 2, 3, 4] as AcademyTierNumber[]).every((lvl) => paidLevelsUnique.includes(lvl));
+    cert.fullTuitionPaid = isFullPaid;
+
     db.prepare(`
       INSERT OR REPLACE INTO user_certifications (
         user_id, caregiver_name, user_type, current_rank, highest_certified_level,
-        paid_levels_json, prep_progress_json, certificates_json,
+        paid_levels_json, full_tuition_paid, study_pace,
+        pending_penalty_ngn, penalty_type, penalty_tier_id, penalty_reason, total_penalties_paid_ngn,
+        prep_progress_json, certificates_json,
         unlocked_tiers_json, passed_tiers_json,
         completed_modules_json, earned_badges_json, verified_shifts_count, critical_infractions,
         tier3_promotion_approved, tier4_promotion_approved, rn_sign_off_tier4,
         promotion_approved_by, promotion_approved_at_iso, cooldowns_json, recent_attempts_json,
         subject_progress_json, subject_overrides_json, enrolled_at_iso, updated_at_iso
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       cert.userId,
       cert.caregiverName || cert.userId,
       normalizeAcademyUserType(cert.userType),
       cert.currentRank,
       cert.highestCertifiedLevel,
-      JSON.stringify(Array.from(new Set(cert.paidLevels || []))),
+      JSON.stringify(paidLevelsUnique),
+      isFullPaid ? 1 : 0,
+      cert.studyPace === "EXPRESS_TWO_DAY" ? "EXPRESS_TWO_DAY" : "STANDARD_FOUR_MONTH",
+      Math.max(0, Number(cert.pendingPenaltyNgn || 0)),
+      cert.penaltyType || null,
+      cert.penaltyTierId || null,
+      cert.penaltyReason || null,
+      Math.max(0, Number(cert.totalPenaltiesPaidNgn || 0)),
       JSON.stringify(cert.prepProgress || {}),
       JSON.stringify(cert.certificates || {}),
       JSON.stringify(Array.from(new Set(cert.unlockedTiers || []))),
@@ -3886,6 +3945,40 @@ async function startServer() {
       cert.enrolledAtIso,
       nowIso
     );
+  };
+
+  const syncExpressWindowPenaltyIfNeeded = (cert: UserCertificationRecord, nowMs: number) => {
+    if (cert.studyPace !== "EXPRESS_TWO_DAY") return;
+    if (Number(cert.pendingPenaltyNgn || 0) > 0) return;
+
+    const maxWindowMs = (2 * 24 + EXPRESS_GRACE_HOURS) * 3600 * 1000;
+    for (const t of ACADEMY_TIERS) {
+      const statuses = evaluateTierSubjects(t.tierId, cert, {
+        pacingMode: "ACCELERATED",
+        daysPerSubject: 2,
+        nowMs,
+      });
+      for (const s of statuses) {
+        if (s.state !== "OPEN") continue;
+        if (cert.subjectUnlockOverrides?.[s.courseId]) continue;
+        const startedIso = cert.subjectProgress?.[s.courseId]?.startedAtIso;
+        if (!startedIso) continue;
+        const startedMs = Date.parse(startedIso);
+        if (!Number.isNaN(startedMs) && nowMs - startedMs > maxWindowMs) {
+          const unitTitle = STUDY_LIBRARY_UNITS[s.courseId]?.subjectSummary
+            ? TIERED_ACADEMY_COURSES.find((c) => c.id === s.courseId)?.title || s.courseId
+            : s.courseId;
+          cert.pendingPenaltyNgn = EXPRESS_MISSED_WINDOW_PENALTY_NGN;
+          cert.penaltyType = "EXPRESS_LATE_WINDOW";
+          cert.penaltyTierId = t.tierId;
+          cert.penaltyReason = `Express 2-day window expired on "${unitTitle}". Pay ₦${EXPRESS_MISSED_WINDOW_PENALTY_NGN.toLocaleString(
+            "en-NG"
+          )} extension fee to reset your 2-day timer.`;
+          saveCertRecord(cert);
+          return;
+        }
+      }
+    }
   };
 
   app.get("/api/academy/exam-settings", (_req, res) => {
@@ -3947,6 +4040,8 @@ async function startServer() {
     const cert = getOrCreateCertRecord(userId, hintName, hintRank, hintUserType);
     const nowMs = Date.now();
     const settings = getExamSettings();
+    syncExpressWindowPenaltyIfNeeded(cert, nowMs);
+    const effectivePace = resolveEffectiveLearnerPacing(cert, settings);
 
     const tiers = ACADEMY_TIERS.map((def) => {
       const evaluation = getTierAccessEvaluation(def.tierId, cert, nowMs);
@@ -3994,8 +4089,8 @@ async function startServer() {
     const subjectStatusesByTier: Record<string, any[]> = {};
     for (const t of ACADEMY_TIERS) {
       subjectStatusesByTier[t.tierId] = evaluateTierSubjects(t.tierId, cert, {
-        pacingMode: settings.pacingMode,
-        daysPerSubject: settings.daysPerSubject,
+        pacingMode: effectivePace.pacingMode,
+        daysPerSubject: effectivePace.daysPerSubject,
         nowMs,
       });
     }
@@ -4005,24 +4100,160 @@ async function startServer() {
       tiers,
       courses,
       questionsByTier,
-      examSettings: settings,
+      examSettings: {
+        ...settings,
+        pacingMode: effectivePace.pacingMode,
+        daysPerSubject: effectivePace.daysPerSubject,
+        learnerStudyPace: cert.studyPace || "STANDARD_FOUR_MONTH",
+      },
+      fullTuitionSummary: getFullProgramBalanceNgn(cert),
+      penaltyPolicy: {
+        fullProgramTuitionNgn: FULL_PROGRAM_TUITION_NGN,
+        examRetakePenaltyNgn: EXAM_RETAKE_PENALTY_NGN,
+        expressMissedWindowPenaltyNgn: EXPRESS_MISSED_WINDOW_PENALTY_NGN,
+        expressDaysPerSubject: 2,
+      },
       studyLibrary: sanitizeStudyLibraryForClient(),
       subjectStatusesByTier,
       paystackConfigured: Boolean(process.env.PAYSTACK_SECRET_KEY),
     });
   });
 
-  // Unified Schooling System Paystack Tuition Initialization & Verification
+  // Allow learner or supervisor to update personal Express (2-day/subject) vs Standard (5-day/subject) Study Pace
+  app.post("/api/academy/study-pace/:userId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    const requestedPace = String(req.body?.studyPace || "").toUpperCase();
+    if (!userId || !["STANDARD_FOUR_MONTH", "EXPRESS_TWO_DAY"].includes(requestedPace)) {
+      return res.status(400).json({
+        error: "INVALID_STUDY_PACE",
+        message: "Choose either Standard (5 days/subject) or Express (2 days/subject).",
+      });
+    }
+
+    const cert = getOrCreateCertRecord(userId);
+    cert.studyPace = requestedPace as LearnerStudyPace;
+    saveCertRecord(cert);
+
+    res.json({
+      success: true,
+      studyPace: cert.studyPace,
+      certification: cert,
+      message:
+        cert.studyPace === "EXPRESS_TWO_DAY"
+          ? "Express Study Pace active: subjects unlock every 2 days."
+          : "Standard 3–4 Month Pace active: subjects unlock every 5 days.",
+    });
+  });
+
+  // Live Tuition Check pulled whenever a learner enters any Classroom level
+  app.get("/api/academy/classroom/check/:userId/:tierId", (req, res) => {
+    const userId = String(req.params.userId || "").trim().slice(0, 128);
+    const tierId = String(req.params.tierId || "").toUpperCase() as AcademyTierId;
+    const tierDef = ACADEMY_TIERS.find((t) => t.tierId === tierId);
+    if (!userId || !tierDef) {
+      return res.status(400).json({ error: "Valid userId and tierId are required." });
+    }
+
+    const hintName = typeof req.query.name === "string" ? req.query.name : undefined;
+    const hintUserType =
+      typeof req.query.userType === "string"
+        ? normalizeAcademyUserType(req.query.userType)
+        : undefined;
+    const cert = getOrCreateCertRecord(userId, hintName, undefined, hintUserType);
+    const nowMs = Date.now();
+    syncExpressWindowPenaltyIfNeeded(cert, nowMs);
+
+    // Cross-verify against academy_tuition_payments table (single level OR full ₦240,000 program)
+    const paidRow = db
+      .prepare(
+        "SELECT reference FROM academy_tuition_payments WHERE user_id = ? AND (tier_id = ? OR tier_id = 'FULL_PROGRAM') AND status = 'PAID' LIMIT 1"
+      )
+      .get(userId, tierId) as any;
+    if (paidRow && !cert.paidLevels.includes(tierDef.tierNumber)) {
+      cert.paidLevels.push(tierDef.tierNumber);
+      if (!cert.unlockedTiers.includes(tierId)) cert.unlockedTiers.push(tierId);
+      saveCertRecord(cert);
+    }
+
+    const evaluation = getTierAccessEvaluation(tierId, cert, nowMs);
+    if (!evaluation.tuitionPaid) {
+      return res.json({
+        allowed: false,
+        tuitionPaid: false,
+        prerequisiteMet: evaluation.prerequisiteMet,
+        tierId: tierDef.tierId,
+        tierNumber: tierDef.tierNumber,
+        shortName: tierDef.shortName,
+        tierTitle: tierDef.title,
+        tuitionRequiredNgn: evaluation.tuitionRequiredNgn,
+        fullProgramBalanceNgn: getFullProgramBalanceNgn(cert).remainingBalanceNgn,
+        pendingPenaltyNgn: cert.pendingPenaltyNgn || 0,
+        penaltyReason: cert.penaltyReason || null,
+        studyPace: cert.studyPace || "STANDARD_FOUR_MONTH",
+        state: evaluation.state,
+        reason: "TUITION_UNPAID",
+        message: "You haven't paid this tuition fee to access this class.",
+      });
+    }
+
+    if (!evaluation.prerequisiteMet) {
+      return res.json({
+        allowed: false,
+        tuitionPaid: true,
+        prerequisiteMet: false,
+        tierId: tierDef.tierId,
+        tierNumber: tierDef.tierNumber,
+        shortName: tierDef.shortName,
+        tierTitle: tierDef.title,
+        tuitionRequiredNgn: evaluation.tuitionRequiredNgn,
+        fullProgramBalanceNgn: getFullProgramBalanceNgn(cert).remainingBalanceNgn,
+        pendingPenaltyNgn: cert.pendingPenaltyNgn || 0,
+        penaltyReason: cert.penaltyReason || null,
+        studyPace: cert.studyPace || "STANDARD_FOUR_MONTH",
+        state: evaluation.state,
+        reason: "PREREQUISITE_REQUIRED",
+        message: evaluation.blockers[0] || `Complete Level ${tierDef.tierNumber - 1} first.`,
+      });
+    }
+
+    return res.json({
+      allowed: true,
+      tuitionPaid: true,
+      prerequisiteMet: true,
+      tierId: tierDef.tierId,
+      tierNumber: tierDef.tierNumber,
+      shortName: tierDef.shortName,
+      tierTitle: tierDef.title,
+      tuitionRequiredNgn: evaluation.tuitionRequiredNgn,
+      fullProgramBalanceNgn: getFullProgramBalanceNgn(cert).remainingBalanceNgn,
+      pendingPenaltyNgn: cert.pendingPenaltyNgn || 0,
+      penaltyReason: cert.penaltyReason || null,
+      studyPace: cert.studyPace || "STANDARD_FOUR_MONTH",
+      state: evaluation.state,
+      reason: "ACCESS_GRANTED",
+      message: `${tierDef.title} tuition confirmed. Classroom unlocked.`,
+    });
+  });
+
+  // Unified Schooling System Paystack Tuition, Full ₦240,000 Program & Penalty Checkout
   app.post("/api/academy/tuition/initialize", async (req, res) => {
     const userId = String(req.body?.userId || "").trim().slice(0, 128);
-    const tierId = String(req.body?.tierId || "").toUpperCase() as AcademyTierId;
+    const rawTierId = String(req.body?.tierId || "").toUpperCase();
+    const rawPaymentType = String(req.body?.paymentType || "").toUpperCase();
+    const requestedStudyPace = String(req.body?.studyPace || "").toUpperCase();
     const email = String(req.body?.email || `${userId}@academy.visitingangels.com.ng`)
       .trim()
       .slice(0, 180);
 
-    const tierDef = ACADEMY_TIERS.find((t) => t.tierId === tierId);
-    if (!userId || !tierDef) {
-      return res.status(400).json({ error: "Valid userId and tierId are required." });
+    const paymentType: "FULL_PROGRAM" | "PENALTY" | "LEVEL" =
+      rawPaymentType === "FULL_PROGRAM" || rawTierId === "FULL_PROGRAM"
+        ? "FULL_PROGRAM"
+        : rawPaymentType === "PENALTY" || rawTierId === "PENALTY"
+        ? "PENALTY"
+        : "LEVEL";
+
+    if (!userId) {
+      return res.status(400).json({ error: "Valid userId is required." });
     }
 
     const cert = getOrCreateCertRecord(
@@ -4031,25 +4262,92 @@ async function startServer() {
       undefined,
       req.body?.userType ? normalizeAcademyUserType(req.body.userType) : "PUBLIC"
     );
+    const nowMs = Date.now();
+    syncExpressWindowPenaltyIfNeeded(cert, nowMs);
 
-    const evaluation = getTierAccessEvaluation(tierId, cert, Date.now());
-    if (!evaluation.prerequisiteMet) {
-      return res.status(403).json({
-        error: "PREREQUISITE_REQUIRED",
-        message: evaluation.blockers[0] || "Complete the previous level before unlocking this level.",
-      });
-    }
-    if (evaluation.tuitionPaid) {
-      return res.json({
-        success: true,
-        alreadyPaid: true,
-        message: `${tierDef.title} tuition is already unlocked.`,
-        certification: cert,
-      });
+    let amountNgn = 0;
+    let tierIdForRecord = rawTierId;
+    let levelNumberForRecord = 0;
+    let titleForCheckout = "";
+    let paceToApply: LearnerStudyPace | null =
+      requestedStudyPace === "EXPRESS_TWO_DAY"
+        ? "EXPRESS_TWO_DAY"
+        : requestedStudyPace === "STANDARD_FOUR_MONTH"
+        ? "STANDARD_FOUR_MONTH"
+        : null;
+
+    if (paymentType === "FULL_PROGRAM") {
+      const balance = getFullProgramBalanceNgn(cert);
+      if (balance.allLevelsPaid || balance.remainingBalanceNgn <= 0) {
+        if (paceToApply && cert.studyPace !== paceToApply) {
+          cert.studyPace = paceToApply;
+          saveCertRecord(cert);
+        }
+        return res.json({
+          success: true,
+          alreadyPaid: true,
+          message: "Full 4-level tuition (₦240,000) is already covered.",
+          certification: cert,
+        });
+      }
+      amountNgn = balance.remainingBalanceNgn;
+      tierIdForRecord = "FULL_PROGRAM";
+      levelNumberForRecord = 0;
+      paceToApply = paceToApply || "EXPRESS_TWO_DAY";
+      titleForCheckout =
+        amountNgn === FULL_PROGRAM_TUITION_NGN
+          ? `Full 4-Level Tuition (${paceToApply === "EXPRESS_TWO_DAY" ? "Express 2-Day Pace" : "Standard Pace"})`
+          : `Complete Remaining Full Tuition Balance`;
+    } else if (paymentType === "PENALTY") {
+      const penaltyDue = Math.max(0, Number(cert.pendingPenaltyNgn || 0));
+      if (penaltyDue <= 0) {
+        return res.status(400).json({
+          error: "NO_PENALTY_DUE",
+          message: "You have no pending penalty fee right now.",
+        });
+      }
+      amountNgn = penaltyDue;
+      tierIdForRecord = "PENALTY";
+      levelNumberForRecord = 99;
+      titleForCheckout =
+        cert.penaltyType === "EXPRESS_LATE_WINDOW"
+          ? "Express 2-Day Window Extension Penalty Fee"
+          : "Exam Retake & Cooldown Clearance Penalty Fee";
+    } else {
+      const tierDef = ACADEMY_TIERS.find((t) => t.tierId === rawTierId);
+      if (!tierDef) {
+        return res.status(400).json({ error: "Valid tierId is required." });
+      }
+      const evaluation = getTierAccessEvaluation(tierDef.tierId, cert, nowMs);
+      if (!evaluation.prerequisiteMet) {
+        return res.status(403).json({
+          error: "PREREQUISITE_REQUIRED",
+          message:
+            evaluation.blockers[0] ||
+            "Complete the previous level before unlocking this level, or pay Full Tuition (₦240,000) upfront.",
+        });
+      }
+      if (evaluation.tuitionPaid) {
+        return res.json({
+          success: true,
+          alreadyPaid: true,
+          message: `${tierDef.title} tuition is already unlocked.`,
+          certification: cert,
+        });
+      }
+      amountNgn = tierDef.publicTuitionNgn;
+      tierIdForRecord = tierDef.tierId;
+      levelNumberForRecord = tierDef.tierNumber;
+      titleForCheckout = tierDef.title;
     }
 
-    const amountNgn = tierDef.publicTuitionNgn;
-    const reference = `VACS-ACA-${tierDef.tierCode.replace(/[^A-Z0-9]/g, "")}-${Date.now()}-${crypto
+    const codePrefix =
+      paymentType === "FULL_PROGRAM"
+        ? "FULL"
+        : paymentType === "PENALTY"
+        ? "PEN"
+        : tierIdForRecord.replace(/[^A-Z0-9]/g, "");
+    const reference = `VACS-ACA-${codePrefix}-${Date.now()}-${crypto
       .randomBytes(3)
       .toString("hex")
       .toUpperCase()}`;
@@ -4059,7 +4357,14 @@ async function startServer() {
     if (secretKey) {
       try {
         const origin = req.headers.origin || process.env.APP_URL || "https://visitingangels.com.ng";
-        const callbackUrl = `${origin}/dashboard/academy?paystack_ref=${encodeURIComponent(reference)}&tierId=${encodeURIComponent(tierId)}`;
+        const defaultReturn = cert.userType === "PUBLIC" ? "/portal/student/tuition" : "/dashboard/academy";
+        const requestedReturn =
+          typeof req.body?.returnPath === "string" && req.body.returnPath.startsWith("/")
+            ? req.body.returnPath
+            : defaultReturn;
+        const callbackUrl = `${origin}${requestedReturn}?paystack_ref=${encodeURIComponent(
+          reference
+        )}&tierId=${encodeURIComponent(tierIdForRecord)}`;
         const psResp = await fetch("https://api.paystack.co/transaction/initialize", {
           method: "POST",
           headers: {
@@ -4072,7 +4377,13 @@ async function startServer() {
             currency: "NGN",
             reference,
             callback_url: callbackUrl,
-            metadata: { userId, tierId, levelNumber: tierDef.tierNumber },
+            metadata: {
+              userId,
+              tierId: tierIdForRecord,
+              levelNumber: levelNumberForRecord,
+              paymentType,
+              studyPace: paceToApply,
+            },
           }),
         });
         const psData = (await psResp.json()) as any;
@@ -4085,9 +4396,18 @@ async function startServer() {
 
         db.prepare(`
           INSERT INTO academy_tuition_payments (
-            reference, user_id, tier_id, level_number, amount_ngn, status, provider, created_at_iso
-          ) VALUES (?, ?, ?, ?, ?, 'PENDING', 'PAYSTACK_LIVE', ?)
-        `).run(reference, userId, tierId, tierDef.tierNumber, amountNgn, nowIso);
+            reference, user_id, tier_id, level_number, amount_ngn, status, provider, payment_type, study_pace, created_at_iso
+          ) VALUES (?, ?, ?, ?, ?, 'PENDING', 'PAYSTACK_LIVE', ?, ?, ?)
+        `).run(
+          reference,
+          userId,
+          tierIdForRecord,
+          levelNumberForRecord,
+          amountNgn,
+          paymentType,
+          paceToApply,
+          nowIso
+        );
 
         return res.json({
           success: true,
@@ -4095,8 +4415,11 @@ async function startServer() {
           reference,
           authorizationUrl: psData.data.authorization_url,
           amountNgn,
-          tierId,
-          tierNumber: tierDef.tierNumber,
+          tierId: tierIdForRecord,
+          paymentType,
+          levelNumber: levelNumberForRecord,
+          tierTitle: titleForCheckout,
+          studyPace: paceToApply,
         });
       } catch (err: any) {
         return res.status(502).json({
@@ -4109,18 +4432,29 @@ async function startServer() {
     // Server-verified Paystack Sandbox / Preview Checkout when PAYSTACK_SECRET_KEY is not configured
     db.prepare(`
       INSERT INTO academy_tuition_payments (
-        reference, user_id, tier_id, level_number, amount_ngn, status, provider, created_at_iso
-      ) VALUES (?, ?, ?, ?, ?, 'PENDING', 'VACS_PAYSTACK_PREVIEW', ?)
-    `).run(reference, userId, tierId, tierDef.tierNumber, amountNgn, nowIso);
+        reference, user_id, tier_id, level_number, amount_ngn, status, provider, payment_type, study_pace, created_at_iso
+      ) VALUES (?, ?, ?, ?, ?, 'PENDING', 'VACS_PAYSTACK_PREVIEW', ?, ?, ?)
+    `).run(
+      reference,
+      userId,
+      tierIdForRecord,
+      levelNumberForRecord,
+      amountNgn,
+      paymentType,
+      paceToApply,
+      nowIso
+    );
 
     return res.json({
       success: true,
       mode: "PREVIEW_CHECKOUT",
       reference,
       amountNgn,
-      tierId,
-      tierNumber: tierDef.tierNumber,
-      tierTitle: tierDef.title,
+      tierId: tierIdForRecord,
+      paymentType,
+      levelNumber: levelNumberForRecord,
+      tierTitle: titleForCheckout,
+      studyPace: paceToApply,
     });
   });
 
@@ -4142,15 +4476,56 @@ async function startServer() {
     }
 
     const cert = getOrCreateCertRecord(userId);
-    const levelNumber = Number(row.level_number) as AcademyTierNumber;
-    const tierId = row.tier_id as AcademyTierId;
+    const rowPaymentType = String(row.payment_type || "LEVEL").toUpperCase();
+    const rowTierId = String(row.tier_id || "");
+
+    const applyConfirmedPaymentToCert = () => {
+      const nowIso = new Date().toISOString();
+      if (rowPaymentType === "FULL_PROGRAM" || rowTierId === "FULL_PROGRAM") {
+        cert.paidLevels = [1, 2, 3, 4];
+        cert.fullTuitionPaid = true;
+        if (!cert.unlockedTiers.includes("TIER_1")) cert.unlockedTiers.push("TIER_1");
+        if (row.study_pace === "EXPRESS_TWO_DAY" || row.study_pace === "STANDARD_FOUR_MONTH") {
+          cert.studyPace = row.study_pace;
+        }
+      } else if (rowPaymentType === "PENALTY" || rowTierId === "PENALTY") {
+        const paidAmt = Math.max(0, Number(row.amount_ngn || cert.pendingPenaltyNgn || 0));
+        cert.totalPenaltiesPaidNgn = Number(cert.totalPenaltiesPaidNgn || 0) + paidAmt;
+        const penTierId = cert.penaltyTierId;
+        if (penTierId && cert.cooldowns?.[penTierId]) {
+          delete cert.cooldowns[penTierId];
+        }
+        // Reset active Express subject timer so student gets a fresh 2-day window
+        if (cert.penaltyType === "EXPRESS_LATE_WINDOW" && cert.subjectProgress) {
+          for (const key of Object.keys(cert.subjectProgress)) {
+            const prog = cert.subjectProgress[key];
+            if (prog && !prog.completedAtIso && prog.startedAtIso) {
+              prog.startedAtIso = nowIso;
+            }
+          }
+        }
+        cert.pendingPenaltyNgn = 0;
+        cert.penaltyType = null;
+        cert.penaltyTierId = null;
+        cert.penaltyReason = null;
+      } else {
+        const levelNumber = Number(row.level_number) as AcademyTierNumber;
+        const tierId = row.tier_id as AcademyTierId;
+        if ([1, 2, 3, 4].includes(levelNumber) && !cert.paidLevels.includes(levelNumber)) {
+          cert.paidLevels.push(levelNumber);
+        }
+        if (tierId && !cert.unlockedTiers.includes(tierId)) {
+          cert.unlockedTiers.push(tierId);
+        }
+        if (row.study_pace === "EXPRESS_TWO_DAY" || row.study_pace === "STANDARD_FOUR_MONTH") {
+          cert.studyPace = row.study_pace;
+        }
+      }
+      saveCertRecord(cert);
+    };
 
     if (row.status === "PAID") {
-      if (!cert.paidLevels.includes(levelNumber)) {
-        cert.paidLevels.push(levelNumber);
-        if (!cert.unlockedTiers.includes(tierId)) cert.unlockedTiers.push(tierId);
-        saveCertRecord(cert);
-      }
+      applyConfirmedPaymentToCert();
       return res.json({ success: true, alreadyVerified: true, certification: cert });
     }
 
@@ -4189,21 +4564,27 @@ async function startServer() {
       "UPDATE academy_tuition_payments SET status = 'PAID', verified_at_iso = ? WHERE reference = ?"
     ).run(verifiedAtIso, reference);
 
-    if (!cert.paidLevels.includes(levelNumber)) {
-      cert.paidLevels.push(levelNumber);
-    }
-    if (!cert.unlockedTiers.includes(tierId)) {
-      cert.unlockedTiers.push(tierId);
-    }
-    saveCertRecord(cert);
+    applyConfirmedPaymentToCert();
+
+    const successMsg =
+      rowPaymentType === "FULL_PROGRAM" || rowTierId === "FULL_PROGRAM"
+        ? `Full 4-level school fee (₦${Number(row.amount_ngn).toLocaleString("en-NG")}) confirmed!${
+            cert.studyPace === "EXPRESS_TWO_DAY"
+              ? " Express Study Pace (2 days per subject) is active."
+              : ""
+          }`
+        : rowPaymentType === "PENALTY" || rowTierId === "PENALTY"
+        ? `Penalty fee of ₦${Number(row.amount_ngn).toLocaleString("en-NG")} confirmed. Your exam retake & study timer are now clear.`
+        : `Tuition of ₦${Number(row.amount_ngn).toLocaleString("en-NG")} confirmed. Prep study notes unlocked.`;
 
     res.json({
       success: true,
       reference,
       amountNgn: Number(row.amount_ngn),
-      tierId,
+      tierId: rowTierId,
+      paymentType: rowPaymentType,
       certification: cert,
-      message: `Tuition of ₦${Number(row.amount_ngn).toLocaleString("en-NG")} confirmed. Prep study notes unlocked.`,
+      message: successMsg,
     });
   });
 
@@ -4226,10 +4607,18 @@ async function startServer() {
     const cert = getOrCreateCertRecord(userId);
     const tierId = courseRow.tier_id as AcademyTierId;
     const settings = getExamSettings();
+    const effectivePace = resolveEffectiveLearnerPacing(cert, settings);
     const nowMs = Date.now();
+    const tierEval = getTierAccessEvaluation(tierId, cert, nowMs);
+    if (!tierEval.tuitionPaid) {
+      return res.status(403).json({
+        error: "TUITION_UNPAID",
+        message: "You haven't paid this tuition fee to access this class.",
+      });
+    }
     const subjectsEval = evaluateTierSubjects(tierId, cert, {
-      pacingMode: settings.pacingMode,
-      daysPerSubject: settings.daysPerSubject,
+      pacingMode: effectivePace.pacingMode,
+      daysPerSubject: effectivePace.daysPerSubject,
       nowMs,
     });
     const subjStatus = subjectsEval.find((s) => s.courseId === courseId);
@@ -4252,7 +4641,7 @@ async function startServer() {
         waitRemainingMs: subjStatus.waitRemainingMs,
         message: `Next subject (${libraryUnit.weekLabel}) opens in ${formatWaitDurationDaysHours(
           subjStatus.waitRemainingMs
-        )} under the 3–4 month study pace.`,
+        )} under your ${effectivePace.isExpress ? "2-day Express" : "3–4 month"} study pace.`,
       });
     }
 
@@ -4293,9 +4682,29 @@ async function startServer() {
     const cert = getOrCreateCertRecord(userId);
     const settings = getExamSettings();
     const nowMs = Date.now();
+    syncExpressWindowPenaltyIfNeeded(cert, nowMs);
+    const effectivePace = resolveEffectiveLearnerPacing(cert, settings);
+    const tierEval = getTierAccessEvaluation(libraryUnit.tierId, cert, nowMs);
+    if (!tierEval.tuitionPaid) {
+      return res.status(403).json({
+        error: "TUITION_UNPAID",
+        message: "You haven't paid this tuition fee to access this class.",
+      });
+    }
+    if (Number(cert.pendingPenaltyNgn || 0) > 0 && cert.penaltyType === "EXPRESS_LATE_WINDOW") {
+      return res.status(402).json({
+        error: "PENALTY_FEE_REQUIRED",
+        pendingPenaltyNgn: cert.pendingPenaltyNgn,
+        message:
+          cert.penaltyReason ||
+          `Pay your ₦${Number(cert.pendingPenaltyNgn).toLocaleString(
+            "en-NG"
+          )} Express extension penalty fee on School Fees to continue.`,
+      });
+    }
     const subjectsEval = evaluateTierSubjects(libraryUnit.tierId, cert, {
-      pacingMode: settings.pacingMode,
-      daysPerSubject: settings.daysPerSubject,
+      pacingMode: effectivePace.pacingMode,
+      daysPerSubject: effectivePace.daysPerSubject,
       nowMs,
     });
     const subjStatus = subjectsEval.find((s) => s.courseId === courseId);
@@ -4376,17 +4785,17 @@ async function startServer() {
     }
 
     const updatedStatuses = evaluateTierSubjects(libraryUnit.tierId, cert, {
-      pacingMode: settings.pacingMode,
-      daysPerSubject: settings.daysPerSubject,
+      pacingMode: effectivePace.pacingMode,
+      daysPerSubject: effectivePace.daysPerSubject,
       nowMs,
     });
     const nextSubject = updatedStatuses.find((s) => s.orderIndex === subjStatus.orderIndex + 1);
     let completionMessage = `Subject Check passed (${correctCount}/${total})!`;
     if (passed && nextSubject) {
       if (nextSubject.state === "PACING_WAIT") {
-        completionMessage = `Subject finished! Your next week's subject opens in ${formatWaitDurationDaysHours(
+        completionMessage = `Subject finished! Your next subject opens in ${formatWaitDurationDaysHours(
           nextSubject.waitRemainingMs
-        )} under the 3–4 month study schedule.`;
+        )} under your ${effectivePace.isExpress ? "Express 2-day" : "3–4 month"} study pace.`;
       } else {
         completionMessage = `Subject finished! Your next subject is now open.`;
       }
@@ -4426,9 +4835,16 @@ async function startServer() {
     const cert = getOrCreateCertRecord(userId);
     const tierId = courseRow.tier_id as AcademyTierId;
     const evaluation = getTierAccessEvaluation(tierId, cert, Date.now());
+    if (!evaluation.tuitionPaid) {
+      return res.status(403).json({
+        error: "TUITION_UNPAID",
+        blockers: evaluation.blockers,
+        message: "You haven't paid this tuition fee to access this class.",
+      });
+    }
     if (!evaluation.unlocked) {
       return res.status(403).json({
-        error: evaluation.state === "PAYWALL" ? "TUITION_REQUIRED" : "TIER_LOCKED",
+        error: "TIER_LOCKED",
         blockers: evaluation.blockers,
         message: evaluation.blockers[0] || `Level ${courseRow.tier_number} is locked right now.`,
       });
@@ -4436,9 +4852,10 @@ async function startServer() {
 
     if (roleHeader !== "SUPERADMIN" && STUDY_LIBRARY_UNITS[courseId]) {
       const settings = getExamSettings();
+      const effectivePace = resolveEffectiveLearnerPacing(cert, settings);
       const subjList = evaluateTierSubjects(tierId, cert, {
-        pacingMode: settings.pacingMode,
-        daysPerSubject: settings.daysPerSubject,
+        pacingMode: effectivePace.pacingMode,
+        daysPerSubject: effectivePace.daysPerSubject,
         nowMs: Date.now(),
       });
       const s = subjList.find((item) => item.courseId === courseId);
@@ -4488,12 +4905,32 @@ async function startServer() {
 
     const cert = getOrCreateCertRecord(userId);
     const nowMs = Date.now();
+    syncExpressWindowPenaltyIfNeeded(cert, nowMs);
     const evaluation = getTierAccessEvaluation(tierId, cert, nowMs);
     const roleHeader = String(req.headers["x-vacs-role"] || "").toUpperCase();
 
+    if (!evaluation.tuitionPaid) {
+      return res.status(403).json({
+        error: "TUITION_UNPAID",
+        blockers: evaluation.blockers,
+        message: "You haven't paid this tuition fee to access this class.",
+      });
+    }
+    if (Number(cert.pendingPenaltyNgn || 0) > 0 && roleHeader !== "SUPERADMIN") {
+      return res.status(402).json({
+        error: "PENALTY_FEE_REQUIRED",
+        pendingPenaltyNgn: cert.pendingPenaltyNgn,
+        penaltyType: cert.penaltyType,
+        message:
+          cert.penaltyReason ||
+          `Pay your ₦${Number(cert.pendingPenaltyNgn).toLocaleString(
+            "en-NG"
+          )} penalty fee on School Fees before sitting this exam.`,
+      });
+    }
     if (!evaluation.unlocked) {
       return res.status(403).json({
-        error: evaluation.state === "PAYWALL" ? "TUITION_REQUIRED" : "TIER_LOCKED",
+        error: "TIER_LOCKED",
         blockers: evaluation.blockers,
         message: `Exam Blocked: ${evaluation.blockers.join(" ")}`,
       });
@@ -4506,7 +4943,7 @@ async function startServer() {
       });
     }
 
-    if (evaluation.inCooldown) {
+    if (evaluation.inCooldown && roleHeader !== "SUPERADMIN") {
       return res.status(423).json({
         error: "EXAM_COOLDOWN_ACTIVE",
         cooldownUntilIso: evaluation.cooldownUntilIso,
@@ -4647,6 +5084,14 @@ async function startServer() {
     } else {
       cooldownUntilIso = new Date(nowMs + COOLDOWN_MS).toISOString();
       cert.cooldowns[tierId] = cooldownUntilIso;
+      if (roleHeader !== "SUPERADMIN") {
+        cert.pendingPenaltyNgn = EXAM_RETAKE_PENALTY_NGN;
+        cert.penaltyType = "EXAM_RETAKE";
+        cert.penaltyTierId = tierId;
+        cert.penaltyReason = `Exam retake fee after scoring ${scorePct}% on ${tierDef.title} (pass mark ${tierDef.passMarkPct}%). Pay ₦${EXAM_RETAKE_PENALTY_NGN.toLocaleString(
+          "en-NG"
+        )} on School Fees to clear the 24h wait and unlock your retake.`;
+      }
     }
 
     cert.recentAttempts = [
@@ -4671,13 +5116,16 @@ async function startServer() {
       passMarkPct: tierDef.passMarkPct,
       passed,
       cooldownUntilIso,
+      pendingPenaltyNgn: cert.pendingPenaltyNgn || 0,
       mintedCertificate,
       domainSummary,
       breakdown,
       certification: cert,
       message: passed
         ? `Passed ${tierDef.title} at ${scorePct}%! Certificate ${mintedCertificate?.certId} issued and next level unlocked.`
-        : `Score ${scorePct}% did not reach the ${tierDef.passMarkPct}% pass mark. Review the notes below and try again after the 24-hour cooldown.`,
+        : `Score ${scorePct}% did not reach the ${tierDef.passMarkPct}% pass mark. A ₦${EXAM_RETAKE_PENALTY_NGN.toLocaleString(
+            "en-NG"
+          )} retake penalty fee applies (paying it clears your 24-hour retake wait).`,
     });
   });
 
@@ -4767,6 +5215,29 @@ async function startServer() {
         success: true,
         certification: cert,
         message: `Unlocked next weekly subject early for ${cert.caregiverName || cert.userId}.`,
+      });
+    }
+
+    if (action === "WAIVE_PENALTY") {
+      if (roleHeader !== "SUPERADMIN" && roleHeader !== "RN") {
+        return res.status(403).json({
+          error: "FORBIDDEN",
+          message: "Only Super Admin or RN Supervisor can waive penalty fees.",
+        });
+      }
+      const clearedTierId = cert.penaltyTierId;
+      if (clearedTierId && cert.cooldowns?.[clearedTierId]) {
+        delete cert.cooldowns[clearedTierId];
+      }
+      cert.pendingPenaltyNgn = 0;
+      cert.penaltyType = null;
+      cert.penaltyTierId = null;
+      cert.penaltyReason = null;
+      saveCertRecord(cert);
+      return res.json({
+        success: true,
+        certification: cert,
+        message: `Penalty fee and retake wait waived for ${cert.caregiverName || cert.userId}.`,
       });
     }
 

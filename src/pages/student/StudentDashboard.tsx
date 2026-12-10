@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Route, Routes, useNavigate } from "react-router-dom";
+import { Link, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   Award,
@@ -27,10 +27,16 @@ import { cn } from "../../lib/utils";
 import { auth } from "../../lib/firebase";
 import {
   ACADEMY_TIERS,
+  EXAM_RETAKE_PENALTY_NGN,
+  EXPRESS_MISSED_WINDOW_PENALTY_NGN,
+  FULL_PROGRAM_TUITION_NGN,
   formatCooldownRemaining,
+  getFullProgramBalanceNgn,
+  resolveEffectiveLearnerPacing,
   type AcademyPacingMode,
   type AcademyTierId,
   type AcademyTierNumber,
+  type LearnerStudyPace,
   type MintedAcademyCertificate,
   type SubjectAccessEvaluation,
   type TieredAcademyCourse,
@@ -88,8 +94,8 @@ interface TierSummaryStatus {
 
 interface PendingPaystackCheckout {
   reference: string;
-  tierId: AcademyTierId;
-  tierNumber: AcademyTierNumber;
+  tierId: AcademyTierId | "FULL_PROGRAM" | "PENALTY";
+  tierNumber: number;
   tierTitle: string;
   amountNgn: number;
 }
@@ -121,18 +127,25 @@ function formatNaira(amount: number): string {
 }
 
 function formatPaceLabel(mode: AcademyPacingMode, daysPerSubject: number): string {
-  if (mode === "FOUR_MONTH") {
-    return `3–4 Month Track (${daysPerSubject || 5} days per subject)`;
+  if (mode === "ACCELERATED" || daysPerSubject === 2) {
+    return `Express Study Pace (${daysPerSubject || 2} days per subject · ~5 weeks)`;
   }
-  if (mode === "ACCELERATED") {
-    return `Fast Track (${daysPerSubject || 2} days per subject)`;
+  if (mode === "FOUR_MONTH") {
+    return `Standard Track (${daysPerSubject || 5} days per subject · 3–4 months)`;
   }
   return "Self-Paced (All subjects open immediately)";
 }
 
 export default function StudentDashboard({ user, onLogout }: StudentDashboardProps) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const basePath = "/portal/student";
+  const rawTierParam = String(searchParams.get("tier") || "").toUpperCase();
+  const requestedTierId: AcademyTierId | null = (["TIER_1", "TIER_2", "TIER_3", "TIER_4"] as string[]).includes(
+    rawTierParam
+  )
+    ? (rawTierParam as AcademyTierId)
+    : null;
 
   const effectiveUserId = useMemo(
     () =>
@@ -197,9 +210,11 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
         fetch("/api/academy/exam-settings", { cache: "no-store" }),
       ]);
 
+      let loadedCert: UserCertificationRecord | null = null;
       if (currRes.ok) {
         const data = await currRes.json();
-        setCertification(data.certification || null);
+        loadedCert = data.certification || null;
+        setCertification(loadedCert);
         setTiers(Array.isArray(data.tiers) ? data.tiers : []);
         setCourses(Array.isArray(data.courses) ? data.courses : []);
         setSubjectStatusesByTier(data.subjectStatusesByTier || {});
@@ -227,12 +242,13 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
       if (settingsRes.ok) {
         const sData = await settingsRes.json();
         if (sData?.settings) {
+          const resolved = resolveEffectiveLearnerPacing(loadedCert, sData.settings);
           setExamSettings((prev) => ({
             ...prev,
             examOpen: Boolean(sData.settings.examOpen),
             durationMinutes: Number(sData.settings.durationMinutes || 30),
-            pacingMode: sData.settings.pacingMode || prev.pacingMode,
-            daysPerSubject: Number(sData.settings.daysPerSubject ?? prev.daysPerSubject),
+            pacingMode: resolved.pacingMode,
+            daysPerSubject: resolved.daysPerSubject,
             windowNote: String(sData.settings.windowNote || prev.windowNote),
           }));
         }
@@ -252,6 +268,35 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
     const id = window.setInterval(() => setNowTick(Date.now()), 30000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const payRef = searchParams.get("paystack_ref") || searchParams.get("reference");
+    if (!payRef || !effectiveUserId) return;
+    let active = true;
+    (async () => {
+      try {
+        await fetch("/api/academy/tuition/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: effectiveUserId, reference: payRef }),
+        });
+        if (active) await loadStudentData();
+      } catch {
+        // ignore transient error
+      } finally {
+        if (active) {
+          const next = new URLSearchParams(searchParams);
+          next.delete("paystack_ref");
+          next.delete("reference");
+          next.delete("tierId");
+          setSearchParams(next, { replace: true });
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [effectiveUserId, loadStudentData, searchParams, setSearchParams]);
 
   const handleUpdateProgress = useCallback(
     (patch: Partial<CaregiverAcademyProgress>) => {
@@ -409,6 +454,14 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
                 user={user}
                 examSettings={examSettings}
                 canBypassExamGate={false}
+                initialTierId={requestedTierId}
+                onGoToTuition={(tierId) =>
+                  navigate(
+                    tierId ? `${basePath}/tuition?tier=${tierId}` : `${basePath}/tuition`
+                  )
+                }
+                onBackToHome={() => navigate(basePath)}
+                onTuitionUpdated={loadStudentData}
               />
             </div>
           }
@@ -476,6 +529,8 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
             <StudentTuitionView
               effectiveUserId={effectiveUserId}
               user={user}
+              certification={certification}
+              examSettings={examSettings}
               tiers={tiers}
               onRefresh={loadStudentData}
               onOpenClassroom={() => navigate(`${basePath}/classroom`)}
@@ -602,6 +657,18 @@ function StudentOverviewView({
       };
     }
 
+    if ((certification?.pendingPenaltyNgn || 0) > 0) {
+      return {
+        headline: `Penalty Fee Due: ${formatNaira(certification?.pendingPenaltyNgn || 0)}`,
+        detail:
+          certification?.penaltyReason ||
+          "Settle your pending penalty fee on School Fees to clear your exam wait or Express study timer.",
+        ctaLabel: `Pay ${formatNaira(certification?.pendingPenaltyNgn || 0)} Penalty`,
+        ctaTarget: "/tuition",
+        tag: "Penalty Fee Due",
+      };
+    }
+
     if (cooldownMs > 0) {
       return {
         headline: `Retake Wait Time for Level ${firstUncertified.tierNumber}`,
@@ -667,7 +734,15 @@ function StudentOverviewView({
       ctaTarget: "/classroom",
       tag: examSettings.examOpen ? "Exam Ready" : "Exam Window Closed",
     };
-  }, [tiers, courses, subjectStatusesByTier, examSettings, nowTick]);
+  }, [
+    tiers,
+    courses,
+    subjectStatusesByTier,
+    examSettings,
+    nowTick,
+    certification?.pendingPenaltyNgn,
+    certification?.penaltyReason,
+  ]);
 
   const recentActivityItems = useMemo(() => {
     const list: { label: string; detail: string }[] = [];
@@ -915,7 +990,7 @@ function StudentOverviewView({
                   <button
                     key={tier.tierId}
                     type="button"
-                    onClick={() => onNavigate(isPaywall ? "/tuition" : "/classroom")}
+                    onClick={() => onNavigate(`/classroom?tier=${tier.tierId}`)}
                     className={cn(
                       "text-left p-4 rounded-xl border transition-colors cursor-pointer space-y-2",
                       isDone
@@ -1371,17 +1446,28 @@ function StudentPracticalShiftsView({
 function StudentTuitionView({
   effectiveUserId,
   user,
+  certification,
+  examSettings,
   tiers,
   onRefresh,
   onOpenClassroom,
 }: {
   effectiveUserId: string;
   user: any;
+  certification: UserCertificationRecord | null;
+  examSettings: {
+    pacingMode: AcademyPacingMode;
+    daysPerSubject: number;
+  };
   tiers: TierSummaryStatus[];
   onRefresh: () => Promise<void>;
   onOpenClassroom: () => void;
 }) {
-  const [payingTierId, setPayingTierId] = useState<AcademyTierId | null>(null);
+  const [payingKey, setPayingKey] = useState<string | null>(null);
+  const [savingPace, setSavingPace] = useState(false);
+  const [selectedPace, setSelectedPace] = useState<LearnerStudyPace>(
+    certification?.studyPace || "EXPRESS_TWO_DAY"
+  );
   const [pendingCheckout, setPendingCheckout] =
     useState<PendingPaystackCheckout | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
@@ -1390,8 +1476,28 @@ function StudentTuitionView({
     text: string;
   } | null>(null);
 
-  const handlePayTier = async (tier: TierSummaryStatus) => {
-    setPayingTierId(tier.tierId);
+  useEffect(() => {
+    if (certification?.studyPace) {
+      setSelectedPace(certification.studyPace);
+    }
+  }, [certification?.studyPace]);
+
+  const fullSummary = useMemo(
+    () => getFullProgramBalanceNgn(certification),
+    [certification]
+  );
+
+  const pendingPenaltyNgn = Math.max(0, Number(certification?.pendingPenaltyNgn || 0));
+
+  const startPaystackRequest = async (payload: {
+    key: string;
+    tierId: AcademyTierId | "FULL_PROGRAM" | "PENALTY";
+    paymentType: "LEVEL" | "FULL_PROGRAM" | "PENALTY";
+    studyPace?: LearnerStudyPace;
+    fallbackTitle: string;
+    fallbackAmount: number;
+  }) => {
+    setPayingKey(payload.key);
     setBanner(null);
     try {
       const resp = await fetch("/api/academy/tuition/initialize", {
@@ -1399,9 +1505,12 @@ function StudentTuitionView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userId: effectiveUserId,
-          tierId: tier.tierId,
+          tierId: payload.tierId,
+          paymentType: payload.paymentType,
+          studyPace: payload.studyPace,
           email: user?.email || undefined,
           learnerName: user?.fullName || undefined,
+          returnPath: "/portal/student/tuition",
         }),
       });
       const data = await resp.json();
@@ -1424,12 +1533,10 @@ function StudentTuitionView({
       if (data.mode === "PREVIEW_CHECKOUT" && data.reference) {
         setPendingCheckout({
           reference: data.reference,
-          tierId: tier.tierId,
-          tierNumber: tier.tierNumber,
-          tierTitle: tier.title,
-          amountNgn: Number(
-            data.amountNgn || tier.tuitionRequiredNgn || tier.publicTuitionNgn
-          ),
+          tierId: payload.tierId,
+          tierNumber: Number(data.levelNumber || 0),
+          tierTitle: data.tierTitle || payload.fallbackTitle,
+          amountNgn: Number(data.amountNgn || payload.fallbackAmount),
         });
       }
     } catch {
@@ -1438,7 +1545,47 @@ function StudentTuitionView({
         text: "Network error starting Paystack payment.",
       });
     } finally {
-      setPayingTierId(null);
+      setPayingKey(null);
+    }
+  };
+
+  const handleSaveStudyPace = async (nextPace: LearnerStudyPace) => {
+    setSelectedPace(nextPace);
+    setSavingPace(true);
+    setBanner(null);
+    try {
+      const resp = await fetch(
+        `/api/academy/study-pace/${encodeURIComponent(effectiveUserId)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ studyPace: nextPace }),
+        }
+      );
+      const data = await resp.json();
+      if (resp.ok) {
+        setBanner({
+          type: "success",
+          text:
+            data?.message ||
+            (nextPace === "EXPRESS_TWO_DAY"
+              ? "Express Study Pace active: subjects unlock every 2 days."
+              : "Standard Pace active: subjects unlock every 5 days."),
+        });
+        await onRefresh();
+      } else {
+        setBanner({
+          type: "error",
+          text: data?.message || "Could not update study pace.",
+        });
+      }
+    } catch {
+      setBanner({
+        type: "error",
+        text: "Network error saving your study pace.",
+      });
+    } finally {
+      setSavingPace(false);
     }
   };
 
@@ -1504,15 +1651,17 @@ function StudentTuitionView({
           totalModuleCount: def.tierNumber === 4 ? 5 : 4,
         }));
 
+  const currentEffectivePace = certification?.studyPace || "STANDARD_FOUR_MONTH";
+
   return (
     <div className="space-y-6 font-sans">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight">
-            School Fees &amp; Paystack Checkout
+            School Fees, Full Tuition &amp; Paystack Checkout
           </h2>
-          <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
-            Pay one level at a time as you advance from Level 1 (PCA) to Level 4 (SCA II).
+          <p className="text-xs sm:text-sm text-[#667085] mt-0.5 tabular-nums">
+            Pay full 4-level tuition ({formatNaira(FULL_PROGRAM_TUITION_NGN)}) or one level at a time, and choose your Express (2 days/subject) or Standard (5 days/subject) study pace.
           </p>
         </div>
         <Button
@@ -1538,7 +1687,184 @@ function StudentTuitionView({
         </div>
       )}
 
+      {/* Pending Penalty Fee Clearance Alert */}
+      {pendingPenaltyNgn > 0 && (
+        <div
+          role="alert"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
+          <div className="space-y-1 max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#991B1B]">
+              Pending Penalty Fee Clearance
+            </p>
+            <h3 className="text-base sm:text-lg font-extrabold text-[#7F1D1D]">
+              Pay {formatNaira(pendingPenaltyNgn)} Penalty Fee to Continue
+            </h3>
+            <p className="text-xs sm:text-sm text-[#7F1D1D]/90 leading-relaxed">
+              {certification?.penaltyReason ||
+                "Paying this fee clears your exam retake wait or resets your 2-day Express study timer."}
+            </p>
+          </div>
+          <div className="shrink-0">
+            <Button
+              type="button"
+              variant="gold"
+              disabled={payingKey === "PENALTY"}
+              onClick={() =>
+                startPaystackRequest({
+                  key: "PENALTY",
+                  tierId: "PENALTY",
+                  paymentType: "PENALTY",
+                  fallbackTitle: "Academy Penalty Fee Clearance",
+                  fallbackAmount: pendingPenaltyNgn,
+                })
+              }
+              className="h-11 px-5 rounded-xl text-xs font-bold whitespace-nowrap"
+            >
+              {payingKey === "PENALTY"
+                ? "Starting Paystack..."
+                : `Pay Penalty (${formatNaira(pendingPenaltyNgn)})`}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Full Tuition Fee (₦240,000) + Express 2-Day Study Pace Card */}
+      <div className="bg-[#212E61] text-white rounded-2xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-1.5 max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
+              Full 4-Level Tuition Bundle &amp; Express Pace
+            </p>
+            <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums">
+              Full Program Fee: {formatNaira(FULL_PROGRAM_TUITION_NGN)}
+              {fullSummary.alreadyPaidNgn > 0 && !fullSummary.allLevelsPaid && (
+                <span className="text-sm font-semibold text-[#CEA663] ml-2">
+                  ({formatNaira(fullSummary.remainingBalanceNgn)} remaining)
+                </span>
+              )}
+            </h3>
+            <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
+              Covers tuition for all 4 levels (PCA, HCA, SCA I, and SCA II). Choose the{" "}
+              <strong className="text-white">Express Study Pace (2 days per subject)</strong>{" "}
+              to finish in ~5 weeks, or the Standard 3–4 month schedule (5 days per subject).
+            </p>
+          </div>
+
+          <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            {fullSummary.allLevelsPaid ? (
+              <span className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#065F46] border border-[#10B981]/40 text-xs font-bold text-white whitespace-nowrap">
+                <CheckCircle2 size={15} /> Full Tuition Paid ({formatNaira(FULL_PROGRAM_TUITION_NGN)})
+              </span>
+            ) : (
+              <Button
+                type="button"
+                variant="gold"
+                disabled={payingKey === "FULL_PROGRAM"}
+                onClick={() =>
+                  startPaystackRequest({
+                    key: "FULL_PROGRAM",
+                    tierId: "FULL_PROGRAM",
+                    paymentType: "FULL_PROGRAM",
+                    studyPace: selectedPace,
+                    fallbackTitle:
+                      selectedPace === "EXPRESS_TWO_DAY"
+                        ? "Full Tuition (Express 2-Day Pace)"
+                        : "Full 4-Level School Tuition",
+                    fallbackAmount: fullSummary.remainingBalanceNgn,
+                  })
+                }
+                className="h-11 px-6 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap"
+              >
+                {payingKey === "FULL_PROGRAM"
+                  ? "Starting Paystack..."
+                  : `Pay Full Tuition (${formatNaira(fullSummary.remainingBalanceNgn)})`}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Study Pace Choice: Express (2 Days/Subject) vs Standard (5 Days/Subject) */}
+        <div className="pt-4 border-t border-white/15 grid grid-cols-1 md:grid-cols-2 gap-3">
+          {(
+            [
+              {
+                id: "EXPRESS_TWO_DAY" as const,
+                title: "Express Study Pace · 2 Days per Subject",
+                detail:
+                  "Fast-track (~5 weeks total). Subjects unlock every 2 days. If an opened subject goes unfinished past 2 days + 24h grace, a ₦3,000 extension fee resets the timer.",
+              },
+              {
+                id: "STANDARD_FOUR_MONTH" as const,
+                title: "Standard Study Pace · 5 Days per Subject",
+                detail:
+                  "Full 3–4 month schedule (16 weeks). Subjects unlock every 5 days with no weekly time-window penalty fee.",
+              },
+            ] as const
+          ).map((opt) => {
+            const active = selectedPace === opt.id;
+            const savedActive = currentEffectivePace === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={savingPace}
+                onClick={() => handleSaveStudyPace(opt.id)}
+                className={cn(
+                  "text-left p-4 rounded-xl border transition-colors cursor-pointer space-y-1",
+                  active
+                    ? "bg-white text-[#212E61] border-[#CEA663]"
+                    : "bg-white/10 text-white border-white/20 hover:bg-white/15"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-bold">{opt.title}</span>
+                  {savedActive && (
+                    <span
+                      className={cn(
+                        "text-[11px] font-bold px-2 py-0.5 rounded-md",
+                        active
+                          ? "bg-[#ECFDF5] text-[#065F46]"
+                          : "bg-white/20 text-[#CEA663]"
+                      )}
+                    >
+                      Active
+                    </span>
+                  )}
+                </div>
+                <p
+                  className={cn(
+                    "text-xs leading-relaxed",
+                    active ? "text-[#475569]" : "text-white/80"
+                  )}
+                >
+                  {opt.detail}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Individual Level-by-Level Payment Breakdown */}
       <div className="bg-white border border-[#E6EAF0] rounded-2xl divide-y divide-[#E6EAF0]">
+        <div className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 bg-[#FAFBFD] rounded-t-2xl">
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-[#212E61]">
+              Or Pay One Level at a Time
+            </h3>
+            <p className="text-xs text-[#667085]">
+              Pay per level as you advance. Current pace:{" "}
+              <strong className="text-[#212E61]">
+                {formatPaceLabel(examSettings.pacingMode, examSettings.daysPerSubject)}
+              </strong>
+            </p>
+          </div>
+          <span className="text-xs font-bold text-[#212E61] tabular-nums">
+            Total across 4 levels: {formatNaira(FULL_PROGRAM_TUITION_NGN)}
+          </span>
+        </div>
+
         {displayTiers.map((tier) => {
           const canPayNow =
             !tier.tuitionPaid && tier.prerequisiteMet && tier.state === "PAYWALL";
@@ -1592,11 +1918,20 @@ function StudentTuitionView({
                   <Button
                     type="button"
                     variant="gold"
-                    disabled={payingTierId === tier.tierId}
-                    onClick={() => handlePayTier(tier)}
+                    disabled={payingKey === tier.tierId}
+                    onClick={() =>
+                      startPaystackRequest({
+                        key: tier.tierId,
+                        tierId: tier.tierId,
+                        paymentType: "LEVEL",
+                        studyPace: selectedPace,
+                        fallbackTitle: tier.title,
+                        fallbackAmount: tier.tuitionRequiredNgn || tier.publicTuitionNgn,
+                      })
+                    }
                     className="h-10 px-5 rounded-xl text-xs font-bold"
                   >
-                    {payingTierId === tier.tierId
+                    {payingKey === tier.tierId
                       ? "Starting Paystack..."
                       : `Pay ${formatNaira(tier.tuitionRequiredNgn)}`}
                   </Button>
@@ -1610,6 +1945,38 @@ function StudentTuitionView({
             </div>
           );
         })}
+      </div>
+
+      {/* Clear Penalty Fee Rules Card */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm sm:text-base font-bold text-[#212E61]">
+            VACS Penalty Fee Policy &amp; Rules
+          </h3>
+          <span className="text-xs font-bold text-[#065F46] tabular-nums">
+            {pendingPenaltyNgn > 0
+              ? `Pending Balance: ${formatNaira(pendingPenaltyNgn)}`
+              : "Account Clear (₦0 Penalty Owed)"}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-[#475569]">
+          <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-1">
+            <p className="font-bold text-[#212E61] tabular-nums">
+              1. Exam Retake Penalty ({formatNaira(EXAM_RETAKE_PENALTY_NGN)})
+            </p>
+            <p className="leading-relaxed">
+              Applies if you score below the pass mark (80% for Levels 1–3, 85% for Level 4). Paying this fee via Paystack clears your 24-hour wait and opens your next exam try.
+            </p>
+          </div>
+          <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-1">
+            <p className="font-bold text-[#212E61] tabular-nums">
+              2. Express 2-Day Window Penalty ({formatNaira(EXPRESS_MISSED_WINDOW_PENALTY_NGN)})
+            </p>
+            <p className="leading-relaxed">
+              Applies only to learners on the Express 2-Day Pace if an opened subject stays unfinished past 2 days + 24h grace. Paying resets your 2-day Express timer.
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Paystack Checkout Modal */}

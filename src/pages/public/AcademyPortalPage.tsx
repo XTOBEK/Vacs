@@ -649,10 +649,10 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
 
             <div className="px-6 sm:px-8 py-4 bg-white border-t border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#475569] tabular-nums">
               <span>
-                Students pay one level at a time as they progress from Level 1 through Level 4.
+                Pay Full Tuition upfront ({`₦${COURSE_PROGRAM_SUMMARY.tuitionTotalNgn.toLocaleString("en-NG")}`}) with Express Pace (2 days/subject) or pay one level at a time.
               </span>
               <span className="font-bold text-[#212E61]">
-                Full 4-Level Program Total: ₦{COURSE_PROGRAM_SUMMARY.tuitionTotalNgn.toLocaleString("en-NG")}
+                Full 4-Level Tuition: ₦{COURSE_PROGRAM_SUMMARY.tuitionTotalNgn.toLocaleString("en-NG")}
               </span>
             </div>
           </div>
@@ -685,18 +685,18 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                 },
                 {
                   num: "02",
-                  title: "Pay Your Level Fee via Paystack",
-                  body: "Start with Level 1 (₦35,000). Each new level opens only after you pass the level before it, ensuring every graduate has real foundational readiness.",
+                  title: "Pay Full Tuition (₦240,000) or One Level at a Time",
+                  body: "Pay full ₦240,000 tuition via Paystack or start with Level 1 (₦35,000). Each exam still checks your previous level pass to protect care standards.",
                 },
                 {
                   num: "03",
-                  title: "Study One Subject per Week",
-                  body: "Read all 3 chapters and pass the 2-question Practice Check in your current subject. Under the full 3–4 month schedule, the next weekly subject opens automatically after 5 days.",
+                  title: "Choose Standard (5 Days) or Express Pace (2 Days/Subject)",
+                  body: "Read all 3 chapters and pass the 2-question check. Standard Pace opens subjects every 5 days (3–4 months); Express Pace opens every 2 days (~5 weeks).",
                 },
                 {
                   num: "04",
-                  title: "Sit Your Timed Exam & Earn a Verified Certificate",
-                  body: "Once every weekly subject in your level is done, complete the timed exam to receive an official Certificate ID anyone can check on VACS.",
+                  title: "Pass Exams & Avoid Retake Penalties",
+                  body: "Score 80%+ (85%+ for Level 4) to earn a verified Certificate ID. Exam retakes carry a ₦5,000 penalty fee; Express missed 2-day windows carry a ₦3,000 reset fee.",
                 },
               ].map((step) => (
                 <div key={step.num} className="p-5 sm:p-6 flex items-start gap-4">
@@ -792,6 +792,20 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
             </div>
 
             <div className="bg-[#FAFBFD] border border-[#E6EAF0] rounded-2xl divide-y divide-[#E6EAF0]">
+              <div className="p-4 bg-[#212E61] text-white flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">Full 4-Level Tuition (All 4 Levels)</p>
+                  <p className="text-xs text-white/80 mt-0.5">
+                    Includes Express (2 days/subject) or Standard (5 days/subject) pace
+                  </p>
+                </div>
+                <div className="text-right shrink-0 tabular-nums">
+                  <p className="text-base font-extrabold text-[#CEA663]">
+                    ₦{COURSE_PROGRAM_SUMMARY.tuitionTotalNgn.toLocaleString("en-NG")}
+                  </p>
+                  <p className="text-[11px] text-white/80">Full Fee</p>
+                </div>
+              </div>
               {ACADEMY_TIERS.map((tier) => (
                 <div
                   key={tier.tierId}
@@ -810,7 +824,7 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                     <p className="text-sm font-bold text-[#212E61]">
                       ₦{tier.publicTuitionNgn.toLocaleString("en-NG")}
                     </p>
-                    <p className="text-[11px] font-medium text-[#667085]">School Fee</p>
+                    <p className="text-[11px] font-medium text-[#667085]">Level Fee</p>
                   </div>
                 </div>
               ))}

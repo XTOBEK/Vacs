@@ -308,8 +308,8 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
                 }
                 className="bg-transparent font-bold text-[#212E61] focus:outline-none cursor-pointer"
               >
-                <option value="FOUR_MONTH">3–4 Months (5d/subject)</option>
-                <option value="ACCELERATED">Accelerated (2d/subject)</option>
+                <option value="FOUR_MONTH">Standard (5d/subject)</option>
+                <option value="ACCELERATED">Express Study Pace (2d/subject)</option>
                 <option value="FLEXIBLE">Self-Paced (No Wait)</option>
               </select>
             </label>

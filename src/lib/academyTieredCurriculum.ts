@@ -95,6 +95,11 @@ export interface MintedAcademyCertificate {
 }
 
 export type AcademyPacingMode = "FOUR_MONTH" | "ACCELERATED" | "FLEXIBLE";
+export type LearnerStudyPace = "STANDARD_FOUR_MONTH" | "EXPRESS_TWO_DAY";
+export type AcademyPenaltyType =
+  | "EXAM_RETAKE"
+  | "EXPRESS_LATE_WINDOW"
+  | "ADMIN_PENALTY";
 
 export interface SubjectStudyProgress {
   chaptersRead: string[];
@@ -111,6 +116,13 @@ export interface UserCertificationRecord {
   currentRank: CaregiverRankCode | "NCA";
   highestCertifiedLevel: 0 | 1 | 2 | 3 | 4;
   paidLevels: AcademyTierNumber[];
+  fullTuitionPaid?: boolean;
+  studyPace?: LearnerStudyPace;
+  pendingPenaltyNgn?: number;
+  penaltyType?: AcademyPenaltyType | null;
+  penaltyTierId?: AcademyTierId | null;
+  penaltyReason?: string | null;
+  totalPenaltiesPaidNgn?: number;
   prepProgress: Partial<Record<AcademyTierId, string[]>>;
   certificates: Partial<Record<AcademyTierId, MintedAcademyCertificate>>;
   unlockedTiers: AcademyTierId[];
@@ -1654,6 +1666,82 @@ export const TIERED_ACADEMY_QUESTIONS: TieredExamQuestion[] = [
 
 export const COOLDOWN_HOURS = 24;
 export const COOLDOWN_MS = COOLDOWN_HOURS * 60 * 60 * 1000;
+
+export const FULL_PROGRAM_TUITION_NGN = 240000;
+export const STANDARD_PACE_DAYS_PER_SUBJECT = 5;
+export const EXPRESS_PACE_DAYS_PER_SUBJECT = 2;
+export const EXPRESS_GRACE_HOURS = 24;
+export const EXAM_RETAKE_PENALTY_NGN = 5000;
+export const EXPRESS_MISSED_WINDOW_PENALTY_NGN = 3000;
+
+export function getFullProgramBalanceNgn(cert?: Partial<UserCertificationRecord> | null): {
+  fullTotalNgn: number;
+  alreadyPaidNgn: number;
+  remainingBalanceNgn: number;
+  unpaidLevels: AcademyTierNumber[];
+  allLevelsPaid: boolean;
+} {
+  const paidSet = new Set(cert?.paidLevels || []);
+  const passedSet = new Set(cert?.passedTiers || []);
+  let alreadyPaidNgn = 0;
+  let remainingBalanceNgn = 0;
+  const unpaidLevels: AcademyTierNumber[] = [];
+
+  for (const tier of ACADEMY_TIERS) {
+    const isCovered = paidSet.has(tier.tierNumber) || passedSet.has(tier.tierId);
+    if (isCovered) {
+      alreadyPaidNgn += tier.publicTuitionNgn;
+    } else {
+      remainingBalanceNgn += tier.publicTuitionNgn;
+      unpaidLevels.push(tier.tierNumber);
+    }
+  }
+
+  return {
+    fullTotalNgn: FULL_PROGRAM_TUITION_NGN,
+    alreadyPaidNgn,
+    remainingBalanceNgn,
+    unpaidLevels,
+    allLevelsPaid: unpaidLevels.length === 0,
+  };
+}
+
+export function resolveEffectiveLearnerPacing(
+  cert: Partial<UserCertificationRecord> | null | undefined,
+  globalSettings?: {
+    pacingMode?: AcademyPacingMode;
+    daysPerSubject?: number;
+  } | null
+): {
+  pacingMode: AcademyPacingMode;
+  daysPerSubject: number;
+  isExpress: boolean;
+} {
+  if (globalSettings?.pacingMode === "FLEXIBLE") {
+    return {
+      pacingMode: "FLEXIBLE",
+      daysPerSubject: 0,
+      isExpress: cert?.studyPace === "EXPRESS_TWO_DAY",
+    };
+  }
+  if (cert?.studyPace === "EXPRESS_TWO_DAY") {
+    return {
+      pacingMode: "ACCELERATED",
+      daysPerSubject: EXPRESS_PACE_DAYS_PER_SUBJECT,
+      isExpress: true,
+    };
+  }
+  const mode = globalSettings?.pacingMode || "FOUR_MONTH";
+  const days =
+    mode === "ACCELERATED"
+      ? Number(globalSettings?.daysPerSubject ?? EXPRESS_PACE_DAYS_PER_SUBJECT)
+      : Number(globalSettings?.daysPerSubject ?? STANDARD_PACE_DAYS_PER_SUBJECT);
+  return {
+    pacingMode: mode,
+    daysPerSubject: days,
+    isExpress: mode === "ACCELERATED",
+  };
+}
 
 export function normalizeToAcademyRank(
   rawRank?: string | null

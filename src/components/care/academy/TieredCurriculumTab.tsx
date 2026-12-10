@@ -25,8 +25,10 @@ import { Button } from "../../ui/Button";
 import { cn } from "../../../lib/utils";
 import {
   ACADEMY_TIERS,
+  FULL_PROGRAM_TUITION_NGN,
   evaluateTierSubjects,
   formatCooldownRemaining,
+  resolveEffectiveLearnerPacing,
   type AcademyLevelState,
   type AcademyPacingMode,
   type AcademyTierId,
@@ -125,6 +127,10 @@ interface TieredCurriculumTabProps {
   };
   canBypassExamGate?: boolean;
   selectedStudentId?: string | null;
+  initialTierId?: AcademyTierId | null;
+  onGoToTuition?: (tierId?: AcademyTierId) => void;
+  onBackToHome?: () => void;
+  onTuitionUpdated?: () => Promise<void> | void;
 }
 
 const RANK_LABELS: Record<string, string> = {
@@ -146,6 +152,10 @@ export default function TieredCurriculumTab({
   examSettings,
   canBypassExamGate = false,
   selectedStudentId,
+  initialTierId = null,
+  onGoToTuition,
+  onBackToHome,
+  onTuitionUpdated,
 }: TieredCurriculumTabProps) {
   const userRoleUpper = String(user?.role || "").toUpperCase();
   const isSuperAdmin =
@@ -246,6 +256,16 @@ export default function TieredCurriculumTab({
   const [showLearnerPreview, setShowLearnerPreview] = useState<boolean>(Boolean(selectedStudentId));
 
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [checkingClassroomTierId, setCheckingClassroomTierId] = useState<AcademyTierId | null>(null);
+  const [tuitionDeniedNotice, setTuitionDeniedNotice] = useState<{
+    tierId: AcademyTierId;
+    tierNumber: AcademyTierNumber;
+    shortName: string;
+    tierTitle: string;
+    tuitionRequiredNgn: number;
+    prerequisiteMet: boolean;
+    message: string;
+  } | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const examDurationSecs = Math.max(5, Number(examSettings?.durationMinutes || 30)) * 60;
@@ -465,11 +485,13 @@ export default function TieredCurriculumTab({
         const data = await resp.json();
         if (cancelled) return;
         if (resp.ok) {
+          setTuitionDeniedNotice(null);
           setBanner({
             type: "success",
             text: data?.message || "Payment confirmed. Study notes are now unlocked.",
           });
           await loadCurriculum();
+          if (onTuitionUpdated) await onTuitionUpdated();
         } else {
           setBanner({
             type: "error",
@@ -505,10 +527,12 @@ export default function TieredCurriculumTab({
       .sort((a, b) => a.levelNumber - b.levelNumber);
   }, [certification?.certificates]);
 
-  const effectivePacingMode: AcademyPacingMode =
-    examSettings?.pacingMode || serverExamSettings?.pacingMode || "FOUR_MONTH";
-  const effectiveDaysPerSubject: number =
-    examSettings?.daysPerSubject ?? serverExamSettings?.daysPerSubject ?? 5;
+  const resolvedLearnerPace = resolveEffectiveLearnerPacing(
+    certification,
+    examSettings || serverExamSettings
+  );
+  const effectivePacingMode: AcademyPacingMode = resolvedLearnerPace.pacingMode;
+  const effectiveDaysPerSubject: number = resolvedLearnerPace.daysPerSubject;
 
   // Determine the single best "Next Step" hero action
   const nextStepInfo = useMemo(() => {
@@ -602,26 +626,168 @@ export default function TieredCurriculumTab({
     return "c1";
   };
 
-  const openStudyNotesForTier = (tierId: AcademyTierId) => {
-    setExpandedTierId(tierId);
-    const tierList = courses.filter((c) => c.tierId === tierId);
-    const statuses = subjectStatusesByTier[tierId] || [];
-    const openEval = statuses.find((s) => s.state === "OPEN");
-    const waitEval = statuses.find((s) => s.state === "PACING_WAIT");
-    const targetEval = openEval || waitEval || statuses[0];
+  const openStudyNotesForTier = useCallback(
+    (tierId: AcademyTierId) => {
+      setExpandedTierId(tierId);
+      const tierList = courses.filter((c) => c.tierId === tierId);
+      const statuses = subjectStatusesByTier[tierId] || [];
+      const openEval = statuses.find((s) => s.state === "OPEN");
+      const waitEval = statuses.find((s) => s.state === "PACING_WAIT");
+      const targetEval = openEval || waitEval || statuses[0];
 
-    if (targetEval) {
-      setSelectedCourseId(targetEval.courseId);
-      setSelectedChapterId(pickFirstUnreadChapter(targetEval.chaptersRead));
-    } else if (tierList.length > 0) {
-      const firstIncomplete = tierList.find((c) => !completedModulesSet.has(c.id));
-      setSelectedCourseId((firstIncomplete || tierList[0]).id);
-      setSelectedChapterId("c1");
-    }
-    setPracticeAnswers({});
-    setPracticeOutcome(null);
-    setBanner(null);
-  };
+      if (targetEval) {
+        setSelectedCourseId(targetEval.courseId);
+        setSelectedChapterId(pickFirstUnreadChapter(targetEval.chaptersRead));
+      } else if (tierList.length > 0) {
+        const firstIncomplete = tierList.find((c) => !completedModulesSet.has(c.id));
+        setSelectedCourseId((firstIncomplete || tierList[0]).id);
+        setSelectedChapterId("c1");
+      }
+      setPracticeAnswers({});
+      setPracticeOutcome(null);
+      setBanner(null);
+    },
+    [completedModulesSet, courses, subjectStatusesByTier]
+  );
+
+  // Pull a live school-fee check whenever a learner enters or switches to any Classroom (Level 1-4)
+  const verifyAndOpenClassroom = useCallback(
+    async (tierId: AcademyTierId, options?: { autoExpandIfAllowed?: boolean }) => {
+      const autoExpand = options?.autoExpandIfAllowed !== false;
+      if (isReviewer) {
+        setTuitionDeniedNotice(null);
+        if (autoExpand) openStudyNotesForTier(tierId);
+        return;
+      }
+
+      setCheckingClassroomTierId(tierId);
+      setBanner(null);
+      try {
+        const qs = new URLSearchParams({
+          userType: inferredUserType,
+          ...(user?.fullName ? { name: String(user.fullName) } : {}),
+        });
+        const resp = await fetch(
+          `/api/academy/classroom/check/${encodeURIComponent(activeTargetUserId)}/${encodeURIComponent(tierId)}?${qs.toString()}`,
+          { cache: "no-store" }
+        );
+        const data = await resp.json();
+        if (!resp.ok) {
+          setBanner({
+            type: "error",
+            text: data?.message || "Could not verify tuition fee status right now.",
+          });
+          return;
+        }
+
+        if (!data.tuitionPaid) {
+          setExpandedTierId(null);
+          setTuitionDeniedNotice({
+            tierId: data.tierId,
+            tierNumber: Number(data.tierNumber || 1) as AcademyTierNumber,
+            shortName: data.shortName || "PCA",
+            tierTitle: data.tierTitle || `Level ${data.tierNumber}`,
+            tuitionRequiredNgn: Number(data.tuitionRequiredNgn || 35000),
+            prerequisiteMet: Boolean(data.prerequisiteMet),
+            message:
+              data.message || "You haven't paid this tuition fee to access this class.",
+          });
+          return;
+        }
+
+        if (!data.prerequisiteMet) {
+          setExpandedTierId(null);
+          setTuitionDeniedNotice(null);
+          setBanner({
+            type: "error",
+            text: data.message || `Complete Level ${Number(data.tierNumber) - 1} first.`,
+          });
+          return;
+        }
+
+        setTuitionDeniedNotice(null);
+        if (autoExpand) {
+          openStudyNotesForTier(tierId);
+        }
+      } catch {
+        setBanner({
+          type: "error",
+          text: "Network error checking your school fee status.",
+        });
+      } finally {
+        setCheckingClassroomTierId(null);
+      }
+    },
+    [
+      activeTargetUserId,
+      inferredUserType,
+      isReviewer,
+      openStudyNotesForTier,
+      user?.fullName,
+    ]
+  );
+
+  // Run an automatic live classroom fee check when entering /classroom or switching ?tier=
+  useEffect(() => {
+    if (isReviewer || loading || tiers.length === 0) return;
+    const requestedTier =
+      (initialTierId && tiers.find((t) => t.tierId === initialTierId)) ||
+      tiers.find((t) => !t.passed) ||
+      tiers[0];
+    if (!requestedTier) return;
+
+    let active = true;
+    (async () => {
+      try {
+        const qs = new URLSearchParams({
+          userType: inferredUserType,
+          ...(user?.fullName ? { name: String(user.fullName) } : {}),
+        });
+        const resp = await fetch(
+          `/api/academy/classroom/check/${encodeURIComponent(activeTargetUserId)}/${encodeURIComponent(requestedTier.tierId)}?${qs.toString()}`,
+          { cache: "no-store" }
+        );
+        if (!resp.ok || !active) return;
+        const data = await resp.json();
+        if (!active) return;
+        if (!data.tuitionPaid) {
+          setExpandedTierId(null);
+          setTuitionDeniedNotice({
+            tierId: data.tierId,
+            tierNumber: Number(data.tierNumber || 1) as AcademyTierNumber,
+            shortName: data.shortName || "PCA",
+            tierTitle: data.tierTitle || requestedTier.title,
+            tuitionRequiredNgn: Number(
+              data.tuitionRequiredNgn || requestedTier.tuitionRequiredNgn
+            ),
+            prerequisiteMet: Boolean(data.prerequisiteMet),
+            message:
+              data.message || "You haven't paid this tuition fee to access this class.",
+          });
+        } else {
+          setTuitionDeniedNotice(null);
+          if (initialTierId && data.allowed) {
+            openStudyNotesForTier(requestedTier.tierId);
+          }
+        }
+      } catch {
+        // ignore transient offline hiccup
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [
+    activeTargetUserId,
+    inferredUserType,
+    initialTierId,
+    isReviewer,
+    loading,
+    openStudyNotesForTier,
+    tiers,
+    user?.fullName,
+  ]);
 
   const handleSelectSubject = (courseId: string, subjEval?: SubjectAccessEvaluation) => {
     setSelectedCourseId(courseId);
@@ -740,6 +906,7 @@ export default function TieredCurriculumTab({
           tierId: tier.tierId,
           email: user?.email || undefined,
           learnerName: certification?.caregiverName || user?.fullName || undefined,
+          returnPath: onGoToTuition ? "/portal/student/tuition" : "/dashboard/academy",
         }),
       });
       const data = await resp.json();
@@ -799,11 +966,13 @@ export default function TieredCurriculumTab({
       }
       const paidTier = pendingCheckout.tierId;
       setPendingCheckout(null);
+      setTuitionDeniedNotice(null);
       setBanner({
         type: "success",
         text: data?.message || "Payment confirmed. Study notes unlocked.",
       });
       await loadCurriculum();
+      if (onTuitionUpdated) await onTuitionUpdated();
       openStudyNotesForTier(paidTier);
     } catch {
       setBanner({ type: "error", text: "Network error confirming payment." });
@@ -921,6 +1090,7 @@ export default function TieredCurriculumTab({
       | "APPROVE_TIER_4"
       | "RN_SIGNOFF_TIER_4"
       | "WAIVE_TUITION"
+      | "WAIVE_PENALTY"
       | "ADVANCE_SUBJECT_WEEK",
     extra?: {
       resetCooldownTierId?: AcademyTierId;
@@ -974,6 +1144,7 @@ export default function TieredCurriculumTab({
       (r) => Number(r.certification.highestCertifiedLevel || 0) >= 1
     ).length;
     const waitingCount = queueRecords.filter(({ certification: rec }) => {
+      const recPace = resolveEffectiveLearnerPacing(rec, examSettings || serverExamSettings);
       const hasUnpaid = ([1, 2, 3, 4] as AcademyTierNumber[]).some(
         (lvl) =>
           !(rec.paidLevels || []).includes(lvl) &&
@@ -981,12 +1152,12 @@ export default function TieredCurriculumTab({
       );
       const hasWaitingSubj = ACADEMY_TIERS.some((t) =>
         evaluateTierSubjects(t.tierId, rec, {
-          pacingMode: effectivePacingMode,
-          daysPerSubject: effectiveDaysPerSubject,
+          pacingMode: recPace.pacingMode,
+          daysPerSubject: recPace.daysPerSubject,
           nowMs: nowTick,
         }).some((s) => s.state === "PACING_WAIT" && s.waitRemainingMs > 0)
       );
-      return hasUnpaid || hasWaitingSubj;
+      return hasUnpaid || hasWaitingSubj || Number(rec.pendingPenaltyNgn || 0) > 0;
     }).length;
     return {
       total: queueRecords.length,
@@ -995,7 +1166,7 @@ export default function TieredCurriculumTab({
       certifiedCount,
       waitingCount,
     };
-  }, [queueRecords, effectivePacingMode, effectiveDaysPerSubject, nowTick]);
+  }, [queueRecords, examSettings, serverExamSettings, nowTick]);
 
   const filteredQueueRecords = useMemo(() => {
     const q = supervisorSearch.trim().toLowerCase();
@@ -1003,6 +1174,7 @@ export default function TieredCurriculumTab({
       if (supervisorFilter === "PUBLIC" && rec.userType !== "PUBLIC") return false;
       if (supervisorFilter === "STAFF" && rec.userType === "PUBLIC") return false;
       if (supervisorFilter === "ACTION_NEEDED") {
+        const recPace = resolveEffectiveLearnerPacing(rec, examSettings || serverExamSettings);
         const hasCooldown = ACADEMY_TIERS.some(
           (t) =>
             rec.cooldowns?.[t.tierId] &&
@@ -1010,20 +1182,21 @@ export default function TieredCurriculumTab({
         );
         const hasWaitingSubj = ACADEMY_TIERS.some((t) =>
           evaluateTierSubjects(t.tierId, rec, {
-            pacingMode: effectivePacingMode,
-            daysPerSubject: effectiveDaysPerSubject,
+            pacingMode: recPace.pacingMode,
+            daysPerSubject: recPace.daysPerSubject,
             nowMs: nowTick,
           }).some((s) => s.state === "PACING_WAIT" && s.waitRemainingMs > 0)
         );
         const unpaidL1 =
           !(rec.paidLevels || []).includes(1) && Number(rec.highestCertifiedLevel || 0) < 1;
-        if (!hasCooldown && !hasWaitingSubj && !unpaidL1) return false;
+        const hasPenalty = Number(rec.pendingPenaltyNgn || 0) > 0;
+        if (!hasCooldown && !hasWaitingSubj && !unpaidL1 && !hasPenalty) return false;
       }
       if (!q) return true;
       const haystack = `${rec.caregiverName || ""} ${rec.userId} ${rec.currentRank || ""}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [queueRecords, supervisorFilter, supervisorSearch, effectivePacingMode, effectiveDaysPerSubject, nowTick]);
+  }, [queueRecords, supervisorFilter, supervisorSearch, examSettings, serverExamSettings, nowTick]);
 
   if (loading && !certification) {
     return (
@@ -1179,10 +1352,14 @@ export default function TieredCurriculumTab({
                       Number(rec.highestCertifiedLevel || 0) < lvl
                   );
 
+                  const recPace = resolveEffectiveLearnerPacing(
+                    rec,
+                    examSettings || serverExamSettings
+                  );
                   const waitingWeekSubject = ACADEMY_TIERS.flatMap((t) =>
                     evaluateTierSubjects(t.tierId, rec, {
-                      pacingMode: effectivePacingMode,
-                      daysPerSubject: effectiveDaysPerSubject,
+                      pacingMode: recPace.pacingMode,
+                      daysPerSubject: recPace.daysPerSubject,
                       nowMs: nowTick,
                     })
                   ).find((s) => s.state === "PACING_WAIT" && s.waitRemainingMs > 0);
@@ -1219,12 +1396,20 @@ export default function TieredCurriculumTab({
                             <span className="text-xs font-bold text-[#86602B] tabular-nums">
                               Level {rec.highestCertifiedLevel || 0} of 4
                             </span>
+                            {Number(rec.pendingPenaltyNgn || 0) > 0 && (
+                              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA] tabular-nums">
+                                Penalty Due: {formatNaira(rec.pendingPenaltyNgn || 0)}
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-[#667085] mt-1 tabular-nums">
                             Rank: {RANK_LABELS[rec.currentRank] || rec.currentRank} · Fees Paid:{" "}
-                            {(rec.paidLevels || []).length > 0
+                            {(rec.paidLevels || []).length === 4
+                              ? "Full (₦240,000)"
+                              : (rec.paidLevels || []).length > 0
                               ? `L${(rec.paidLevels || []).join(", L")}`
                               : "None yet"}{" "}
+                            · Pace: {recPace.isExpress ? "Express (2d/subj)" : "Standard (5d/subj)"}{" "}
                             · Passed: {rec.passedTiers.length > 0 ? rec.passedTiers.join(", ") : "None"}
                           </p>
                         </div>
@@ -1358,6 +1543,18 @@ export default function TieredCurriculumTab({
                           </Button>
                         )}
 
+                        {Number(rec.pendingPenaltyNgn || 0) > 0 && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busyActionUserId === rec.userId}
+                            onClick={() => handlePromotionAction(rec.userId, "WAIVE_PENALTY")}
+                            className="h-9 px-3 rounded-lg text-xs font-bold border-rose-300 text-[#991B1B] whitespace-nowrap"
+                          >
+                            <Unlock size={13} className="mr-1" /> Waive Penalty ({formatNaira(rec.pendingPenaltyNgn || 0)})
+                          </Button>
+                        )}
+
                         {isSuperAdmin &&
                           activeCooldownTiers.map((t) => (
                             <Button
@@ -1470,7 +1667,12 @@ export default function TieredCurriculumTab({
             {/* 16-Week Study Program & Non-Medical Guardrail Strip */}
             <div className="mt-4 pt-4 border-t border-[#E6EAF0] space-y-2.5 text-xs text-[#475569]">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-[#212E61] tabular-nums">
-                <span>Course Length: {COURSE_PROGRAM_SUMMARY.totalMonthsLabel}</span>
+                <span>
+                  Course Length:{" "}
+                  {effectivePacingMode === "ACCELERATED"
+                    ? COURSE_PROGRAM_SUMMARY.expressDurationLabel
+                    : COURSE_PROGRAM_SUMMARY.totalMonthsLabel}
+                </span>
                 <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
                 <span>
                   Subjects Finished: {completedModulesSet.size} of {COURSE_PROGRAM_SUMMARY.totalSubjects}
@@ -1481,18 +1683,179 @@ export default function TieredCurriculumTab({
                   {effectivePacingMode === "FLEXIBLE"
                     ? "Self-Paced (Immediate Unlock)"
                     : effectivePacingMode === "ACCELERATED"
-                    ? `Accelerated (${effectiveDaysPerSubject}d/subject)`
-                    : `Full 3–4 Month (${effectiveDaysPerSubject} days per subject)`}
+                    ? `Express Pace (${effectiveDaysPerSubject} days per subject)`
+                    : `Standard 3–4 Month (${effectiveDaysPerSubject} days per subject)`}
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
                 <ShieldCheck size={16} className="text-[#212E61] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  <strong className="text-[#212E61]">Non-Medical Care Scope:</strong> Study one weekly subject at a time. Caregivers help with daily living, observe safety changes, and call a nurse or emergency help right away. Never diagnose or give prescription injections.
+                  <strong className="text-[#212E61]">Non-Medical Care Scope:</strong> Study one subject at a time. Caregivers help with daily living, observe safety changes, and call a nurse or emergency help right away. Never diagnose or give prescription injections.
                 </p>
               </div>
             </div>
           </div>
+
+      {/* Live Classroom Fee Check Switcher (Learners) */}
+      {!isReviewer && tiers.length > 0 && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#212E61]">
+              Select a Classroom to Check Fees &amp; Enter
+            </p>
+            <p className="text-xs text-[#667085]">
+              Each classroom checks your tuition fee status before opening lessons.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5 shrink-0">
+            {tiers.map((tier) => {
+              const isChecking = checkingClassroomTierId === tier.tierId;
+              const isActiveOpen = expandedTierId === tier.tierId;
+              const isDeniedThis = tuitionDeniedNotice?.tierId === tier.tierId;
+              return (
+                <button
+                  key={tier.tierId}
+                  type="button"
+                  disabled={Boolean(checkingClassroomTierId)}
+                  onClick={() => verifyAndOpenClassroom(tier.tierId)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap tabular-nums",
+                    isActiveOpen
+                      ? "bg-[#212E61] text-white border-[#212E61]"
+                      : isDeniedThis
+                      ? "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]"
+                      : tier.tuitionPaid
+                      ? "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF] hover:border-[#212E61]"
+                      : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0] hover:border-[#212E61]"
+                  )}
+                >
+                  {tier.tuitionPaid ? (
+                    <Unlock size={13} className={isActiveOpen ? "text-[#CEA663]" : "text-[#065F46]"} />
+                  ) : (
+                    <Lock size={13} className={isDeniedThis ? "text-[#991B1B]" : "text-[#86602B]"} />
+                  )}
+                  <span>
+                    {isChecking
+                      ? "Checking..."
+                      : `Level ${tier.tierNumber} · ${tier.shortName}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Unpaid Tuition Referral Gate (Shown whenever a classroom fee check fails) */}
+      {!isReviewer && tuitionDeniedNotice && (
+        <div
+          role="alert"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-2xl p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-white border border-[#FECACA] text-[#991B1B] flex items-center justify-center shrink-0">
+                <Lock size={20} />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#991B1B]">
+                  Classroom Fee Check · Level {tuitionDeniedNotice.tierNumber} ({tuitionDeniedNotice.shortName})
+                </p>
+                <h3 className="text-base sm:text-lg font-extrabold text-[#7F1D1D] leading-snug">
+                  {tuitionDeniedNotice.message}
+                </h3>
+                <p className="text-xs sm:text-sm text-[#7F1D1D]/90 leading-relaxed tabular-nums">
+                  School fee for {tuitionDeniedNotice.tierTitle} is{" "}
+                  <strong>{formatNaira(tuitionDeniedNotice.tuitionRequiredNgn)}</strong> (or{" "}
+                  <strong>{formatNaira(FULL_PROGRAM_TUITION_NGN)} Full Tuition</strong> across all 4 levels with Express 2-day pace).{" "}
+                  {tuitionDeniedNotice.prerequisiteMet
+                    ? "Please pay your school fees first to enter this classroom."
+                    : `Complete Level ${tuitionDeniedNotice.tierNumber - 1} and pay this level's fee to enter.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {onGoToTuition ? (
+                <Button
+                  type="button"
+                  variant="gold"
+                  onClick={() => onGoToTuition(tuitionDeniedNotice.tierId)}
+                  className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap"
+                >
+                  <CreditCard size={15} />
+                  <span>Go to School Fees &amp; Pay</span>
+                </Button>
+              ) : tuitionDeniedNotice.prerequisiteMet ? (
+                (() => {
+                  const targetTierObj = tiers.find(
+                    (t) => t.tierId === tuitionDeniedNotice.tierId
+                  );
+                  return targetTierObj ? (
+                    <Button
+                      type="button"
+                      variant="gold"
+                      disabled={payingTierId === targetTierObj.tierId}
+                      onClick={() => handleStartPaystackCheckout(targetTierObj)}
+                      className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap"
+                    >
+                      <CreditCard size={15} />
+                      <span>
+                        {payingTierId === targetTierObj.tierId
+                          ? "Opening Checkout..."
+                          : `Pay ${formatNaira(tuitionDeniedNotice.tuitionRequiredNgn)}`}
+                      </span>
+                    </Button>
+                  ) : null;
+                })()
+              ) : null}
+
+              {onBackToHome && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onBackToHome}
+                  className="h-11 px-4 rounded-xl text-xs font-bold bg-white whitespace-nowrap"
+                >
+                  Back to Home
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pending Penalty Fee Clearance Banner inside Classroom */}
+      {!isReviewer && Number(certification?.pendingPenaltyNgn || 0) > 0 && (
+        <div
+          role="alert"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#991B1B]">
+              Penalty Fee Balance Due
+            </p>
+            <h3 className="text-base font-extrabold text-[#7F1D1D] tabular-nums">
+              {formatNaira(certification?.pendingPenaltyNgn || 0)} Penalty Fee Must Be Settled
+            </h3>
+            <p className="text-xs text-[#7F1D1D]/90 leading-relaxed">
+              {certification?.penaltyReason ||
+                "Go to School Fees to settle this fee and unlock your exam retake or 2-day Express timer."}
+            </p>
+          </div>
+          {onGoToTuition && (
+            <Button
+              type="button"
+              variant="gold"
+              onClick={() => onGoToTuition()}
+              className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap shrink-0"
+            >
+              <CreditCard size={15} />
+              <span>Pay Penalty on School Fees</span>
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* 2. Dynamic "Your Next Step" Hero Card */}
       {nextStepInfo && !examTierId && !examOutcome && (
@@ -1517,14 +1880,18 @@ export default function TieredCurriculumTab({
               if (nextStepInfo.kind === "ALL_DONE") {
                 setVaultOpen(true);
               } else if (nextStepInfo.kind === "PAYWALL") {
-                handleStartPaystackCheckout(nextStepInfo.tier);
+                if (onGoToTuition) {
+                  onGoToTuition(nextStepInfo.tier.tierId);
+                } else {
+                  handleStartPaystackCheckout(nextStepInfo.tier);
+                }
               } else if (nextStepInfo.kind === "PREP" || nextStepInfo.kind === "COOLDOWN") {
-                openStudyNotesForTier(nextStepInfo.tier.tierId);
+                verifyAndOpenClassroom(nextStepInfo.tier.tierId);
               } else if (nextStepInfo.kind === "EXAM") {
                 if (examOpenForLearner) {
                   startExamForTier(nextStepInfo.tier);
                 } else {
-                  openStudyNotesForTier(nextStepInfo.tier.tierId);
+                  verifyAndOpenClassroom(nextStepInfo.tier.tierId);
                 }
               }
             }}
@@ -1824,26 +2191,59 @@ export default function TieredCurriculumTab({
                     )}
 
                     {tier.state === "LOCKED" && (
-                      <span className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#F1F5F9] text-xs font-semibold text-[#64748B] whitespace-nowrap">
-                        <Lock size={14} /> Complete Level {tier.tierNumber - 1} First
-                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={checkingClassroomTierId === tier.tierId}
+                        onClick={() => verifyAndOpenClassroom(tier.tierId)}
+                        className="h-11 px-4 rounded-xl text-xs font-semibold text-[#475569] gap-1.5 whitespace-nowrap"
+                      >
+                        <Lock size={14} />
+                        <span>
+                          {checkingClassroomTierId === tier.tierId
+                            ? "Checking Fee..."
+                            : `Enter Level ${tier.tierNumber} Class`}
+                        </span>
+                      </Button>
                     )}
 
                     {tier.state === "PAYWALL" && (
-                      <Button
-                        type="button"
-                        variant="gold"
-                        disabled={payingTierId === tier.tierId}
-                        onClick={() => handleStartPaystackCheckout(tier)}
-                        className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap"
-                      >
-                        <CreditCard size={15} />
-                        <span>
-                          {payingTierId === tier.tierId
-                            ? "Starting..."
-                            : `Pay ${formatNaira(tier.tuitionRequiredNgn)} via Paystack`}
-                        </span>
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={checkingClassroomTierId === tier.tierId}
+                          onClick={() => verifyAndOpenClassroom(tier.tierId)}
+                          className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
+                        >
+                          <Lock size={14} />
+                          <span>
+                            {checkingClassroomTierId === tier.tierId
+                              ? "Checking Fee..."
+                              : "Enter Classroom"}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="gold"
+                          disabled={payingTierId === tier.tierId}
+                          onClick={() =>
+                            onGoToTuition
+                              ? onGoToTuition(tier.tierId)
+                              : handleStartPaystackCheckout(tier)
+                          }
+                          className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap"
+                        >
+                          <CreditCard size={15} />
+                          <span>
+                            {payingTierId === tier.tierId
+                              ? "Starting..."
+                              : onGoToTuition
+                              ? `Go to School Fees (${formatNaira(tier.tuitionRequiredNgn)})`
+                              : `Pay ${formatNaira(tier.tuitionRequiredNgn)} via Paystack`}
+                          </span>
+                        </Button>
+                      </>
                     )}
 
                     {(tier.state === "PREP_ONLY" || tier.state === "EXAM_READY") && (
@@ -1851,16 +2251,19 @@ export default function TieredCurriculumTab({
                         <Button
                           type="button"
                           variant={tier.state === "PREP_ONLY" ? "primary" : "outline"}
+                          disabled={checkingClassroomTierId === tier.tierId}
                           onClick={() =>
                             isExpanded
                               ? setExpandedTierId(null)
-                              : openStudyNotesForTier(tier.tierId)
+                              : verifyAndOpenClassroom(tier.tierId)
                           }
                           className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
                         >
                           <BookOpen size={15} />
                           <span>
-                            {isExpanded
+                            {checkingClassroomTierId === tier.tierId
+                              ? "Checking Fee..."
+                              : isExpanded
                               ? "Hide Study Library"
                               : `Study Library (${tier.completedModuleCount}/${tier.totalModuleCount})`}
                           </span>
@@ -1870,12 +2273,22 @@ export default function TieredCurriculumTab({
                           <button
                             type="button"
                             disabled
-                            title="Finish all weekly subjects first"
+                            title="Finish all subjects first"
                             className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] text-xs font-semibold text-[#64748B] whitespace-nowrap cursor-not-allowed"
                           >
                             <Lock size={14} />
                             <span>Finish all subjects first</span>
                           </button>
+                        ) : !isReviewer && Number(certification?.pendingPenaltyNgn || 0) > 0 ? (
+                          <Button
+                            type="button"
+                            variant="gold"
+                            onClick={() => onGoToTuition && onGoToTuition(tier.tierId)}
+                            className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
+                          >
+                            <CreditCard size={14} />
+                            <span>Pay Penalty ({formatNaira(certification?.pendingPenaltyNgn || 0)})</span>
+                          </Button>
                         ) : cooldownMs > 0 ? (
                           <button
                             type="button"
