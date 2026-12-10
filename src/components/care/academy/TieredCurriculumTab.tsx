@@ -963,14 +963,6 @@ export default function TieredCurriculumTab({
     }
   };
 
-  if (loading && !certification) {
-    return (
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-8 text-center text-sm font-medium text-[#667085]">
-        Loading VACS Academy certification track...
-      </div>
-    );
-  }
-
   const displayUserType = certification?.userType || inferredUserType;
   const currentRankCode = certification?.currentRank || "NCA";
   const highestLevel = Number(certification?.highestCertifiedLevel || 0);
@@ -1032,6 +1024,14 @@ export default function TieredCurriculumTab({
       return haystack.includes(q);
     });
   }, [queueRecords, supervisorFilter, supervisorSearch, effectivePacingMode, effectiveDaysPerSubject, nowTick]);
+
+  if (loading && !certification) {
+    return (
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-8 text-center text-sm font-medium text-[#667085]">
+        Loading VACS Academy certification track...
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -1664,6 +1664,23 @@ export default function TieredCurriculumTab({
       )}
 
       {/* 3. Vertical Progressive Track (4 Level Cards) */}
+      {tiers.length === 0 ? (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-8 text-center space-y-3">
+          <p className="text-base font-bold text-[#212E61]">
+            Could Not Load Your 4-Level Classroom Yet
+          </p>
+          <p className="text-xs sm:text-sm text-[#667085] max-w-md mx-auto">
+            Please reload your lessons to view Level 1 to Level 4 subjects, study notes, and exams.
+          </p>
+          <Button
+            type="button"
+            onClick={() => loadCurriculum()}
+            className="h-10 px-5 rounded-xl text-xs font-bold"
+          >
+            Reload Classroom
+          </Button>
+        </div>
+      ) : (
       <div className="relative space-y-4">
         <div
           aria-hidden="true"
@@ -2328,6 +2345,7 @@ export default function TieredCurriculumTab({
           );
         })}
       </div>
+      )}
 
         </div>
       )}
