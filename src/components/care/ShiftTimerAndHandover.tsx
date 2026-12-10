@@ -588,7 +588,7 @@ export function ActiveShiftTimerPanel({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
         <div className="min-w-0 space-y-1">
           <h3 className="text-lg font-bold text-[#263044] tracking-tight">
-            Live Schedule, WAT Shift Timer &amp; Anti-Shortchange Guard
+            Live Schedule &amp; Visit Shift Timer
           </h3>
           <p className="text-xs sm:text-sm text-[#667085]">
             All visit start, break, and sign-out records anchor to Nigeria World Time (Africa/Lagos · AM/PM WAT) with one caregiver per client at a time.

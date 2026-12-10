@@ -55,7 +55,6 @@ import { seedDatabase } from "../../lib/seed";
 import SchedulingManager from "./SchedulingManager";
 import LMSManager from "./LMSManager";
 import FinancialManager from "./FinancialManager";
-import CeoTodoList from "../../components/admin/CeoTodoList";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
 import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
 import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
@@ -78,20 +77,20 @@ import {
 } from "../../lib/cmsDefaults";
 
 const StaffLoginRequired = ({ title, description, icon: Icon }: any) => (
-  <div className="flex flex-col items-center justify-center p-20 text-center space-y-6">
-    <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
-      <Icon size={32} />
+  <div className="flex flex-col items-center justify-center p-12 sm:p-20 text-center space-y-5 bg-white border border-[#E6EAF0] rounded-2xl">
+    <div className="w-14 h-14 bg-[#F7F8FA] border border-[#E6EAF0] rounded-2xl flex items-center justify-center text-[#212E61]">
+      <Icon size={28} />
     </div>
     <div>
-      <h3 className="text-xl font-black text-slate-900 uppercase italic tracking-tighter">
+      <h3 className="text-xl font-bold text-[#212E61] tracking-tight">
         {title}
       </h3>
-      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-2 max-w-xs mx-auto leading-relaxed">
+      <p className="text-sm text-[#667085] mt-1.5 max-w-sm mx-auto leading-relaxed">
         {description}
       </p>
     </div>
     <Link to="/login/coordinator">
-      <Button className="rounded-full bg-[#212E61] text-white border-none px-8 font-black uppercase tracking-widest text-[10px] h-12">
+      <Button className="rounded-xl bg-[#212E61] text-white px-6 font-semibold text-sm h-11">
         Sign In as Staff
       </Button>
     </Link>
@@ -371,6 +370,7 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
   const [shifts, setShifts] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [securityIncidents, setSecurityIncidents] = useState<any[]>([]);
+  const [academyScholarsCount, setAcademyScholarsCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
   const displayedStaff = isSuper ? staff : staff.filter((s: any) => s.branchId === branchId);
@@ -464,7 +464,17 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
       () => {}
     );
 
+    let active = true;
+    fetch("/api/academy/certifications")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.records;
+        if (active && Array.isArray(list)) setAcademyScholarsCount(list.length);
+      })
+      .catch(() => {});
+
     return () => {
+      active = false;
       unsubStaff();
       unsubClients();
       unsubEnroll();
@@ -516,7 +526,7 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
         }));
 
   const workforceCounts = React.useMemo(() => {
-    const counts = { "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0 };
+    const counts = { "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0, Scholars: academyScholarsCount };
     displayedStaff.forEach((u: any) => {
       const role = String(u.role || "").toUpperCase();
       if (role === "RN") {
@@ -531,7 +541,7 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
       else counts["HCA I"] += 1;
     });
     return Object.entries(counts).map(([label, count]) => ({ label, count }));
-  }, [displayedStaff]);
+  }, [displayedStaff, academyScholarsCount]);
 
   const topStaffRows = React.useMemo(() => {
     return displayedStaff
@@ -622,66 +632,6 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
         </div>
       )}
 
-      {/* Start Here: 4-Step Common Coordinator Tasks Strip */}
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5">
-        <div className="mb-3">
-          <h2 className="text-sm font-bold text-[#212E61]">
-            Start Here · Quick Daily Steps
-          </h2>
-          <p className="text-xs text-[#667085]">
-            Follow these four steps in order, or press Ctrl+K anytime to jump to any page.
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <Link
-            to="/admin/coordinator/applicants"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">1. New Requests</p>
-              <p className="text-[11px] text-[#667085] truncate">Client care &amp; job forms</p>
-            </div>
-            <ArrowRight size={14} className="text-[#667085] shrink-0" />
-          </Link>
-          <Link
-            to="/admin/coordinator/assessments"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">2. Care Checklists</p>
-              <p className="text-[11px] text-[#667085] truncate">Check needs before assigning</p>
-            </div>
-            {pendingEnrollments.length > 0 ? (
-              <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-[11px] font-bold tabular-nums shrink-0">
-                {pendingEnrollments.length}
-              </span>
-            ) : (
-              <ArrowRight size={14} className="text-[#667085] shrink-0" />
-            )}
-          </Link>
-          <Link
-            to="/admin/coordinator/scheduling"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">3. Assign Shifts</p>
-              <p className="text-[11px] text-[#667085] truncate">Pick caregivers &amp; times</p>
-            </div>
-            <ArrowRight size={14} className="text-[#667085] shrink-0" />
-          </Link>
-          <Link
-            to="/admin/coordinator/care-log"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">4. Care Notes</p>
-              <p className="text-[11px] text-[#667085] truncate">Read live visit check-ins</p>
-            </div>
-            <ArrowRight size={14} className="text-[#667085] shrink-0" />
-          </Link>
-        </div>
-      </div>
-
       <VacsDashboardOverview
         title="Overview"
         subtitle={
@@ -723,8 +673,6 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
           assessments: "/admin/coordinator/assessments",
         }}
       />
-
-      {isSuper && <CeoTodoList />}
     </div>
   );
 };
@@ -2931,7 +2879,7 @@ function AcademyManager({ user }: any) {
             VACS Academy Node
           </h2>
           <p className="text-blue-100 text-lg font-medium leading-relaxed opacity-80">
-            Manage certification locking, medical kit audits, and the 6-month
+            Manage certification locking, care kit checks, and the 6-month
             loyalty threshold for Global SCA status.
           </p>
         </div>
@@ -2960,7 +2908,7 @@ function AcademyManager({ user }: any) {
           {[
             {
               track: "Track 1: HCA Foundational",
-              lockType: "Medical Kit Verification",
+              lockType: "Care Kit Verification",
               status: "82% Compliant",
               isGlobal: false,
             },

@@ -163,6 +163,9 @@ export default function VacsDashboardOverview({
     [effectiveWorkforce, caregiversCount]
   );
 
+  const workforceGridCols =
+    effectiveWorkforce.length <= 5 ? "grid-cols-5" : "grid-cols-6";
+
   const handleExportCsv = () => {
     const rows: string[][] = [
       ["Section", "Metric / Name", "Value / Detail", "Status / Notes"],
@@ -357,7 +360,7 @@ export default function VacsDashboardOverview({
                 </Link>
               </div>
 
-              <div className="flex items-center gap-5 my-auto">
+              <div className="flex flex-col sm:flex-row items-center gap-5 my-auto">
                 <div className="relative w-28 h-28 shrink-0">
                   <svg
                     viewBox="0 0 100 100"
@@ -480,7 +483,7 @@ export default function VacsDashboardOverview({
                 </div>
 
                 {/* Bars */}
-                <div className="flex-1 grid grid-cols-6 gap-2 sm:gap-3 h-full items-end border-l border-b border-[#E6EAF0] pl-3 pb-1">
+                <div className={`flex-1 grid ${workforceGridCols} gap-2 sm:gap-3 h-full items-end border-l border-b border-[#E6EAF0] pl-3 pb-1`}>
                   {effectiveWorkforce.map((item, idx) => {
                     const pct = Math.max(
                       item.count > 0 ? 12 : 4,
@@ -521,52 +524,54 @@ export default function VacsDashboardOverview({
 
         {/* Right Quick Actions Panel */}
         <div className="xl:col-span-3 flex flex-col">
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 pb-16 shadow-xs relative overflow-hidden flex-1">
-            <h3 className="text-base font-bold text-[#212E61] mb-4">
-              Quick Actions
-            </h3>
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 pb-20 shadow-xs relative overflow-hidden flex-1 flex flex-col justify-between">
+            <div className="relative z-10">
+              <h3 className="text-base font-bold text-[#212E61] mb-4">
+                Quick Actions
+              </h3>
 
-            <div className="space-y-3 relative z-10">
-              <Link
-                to={paths.addNewClient}
-                className="w-full min-h-[46px] px-4 rounded-xl bg-[#212E61] text-white text-sm font-semibold hover:bg-[#18234C] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
-              >
-                <UserPlus size={17} />
-                <span>{paths.addNewClientLabel || "Add New Client"}</span>
-              </Link>
-
-              <Link
-                to={paths.scheduleCare}
-                className="w-full min-h-[46px] px-4 rounded-xl bg-[#CEA663] text-[#212E61] text-sm font-bold hover:bg-[#C1964F] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
-              >
-                <Calendar size={17} />
-                <span>{paths.scheduleCareLabel || "Schedule Care"}</span>
-              </Link>
-
-              {paths.assessments && (
+              <div className="space-y-3">
                 <Link
-                  to={paths.assessments}
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#0F4C5C] text-white text-sm font-semibold hover:bg-[#0B3945] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
+                  to={paths.addNewClient}
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#212E61] text-white text-sm font-semibold hover:bg-[#18234C] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
                 >
-                  <ClipboardList size={17} />
-                  <span>Client Care Assessments</span>
+                  <UserPlus size={17} />
+                  <span>{paths.addNewClientLabel || "Add New Client"}</span>
                 </Link>
-              )}
 
-              <Link
-                to={paths.manageContent}
-                className="w-full min-h-[46px] px-4 rounded-xl bg-[#A3C7CF] text-[#212E61] text-sm font-bold hover:bg-[#93BAC3] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
-              >
-                <Edit size={17} />
-                <span>{paths.manageContentLabel || "Manage Content"}</span>
-              </Link>
+                <Link
+                  to={paths.scheduleCare}
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#CEA663] text-[#212E61] text-sm font-bold hover:bg-[#C1964F] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
+                >
+                  <Calendar size={17} />
+                  <span>{paths.scheduleCareLabel || "Schedule Care"}</span>
+                </Link>
+
+                {paths.assessments && (
+                  <Link
+                    to={paths.assessments}
+                    className="w-full min-h-[46px] px-4 rounded-xl bg-[#0F4C5C] text-white text-sm font-semibold hover:bg-[#0B3945] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
+                  >
+                    <ClipboardList size={17} />
+                    <span>Client Care Assessments</span>
+                  </Link>
+                )}
+
+                <Link
+                  to={paths.manageContent}
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#A3C7CF] text-[#212E61] text-sm font-bold hover:bg-[#93BAC3] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
+                >
+                  <Edit size={17} />
+                  <span>{paths.manageContentLabel || "Manage Content"}</span>
+                </Link>
+              </div>
             </div>
 
             {/* Subtle Bottom-Right Decorative Gold & Navy Curve Accent */}
             <svg
               aria-hidden="true"
               viewBox="0 0 280 72"
-              className="pointer-events-none select-none absolute bottom-0 right-0 z-0 w-56 h-14"
+              className="pointer-events-none select-none absolute bottom-0 right-0 z-0 w-48 h-12 opacity-90"
               preserveAspectRatio="none"
             >
               <path
@@ -623,12 +628,12 @@ export default function VacsDashboardOverview({
               <tbody className="divide-y divide-[#E6EAF0] text-xs">
                 {topStaffRows.length > 0 ? (
                   topStaffRows.slice(0, 5).map((member) => {
-                    const pillClass =
+                    const statusColor =
                       member.status === "Active" || member.status === "On Visit"
-                        ? "bg-[#EEF6F6] text-[#0F4C5C] border-[#A3C7CF]"
+                        ? "bg-[#EEF6F6] text-[#0F4C5C]"
                         : member.status === "Pending"
-                        ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                        : "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]";
+                        ? "bg-[#FEF3C7] text-[#92400E]"
+                        : "bg-[#FEE2E2] text-[#991B1B]";
                     return (
                       <tr key={member.id} className="hover:bg-[#F7F8FA]/70">
                         <td className="px-5 py-3.5">
@@ -653,9 +658,8 @@ export default function VacsDashboardOverview({
                         </td>
                         <td className="px-4 py-3.5">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-semibold whitespace-nowrap ${pillClass}`}
+                            className={`inline-block px-2.5 py-1 rounded-md font-semibold whitespace-nowrap ${statusColor}`}
                           >
-                            <span className="w-1.5 h-1.5 rounded-full bg-current" />
                             {member.status}
                           </span>
                         </td>
@@ -719,12 +723,12 @@ export default function VacsDashboardOverview({
               <tbody className="divide-y divide-[#E6EAF0] text-xs">
                 {recentClientRows.length > 0 ? (
                   recentClientRows.slice(0, 5).map((client) => {
-                    const pillClass =
+                    const statusColor =
                       client.status === "Active"
-                        ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                        ? "bg-[#D1FAE5] text-[#065F46]"
                         : client.status === "Pending" || client.status === "Awaiting Info"
-                        ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                        : "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]";
+                        ? "bg-[#FEF3C7] text-[#92400E]"
+                        : "bg-[#FEE2E2] text-[#991B1B]";
                     return (
                       <tr key={client.id} className="hover:bg-[#F7F8FA]/70">
                         <td className="px-5 py-3.5">
@@ -744,9 +748,8 @@ export default function VacsDashboardOverview({
                         </td>
                         <td className="px-4 py-3.5">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-semibold whitespace-nowrap ${pillClass}`}
+                            className={`inline-block px-2.5 py-1 rounded-md font-semibold whitespace-nowrap ${statusColor}`}
                           >
-                            <span className="w-1.5 h-1.5 rounded-full bg-current" />
                             {client.status}
                           </span>
                         </td>

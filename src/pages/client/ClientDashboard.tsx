@@ -300,7 +300,7 @@ function ClientCareLogs() {
                 </div>
                 <div className="min-w-0">
                   <p className="font-bold text-[#212E61] text-base">
-                    Visit on {shift.date || "Scheduled"} ({shift.status || "ASSIGNED"})
+                    Visit on {shift.date || "Scheduled"} ({shift.status === "COMPLETED" ? "Completed" : shift.status === "ONGOING" ? "In Progress" : "Scheduled"})
                   </p>
                   <p className="text-xs text-[#667085] mt-1">
                     Caregiver: {shift.caregiverName || "Assigned Caregiver"} ·{" "}
@@ -385,7 +385,11 @@ function ClientSchedule() {
                     : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
                 )}
               >
-                {s.status || "ASSIGNED"}
+                {s.status === "COMPLETED"
+                  ? "Completed"
+                  : s.status === "ONGOING"
+                  ? "In Progress"
+                  : "Scheduled"}
               </span>
             </div>
           ))
@@ -763,7 +767,7 @@ function InvoiceRow({ id, period, amount, status, onView, onPay }: any) {
               : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
           )}
         >
-          {status}
+          {status === "PAID" ? "Paid" : status === "PENDING" ? "Pending" : status}
         </span>
       </td>
       <td className="px-6 py-4 text-right space-x-2 whitespace-nowrap">

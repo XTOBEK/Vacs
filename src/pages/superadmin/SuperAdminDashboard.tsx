@@ -51,7 +51,6 @@ import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
 import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
-import CeoTodoList from "../../components/admin/CeoTodoList";
 import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
 import { ApplicantManager } from "../admin/ApplicantManager";
 import { ClientManager } from "../admin/AdminDashboard";
@@ -129,6 +128,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     { path: "/admin/superadmin/care-log", label: "Care Notes", mobileLabel: "Notes", icon: Activity, section: "Daily Care", keywords: "care log notes wellness vitals shift logs" },
     { path: "/admin/superadmin/security", label: "Safety & Alerts", mobileLabel: "Safety", icon: ShieldCheck, section: "Daily Care", keywords: "alerts emergency security desk safety incidents" },
     { path: "/admin/superadmin/staff", label: "Staff & ID Checks", mobileLabel: "Staff", icon: UserCheck, section: "Care Team", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
+    { path: "/admin/superadmin/students", label: "Academy Students", mobileLabel: "Students", icon: GraduationCap, section: "Care Team", keywords: "students academy scholars school enrolled public learners" },
     { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Care Team", keywords: "certificates id badge awards" },
     { path: "/admin/superadmin/finances", label: "Payments & Bills", mobileLabel: "Bills", icon: CreditCard, section: "Money & Bills", keywords: "finance billing invoices payments payroll revenue" },
     { path: "/admin/superadmin/calculator", label: "Price Quote", mobileLabel: "Quote", icon: Calculator, section: "Money & Bills", keywords: "quote estimate bill calculator pricing care plan" },
@@ -163,6 +163,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
         <Route path="finances" element={<FinancialManager isSuper={true} adminEmail={user?.email || ""} branchId="global" />} />
         <Route path="certificates" element={<CertificateGeneratorModule viewerRole="SUPERADMIN" currentUserName={user?.email || "Super Admin"} />} />
+        <Route path="students" element={<AcademyModule user={user} initialTab="school-admin" />} />
         <Route path="academy" element={<AcademyModule user={user} />} />
         <Route
           path="security"
@@ -195,7 +196,7 @@ function SuperAdminCareLogPage({ user }: { user: any }) {
             Care Log &amp; Wellness Oversight
           </h2>
           <p className="text-sm font-medium text-[#667085] mt-1">
-            Agency-wide Wellness Readings, Daily Care Activities, and RN sign-off stream.
+            All wellness readings, daily care activities, and nurse reviews.
           </p>
         </div>
         <Link to="/admin/superadmin/cms" className="shrink-0">
@@ -306,7 +307,7 @@ const AUDIT_SWITCHER_PERSONAS = [
     roleMatch: "ADMIN",
     emailHint: "coordinator",
     portalRoute: "/admin/coordinator",
-    scopeNote: "Owerri hub dispatch scheduling, KYC clearances, emergency incident acknowledgement.",
+    scopeNote: "Owerri hub shift scheduling, ID checks, and emergency response.",
   },
   {
     id: "client_sponsor",
@@ -336,12 +337,13 @@ function SuperAdminOverview({ user }: { user: any }) {
   const [assessments, setAssessments] = useState<any[]>([]);
   const [pendingApplications, setPendingApplications] = useState<any[]>([]);
   const [pendingClientEnrollments, setPendingClientEnrollments] = useState<any[]>([]);
+  const [sqliteScholarIds, setSqliteScholarIds] = useState<string[]>([]);
   const [coursesCount, setCoursesCount] = useState<number>(DEFAULT_ACADEMY_COURSES.length);
   const [loading, setLoading] = useState(true);
   const [selectedAuditPersonaId, setSelectedAuditPersonaId] = useState<string>("caregiver_a");
   const [auditSwitchFeedback, setAuditSwitchFeedback] = useState<string | null>(null);
   const [switchingSession, setSwitchingSession] = useState(false);
-  const [overviewTab, setOverviewTab] = useState<"ops" | "intake" | "governance" | "checklist">("ops");
+  const [overviewTab, setOverviewTab] = useState<"ops" | "intake" | "governance">("ops");
 
   useEffect(() => {
     let fsApps: any[] = [];
@@ -385,6 +387,18 @@ function SuperAdminOverview({ user }: { user: any }) {
         if (d && Array.isArray(d.enrollments)) {
           sqlClients = d.enrollments;
           syncPendingClients();
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/academy/certifications")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.records)) {
+          const ids = d.records
+            .map((item: any) => item?.certification?.userId)
+            .filter(Boolean);
+          setSqliteScholarIds(ids);
         }
       })
       .catch(() => {});
@@ -557,8 +571,27 @@ function SuperAdminOverview({ user }: { user: any }) {
     return Math.round((passed / assessments.length) * 100);
   }, [assessments, coursesCount]);
 
+  const academyScholarsCount = useMemo(() => {
+    const ids = new Set<string>(sqliteScholarIds);
+    allDirectoryUsers.forEach((u) => {
+      const role = String(u.role || "").toUpperCase();
+      const userType = String(u.userType || "").toUpperCase();
+      if (role === "ACADEMY_STUDENT" || userType === "PUBLIC") {
+        ids.add(u.uid || u.id);
+      }
+    });
+    return ids.size;
+  }, [sqliteScholarIds, allDirectoryUsers]);
+
   const workforceCounts = useMemo(() => {
-    const counts = { "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0 };
+    const counts = {
+      "HCA I": 0,
+      "HCA II": 0,
+      "SCA I": 0,
+      "SCA II": 0,
+      RN: 0,
+      Scholars: academyScholarsCount,
+    };
     allDirectoryUsers.forEach((u) => {
       const role = String(u.role || "").toUpperCase();
       if (role === "RN") {
@@ -573,7 +606,7 @@ function SuperAdminOverview({ user }: { user: any }) {
       else counts["HCA I"] += 1;
     });
     return Object.entries(counts).map(([label, count]) => ({ label, count }));
-  }, [allDirectoryUsers]);
+  }, [allDirectoryUsers, academyScholarsCount]);
 
   const topStaffRows = useMemo(() => {
     return allDirectoryUsers
@@ -732,7 +765,7 @@ function SuperAdminOverview({ user }: { user: any }) {
         </div>
       )}
 
-      {/* Prominent Pending Staff / Caregiver Application Banner */}
+      {/* Pending Staff / Caregiver Application Banner */}
       {pendingApplications.length > 0 && (
         <div className="rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
@@ -740,16 +773,11 @@ function SuperAdminOverview({ user }: { user: any }) {
               <UserPlus size={20} />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <p className="text-sm font-bold text-[#212E61]">
-                  New Staff &amp; Caregiver Applications ({pendingApplications.length} Pending Review)
-                </p>
-                <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold tabular-nums">
-                  Needs Review
-                </span>
-              </div>
-              <p className="text-xs font-medium text-[#475569] mt-0.5">
-                {pendingApplications[0].fullName} applied for {pendingApplications[0].rankLabel || pendingApplications[0].requestedRank} ({pendingApplications[0].dispatchedBy || "Owerri Hub"}). Review identity &amp; academic records.
+              <p className="text-sm font-bold text-[#212E61]">
+                {pendingApplications.length} New Staff {pendingApplications.length === 1 ? "Application" : "Applications"} Waiting for Review
+              </p>
+              <p className="text-xs font-medium text-[#475569] mt-0.5 break-words">
+                {pendingApplications[0].fullName} applied for {pendingApplications[0].rankLabel || pendingApplications[0].requestedRank} · {pendingApplications[0].dispatchedBy || "Owerri Hub"}
               </p>
             </div>
           </div>
@@ -763,90 +791,9 @@ function SuperAdminOverview({ user }: { user: any }) {
         </div>
       )}
 
-      {/* Start Here: 4-Step Common Tasks Strip */}
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div>
-            <h2 className="text-sm font-bold text-[#212E61]">
-              Start Here · Quick Daily Steps
-            </h2>
-            <p className="text-xs text-[#667085]">
-              Follow these four steps in order, or press Ctrl+K anytime to jump to any page.
-            </p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <Link
-            to={
-              pendingApplications.length > 0 && pendingClientEnrollments.length === 0
-                ? "/admin/superadmin/enrollments?queue=careers"
-                : "/admin/superadmin/enrollments"
-            }
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">1. New Requests</p>
-              <p className="text-[11px] text-[#667085] truncate">Client care &amp; job forms</p>
-            </div>
-            {(pendingClientEnrollments.length + pendingApplications.length) > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-[11px] font-bold tabular-nums shrink-0">
-                {pendingClientEnrollments.length + pendingApplications.length}
-              </span>
-            )}
-          </Link>
-          <Link
-            to="/admin/superadmin/assessments"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">2. Care Checklists</p>
-              <p className="text-[11px] text-[#667085] truncate">Pick care level before shifts</p>
-            </div>
-            {pendingAssessmentsCount > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-[11px] font-bold tabular-nums shrink-0">
-                {pendingAssessmentsCount}
-              </span>
-            )}
-          </Link>
-          <Link
-            to="/admin/superadmin/scheduling"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">3. Assign Shifts</p>
-              <p className="text-[11px] text-[#667085] truncate">Pick caregivers &amp; times</p>
-            </div>
-            <ArrowRight size={14} className="text-[#667085] shrink-0" />
-          </Link>
-          <Link
-            to="/admin/superadmin/security"
-            className={cn(
-              "flex items-center justify-between gap-2.5 p-3 rounded-xl border transition-colors",
-              incomingEmergencyList.length > 0
-                ? "bg-[#FEF2F2] border-[#FECACA] hover:border-[#991B1B]"
-                : "bg-[#F7F8FA] border-[#E6EAF0] hover:border-[#212E61]"
-            )}
-          >
-            <div className="min-w-0">
-              <p className={cn("text-xs font-bold", incomingEmergencyList.length > 0 ? "text-[#991B1B]" : "text-[#212E61]")}>
-                4. Safety &amp; Alerts
-              </p>
-              <p className="text-[11px] text-[#667085] truncate">Urgent calls &amp; safety checks</p>
-            </div>
-            {incomingEmergencyList.length > 0 ? (
-              <span className="px-2 py-0.5 rounded-full bg-[#991B1B] text-white text-[11px] font-bold tabular-nums shrink-0">
-                {incomingEmergencyList.length}
-              </span>
-            ) : (
-              <ArrowRight size={14} className="text-[#667085] shrink-0" />
-            )}
-          </Link>
-        </div>
-      </div>
-
       <VacsDashboardOverview
         title="Overview"
-        subtitle="Visiting Angels Caregivers Solutions · Main Control"
+        subtitle="Visiting Angels Caregivers Solutions · Operations & E-Academy"
         clientsCount={totalClientsCount}
         caregiversCount={caregivers.length}
         activeCarePlansCount={carePlanBreakdown.active}
@@ -886,7 +833,7 @@ function SuperAdminOverview({ user }: { user: any }) {
         }}
       />
 
-      {/* Focused 4-Tab Workspace Switcher (Prevents Long Page Scrolling) */}
+      {/* Focused 3-Tab Workspace Switcher */}
       <div className="space-y-4">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-2 flex flex-wrap gap-1.5">
           {[
@@ -896,7 +843,6 @@ function SuperAdminOverview({ user }: { user: any }) {
               label: `New Requests (${pendingClientEnrollments.length + pendingApplications.length})`,
             },
             { id: "governance", label: "Prices & Role Preview" },
-            { id: "checklist", label: "Launch Checklist" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -927,7 +873,7 @@ function SuperAdminOverview({ user }: { user: any }) {
                 onClick={() => navigate("/admin/superadmin/care-log")}
               />
               <OverviewCard
-                title="Pending KYC / Guarantors"
+                title="Pending ID & Guarantors"
                 value={pendingKycCount}
                 description="Caregivers awaiting full clearance"
                 iconBg="bg-[#FEF3C7] text-[#92400E]"
@@ -1040,7 +986,7 @@ function SuperAdminOverview({ user }: { user: any }) {
                       </span>
                     </div>
                     <p className="text-xs text-[#475569] font-medium mt-0.5">
-                      Rate card &amp; margins control, bill estimates, staff KYC checks, and incoming emergency response
+                      Set service prices, calculate client quotes, verify staff IDs, and handle safety alerts
                     </p>
                   </div>
                 </div>
@@ -1076,7 +1022,7 @@ function SuperAdminOverview({ user }: { user: any }) {
                   to="/admin/superadmin/staff"
                   className="inline-flex items-center h-11 px-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold hover:bg-slate-100 transition-colors"
                 >
-                  Staff &amp; KYC Vault
+                  Staff &amp; ID Vault
                 </Link>
                 <Link
                   to="/admin/superadmin/cms"
@@ -1186,8 +1132,6 @@ function SuperAdminOverview({ user }: { user: any }) {
             </div>
           </div>
         )}
-
-        {overviewTab === "checklist" && <CeoTodoList />}
       </div>
     </div>
   );
@@ -1481,6 +1425,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
                     <option value="ADMIN">Branch Coordinator (Admin)</option>
                     <option value="RN">RN Supervisor</option>
                     <option value="CAREGIVER">Caregiver (HCA / SCA)</option>
+                    <option value="ACADEMY_STUDENT">E-Academy Student</option>
                     <option value="CLIENT">Client / Family Sponsor</option>
                     <option value="PATIENT">Client / Family Member</option>
                   </select>

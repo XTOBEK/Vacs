@@ -334,6 +334,12 @@ export const ApplicantManager = ({
     }
   }, [clientPendingCount, careersPendingCount, queueParam]);
 
+  useEffect(() => {
+    if (!queueParam && clientPendingCount === 0 && careersPendingCount > 0) {
+      setActiveQueue("CAREERS");
+    }
+  }, [clientPendingCount, careersPendingCount, queueParam]);
+
   /* -------------------------------------------------------------------------
      CLIENT CARE ENROLLMENT HANDLERS
      ------------------------------------------------------------------------- */

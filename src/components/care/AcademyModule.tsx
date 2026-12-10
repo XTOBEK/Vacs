@@ -70,6 +70,13 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
   const [activeTab, setActiveTab] = useState<
     "tiered" | "coordinator" | "pocket-guide" | "school-admin"
   >(initialTab || (isCoordinator ? "coordinator" : "tiered"));
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
   const [academyProgress, setAcademyProgress] = useState<CaregiverAcademyProgress>(() =>
     createDefaultAcademyProgress(effectiveUserId)
   );
@@ -245,7 +252,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
             )}
           >
             <Calendar size={15} />
-            <span>School Shifts &amp; Logs</span>
+            <span>Students &amp; School Shifts</span>
           </button>
           <button
             type="button"
@@ -368,6 +375,21 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
           user={user}
           examSettings={examSettings}
           canBypassExamGate={isSupervisor}
+          selectedStudentId={selectedStudentId}
+        />
+      )}
+
+      {activeTab === "school-admin" && (
+        <SchoolAdminShiftsTab
+          user={user}
+          onInspectStudent={
+            isSupervisor
+              ? (uid) => {
+                  setSelectedStudentId(uid);
+                  setActiveTab("tiered");
+                }
+              : undefined
+          }
         />
       )}
 

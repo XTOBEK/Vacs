@@ -1,29 +1,33 @@
 # VACS CEO Strategic Roadmap & Operational Priorities
 ## Executive Lead: Princewill Iwuoha (CEO)
 
-This directive tracks verified operational capabilities and the actual remaining unbuilt nodes for live clinical operations at `visitingangels.com.ng`.
+This roadmap tracks verified capabilities and the actual remaining infrastructure items for **Visiting Angels Caregivers Solutions (VACS)** non-medical home care operations and **VACS E-Academy** at `visitingangels.com.ng`.
 
 ### 1. Verified & Completed Core Systems
-- [x] **Master Login Credentials Confirmed:**
-    - Firebase Auth & Firestore (`princewill.iwuoha@gmail.com` / `Mastersafe@2027`) verified active (`role: ADMIN`, `isSuper: true`).
-    - Local SQLite/Express fallback (`princewill.iwuoha` / `Mastersafe@2027`) verified active alongside QA test roles (`rn@vacs.test`, `caregiver@vacs.test`, `client@vacs.test`, `coordinator@vacs.test`).
+- [x] **Master Login Credentials & Role Access:**
+    - Firebase Auth & Firestore (`princewill.iwuoha@gmail.com` / `Mastersafe@2027`) active (`role: ADMIN`, `isSuper: true`).
+    - Local Express/SQLite fallback active alongside QA test personas (`rn@vacs.test`, `caregiver@vacs.test`, `client@vacs.test`, `coordinator@vacs.test`).
 - [x] **Optional 2FA (TOTP), Backup Codes & Remote Disable:**
     - Fixed `otplib` v13 server exports, implemented backup code consumption, and wired client Firestore 2FA persistence plus Super Admin remote 2FA disable.
-- [x] **Role Portals, Scheduling, Academy (LMS) & Clinical Audits:**
-    - Admin (`/admin`), Sovereign (`/superadmin`), RN Supervisor (`/rn`), Caregiver (`/caregiver`), and Client/Family (`/client`) portals wired to live Firestore records, scheduling conflict checks, LMS assessments, and compliance strike ledgers.
-- [x] **Unified Routing, Dynamic CMS & Legal Pages:**
-    - Removed contradicting orphan pages (`LinkClinicalIdentity`, legacy PHP CMS), fixed `/admin` vs `/superadmin` split-brain links, and added `/privacy` and `/terms`.
-- [x] **Firestore Security Rules Hardened & Deployed:**
-    - Deployed updated `firestore.rules` allowing safe self-service 2FA updates while keeping `role` and `uid` immutable.
+- [x] **Strict Non-Medical Home Care & Dual Intake Queues:**
+    - 5 Nigeria Non-Medical Service Tiers and 4 Caregiver Ranks (PCA, HCA, SCA I, SCA II).
+    - Separate review queues for **Incoming Client Enrollments** vs **Careers Staff Applications**, resilient application submission (handles existing Firebase accounts gracefully), and instant Super Admin notifications.
+- [x] **VACS E-Academy School Front Portal & Administration:**
+    - Full School portal accessible from the main navigation bar and footer.
+    - Extended 3–4 month (17-week) sequential subject-by-subject study library and exam progression tracking.
+    - Dedicated *School Admin Shifts & Training Logs* management tab and Scholar counts synced into Operations Dashboards.
+- [x] **Clean Dashboards, Shift Locks & Dynamic CMS:**
+    - Streamlined Super Admin, Branch Coordinator, RN Supervisor, Caregiver, and Client/Family portals in plain English without congested checklists or clinical jargon.
+    - Single-staff-per-client shift locks (WAT), Security Desk, Financial/Payroll ledgers, Dynamic CMS, `/privacy`, `/terms`, and hardened `firestore.rules`.
 
-### 2. Actual Missing Nodes (Remaining To Build / Provision)
+### 2. Actual Remaining Nodes (To Build / Provision)
 - [ ] **Live Payment Gateway Checkout & Webhooks (Paystack / Flutterwave):**
-    - Invoice and payout ledgers exist in Firestore, but live checkout modals and verified server-side payment webhook routes (`PAYSTACK_SECRET_KEY`, `FLW_SECRET_KEY`) are not yet integrated.
-- [ ] **Super Admin User Impersonation (`createCustomToken` IAM Upgrade):**
-    - Impersonation endpoints and UI return banners exist, but Firebase Admin `createCustomToken` is blocked on the hosted Starter Tier (`iam.serviceAccounts.signBlob`). Upgrading to a user-owned Blaze project with Service Account Token Creator IAM is required for live session swapping.
+    - Invoice and payout ledgers exist, but live checkout modals and verified server-side payment webhook routes (`PAYSTACK_SECRET_KEY`, `FLW_SECRET_KEY`) still need live keys and wiring.
+- [ ] **Super Admin Live Session Switch (`createCustomToken` IAM Upgrade):**
+    - Role Preview works cleanly; live session swap via Firebase Admin `createCustomToken` requires upgrading from Starter Tier to a Blaze project with `iam.serviceAccounts.signBlob`.
 - [ ] **Cloud File Upload Storage (Firebase Storage):**
-    - Care Kit photo checks and applicant documents currently store verification metadata in Firestore without uploading binary files to a Cloud Storage bucket.
+    - Care Kit photo checks and applicant documents currently store verification metadata without uploading binary files to a Cloud Storage bucket.
 - [ ] **Automated Transactional Email & SMS Notifications:**
-    - Real-time in-app notifications work via Firestore; external Email (e.g. Resend) and SMS (e.g. Termii) delivery for invoices, shift dispatches, and alerts are not yet connected.
-- [ ] **Vercel Production Env Vars & Automated Security Rules Emulator Tests:**
-    - Configure `VITE_FIREBASE_*` and `GEMINI_API_KEY` in Vercel Project Settings for `visitingangels.com.ng`, and implement runnable emulator tests (`firestore.rules.test.ts`) covering `security_spec.md`.
+    - Real-time in-app notifications work via Firestore and SQLite; external Email (Resend) and SMS (Termii) delivery for invoices, shift dispatches, and alerts need API keys.
+- [ ] **Production Env Vars & Security Rules Emulator Tests:**
+    - Confirm `VITE_FIREBASE_*` and `GEMINI_API_KEY` in Vercel/production settings and add runnable emulator tests (`firestore.rules.test.ts`).

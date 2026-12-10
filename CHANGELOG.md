@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-12-10
+
+### Changed & Added
+- **VACS E-Academy School Front Portal & 17-Week Curriculum:** Added School links in navbar/footer, updated program pricing, built subject-by-subject 3–4 month sequential study library, student dashboard readiness, School Admin practical shifts & training logs (`SchoolAdminShiftsTab`), and Scholar metrics in Operations Dashboards.
+- **Careers & Client Intake Pipeline:** Separated `Incoming Client Enrollments` from `Careers Staff Applicants`, fixed duplicate-email submission failures in `ApplicationForm.tsx`, persisted server notifications, and wired deep-linked pending application banners in `DashboardLayout` and `SuperAdminDashboard`.
+- **Dashboard UI/UX Declutter & Plain-English Compliance:** Removed unwanted "Quick Daily Steps" cards and in-dashboard to-do checklists (`CeoTodoList` renders removed from Admin/Super Admin UI), consolidated overlapping KPI/hero blocks, eliminated table status dot-scatter, fixed header truncation and Caregiver `Patient` -> `Client` / `Care Kit` non-medical terminology across dashboards.
+- **Updated Roadmaps:** Synced `TODO.md` and `CEO_TODO.md` on GitHub to accurately reflect completed systems and remaining live integrations.
+
 ## [0.3.2] - 2026-12-01
 
 ### Fixed
@@ -27,7 +35,7 @@ All notable changes to this project will be documented in this file.
 ## [0.3.0] - 2026-05-06
 ### Added
 - Generated QA test credentials ledger (`VACS_TEST_CREDENTIALS.md`) with standardized password `Mastersafe@2027`.
-- Implemented Clinical Three-Rule Protocol rendering, System-Wide Compliance Oversight, RN Compliance Watchlist, and Client Service & Privacy Guarantee.
+- Implemented Three-Rule Care Protocol rendering, System-Wide Compliance Oversight, RN Compliance Watchlist, and Client Service & Privacy Guarantee.
 
 ## [0.2.0] - 2026-05-04
 ### Changed

@@ -342,7 +342,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
     });
   };
 
-  const queryPatientId = searchParams.get("patientId");
+  const queryPatientId = searchParams.get("clientId") || searchParams.get("patientId");
   const patientStorageKey = `vacs_active_patient_${effectiveCaregiver?.uid || "caregiver"}`;
 
   useEffect(() => {
@@ -372,7 +372,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
       (location.pathname.endsWith("/care-log") ||
         location.pathname.endsWith("/security"))
     ) {
-      setSearchParams({ patientId: clientId }, { replace: true });
+      setSearchParams({ clientId }, { replace: true });
     }
   };
 
@@ -423,25 +423,23 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
   const activeClientBanner = (
     <div className="rounded-2xl bg-[#EEF6F6] border border-[#A3C7CF] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
       <div className="space-y-1.5 min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-xs font-bold text-[#0F4C5C] uppercase tracking-wider">
-            Active Patient Care Log:
+            Active Client:
           </span>
           <span className="text-sm sm:text-base font-bold text-[#1E293B]">
-            {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} ·{" "}
-            {activeShift?.tierLabel || activeTierInfo.tierShortLabel}
+            {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"}
           </span>
-          <span className="px-2.5 py-0.5 rounded-md bg-white border border-[#A3C7CF] text-xs font-semibold text-[#0F4C5C]">
-            {activeShift?.derivedShiftType || activeTierInfo.derivedShiftType}
-          </span>
-          <span className="px-2.5 py-0.5 rounded-md bg-[#0F4C5C] text-white text-xs font-semibold">
+          <span className="text-xs font-medium text-[#475569]">
+            · {activeShift?.tierLabel || activeTierInfo.tierShortLabel} ·{" "}
+            {activeShift?.derivedShiftType || activeTierInfo.derivedShiftType} ·{" "}
             {activeShift?.tierState || activeTierInfo.tierState}
           </span>
         </div>
         {clientDirectory.length > 1 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="text-xs font-semibold text-[#475569] mr-1">
-              Switch Patient:
+              Switch Client:
             </span>
             {clientDirectory.map((c) => {
               const isCurr = c.id === activeClientId;
@@ -473,7 +471,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
             className="h-11 px-4 rounded-xl bg-white border-[#A3C7CF] text-[#0F4C5C] hover:bg-[#F8FAFC] text-xs font-semibold gap-1.5"
           >
             <Users size={15} />
-            Active Assigned Patient
+            All Assigned Clients
           </Button>
         </Link>
         <Button
@@ -482,7 +480,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
           className="h-11 px-4 rounded-xl bg-[#0F4C5C] hover:bg-[#0B3945] text-white text-xs font-semibold gap-2"
         >
           <Thermometer size={16} />
-          Manual Wellness Readings
+          Add Wellness Check
         </Button>
       </div>
     </div>
@@ -495,15 +493,15 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
       </div>
       <div className="space-y-1 max-w-md mx-auto">
         <h3 className="text-lg font-bold text-[#263044]">
-          Select an Assigned Patient First
+          Select an Assigned Client First
         </h3>
         <p className="text-sm text-[#475569]">
-          Open Active Assigned Patient to pick a client and launch their Care Log or Care Security workspace.
+          Open My Clients to pick a client and launch their shift timer, care log, or safety desk.
         </p>
       </div>
       <Link to={`${basePath}/active-patient`} className="inline-block">
         <Button type="button" className="min-h-[44px] gap-2">
-          Go to Active Assigned Patient
+          Go to My Clients
           <ArrowRight size={16} />
         </Button>
       </Link>
@@ -595,16 +593,16 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="text-2xl font-bold text-[#263044] tracking-tight">
-                      Live Schedule, WAT Shift Timer &amp; Anti-Shortchange Guard
+                      Live Schedule &amp; Visit Shift Timer
                     </h2>
                     <p className="text-sm text-[#475569] mt-0.5">
-                      Patient: {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} · Staff: {effectiveCaregiver.fullName}
+                      Client: {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} · Staff: {effectiveCaregiver.fullName}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <Link
                       to={`${basePath}/care-log${
-                        activeClientId ? `?patientId=${encodeURIComponent(activeClientId)}` : ""
+                        activeClientId ? `?clientId=${encodeURIComponent(activeClientId)}` : ""
                       }`}
                     >
                       <Button variant="outline" size="sm" className="min-h-[44px] gap-1.5">
@@ -614,7 +612,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
                     </Link>
                     <Link to={`${basePath}/active-patient`}>
                       <Button variant="outline" size="sm" className="min-h-[44px]">
-                        All Assigned Patients
+                        All Assigned Clients
                       </Button>
                     </Link>
                   </div>
@@ -623,7 +621,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
                 {clientDirectory.length > 1 && (
                   <div className="rounded-2xl bg-[#EEF6F6] border border-[#A3C7CF] p-4 flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold text-[#0F4C5C] uppercase tracking-wider mr-1">
-                      Switch Patient:
+                      Switch Client:
                     </span>
                     {clientDirectory.map((c) => {
                       const isCurr = c.id === activeClientId;
@@ -661,7 +659,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
         />
         <Route
           path="kit-verification"
-          element={<MedicalKitVerification user={effectiveCaregiver} basePath={basePath} />}
+          element={<CareKitVerification user={effectiveCaregiver} basePath={basePath} />}
         />
         <Route
           path="care-log"
@@ -676,7 +674,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
                       Daily Care Activities, Wellness &amp; Shift Handover
                     </h2>
                     <p className="text-sm text-[#475569] mt-0.5">
-                      Patient: {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} · Staff: {effectiveCaregiver.fullName}
+                      Client: {activeShift?.clientName || assignedClient?.fullName || "Assigned Client"} · Staff: {effectiveCaregiver.fullName}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -687,11 +685,11 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
                       className="bg-[#0F4C5C] hover:bg-[#0B3945] text-white gap-1.5 min-h-[44px]"
                     >
                       <Thermometer size={15} />
-                      Manual Wellness Readings
+                      Add Wellness Check
                     </Button>
                     <Link to={`${basePath}/active-patient`}>
                       <Button variant="outline" size="sm" className="min-h-[44px]">
-                        All Assigned Patients
+                        All Assigned Clients
                       </Button>
                     </Link>
                   </div>
@@ -817,13 +815,13 @@ function ActiveAssignedPatientsView({
           </div>
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#0F4C5C] uppercase tracking-wider">
-              Patient Assignment &amp; Shift Access
+              Client Assignment &amp; Shift Access
             </p>
             <h2 className="text-2xl font-bold text-[#263044] tracking-tight break-words">
-              Active Assigned Patient
+              Assigned Clients
             </h2>
             <p className="text-sm text-[#475569] mt-0.5">
-              Select a patient card or open More to launch Live Schedule &amp; Timer, Care Log, or Care Security for that patient.
+              Pick a client card or open More to start their shift timer, care log, or safety check-in.
             </p>
           </div>
         </div>
@@ -832,7 +830,7 @@ function ActiveAssignedPatientsView({
           <WatLiveClockBadge compact />
           <span className="px-3 py-1.5 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-xs font-semibold text-[#0F4C5C] tabular-nums">
             {clientDirectory.length}{" "}
-            {clientDirectory.length === 1 ? "Patient" : "Patients"}
+            {clientDirectory.length === 1 ? "Client" : "Clients"}
           </span>
         </div>
       </div>
@@ -844,7 +842,7 @@ function ActiveAssignedPatientsView({
           </div>
           <div className="space-y-1 max-w-md mx-auto">
             <h3 className="text-lg font-bold text-[#263044]">
-              No Active Assigned Patients Yet
+              No Assigned Clients Yet
             </h3>
             <p className="text-sm text-[#475569]">
               Your Branch Coordinator or RN Supervisor will assign your next client visit here.
@@ -900,7 +898,7 @@ function ActiveAssignedPatientsView({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-lg font-bold text-[#263044] break-words">
-                        {client.fullName || clientShift?.clientName || "Assigned Patient"}
+                        {client.fullName || clientShift?.clientName || "Assigned Client"}
                       </h3>
                       {isSelected && (
                         <span className="px-2.5 py-0.5 rounded-md bg-[#212E61] text-white text-xs font-semibold">
@@ -916,13 +914,13 @@ function ActiveAssignedPatientsView({
                     </p>
                   </div>
 
-                  {/* Per-Patient More Dropdown */}
+                  {/* Per-Client More Dropdown */}
                   <div className="relative shrink-0">
                     <button
                       type="button"
                       aria-haspopup="menu"
                       aria-expanded={isMenuOpen}
-                      aria-label={`More actions for ${client.fullName || "patient"}`}
+                      aria-label={`More actions for ${client.fullName || "client"}`}
                       onClick={() =>
                         setOpenMenuClientId(isMenuOpen ? null : client.id)
                       }
@@ -964,7 +962,7 @@ function ActiveAssignedPatientsView({
                               Live Schedule &amp; Timer
                             </p>
                             <p className="text-xs text-[#475569]">
-                              WAT shift timer &amp; anti-shortchange guard
+                              Nigeria time shift clock-in &amp; verification
                             </p>
                           </div>
                         </button>
@@ -1040,7 +1038,7 @@ function ActiveAssignedPatientsView({
                   </div>
                 </div>
 
-                {/* Single-Staff Lock Status + Select Patient */}
+                {/* Single-Staff Lock Status + Select Client */}
                 <div className="pt-3 border-t border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2.5">
                   <span
                     className={cn(
@@ -1073,7 +1071,7 @@ function ActiveAssignedPatientsView({
                     onClick={() => onSelectClientId(client.id)}
                     className="min-h-[44px] px-4 rounded-xl text-xs font-semibold shrink-0"
                   >
-                    {isSelected ? "Active Patient" : "Select Patient"}
+                    {isSelected ? "Active Client" : "Select Client"}
                   </Button>
                 </div>
               </div>
@@ -1288,7 +1286,7 @@ function CaregiverHome({
                   to={`${basePath}/profile`}
                   className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F7F8FA] border border-[#E6EAF0] text-[#212E61] hover:bg-slate-100 transition-colors tabular-nums whitespace-nowrap"
                 >
-                  KYC &amp; Bank Profile: {kycStats.pct}% Complete →
+                  ID &amp; Bank Profile: {kycStats.pct}% Complete →
                 </Link>
 
                 {(activeShift?.isEpisodicLiveIn || activeShift?.serviceTier === "TIER_5") && (
@@ -1494,7 +1492,7 @@ function CaregiverHome({
       {/* Explicit Active Client Care Log Scope & Manual Wellness Readings Trigger */}
       {activeClientBanner}
 
-      {/* Live Schedule, Nigeria WAT Timer & Anti-Shortchange Guard */}
+      {/* Live Schedule & Verified Visit Shift Timer */}
       <ActiveShiftTimerPanel
         user={user}
         activeShift={activeShift}
@@ -1627,7 +1625,7 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function MedicalKitVerification({ user, basePath = "/portal/caregiver" }: any) {
+function CareKitVerification({ user, basePath = "/portal/caregiver" }: any) {
   const [capturedPhotoUrl, setCapturedPhotoUrl] = useState<string | null>(null);
   const [capturedAtWat, setCapturedAtWat] = useState<string>("");
   const [cameraOpen, setCameraOpen] = useState(false);

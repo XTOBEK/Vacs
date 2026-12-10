@@ -540,7 +540,7 @@ export default function DashboardLayout({
               <Menu size={20} />
             </button>
 
-            <h1 className="text-base sm:text-lg font-bold text-[#212E61] tracking-tight truncate shrink-0">
+            <h1 className="text-base sm:text-lg font-bold text-[#212E61] tracking-tight truncate min-w-0">
               Welcome back, {greetingSubject}!
             </h1>
 

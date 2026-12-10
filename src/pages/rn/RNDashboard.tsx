@@ -218,7 +218,7 @@ function RNStaffCredentialsView({ rnUser }: { rnUser: any }) {
                 : "text-[#667085] hover:text-[#263044]"
             )}
           >
-            KYC, Bank &amp; Guarantors Vault
+            ID, Bank &amp; Guarantors Vault
           </button>
           <button
             type="button"
@@ -256,6 +256,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
   const [careLogs, setCareLogs] = useState<any[]>([]);
   const [assessments, setAssessments] = useState<any[]>([]);
   const [coursesCount, setCoursesCount] = useState<number>(DEFAULT_ACADEMY_COURSES.length);
+  const [academyScholarsCount, setAcademyScholarsCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [editingCaregiver, setEditingCaregiver] = useState<any | null>(null);
@@ -361,6 +362,15 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       },
       () => {}
     );
+
+    fetch("/api/academy/certifications")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.records)) {
+          setAcademyScholarsCount(d.records.length);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       unsubCg();
@@ -484,7 +494,14 @@ function RNOverview({ rnUser }: { rnUser: any }) {
     : "98.0";
 
   const workforceCounts = useMemo(() => {
-    const counts = { "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: rnStaff.length || 1 };
+    const counts = {
+      "HCA I": 0,
+      "HCA II": 0,
+      "SCA I": 0,
+      "SCA II": 0,
+      RN: rnStaff.length || 1,
+      Scholars: academyScholarsCount,
+    };
     caregivers.forEach((u) => {
       const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
       if (rawRank === "HCA II") counts["HCA II"] += 1;
@@ -493,7 +510,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       else counts["HCA I"] += 1;
     });
     return Object.entries(counts).map(([label, count]) => ({ label, count }));
-  }, [caregivers, rnStaff.length]);
+  }, [caregivers, rnStaff.length, academyScholarsCount]);
 
   const topStaffRows = useMemo(() => {
     return [...caregivers, ...rnStaff].slice(0, 5).map((u) => {
@@ -573,68 +590,43 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         </div>
       )}
 
-      {/* Hero Oversight Section */}
-      <div className="bg-[#212E61] border border-[#1A2550] p-5 sm:p-6 lg:p-8 rounded-2xl text-white">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="min-w-0 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 bg-white/15 text-white text-xs font-semibold rounded-md border border-white/20">
-                RN Supervisor Oversight
-              </span>
-              <span className="text-white/80 text-xs font-medium">
-                Home Care Quality Hub
-              </span>
-            </div>
-            <h2 className="text-2xl sm:text-[28px] font-bold tracking-tight break-words">
-              Welcome, {rnUser?.fullName || "RN Supervisor"}
-            </h2>
-            <p className="text-white/85 text-sm max-w-2xl leading-relaxed">
-              Monitor live client visits, verify Nigerian KYC &amp; guarantor records, review flagged Wellness Readings, and publish Academy &amp; Routine CMS updates.
-            </p>
-            <div className="flex flex-wrap gap-2.5 pt-1">
-              <Link to="/admin/rm/assessments">
-                <Button className="h-11 px-5 rounded-xl bg-white text-[#212E61] hover:bg-slate-100 text-xs font-bold gap-1.5">
-                  <Users size={15} />
-                  Client Care Assessments ({pendingAssessmentsCount})
-                </Button>
-              </Link>
-              <Link to="/admin/rm/staff">
-                <Button
-                  variant="outline"
-                  className="h-11 px-5 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold"
-                >
-                  Verify KYC &amp; Guarantors ({pendingKycCount})
-                </Button>
-              </Link>
-              <Link to="/admin/rm/security">
-                <Button
-                  variant="outline"
-                  className="h-11 px-5 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold"
-                >
-                  Security Desk ({incomingEmergencies.length})
-                </Button>
-              </Link>
-            </div>
-          </div>
+      {/* RN Supervisor Quick Summary Strip */}
+      <div className="bg-[#212E61] border border-[#1A2550] p-5 sm:p-6 rounded-2xl text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0 space-y-1.5">
+          <p className="text-xs font-semibold text-[#CEA663] uppercase tracking-wider">
+            RN Supervisor Oversight · Home Care Quality Hub
+          </p>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight break-words">
+            Welcome, {rnUser?.fullName || "RN Supervisor"}
+          </h2>
+          <p className="text-white/80 text-xs sm:text-sm max-w-2xl leading-relaxed">
+            Review client care checklists, verify staff IDs and guarantors, inspect daily wellness logs, and manage safety alerts.
+          </p>
+        </div>
 
-          <div className="grid grid-cols-2 gap-3 shrink-0">
-            <div className="p-4 sm:p-5 bg-white/10 rounded-xl border border-white/15 min-w-[136px] text-center">
-              <p className="text-xs font-semibold text-white/85 mb-1">
-                Pending Sign-Offs
-              </p>
-              <p className="text-3xl font-bold text-white tabular-nums">
-                {String(openAudits.length).padStart(2, "0")}
-              </p>
-            </div>
-            <div className="p-4 sm:p-5 bg-white/10 rounded-xl border border-white/15 min-w-[136px] text-center">
-              <p className="text-xs font-semibold text-[#FECACA] mb-1">
-                Emergency Queue
-              </p>
-              <p className="text-3xl font-bold text-white tabular-nums">
-                {String(incomingEmergencies.length).padStart(2, "0")}
-              </p>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Link to="/admin/rm/assessments">
+            <Button className="h-10 px-4 rounded-xl bg-white text-[#212E61] hover:bg-slate-100 text-xs font-bold gap-1.5">
+              <Users size={15} />
+              Care Checklists ({pendingAssessmentsCount})
+            </Button>
+          </Link>
+          <Link to="/admin/rm/staff">
+            <Button
+              variant="outline"
+              className="h-10 px-4 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold"
+            >
+              ID &amp; Guarantors ({pendingKycCount})
+            </Button>
+          </Link>
+          <Link to="/admin/rm/audit">
+            <Button
+              variant="outline"
+              className="h-10 px-4 rounded-xl bg-white/10 text-white border-white/25 hover:bg-white/20 text-xs font-semibold tabular-nums"
+            >
+              Pending Sign-Offs ({openAudits.length})
+            </Button>
+          </Link>
         </div>
       </div>
 
@@ -658,72 +650,6 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           </Link>
         </div>
       )}
-
-      {/* Start Here: 4-Step Common RN Tasks Strip */}
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5">
-        <div className="mb-3">
-          <h3 className="text-sm font-bold text-[#212E61]">
-            Start Here · Quick Daily Steps
-          </h3>
-          <p className="text-xs text-[#667085]">
-            Follow these four steps for daily checks, or press Ctrl+K anytime to jump to any page.
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          <Link
-            to="/admin/rm/assessments"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">1. Care Checklists</p>
-              <p className="text-[11px] text-[#667085] truncate">Check client needs &amp; care level</p>
-            </div>
-            {pendingAssessmentsCount > 0 ? (
-              <span className="px-2 py-0.5 rounded-full bg-[#212E61] text-[#CEA663] text-[11px] font-bold tabular-nums shrink-0">
-                {pendingAssessmentsCount}
-              </span>
-            ) : (
-              <ChevronRight size={14} className="text-[#667085] shrink-0" />
-            )}
-          </Link>
-          <Link
-            to="/admin/rm/staff"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">2. Staff &amp; ID Checks</p>
-              <p className="text-[11px] text-[#667085] truncate">Check IDs &amp; guarantors</p>
-            </div>
-            {pendingKycCount > 0 ? (
-              <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold tabular-nums shrink-0">
-                {pendingKycCount}
-              </span>
-            ) : (
-              <ChevronRight size={14} className="text-[#667085] shrink-0" />
-            )}
-          </Link>
-          <Link
-            to="/admin/rm/care-log"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">3. Care Notes</p>
-              <p className="text-[11px] text-[#667085] truncate">Read daily health checks</p>
-            </div>
-            <ChevronRight size={14} className="text-[#667085] shrink-0" />
-          </Link>
-          <Link
-            to="/admin/rm/academy"
-            className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#212E61]">4. Training &amp; Exams</p>
-              <p className="text-[11px] text-[#667085] truncate">Lessons, exams &amp; timer</p>
-            </div>
-            <ChevronRight size={14} className="text-[#667085] shrink-0" />
-          </Link>
-        </div>
-      </div>
 
       {/* VACS Analytics, Workforce Ranks & Operational Directories */}
       <VacsDashboardOverview
@@ -783,7 +709,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           className="text-left bg-white border border-[#E6EAF0] rounded-2xl p-5 cursor-pointer hover:border-[#212E61] transition-colors min-w-0"
         >
           <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
-            Pending KYC / Guarantors
+            Pending ID &amp; Guarantors
           </p>
           <p className="text-3xl font-bold text-[#92400E] mt-2 tabular-nums">
             {pendingKycCount}
@@ -988,42 +914,30 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                       key={cg.id}
                       className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-sm font-bold text-[#263044] break-words">
                           {cg.fullName || cg.email}
                         </p>
-                        <p className="text-xs font-medium text-[#667085] break-words mt-0.5">
+                        <p className="text-xs font-medium text-[#667085] break-words">
                           {formatCaregiverRank(cg.rank, cg.tier)} ·{" "}
                           {ongoing ? "On Visit" : cg.availabilityState || "Available"}
                         </p>
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          <span
-                            className={cn(
-                              "px-2.5 py-0.5 rounded-md text-xs font-semibold border",
-                              gStatus === "VERIFIED"
-                                ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                                : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                            )}
-                          >
-                            Guarantors: {gStatus}
+                        <p className="text-xs text-[#475569] tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className={gStatus === "VERIFIED" ? "text-[#065F46] font-semibold" : "text-[#92400E] font-semibold"}>
+                            Guarantors: {gStatus === "VERIFIED" ? "Verified" : "Pending"}
                           </span>
-                          <span
-                            className={cn(
-                              "px-2.5 py-0.5 rounded-md text-xs font-semibold border",
-                              cg.kitStatus === "VERIFIED"
-                                ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                                : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                            )}
-                          >
-                            Kit: {cg.kitStatus === "VERIFIED" ? "Approved" : "Pending"}
+                          <span>·</span>
+                          <span className={cg.kitStatus === "VERIFIED" ? "text-[#065F46] font-semibold" : "text-[#92400E] font-semibold"}>
+                            Care Kit: {cg.kitStatus === "VERIFIED" ? "Approved" : "Pending"}
                           </span>
+                          <span>·</span>
                           <Link
                             to={`/admin/rm/staff?id=${cg.id}`}
-                            className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white border border-[#E6EAF0] text-[#212E61] hover:bg-slate-100 tabular-nums"
+                            className="font-semibold text-[#212E61] hover:underline"
                           >
-                            KYC: {kycPct}%
+                            ID Profile: {kycPct}%
                           </Link>
-                        </div>
+                        </p>
                       </div>
                       <Button
                         size="sm"

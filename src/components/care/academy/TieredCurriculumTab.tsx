@@ -19,6 +19,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { collection, onSnapshot } from "firebase/firestore";
+import { db } from "../../../lib/firebase";
 import { Button } from "../../ui/Button";
 import { cn } from "../../../lib/utils";
 import {
@@ -122,6 +124,7 @@ interface TieredCurriculumTabProps {
     daysPerSubject?: number;
   };
   canBypassExamGate?: boolean;
+  selectedStudentId?: string | null;
 }
 
 const RANK_LABELS: Record<string, string> = {
@@ -142,6 +145,7 @@ export default function TieredCurriculumTab({
   user,
   examSettings,
   canBypassExamGate = false,
+  selectedStudentId,
 }: TieredCurriculumTabProps) {
   const userRoleUpper = String(user?.role || "").toUpperCase();
   const isSuperAdmin =
@@ -161,8 +165,11 @@ export default function TieredCurriculumTab({
   const inferredUserType: "STAFF" | "PUBLIC" = isStaffUser ? "STAFF" : "PUBLIC";
 
   const [inspectedUserId, setInspectedUserId] = useState<string>(
-    isReviewer ? "caregiver-a-amaka" : effectiveUserId
+    selectedStudentId || (isReviewer ? "caregiver-a-amaka" : effectiveUserId)
   );
+  const [firestoreStudentProfiles, setFirestoreStudentProfiles] = useState<
+    Record<string, { fullName?: string; email?: string; userType: "PUBLIC" | "STAFF"; rank?: string }>
+  >({});
   const activeTargetUserId = isReviewer ? inspectedUserId : effectiveUserId;
 
   const [loading, setLoading] = useState(true);
@@ -256,8 +263,10 @@ export default function TieredCurriculumTab({
   useEffect(() => {
     if (!isReviewer) {
       setInspectedUserId(effectiveUserId);
+    } else if (selectedStudentId) {
+      setInspectedUserId(selectedStudentId);
     }
-  }, [effectiveUserId, isReviewer]);
+  }, [effectiveUserId, isReviewer, selectedStudentId]);
 
   const loadCurriculum = useCallback(async () => {
     setLoading(true);
@@ -268,6 +277,13 @@ export default function TieredCurriculumTab({
         if (user?.fullName) qs.set("name", String(user.fullName));
         if (user?.rank || user?.requestedRank || user?.tier) {
           qs.set("rank", String(user.rank || user.requestedRank || user.tier));
+        }
+      } else {
+        const fsProfile = firestoreStudentProfiles[activeTargetUserId];
+        if (fsProfile) {
+          qs.set("userType", fsProfile.userType);
+          if (fsProfile.fullName) qs.set("name", fsProfile.fullName);
+          if (fsProfile.rank) qs.set("rank", fsProfile.rank);
         }
       }
       const resp = await fetch(
@@ -305,6 +321,7 @@ export default function TieredCurriculumTab({
     user?.rank,
     user?.requestedRank,
     user?.tier,
+    firestoreStudentProfiles,
   ]);
 
   const loadQueue = useCallback(async () => {
@@ -314,7 +331,18 @@ export default function TieredCurriculumTab({
       if (resp.ok) {
         const data = await resp.json();
         const recs: CertificationQueueItem[] = data.records || [];
-        setQueueRecords(recs);
+        setQueueRecords((prev) => {
+          const byId = new Map<string, CertificationQueueItem>();
+          for (const item of prev) {
+            if (item?.certification?.userId && item.certification.userType === "PUBLIC") {
+              byId.set(item.certification.userId, item);
+            }
+          }
+          for (const item of recs) {
+            if (item?.certification?.userId) byId.set(item.certification.userId, item);
+          }
+          return Array.from(byId.values());
+        });
         const sDraft: Record<string, number> = {};
         const iDraft: Record<string, number> = {};
         recs.forEach((r) => {
@@ -327,6 +355,86 @@ export default function TieredCurriculumTab({
     } catch {
       // ignore
     }
+  }, [isReviewer]);
+
+  useEffect(() => {
+    if (!isReviewer) return;
+    const unsub = onSnapshot(
+      collection(db, "users"),
+      (snap) => {
+        const profiles: Record<
+          string,
+          { fullName?: string; email?: string; userType: "PUBLIC" | "STAFF"; rank?: string }
+        > = {};
+        const fsStudents: CertificationQueueItem[] = [];
+        snap.docs.forEach((d) => {
+          const data = d.data() || {};
+          const uid = data.uid || d.id;
+          const role = String(data.role || "").toUpperCase();
+          const isPublicStudent =
+            role === "ACADEMY_STUDENT" || String(data.userType || "").toUpperCase() === "PUBLIC";
+          if (!isPublicStudent) return;
+          const displayName = data.fullName || data.full_name || data.email || "E-Academy Student";
+          profiles[uid] = {
+            fullName: displayName,
+            email: data.email,
+            userType: "PUBLIC",
+            rank: data.rank || "NCA",
+          };
+          fsStudents.push({
+            certification: {
+              userId: uid,
+              caregiverName: displayName,
+              userType: "PUBLIC",
+              currentRank: data.rank || "NCA",
+              highestCertifiedLevel: 0,
+              paidLevels: [],
+              prepProgress: {},
+              certificates: {},
+              unlockedTiers: [],
+              passedTiers: [],
+              completedModuleIds: [],
+              earnedBadges: [],
+              verifiedShiftsCount: 0,
+              criticalInfractions: 0,
+              tier3PromotionApproved: false,
+              tier4PromotionApproved: false,
+              rnSignOffTier4: false,
+              cooldowns: {},
+              recentAttempts: [],
+              subjectUnlockOverrides: {},
+              enrolledAtIso: data.createdAt,
+              updatedAtIso: data.createdAt,
+            },
+            tierStatuses: [],
+          });
+        });
+        setFirestoreStudentProfiles(profiles);
+        if (fsStudents.length > 0) {
+          setQueueRecords((prev) => {
+            const byId = new Map<string, CertificationQueueItem>();
+            for (const item of prev) byId.set(item.certification.userId, item);
+            for (const s of fsStudents) {
+              const ex = byId.get(s.certification.userId);
+              if (ex) {
+                byId.set(s.certification.userId, {
+                  ...ex,
+                  certification: {
+                    ...ex.certification,
+                    caregiverName: s.certification.caregiverName || ex.certification.caregiverName,
+                  },
+                });
+              } else {
+                byId.set(s.certification.userId, s);
+              }
+            }
+            return Array.from(byId.values());
+          });
+        }
+      },
+      () => {}
+    );
+    return () => unsub();
   }, [isReviewer]);
 
   useEffect(() => {

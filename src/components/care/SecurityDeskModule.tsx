@@ -629,7 +629,7 @@ export default function SecurityDeskModule({
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wider">
               {roleMode === "CAREGIVER"
-                ? "Patient Care Security & Safety Protection"
+                ? "Client Care Security & Safety Protection"
                 : "VACS Safety, Compliance & Dispatch Protection"}
             </p>
             <h2 className="text-2xl font-bold text-[#263044] tracking-tight break-words">
@@ -647,7 +647,7 @@ export default function SecurityDeskModule({
               className="gap-1.5 min-h-[44px] rounded-xl"
             >
               <ArrowLeft size={15} />
-              Active Assigned Patient
+              All Assigned Clients
             </Button>
           </Link>
         )}
@@ -670,7 +670,7 @@ export default function SecurityDeskModule({
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <p className="text-xs font-bold text-[#0F4C5C] uppercase tracking-wider">
-                Active Assigned Patient Security Scope
+                Active Client Safety Scope
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-base sm:text-lg font-bold text-[#1E293B] break-words">
@@ -722,7 +722,7 @@ export default function SecurityDeskModule({
           {clientDirectory.length > 1 && onSwitchClient && (
             <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#CFE0E5]">
               <span className="text-xs font-semibold text-[#475569] mr-1">
-                Switch Assigned Patient:
+                Switch Client:
               </span>
               {clientDirectory.map((c: any) => {
                 const isCurr = c.id === scopedClientId;
@@ -976,7 +976,7 @@ export default function SecurityDeskModule({
                 if (patientShifts.length === 0) {
                   return (
                     <p className="text-sm text-[#667085] py-4">
-                      No recorded clock-in logs for this patient yet. Clock In from Active Assigned Patient to record an arrival.
+                      No clock-in logs recorded for this client yet. Clock in from My Clients when your visit starts.
                     </p>
                   );
                 }
