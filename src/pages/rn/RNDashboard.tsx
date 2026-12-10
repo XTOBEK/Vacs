@@ -118,7 +118,7 @@ export default function RNDashboard({ user, onLogout }: any) {
         />
         <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route path="care-log" element={<RNCareLogPage rnUser={user} />} />
-        <Route path="academy" element={<AcademyModule user={user} />} />
+        <Route path="academy" element={<AcademyModule user={user} initialTab="tiered" />} />
         <Route
           path="security"
           element={
@@ -500,7 +500,6 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       "SCA I": 0,
       "SCA II": 0,
       RN: rnStaff.length || 1,
-      Scholars: academyScholarsCount,
     };
     caregivers.forEach((u) => {
       const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
@@ -510,7 +509,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       else counts["HCA I"] += 1;
     });
     return Object.entries(counts).map(([label, count]) => ({ label, count }));
-  }, [caregivers, rnStaff.length, academyScholarsCount]);
+  }, [caregivers, rnStaff.length]);
 
   const topStaffRows = useMemo(() => {
     return [...caregivers, ...rnStaff].slice(0, 5).map((u) => {
@@ -687,6 +686,8 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           manageContent: "/admin/rm/cms",
           manageContentLabel: "Edit Care Guides",
           assessments: "/admin/rm/assessments",
+          students: "/admin/rm/academy",
+          studentsLabel: `Training & Students (${academyScholarsCount})`,
         }}
       />
 

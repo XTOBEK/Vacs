@@ -69,7 +69,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
 
   const [activeTab, setActiveTab] = useState<
     "tiered" | "coordinator" | "pocket-guide" | "school-admin"
-  >(initialTab || (isCoordinator ? "coordinator" : "tiered"));
+  >(initialTab || (isCoordinator ? "coordinator" : "school-admin"));
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -213,6 +213,19 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
       {/* Compact Role Switcher for Coordinators / Supervisors */}
       <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("school-admin")}
+            className={cn(
+              "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap",
+              activeTab === "school-admin"
+                ? "bg-[#212E61] text-white border-[#212E61]"
+                : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
+            )}
+          >
+            <Calendar size={15} />
+            <span>Students &amp; School Shifts</span>
+          </button>
           {!isCoordinator && (
             <button
               type="button"
@@ -225,7 +238,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
               )}
             >
               <GraduationCap size={15} />
-              <span>Academy Levels &amp; Learner Desk</span>
+              <span>Grades, Tuition &amp; Promotions</span>
             </button>
           )}
           <button
@@ -240,19 +253,6 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
           >
             <Compass size={15} />
             <span>Manager Guide &amp; Check</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("school-admin")}
-            className={cn(
-              "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap",
-              activeTab === "school-admin"
-                ? "bg-[#212E61] text-white border-[#212E61]"
-                : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
-            )}
-          >
-            <Calendar size={15} />
-            <span>Students &amp; School Shifts</span>
           </button>
           <button
             type="button"
@@ -276,14 +276,14 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
         )}
       </div>
 
-      {/* Super Admin & RN Supervisor Exam Window Controls */}
-      {isSupervisor && activeTab === "tiered" && (
+      {/* Super Admin & RN Supervisor Exam Window Controls (Visible on School & Promotion views) */}
+      {isSupervisor && (activeTab === "tiered" || activeTab === "school-admin") && (
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-0.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
               <Clock size={15} className="text-[#212E61] shrink-0" />
               <span className="text-[#212E61]">
-                Exam Timer &amp; Access ({isSuperAdmin ? "Super Admin" : "RN Supervisor"})
+                School Exam &amp; Study Pace Controls ({isSuperAdmin ? "Super Admin" : "RN Supervisor"})
               </span>
               <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
               <span className={examSettings.examOpen ? "text-[#065F46]" : "text-[#92400E]"}>
@@ -291,7 +291,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
               </span>
             </div>
             <p className="text-xs text-[#667085]">
-              Set the exam time limit or pause exams during study periods.
+              Control the 3–4 month study pace, exam time limit, or pause exams during class prep.
             </p>
           </div>
 

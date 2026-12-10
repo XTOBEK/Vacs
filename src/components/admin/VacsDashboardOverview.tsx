@@ -83,6 +83,8 @@ export interface VacsDashboardOverviewProps {
     manageContent: string;
     manageContentLabel?: string;
     assessments?: string;
+    students?: string;
+    studentsLabel?: string;
   };
 }
 
@@ -564,6 +566,16 @@ export default function VacsDashboardOverview({
                   <Edit size={17} />
                   <span>{paths.manageContentLabel || "Manage Content"}</span>
                 </Link>
+
+                {paths.students && (
+                  <Link
+                    to={paths.students}
+                    className="w-full min-h-[46px] px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#212E61] text-sm font-bold hover:border-[#212E61] transition-colors flex items-center justify-center gap-2.5"
+                  >
+                    <Users size={17} />
+                    <span>{paths.studentsLabel || "Academy Students"}</span>
+                  </Link>
+                )}
               </div>
             </div>
 

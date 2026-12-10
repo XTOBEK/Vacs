@@ -45,6 +45,7 @@ import {
   Award,
   ClipboardList,
   Users,
+  Clock,
 } from "lucide-react";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
@@ -77,7 +78,6 @@ import {
 import { formatWatDateTime } from "../../lib/nigeriaTime";
 import {
   ShiftHandoverPanel,
-  ShiftOversightQueue,
 } from "../../components/care/ShiftTimerAndHandover";
 import {
   VACS_CANONICAL_BRANDING,
@@ -164,7 +164,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="finances" element={<FinancialManager isSuper={true} adminEmail={user?.email || ""} branchId="global" />} />
         <Route path="certificates" element={<CertificateGeneratorModule viewerRole="SUPERADMIN" currentUserName={user?.email || "Super Admin"} />} />
         <Route path="students" element={<AcademyModule user={user} initialTab="school-admin" />} />
-        <Route path="academy" element={<AcademyModule user={user} />} />
+        <Route path="academy" element={<AcademyModule user={user} initialTab="tiered" />} />
         <Route
           path="security"
           element={
@@ -318,6 +318,15 @@ const AUDIT_SWITCHER_PERSONAS = [
     portalRoute: "/portal/client",
     scopeNote: "Loved-one care feed, daily wellness status, Security Desk emergency trigger, billing.",
   },
+  {
+    id: "academy_student",
+    name: "Public Academy Student",
+    roleLabel: "E-Academy Student",
+    roleMatch: "ACADEMY_STUDENT",
+    emailHint: "student",
+    portalRoute: "/portal/student",
+    scopeNote: "Public 16-week E-Academy learner portal, study library, Paystack tuition, and exams.",
+  },
 ];
 
 /* ==========================================================================
@@ -337,13 +346,18 @@ function SuperAdminOverview({ user }: { user: any }) {
   const [assessments, setAssessments] = useState<any[]>([]);
   const [pendingApplications, setPendingApplications] = useState<any[]>([]);
   const [pendingClientEnrollments, setPendingClientEnrollments] = useState<any[]>([]);
-  const [sqliteScholarIds, setSqliteScholarIds] = useState<string[]>([]);
+  const [academyRecords, setAcademyRecords] = useState<any[]>([]);
+  const [examSettings, setExamSettings] = useState<{
+    examOpen: boolean;
+    durationMinutes: number;
+    pacingMode: string;
+  }>({ examOpen: true, durationMinutes: 30, pacingMode: "FOUR_MONTH" });
   const [coursesCount, setCoursesCount] = useState<number>(DEFAULT_ACADEMY_COURSES.length);
   const [loading, setLoading] = useState(true);
   const [selectedAuditPersonaId, setSelectedAuditPersonaId] = useState<string>("caregiver_a");
   const [auditSwitchFeedback, setAuditSwitchFeedback] = useState<string | null>(null);
   const [switchingSession, setSwitchingSession] = useState(false);
-  const [overviewTab, setOverviewTab] = useState<"ops" | "intake" | "governance">("ops");
+  const [overviewTab, setOverviewTab] = useState<"school" | "ops" | "intake" | "governance">("school");
 
   useEffect(() => {
     let fsApps: any[] = [];
@@ -391,14 +405,24 @@ function SuperAdminOverview({ user }: { user: any }) {
       })
       .catch(() => {});
 
-    fetch("/api/academy/certifications")
+    fetch("/api/academy/certifications", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d && Array.isArray(d.records)) {
-          const ids = d.records
-            .map((item: any) => item?.certification?.userId)
-            .filter(Boolean);
-          setSqliteScholarIds(ids);
+          setAcademyRecords(d.records);
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/academy/exam-settings", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.settings) {
+          setExamSettings({
+            examOpen: Boolean(d.settings.examOpen),
+            durationMinutes: Number(d.settings.durationMinutes || 30),
+            pacingMode: String(d.settings.pacingMode || "FOUR_MONTH"),
+          });
         }
       })
       .catch(() => {});
@@ -571,17 +595,64 @@ function SuperAdminOverview({ user }: { user: any }) {
     return Math.round((passed / assessments.length) * 100);
   }, [assessments, coursesCount]);
 
-  const academyScholarsCount = useMemo(() => {
-    const ids = new Set<string>(sqliteScholarIds);
+  const academyLearnersSummary = useMemo(() => {
+    const byId = new Map<
+      string,
+      {
+        userId: string;
+        fullName: string;
+        email?: string;
+        userType: "PUBLIC" | "STAFF";
+        highestLevel: number;
+        paidCount: number;
+      }
+    >();
+
+    for (const item of academyRecords) {
+      const rec = item?.certification;
+      if (!rec?.userId) continue;
+      byId.set(rec.userId, {
+        userId: rec.userId,
+        fullName: rec.caregiverName || rec.userId,
+        userType: rec.userType === "PUBLIC" ? "PUBLIC" : "STAFF",
+        highestLevel: Number(rec.highestCertifiedLevel || 0),
+        paidCount: Array.isArray(rec.paidLevels) ? rec.paidLevels.length : 0,
+      });
+    }
+
     allDirectoryUsers.forEach((u) => {
       const role = String(u.role || "").toUpperCase();
       const userType = String(u.userType || "").toUpperCase();
-      if (role === "ACADEMY_STUDENT" || userType === "PUBLIC") {
-        ids.add(u.uid || u.id);
-      }
+      const isStudent = role === "ACADEMY_STUDENT" || userType === "PUBLIC";
+      const uid = u.uid || u.id;
+      if (!uid || !isStudent) return;
+      const existing = byId.get(uid);
+      byId.set(uid, {
+        userId: uid,
+        fullName: u.fullName || u.full_name || existing?.fullName || u.email || "E-Academy Student",
+        email: u.email,
+        userType: "PUBLIC",
+        highestLevel: existing?.highestLevel || 0,
+        paidCount: existing?.paidCount || 0,
+      });
     });
-    return ids.size;
-  }, [sqliteScholarIds, allDirectoryUsers]);
+
+    const list = Array.from(byId.values()).sort((a, b) => {
+      if (a.userType !== b.userType) return a.userType === "PUBLIC" ? -1 : 1;
+      return a.fullName.localeCompare(b.fullName);
+    });
+    const publicStudents = list.filter((x) => x.userType === "PUBLIC");
+    const certifiedCount = list.filter((x) => x.highestLevel >= 1).length;
+    return {
+      list,
+      totalCount: list.length,
+      publicCount: publicStudents.length,
+      staffCount: list.length - publicStudents.length,
+      certifiedCount,
+    };
+  }, [academyRecords, allDirectoryUsers]);
+
+  const academyScholarsCount = academyLearnersSummary.publicCount;
 
   const workforceCounts = useMemo(() => {
     const counts = {
@@ -590,7 +661,6 @@ function SuperAdminOverview({ user }: { user: any }) {
       "SCA I": 0,
       "SCA II": 0,
       RN: 0,
-      Scholars: academyScholarsCount,
     };
     allDirectoryUsers.forEach((u) => {
       const role = String(u.role || "").toUpperCase();
@@ -606,7 +676,7 @@ function SuperAdminOverview({ user }: { user: any }) {
       else counts["HCA I"] += 1;
     });
     return Object.entries(counts).map(([label, count]) => ({ label, count }));
-  }, [allDirectoryUsers, academyScholarsCount]);
+  }, [allDirectoryUsers]);
 
   const topStaffRows = useMemo(() => {
     return allDirectoryUsers
@@ -830,14 +900,53 @@ function SuperAdminOverview({ user }: { user: any }) {
           manageContent: "/admin/superadmin/cms",
           manageContentLabel: "Edit Website & Lessons",
           assessments: "/admin/superadmin/assessments",
+          students: "/admin/superadmin/students",
+          studentsLabel: `Academy Students (${academyScholarsCount})`,
         }}
       />
 
-      {/* Focused 3-Tab Workspace Switcher */}
+      {/* Compact Executive Operations & School Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <OverviewCard
+          title="Active Visits Now"
+          value={activeVisitsNow}
+          description="Live caregiver visits in progress"
+          iconBg="bg-[#212E61]/10 text-[#212E61]"
+          icon={<Activity size={20} />}
+          onClick={() => navigate("/admin/superadmin/care-log")}
+        />
+        <OverviewCard
+          title="Pending ID Checks"
+          value={pendingKycCount}
+          description="Staff awaiting full clearance"
+          iconBg="bg-[#FEF3C7] text-[#92400E]"
+          icon={<UserCheck size={20} />}
+          onClick={() => navigate("/admin/superadmin/staff")}
+        />
+        <OverviewCard
+          title="Enrolled Students"
+          value={academyScholarsCount}
+          description={`${academyLearnersSummary.certifiedCount} graduates · ${examSettings.examOpen ? "Exams open" : "Study mode"}`}
+          iconBg="bg-[#EEF6F6] text-[#0F4C5C]"
+          icon={<GraduationCap size={20} />}
+          onClick={() => navigate("/admin/superadmin/students")}
+        />
+        <OverviewCard
+          title="Wellness & Safety Alerts"
+          value={flaggedWellnessCount + incomingEmergencyList.length}
+          description={`${incomingEmergencyList.length} urgent · ${flaggedWellnessCount} flagged checks`}
+          iconBg="bg-[#FEE2E2] text-[#991B1B]"
+          icon={<Siren size={20} />}
+          onClick={() => navigate("/admin/superadmin/security")}
+        />
+      </div>
+
+      {/* Focused Executive Workspace Switcher (Uncongested) */}
       <div className="space-y-4">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-2 flex flex-wrap gap-1.5">
           {[
-            { id: "ops", label: "Live Shifts & Care Notes" },
+            { id: "school", label: `E-Academy & Students (${academyLearnersSummary.totalCount})` },
+            { id: "ops", label: `Live Shifts & Care Notes (${shifts.length})` },
             {
               id: "intake",
               label: `New Requests (${pendingClientEnrollments.length + pendingApplications.length})`,
@@ -860,53 +969,173 @@ function SuperAdminOverview({ user }: { user: any }) {
           ))}
         </div>
 
-        {overviewTab === "ops" && (
-          <div className="space-y-6">
-            {/* Secondary Live Operational Health Bar */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-              <OverviewCard
-                title="Active Visits Now"
-                value={activeVisitsNow}
-                description="Live caregiver visits in progress"
-                iconBg="bg-[#212E61]/10 text-[#212E61]"
-                icon={<Activity size={20} />}
-                onClick={() => navigate("/admin/superadmin/care-log")}
-              />
-              <OverviewCard
-                title="Pending ID & Guarantors"
-                value={pendingKycCount}
-                description="Caregivers awaiting full clearance"
-                iconBg="bg-[#FEF3C7] text-[#92400E]"
-                icon={<UserCheck size={20} />}
-                onClick={() => navigate("/admin/superadmin/staff")}
-              />
-              <OverviewCard
-                title="Flagged Wellness Readings"
-                value={flaggedWellnessCount}
-                description="Out-of-range checks & alerts"
-                iconBg="bg-[#FEE2E2] text-[#991B1B]"
-                icon={<Heart size={20} />}
-                onClick={() => navigate("/admin/superadmin/care-log")}
-              />
-              <OverviewCard
-                title="Incoming Emergencies"
-                value={incomingEmergencyList.length}
-                description="Client & caregiver escalations"
-                iconBg="bg-[#FEE2E2] text-[#991B1B]"
-                icon={<Siren size={20} />}
-                onClick={() => navigate("/admin/superadmin/security")}
-              />
+        {overviewTab === "school" && (
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#E6EAF0]">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-[#212E61] text-[#CEA663] flex items-center justify-center shrink-0">
+                  <GraduationCap size={22} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base sm:text-lg font-bold text-[#212E61]">
+                      VACS E-Academy &amp; School Administration
+                    </h3>
+                    <span
+                      className={cn(
+                        "px-2.5 py-0.5 rounded-md text-xs font-semibold border",
+                        examSettings.examOpen
+                          ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                          : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                      )}
+                    >
+                      {examSettings.examOpen ? "Exams Open" : "Closed for Study"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
+                    {academyLearnersSummary.publicCount} Public Students · {academyLearnersSummary.staffCount} Staff Learners ·{" "}
+                    {examSettings.durationMinutes} min exam timer ·{" "}
+                    {examSettings.pacingMode === "FOUR_MONTH"
+                      ? "3–4 Month Pace"
+                      : examSettings.pacingMode === "ACCELERATED"
+                      ? "Fast Track"
+                      : "Self-Paced"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <Link
+                  to="/admin/superadmin/students"
+                  className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550] transition-colors"
+                >
+                  <Users size={15} />
+                  Open Students &amp; Shifts
+                </Link>
+                <Link
+                  to="/admin/superadmin/academy"
+                  className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-[#212E61] text-xs font-semibold hover:border-[#212E61] transition-colors"
+                >
+                  <Clock size={15} />
+                  Grades, Tuition &amp; Exams
+                </Link>
+              </div>
             </div>
 
-            {/* Live WAT Shift Timers, Discrepancies & Overtime Oversight */}
-            <ShiftOversightQueue
-              reviewerUser={user}
-              reviewerRole="SUPERADMIN"
-              shifts={shifts}
-            />
+            {academyLearnersSummary.list.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {academyLearnersSummary.list.slice(0, 6).map((learner) => (
+                  <div
+                    key={learner.userId}
+                    className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#212E61] truncate">
+                        {learner.fullName}
+                      </p>
+                      <p className="text-xs text-[#667085] truncate mt-0.5 tabular-nums">
+                        {learner.userType === "PUBLIC" ? "Public Student" : "Care Staff"} · Level{" "}
+                        {learner.highestLevel} of 4
+                      </p>
+                    </div>
+                    <Link
+                      to="/admin/superadmin/students"
+                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:border-[#212E61] shrink-0"
+                    >
+                      Manage
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#667085] py-4 text-center">
+                No students enrolled yet. Open Students &amp; Shifts to view practical training schedules.
+              </p>
+            )}
+          </div>
+        )}
 
-            {/* Live Wellness & Shift Logs Oversight Feed */}
-            <CareLogsFeed reviewerUser={user} viewerRole="SUPERADMIN" maxItems={12} />
+        {overviewTab === "ops" && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E6EAF0]">
+                <div>
+                  <h3 className="text-base font-bold text-[#212E61]">Live &amp; Upcoming Shifts</h3>
+                  <p className="text-xs text-[#667085]">Latest scheduled home visits across branches</p>
+                </div>
+                <Link
+                  to="/admin/superadmin/scheduling"
+                  className="text-xs font-semibold text-[#212E61] hover:underline inline-flex items-center gap-1"
+                >
+                  All Shifts <ArrowRight size={13} />
+                </Link>
+              </div>
+              {shifts.length === 0 ? (
+                <p className="text-xs text-[#667085] py-6 text-center">No shifts recorded yet.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {shifts.slice(0, 4).map((s) => (
+                    <div
+                      key={s.id}
+                      className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#212E61] truncate">
+                          {s.clientName || "Client Visit"}
+                        </p>
+                        <p className="text-[#667085] truncate mt-0.5">
+                          {s.caregiverName || "Assigned Staff"} · {s.startTime ? formatWatDateTime(s.startTime) : s.shiftType || "Scheduled"}
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-md bg-white border border-[#E6EAF0] font-semibold text-[#212E61] shrink-0">
+                        {s.status || "SCHEDULED"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E6EAF0]">
+                <div>
+                  <h3 className="text-base font-bold text-[#212E61]">Latest Care Notes</h3>
+                  <p className="text-xs text-[#667085]">Recent wellness checks and caregiver notes</p>
+                </div>
+                <Link
+                  to="/admin/superadmin/care-log"
+                  className="text-xs font-semibold text-[#212E61] hover:underline inline-flex items-center gap-1"
+                >
+                  Open Care Notes <ArrowRight size={13} />
+                </Link>
+              </div>
+              {careLogs.length === 0 ? (
+                <p className="text-xs text-[#667085] py-6 text-center">No care notes logged yet.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {careLogs.slice(0, 4).map((log) => (
+                    <div
+                      key={log.id}
+                      className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#212E61] truncate">
+                          {log.clientName || "Home Care Visit"}
+                        </p>
+                        <p className="text-[#667085] truncate mt-0.5">
+                          {log.caregiverName || "Caregiver"} · {log.notes || log.summary || "Care check logged"}
+                        </p>
+                      </div>
+                      {log.flagged && (
+                        <span className="px-2.5 py-1 rounded-md bg-[#FEE2E2] text-[#991B1B] font-semibold shrink-0">
+                          Flagged
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

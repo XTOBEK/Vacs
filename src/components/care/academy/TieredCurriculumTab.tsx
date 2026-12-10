@@ -241,6 +241,9 @@ export default function TieredCurriculumTab({
   const [busyActionUserId, setBusyActionUserId] = useState<string | null>(null);
   const [shiftDrafts, setShiftDrafts] = useState<Record<string, number>>({});
   const [infractionDrafts, setInfractionDrafts] = useState<Record<string, number>>({});
+  const [supervisorSearch, setSupervisorSearch] = useState("");
+  const [supervisorFilter, setSupervisorFilter] = useState<"ALL" | "PUBLIC" | "STAFF" | "ACTION_NEEDED">("ALL");
+  const [showLearnerPreview, setShowLearnerPreview] = useState<boolean>(Boolean(selectedStudentId));
 
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -263,8 +266,10 @@ export default function TieredCurriculumTab({
   useEffect(() => {
     if (!isReviewer) {
       setInspectedUserId(effectiveUserId);
+      setShowLearnerPreview(true);
     } else if (selectedStudentId) {
       setInspectedUserId(selectedStudentId);
+      setShowLearnerPreview(true);
     }
   }, [effectiveUserId, isReviewer, selectedStudentId]);
 
@@ -970,92 +975,66 @@ export default function TieredCurriculumTab({
   const currentRankCode = certification?.currentRank || "NCA";
   const highestLevel = Number(certification?.highestCertifiedLevel || 0);
 
+  const supervisorMetrics = useMemo(() => {
+    const publicCount = queueRecords.filter((r) => r.certification.userType === "PUBLIC").length;
+    const staffCount = queueRecords.length - publicCount;
+    const certifiedCount = queueRecords.filter(
+      (r) => Number(r.certification.highestCertifiedLevel || 0) >= 1
+    ).length;
+    const waitingCount = queueRecords.filter(({ certification: rec }) => {
+      const hasUnpaid = ([1, 2, 3, 4] as AcademyTierNumber[]).some(
+        (lvl) =>
+          !(rec.paidLevels || []).includes(lvl) &&
+          Number(rec.highestCertifiedLevel || 0) < lvl
+      );
+      const hasWaitingSubj = ACADEMY_TIERS.some((t) =>
+        evaluateTierSubjects(t.tierId, rec, {
+          pacingMode: effectivePacingMode,
+          daysPerSubject: effectiveDaysPerSubject,
+          nowMs: nowTick,
+        }).some((s) => s.state === "PACING_WAIT" && s.waitRemainingMs > 0)
+      );
+      return hasUnpaid || hasWaitingSubj;
+    }).length;
+    return {
+      total: queueRecords.length,
+      publicCount,
+      staffCount,
+      certifiedCount,
+      waitingCount,
+    };
+  }, [queueRecords, effectivePacingMode, effectiveDaysPerSubject, nowTick]);
+
+  const filteredQueueRecords = useMemo(() => {
+    const q = supervisorSearch.trim().toLowerCase();
+    return queueRecords.filter(({ certification: rec }) => {
+      if (supervisorFilter === "PUBLIC" && rec.userType !== "PUBLIC") return false;
+      if (supervisorFilter === "STAFF" && rec.userType === "PUBLIC") return false;
+      if (supervisorFilter === "ACTION_NEEDED") {
+        const hasCooldown = ACADEMY_TIERS.some(
+          (t) =>
+            rec.cooldowns?.[t.tierId] &&
+            Date.parse(rec.cooldowns[t.tierId] as string) > nowTick
+        );
+        const hasWaitingSubj = ACADEMY_TIERS.some((t) =>
+          evaluateTierSubjects(t.tierId, rec, {
+            pacingMode: effectivePacingMode,
+            daysPerSubject: effectiveDaysPerSubject,
+            nowMs: nowTick,
+          }).some((s) => s.state === "PACING_WAIT" && s.waitRemainingMs > 0)
+        );
+        const unpaidL1 =
+          !(rec.paidLevels || []).includes(1) && Number(rec.highestCertifiedLevel || 0) < 1;
+        if (!hasCooldown && !hasWaitingSubj && !unpaidL1) return false;
+      }
+      if (!q) return true;
+      const haystack = `${rec.caregiverName || ""} ${rec.userId} ${rec.currentRank || ""}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [queueRecords, supervisorFilter, supervisorSearch, effectivePacingMode, effectiveDaysPerSubject, nowTick]);
+
   return (
     <div className="space-y-6">
-      {/* 1. Clean Learner Header */}
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#86602B]">
-              <GraduationCap size={15} />
-              <span>VACS Progressive Certification</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight truncate">
-              {certification?.caregiverName || user?.fullName || "Academy Learner"}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#667085] tabular-nums">
-              <span>
-                {displayUserType === "STAFF" ? "Staff Learner · Schooling Track" : "Academy Student"}
-              </span>
-              <span aria-hidden="true"> · </span>
-              <span>Level: {highestLevel} of 4 Certified</span>
-              <span aria-hidden="true"> · </span>
-              <span>Rank: {RANK_LABELS[currentRankCode] || currentRankCode}</span>
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {isReviewer && queueRecords.length > 0 && (
-              <select
-                aria-label="Inspect Learner Record"
-                value={activeTargetUserId}
-                onChange={(e) => {
-                  setInspectedUserId(e.target.value);
-                  setExpandedTierId(null);
-                  setExamTierId(null);
-                  setExamOutcome(null);
-                  setBanner(null);
-                }}
-                className="h-11 px-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-bold text-[#212E61] cursor-pointer"
-              >
-                {queueRecords.map((item) => (
-                  <option key={item.certification.userId} value={item.certification.userId}>
-                    {item.certification.caregiverName || item.certification.userId} (
-                    {item.certification.userType === "PUBLIC" ? "Public" : "Staff"} · L
-                    {item.certification.highestCertifiedLevel || 0})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setVaultOpen(true)}
-              className="inline-flex items-center gap-2 h-11 px-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:bg-white hover:border-[#212E61] text-xs font-bold text-[#212E61] whitespace-nowrap cursor-pointer transition-colors"
-            >
-              <Award size={16} className="text-[#86602B]" />
-              <span className="tabular-nums">My Certificates ({earnedCertificates.length})</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 16-Week Study Program & Non-Medical Guardrail Strip */}
-        <div className="mt-4 pt-4 border-t border-[#E6EAF0] space-y-2.5 text-xs text-[#475569]">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-[#212E61] tabular-nums">
-            <span>Course Length: {COURSE_PROGRAM_SUMMARY.totalMonthsLabel}</span>
-            <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-            <span>
-              Subjects Finished: {completedModulesSet.size} of {COURSE_PROGRAM_SUMMARY.totalSubjects}
-            </span>
-            <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
-            <span>
-              Study Pace:{" "}
-              {effectivePacingMode === "FLEXIBLE"
-                ? "Self-Paced (Immediate Unlock)"
-                : effectivePacingMode === "ACCELERATED"
-                ? `Accelerated (${effectiveDaysPerSubject}d/subject)`
-                : `Full 3–4 Month (${effectiveDaysPerSubject} days per subject)`}
-            </span>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck size={16} className="text-[#212E61] shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong className="text-[#212E61]">Non-Medical Care Scope:</strong> Study one weekly subject at a time. Caregivers help with daily living, observe safety changes, and call a nurse or emergency help right away. Never diagnose or give prescription injections.
-            </p>
-          </div>
-        </div>
-      </div>
-
       {/* Feedback Banner */}
       {banner && (
         <div
@@ -1084,6 +1063,436 @@ export default function TieredCurriculumTab({
           </button>
         </div>
       )}
+
+      {/* SUPERVISOR-FIRST DESK (Super Admin & RN Supervisor) */}
+      {isReviewer && (
+        <div className="space-y-5">
+          {/* Executive School Metrics Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 tabular-nums">
+              <p className="text-xs font-semibold text-[#667085]">All Enrolled Learners</p>
+              <p className="text-2xl font-extrabold text-[#212E61] mt-1">{supervisorMetrics.total}</p>
+              <p className="text-[11px] font-medium text-[#667085] mt-0.5">Staff &amp; Public School</p>
+            </div>
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 tabular-nums">
+              <p className="text-xs font-semibold text-[#667085]">Public Students</p>
+              <p className="text-2xl font-extrabold text-[#86602B] mt-1">{supervisorMetrics.publicCount}</p>
+              <p className="text-[11px] font-medium text-[#667085] mt-0.5">{supervisorMetrics.staffCount} Staff on track</p>
+            </div>
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 tabular-nums">
+              <p className="text-xs font-semibold text-[#667085]">Certified Graduates</p>
+              <p className="text-2xl font-extrabold text-[#065F46] mt-1">{supervisorMetrics.certifiedCount}</p>
+              <p className="text-[11px] font-medium text-[#667085] mt-0.5">Passed Level 1 or higher</p>
+            </div>
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 tabular-nums">
+              <p className="text-xs font-semibold text-[#667085]">Need Fee or Unlock</p>
+              <p className="text-2xl font-extrabold text-[#212E61] mt-1">{supervisorMetrics.waitingCount}</p>
+              <p className="text-[11px] font-medium text-[#667085] mt-0.5">Tuition due or pacing wait</p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#E6EAF0]">
+              <div className="flex items-center gap-2.5">
+                <Users size={18} className="text-[#212E61] shrink-0" />
+                <div>
+                  <h3 className="text-base sm:text-lg font-bold text-[#212E61]">
+                    School Oversight, Tuition Waivers &amp; Rank Approvals
+                  </h3>
+                  <p className="text-xs text-[#667085]">
+                    Approve promotions, waive fees, advance weekly study locks, clear exam waits, or inspect a student&apos;s view.
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-semibold text-[#667085] tabular-nums shrink-0">
+                Showing {filteredQueueRecords.length} of {queueRecords.length}
+              </span>
+            </div>
+
+            {/* Search & Filter Row */}
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={supervisorSearch}
+                onChange={(e) => setSupervisorSearch(e.target.value)}
+                placeholder="Search student or caregiver name, ID, or rank..."
+                className="flex-1 h-10 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-medium text-[#263044] outline-none focus:border-[#212E61]"
+              />
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl shrink-0">
+                {(
+                  [
+                    { id: "ALL", label: "All" },
+                    { id: "PUBLIC", label: "Public Students" },
+                    { id: "STAFF", label: "Staff" },
+                    { id: "ACTION_NEEDED", label: "Need Action" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSupervisorFilter(tab.id)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                      supervisorFilter === tab.id
+                        ? "bg-[#212E61] text-white"
+                        : "text-[#667085] hover:text-[#212E61]"
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {filteredQueueRecords.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#667085] bg-[#F7F8FA] rounded-xl border border-[#E6EAF0]">
+                  No learners match your search or filter.
+                </div>
+              ) : (
+                filteredQueueRecords.map(({ certification: rec }) => {
+                  const passedSet = new Set(rec.passedTiers);
+                  const canApproveTier3 =
+                    !rec.tier3PromotionApproved &&
+                    passedSet.has("TIER_1") &&
+                    passedSet.has("TIER_2") &&
+                    rec.verifiedShiftsCount >= 10 &&
+                    rec.criticalInfractions === 0;
+                  const canApproveTier4 =
+                    !rec.tier4PromotionApproved &&
+                    passedSet.has("TIER_1") &&
+                    passedSet.has("TIER_2") &&
+                    passedSet.has("TIER_3") &&
+                    rec.verifiedShiftsCount >= 25 &&
+                    rec.criticalInfractions === 0;
+                  const canSignOffTier4 = !rec.rnSignOffTier4 && passedSet.has("TIER_4");
+
+                  const activeCooldownTiers = ACADEMY_TIERS.filter(
+                    (t) =>
+                      rec.cooldowns?.[t.tierId] &&
+                      Date.parse(rec.cooldowns[t.tierId] as string) > nowTick
+                  );
+
+                  const nextUnpaidLevel = ([1, 2, 3, 4] as AcademyTierNumber[]).find(
+                    (lvl) =>
+                      !(rec.paidLevels || []).includes(lvl) &&
+                      Number(rec.highestCertifiedLevel || 0) < lvl
+                  );
+
+                  const waitingWeekSubject = ACADEMY_TIERS.flatMap((t) =>
+                    evaluateTierSubjects(t.tierId, rec, {
+                      pacingMode: effectivePacingMode,
+                      daysPerSubject: effectiveDaysPerSubject,
+                      nowMs: nowTick,
+                    })
+                  ).find((s) => s.state === "PACING_WAIT" && s.waitRemainingMs > 0);
+
+                  const isInspectingThis =
+                    showLearnerPreview && activeTargetUserId === rec.userId;
+
+                  return (
+                    <div
+                      key={rec.userId}
+                      className={cn(
+                        "p-4 rounded-xl border space-y-3 transition-colors",
+                        isInspectingThis
+                          ? "bg-[#EEF6F6]/70 border-[#212E61]"
+                          : "bg-[#F7F8FA] border-[#E6EAF0]"
+                      )}
+                    >
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-bold text-[#212E61]">
+                              {rec.caregiverName || rec.userId}
+                            </p>
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 rounded-md text-[11px] font-semibold border",
+                                rec.userType === "PUBLIC"
+                                  ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                                  : "bg-[#EEF6F6] text-[#0F4C5C] border-[#A3C7CF]"
+                              )}
+                            >
+                              {rec.userType === "PUBLIC" ? "Public Student" : "Care Staff"}
+                            </span>
+                            <span className="text-xs font-bold text-[#86602B] tabular-nums">
+                              Level {rec.highestCertifiedLevel || 0} of 4
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#667085] mt-1 tabular-nums">
+                            Rank: {RANK_LABELS[rec.currentRank] || rec.currentRank} · Fees Paid:{" "}
+                            {(rec.paidLevels || []).length > 0
+                              ? `L${(rec.paidLevels || []).join(", L")}`
+                              : "None yet"}{" "}
+                            · Passed: {rec.passedTiers.length > 0 ? rec.passedTiers.join(", ") : "None"}
+                          </p>
+                        </div>
+
+                        {rec.userType === "STAFF" && (
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <label className="text-xs font-semibold text-[#263044] flex items-center gap-1.5">
+                              Shifts:
+                              <input
+                                type="number"
+                                min={0}
+                                value={shiftDrafts[rec.userId] ?? rec.verifiedShiftsCount}
+                                onChange={(e) =>
+                                  setShiftDrafts((prev) => ({
+                                    ...prev,
+                                    [rec.userId]: Math.max(0, Number(e.target.value)),
+                                  }))
+                                }
+                                className="w-16 h-9 px-2 rounded-lg bg-white border border-[#E6EAF0] text-xs font-bold tabular-nums"
+                              />
+                            </label>
+                            <label className="text-xs font-semibold text-[#263044] flex items-center gap-1.5">
+                              Infractions:
+                              <input
+                                type="number"
+                                min={0}
+                                value={infractionDrafts[rec.userId] ?? rec.criticalInfractions}
+                                onChange={(e) =>
+                                  setInfractionDrafts((prev) => ({
+                                    ...prev,
+                                    [rec.userId]: Math.max(0, Number(e.target.value)),
+                                  }))
+                                }
+                                className="w-14 h-9 px-2 rounded-lg bg-white border border-[#E6EAF0] text-xs font-bold tabular-nums"
+                              />
+                            </label>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={busyActionUserId === rec.userId}
+                              onClick={() => handlePromotionAction(rec.userId, "UPDATE_METRICS")}
+                              className="h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap"
+                            >
+                              Save Shifts
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6EAF0]">
+                        <Button
+                          type="button"
+                          variant={isInspectingThis ? "primary" : "outline"}
+                          onClick={() => {
+                            if (isInspectingThis) {
+                              setShowLearnerPreview(false);
+                            } else {
+                              setInspectedUserId(rec.userId);
+                              setExpandedTierId(null);
+                              setExamTierId(null);
+                              setExamOutcome(null);
+                              setShowLearnerPreview(true);
+                            }
+                          }}
+                          className="h-9 px-3.5 rounded-lg text-xs font-bold whitespace-nowrap"
+                        >
+                          {isInspectingThis ? "Hide Student View" : "Inspect Progress"}
+                        </Button>
+
+                        {rec.userType === "STAFF" && (
+                          <>
+                            <Button
+                              type="button"
+                              disabled={!canApproveTier3 || busyActionUserId === rec.userId}
+                              onClick={() => handlePromotionAction(rec.userId, "APPROVE_TIER_3")}
+                              className="h-9 px-3.5 rounded-lg text-xs font-bold disabled:opacity-45 whitespace-nowrap"
+                            >
+                              {rec.tier3PromotionApproved ? "Level 3 Field Approved" : "Approve Level 3"}
+                            </Button>
+
+                            <Button
+                              type="button"
+                              disabled={!canApproveTier4 || busyActionUserId === rec.userId}
+                              onClick={() => handlePromotionAction(rec.userId, "APPROVE_TIER_4")}
+                              className="h-9 px-3.5 rounded-lg text-xs font-bold disabled:opacity-45 whitespace-nowrap"
+                            >
+                              {rec.tier4PromotionApproved ? "Level 4 Field Approved" : "Approve Level 4"}
+                            </Button>
+
+                            <Button
+                              type="button"
+                              disabled={!canSignOffTier4 || busyActionUserId === rec.userId}
+                              onClick={() => handlePromotionAction(rec.userId, "RN_SIGNOFF_TIER_4")}
+                              className="h-9 px-3.5 rounded-lg text-xs font-bold bg-[#065F46] hover:bg-[#064E3B] text-white disabled:opacity-45 whitespace-nowrap"
+                            >
+                              <Award size={14} className="mr-1.5" />
+                              {rec.rnSignOffTier4 ? "RN Sign-Off Complete" : "RN Final Sign-Off"}
+                            </Button>
+                          </>
+                        )}
+
+                        {isSuperAdmin && nextUnpaidLevel && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busyActionUserId === rec.userId}
+                            onClick={() =>
+                              handlePromotionAction(rec.userId, "WAIVE_TUITION", {
+                                waiveTierNumber: nextUnpaidLevel,
+                              })
+                            }
+                            className="h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap"
+                          >
+                            <Unlock size={13} className="mr-1" /> Waive Level {nextUnpaidLevel} Fee
+                          </Button>
+                        )}
+
+                        {waitingWeekSubject && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busyActionUserId === rec.userId}
+                            onClick={() =>
+                              handlePromotionAction(rec.userId, "ADVANCE_SUBJECT_WEEK", {
+                                advanceCourseId: waitingWeekSubject.courseId,
+                              })
+                            }
+                            className="h-9 px-3 rounded-lg text-xs font-bold border-sky-300 text-[#212E61] whitespace-nowrap"
+                          >
+                            <Unlock size={13} className="mr-1" /> Unlock Next Week
+                          </Button>
+                        )}
+
+                        {isSuperAdmin &&
+                          activeCooldownTiers.map((t) => (
+                            <Button
+                              key={t.tierId}
+                              type="button"
+                              variant="outline"
+                              disabled={busyActionUserId === rec.userId}
+                              onClick={() =>
+                                handlePromotionAction(rec.userId, "UPDATE_METRICS", {
+                                  resetCooldownTierId: t.tierId,
+                                })
+                              }
+                              className="h-9 px-3 rounded-lg text-xs font-bold border-amber-300 text-amber-900 whitespace-nowrap"
+                            >
+                              Clear Level {t.tierNumber} Wait
+                            </Button>
+                          ))}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LEARNER CLASSROOM VIEW (Shown directly for Caregivers/Students; Opt-in Inspection Preview ONLY for Supervisors) */}
+      {(!isReviewer || showLearnerPreview) && (
+        <div className="space-y-6">
+          {isReviewer && (
+            <div className="rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#212E61]">
+                  Inspecting Student Progress: {certification?.caregiverName || activeTargetUserId}
+                </p>
+                <p className="text-xs text-[#475569]">
+                  Read-only admin preview of what this learner sees in their 4-level classroom.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLearnerPreview(false)}
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#C7D2FE] text-xs font-bold text-[#212E61] hover:bg-[#F7F8FA] cursor-pointer shrink-0"
+              >
+                Close Student Preview
+              </button>
+            </div>
+          )}
+
+          {/* 1. Clean Learner Header */}
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                  <GraduationCap size={15} />
+                  <span>VACS Progressive Certification</span>
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight truncate">
+                  {certification?.caregiverName || user?.fullName || "Academy Learner"}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#667085] tabular-nums">
+                  <span>
+                    {displayUserType === "STAFF" ? "Staff Learner · Schooling Track" : "Academy Student"}
+                  </span>
+                  <span aria-hidden="true"> · </span>
+                  <span>Level: {highestLevel} of 4 Certified</span>
+                  <span aria-hidden="true"> · </span>
+                  <span>Rank: {RANK_LABELS[currentRankCode] || currentRankCode}</span>
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                {isReviewer && queueRecords.length > 0 && (
+                  <select
+                    aria-label="Inspect Learner Record"
+                    value={activeTargetUserId}
+                    onChange={(e) => {
+                      setInspectedUserId(e.target.value);
+                      setExpandedTierId(null);
+                      setExamTierId(null);
+                      setExamOutcome(null);
+                      setBanner(null);
+                    }}
+                    className="h-11 px-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-bold text-[#212E61] cursor-pointer"
+                  >
+                    {queueRecords.map((item) => (
+                      <option key={item.certification.userId} value={item.certification.userId}>
+                        {item.certification.caregiverName || item.certification.userId} (
+                        {item.certification.userType === "PUBLIC" ? "Public" : "Staff"} · L
+                        {item.certification.highestCertifiedLevel || 0})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setVaultOpen(true)}
+                  className="inline-flex items-center gap-2 h-11 px-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:bg-white hover:border-[#212E61] text-xs font-bold text-[#212E61] whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <Award size={16} className="text-[#86602B]" />
+                  <span className="tabular-nums">
+                    {isReviewer ? "Learner Certificates" : "My Certificates"} ({earnedCertificates.length})
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* 16-Week Study Program & Non-Medical Guardrail Strip */}
+            <div className="mt-4 pt-4 border-t border-[#E6EAF0] space-y-2.5 text-xs text-[#475569]">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-[#212E61] tabular-nums">
+                <span>Course Length: {COURSE_PROGRAM_SUMMARY.totalMonthsLabel}</span>
+                <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+                <span>
+                  Subjects Finished: {completedModulesSet.size} of {COURSE_PROGRAM_SUMMARY.totalSubjects}
+                </span>
+                <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+                <span>
+                  Study Pace:{" "}
+                  {effectivePacingMode === "FLEXIBLE"
+                    ? "Self-Paced (Immediate Unlock)"
+                    : effectivePacingMode === "ACCELERATED"
+                    ? `Accelerated (${effectiveDaysPerSubject}d/subject)`
+                    : `Full 3–4 Month (${effectiveDaysPerSubject} days per subject)`}
+                </span>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck size={16} className="text-[#212E61] shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  <strong className="text-[#212E61]">Non-Medical Care Scope:</strong> Study one weekly subject at a time. Caregivers help with daily living, observe safety changes, and call a nurse or emergency help right away. Never diagnose or give prescription injections.
+                </p>
+              </div>
+            </div>
+          </div>
 
       {/* 2. Dynamic "Your Next Step" Hero Card */}
       {nextStepInfo && !examTierId && !examOutcome && (
@@ -1920,218 +2329,6 @@ export default function TieredCurriculumTab({
         })}
       </div>
 
-      {/* 4. RN Supervisor & Super Admin Learner Oversight Desk (Hidden from Caregivers & Public Students) */}
-      {isReviewer && (
-        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E6EAF0]">
-            <div className="flex items-center gap-2.5">
-              <Users size={18} className="text-[#212E61]" />
-              <div>
-                <h4 className="text-base font-bold text-[#212E61]">
-                  Supervisor Academy &amp; Rank Desk
-                </h4>
-                <p className="text-xs text-[#667085]">
-                  Review staff and public student progress, update verified shift counts, clear 24-hour exam waits, or waive tuition.
-                </p>
-              </div>
-            </div>
-            <span className="text-xs font-semibold text-[#667085] tabular-nums">
-              {queueRecords.length} Learners
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {queueRecords.map(({ certification: rec }) => {
-              const passedSet = new Set(rec.passedTiers);
-              const canApproveTier3 =
-                !rec.tier3PromotionApproved &&
-                passedSet.has("TIER_1") &&
-                passedSet.has("TIER_2") &&
-                rec.verifiedShiftsCount >= 10 &&
-                rec.criticalInfractions === 0;
-              const canApproveTier4 =
-                !rec.tier4PromotionApproved &&
-                passedSet.has("TIER_1") &&
-                passedSet.has("TIER_2") &&
-                passedSet.has("TIER_3") &&
-                rec.verifiedShiftsCount >= 25 &&
-                rec.criticalInfractions === 0;
-              const canSignOffTier4 = !rec.rnSignOffTier4 && passedSet.has("TIER_4");
-
-              const activeCooldownTiers = ACADEMY_TIERS.filter(
-                (t) =>
-                  rec.cooldowns?.[t.tierId] &&
-                  Date.parse(rec.cooldowns[t.tierId] as string) > nowTick
-              );
-
-              const nextUnpaidLevel = ([1, 2, 3, 4] as AcademyTierNumber[]).find(
-                (lvl) =>
-                  !(rec.paidLevels || []).includes(lvl) &&
-                  Number(rec.highestCertifiedLevel || 0) < lvl
-              );
-
-              const waitingWeekSubject = ACADEMY_TIERS.flatMap((t) =>
-                evaluateTierSubjects(t.tierId, rec, {
-                  pacingMode: effectivePacingMode,
-                  daysPerSubject: effectiveDaysPerSubject,
-                  nowMs: nowTick,
-                })
-              ).find((s) => s.state === "PACING_WAIT" && s.waitRemainingMs > 0);
-
-              return (
-                <div
-                  key={rec.userId}
-                  className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-3"
-                >
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-bold text-[#212E61]">
-                        {rec.caregiverName || rec.userId} ·{" "}
-                        {rec.userType === "PUBLIC" ? "Public Student" : "Staff"} · Level{" "}
-                        {rec.highestCertifiedLevel || 0} of 4
-                      </p>
-                      <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
-                        Rank: {RANK_LABELS[rec.currentRank] || rec.currentRank} · Passed:{" "}
-                        {rec.passedTiers.length > 0 ? rec.passedTiers.join(", ") : "None"}
-                      </p>
-                    </div>
-
-                    {rec.userType === "STAFF" && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label className="text-xs font-semibold text-[#263044] flex items-center gap-1.5">
-                          Shifts:
-                          <input
-                            type="number"
-                            min={0}
-                            value={shiftDrafts[rec.userId] ?? rec.verifiedShiftsCount}
-                            onChange={(e) =>
-                              setShiftDrafts((prev) => ({
-                                ...prev,
-                                [rec.userId]: Math.max(0, Number(e.target.value)),
-                              }))
-                            }
-                            className="w-16 h-9 px-2 rounded-lg bg-white border border-[#E6EAF0] text-xs font-bold tabular-nums"
-                          />
-                        </label>
-                        <label className="text-xs font-semibold text-[#263044] flex items-center gap-1.5">
-                          Infractions:
-                          <input
-                            type="number"
-                            min={0}
-                            value={infractionDrafts[rec.userId] ?? rec.criticalInfractions}
-                            onChange={(e) =>
-                              setInfractionDrafts((prev) => ({
-                                ...prev,
-                                [rec.userId]: Math.max(0, Number(e.target.value)),
-                              }))
-                            }
-                            className="w-14 h-9 px-2 rounded-lg bg-white border border-[#E6EAF0] text-xs font-bold tabular-nums"
-                          />
-                        </label>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={busyActionUserId === rec.userId}
-                          onClick={() => handlePromotionAction(rec.userId, "UPDATE_METRICS")}
-                          className="h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap"
-                        >
-                          Save Shifts
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6EAF0]">
-                    {rec.userType === "STAFF" && (
-                      <>
-                        <Button
-                          type="button"
-                          disabled={!canApproveTier3 || busyActionUserId === rec.userId}
-                          onClick={() => handlePromotionAction(rec.userId, "APPROVE_TIER_3")}
-                          className="h-9 px-3.5 rounded-lg text-xs font-bold disabled:opacity-45 whitespace-nowrap"
-                        >
-                          {rec.tier3PromotionApproved
-                            ? "Level 3 Field Approved"
-                            : "Approve Level 3"}
-                        </Button>
-
-                        <Button
-                          type="button"
-                          disabled={!canApproveTier4 || busyActionUserId === rec.userId}
-                          onClick={() => handlePromotionAction(rec.userId, "APPROVE_TIER_4")}
-                          className="h-9 px-3.5 rounded-lg text-xs font-bold disabled:opacity-45 whitespace-nowrap"
-                        >
-                          {rec.tier4PromotionApproved
-                            ? "Level 4 Field Approved"
-                            : "Approve Level 4"}
-                        </Button>
-
-                        <Button
-                          type="button"
-                          disabled={!canSignOffTier4 || busyActionUserId === rec.userId}
-                          onClick={() => handlePromotionAction(rec.userId, "RN_SIGNOFF_TIER_4")}
-                          className="h-9 px-3.5 rounded-lg text-xs font-bold bg-[#065F46] hover:bg-[#064E3B] text-white disabled:opacity-45 whitespace-nowrap"
-                        >
-                          <Award size={14} className="mr-1.5" />
-                          {rec.rnSignOffTier4 ? "RN Sign-Off Complete" : "RN Final Sign-Off"}
-                        </Button>
-                      </>
-                    )}
-
-                    {isSuperAdmin && nextUnpaidLevel && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busyActionUserId === rec.userId}
-                        onClick={() =>
-                          handlePromotionAction(rec.userId, "WAIVE_TUITION", {
-                            waiveTierNumber: nextUnpaidLevel,
-                          })
-                        }
-                        className="h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap"
-                      >
-                        <Unlock size={13} className="mr-1" /> Waive Level {nextUnpaidLevel} Fee
-                      </Button>
-                    )}
-
-                    {waitingWeekSubject && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busyActionUserId === rec.userId}
-                        onClick={() =>
-                          handlePromotionAction(rec.userId, "ADVANCE_SUBJECT_WEEK", {
-                            advanceCourseId: waitingWeekSubject.courseId,
-                          })
-                        }
-                        className="h-9 px-3 rounded-lg text-xs font-bold border-sky-300 text-[#212E61] whitespace-nowrap"
-                      >
-                        <Unlock size={13} className="mr-1" /> Unlock Next Week
-                      </Button>
-                    )}
-
-                    {isSuperAdmin &&
-                      activeCooldownTiers.map((t) => (
-                        <Button
-                          key={t.tierId}
-                          type="button"
-                          variant="outline"
-                          disabled={busyActionUserId === rec.userId}
-                          onClick={() =>
-                            handlePromotionAction(rec.userId, "UPDATE_METRICS", {
-                              resetCooldownTierId: t.tierId,
-                            })
-                          }
-                          className="h-9 px-3 rounded-lg text-xs font-bold border-amber-300 text-amber-900 whitespace-nowrap"
-                        >
-                          Clear Level {t.tierNumber} Wait
-                        </Button>
-                      ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </div>
       )}
 
