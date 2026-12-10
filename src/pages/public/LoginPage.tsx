@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
 import { ArrowLeft, ShieldAlert, Eye, EyeOff, Lock, Check, Copy } from "lucide-react";
-import { auth, db } from "../../lib/firebase";
+import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -17,7 +17,7 @@ interface LoginPageProps {
   adminOnly?: boolean;
   staffOnly?: boolean;
   allowedRole?: string | string[] | null;
-  portalSlug?: "staff" | "caregiver" | "rn-supervisor" | "client" | null;
+  portalSlug?: "staff" | "caregiver" | "rn-supervisor" | "client" | "student" | null;
   currentUser?: any;
 }
 
@@ -49,6 +49,12 @@ const PORTAL_META: Record<
     badge: "Client & Family Access Only",
     path: "/client-login",
   },
+  student: {
+    heading: "E-Academy Student Portal",
+    subheading: "Sign in to open your lessons, skills lab, exams, and certificates",
+    badge: "Academy Student Access",
+    path: "/login/student",
+  },
 };
 
 function getDashboardRouteForRole(role?: string, isSuper?: boolean): string {
@@ -56,6 +62,7 @@ function getDashboardRouteForRole(role?: string, isSuper?: boolean): string {
   if (role === "ADMIN") return "/admin/coordinator";
   if (role === "RN") return "/admin/rm";
   if (role === "CLIENT") return "/portal/client";
+  if (role === "ACADEMY_STUDENT") return "/portal/student";
   return "/portal/caregiver";
 }
 
@@ -158,6 +165,26 @@ export default function LoginPage({
       };
     }
 
+    if (!profile && portalSlug === "student" && normEmail) {
+      const recoveredName = (user.displayName || normEmail.split("@")[0] || "Academy Student").slice(0, 100);
+      profile = {
+        uid: user.uid,
+        fullName: recoveredName,
+        email: normEmail,
+        role: "ACADEMY_STUDENT",
+        userType: "PUBLIC",
+        status: "ACTIVE",
+        createdAt: new Date().toISOString(),
+      };
+      try {
+        await setDoc(doc(db, "users", user.uid), profile);
+      } catch (fsErr) {
+        handleFirestoreError(fsErr, OperationType.CREATE, `users/${user.uid}`);
+      }
+      const qs = new URLSearchParams({ name: recoveredName, userType: "PUBLIC" });
+      await fetch(`/api/academy/curriculum/${encodeURIComponent(user.uid)}?${qs.toString()}`).catch(() => {});
+    }
+
     if (profile) {
       const isUserSuper = normEmail === "princewill.iwuoha@gmail.com" || profile.isSuper === true;
 
@@ -189,7 +216,7 @@ export default function LoginPage({
 
       navigate(getDashboardRouteForRole(profile.role, isUserSuper));
     } else {
-      navigate("/enroll");
+      navigate("/dashboard/academy");
     }
   };
 
@@ -373,6 +400,8 @@ export default function LoginPage({
                       ? "e.g. rn.chidinma or rn@vacs.test"
                       : portalSlug === "client"
                       ? "e.g. client or family@vacs.test"
+                      : portalSlug === "student"
+                      ? "e.g. your student email address"
                       : "e.g. amaka.okafor or caregiver@vacs.test"
                   }
                   value={email}
@@ -437,6 +466,16 @@ export default function LoginPage({
                         className="text-[#212E61] font-semibold hover:text-[#86602B] hover:underline"
                       >
                         Start Care Assessment
+                      </Link>
+                    </>
+                  ) : portalSlug === "student" ? (
+                    <>
+                      New E-Academy learner?{" "}
+                      <Link
+                        to="/dashboard/academy"
+                        className="text-[#212E61] font-semibold hover:text-[#86602B] hover:underline"
+                      >
+                        Enroll at VACS E-Academy
                       </Link>
                     </>
                   ) : (

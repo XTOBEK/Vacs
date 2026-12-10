@@ -283,6 +283,8 @@ export default function DashboardLayout({
     ? "Coordinator"
     : displayUser.role === "RN"
     ? "RN"
+    : displayUser.role === "ACADEMY_STUDENT"
+    ? "Student"
     : fullNameText.split(" ")[0] || "Portal";
 
   return (
@@ -498,6 +500,8 @@ export default function DashboardLayout({
                 <p className="text-xs text-[#A3C7CF] truncate">
                   {isSuper
                     ? "Super Admin"
+                    : displayUser.role === "ACADEMY_STUDENT"
+                    ? "E-Academy Student"
                     : displayUser.role?.replace("_", " ")}
                 </p>
               </div>

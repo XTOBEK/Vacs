@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,9 +22,10 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  updateProfile,
 } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
-import { auth, db } from "../../lib/firebase";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
 import { isValidEmailFormat, normalizeLoginIdentifier } from "../../lib/autoUsers";
 import {
   ACADEMY_TIERS,
@@ -60,6 +61,7 @@ function getStaffPortalHome(user: any): string | null {
 }
 
 export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageProps) {
+  const navigate = useNavigate();
   const [authMode, setAuthMode] = useState<"register" | "login">("register");
   const [selectedProspectusTierId, setSelectedProspectusTierId] =
     useState<AcademyTierId>("TIER_1");
@@ -116,11 +118,41 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
     }
     setLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, cleanEmail, password);
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      const userSnap = await getDoc(doc(db, "users", cred.user.uid)).catch(() => null);
+      const userData = userSnap && userSnap.exists() ? userSnap.data() : null;
+      const roleUpper = String(userData?.role || "").toUpperCase();
+
+      // Recover missing Firestore user profile if an earlier registration left Auth without a user doc
+      if (!userData && !cleanEmail.endsWith(".test") && cleanEmail !== "princewill.iwuoha@gmail.com") {
+        const fallbackName = (cred.user.displayName || cleanEmail.split("@")[0] || "Academy Student").slice(0, 100);
+        const recoveredProfile = {
+          uid: cred.user.uid,
+          fullName: fallbackName,
+          email: cleanEmail,
+          role: "ACADEMY_STUDENT",
+          userType: "PUBLIC",
+          status: "ACTIVE",
+          createdAt: new Date().toISOString(),
+        };
+        try {
+          await setDoc(doc(db, "users", cred.user.uid), recoveredProfile);
+        } catch (fsErr) {
+          handleFirestoreError(fsErr, OperationType.CREATE, `users/${cred.user.uid}`);
+        }
+        navigate("/portal/student", { replace: true });
+        return;
+      }
+
+      if (roleUpper === "ACADEMY_STUDENT" || (!["ADMIN", "RN", "CAREGIVER", "CLIENT"].includes(roleUpper) && userData?.isSuper !== true)) {
+        navigate("/portal/student", { replace: true });
+      }
     } catch (err: any) {
       let msg = "Email or password did not match.";
       if (err?.code === "auth/too-many-requests") {
         msg = "Too many sign-in tries. Please wait a few minutes.";
+      } else if (err?.message && !String(err?.code || "").startsWith("auth/")) {
+        msg = err.message;
       }
       setError(msg);
     } finally {
@@ -131,9 +163,9 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const handlePublicRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    const cleanName = fullName.trim();
+    const cleanName = fullName.trim().slice(0, 100);
     const cleanEmail = emailInput.trim().toLowerCase();
-    const cleanPhone = phone.trim();
+    const cleanPhone = phone.trim().slice(0, 40);
 
     if (cleanName.length < 3) {
       setError("Please enter your full name as it should appear on your certificate.");
@@ -155,17 +187,26 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
     setLoading(true);
     try {
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-      const profile = {
+      await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+
+      const profile: Record<string, any> = {
         uid: cred.user.uid,
         fullName: cleanName,
         email: cleanEmail,
-        phone: cleanPhone || undefined,
         role: "ACADEMY_STUDENT",
         userType: "PUBLIC",
         status: "ACTIVE",
         createdAt: new Date().toISOString(),
       };
-      await setDoc(doc(db, "users", cred.user.uid), profile);
+      if (cleanPhone) {
+        profile.phone = cleanPhone;
+      }
+
+      try {
+        await setDoc(doc(db, "users", cred.user.uid), profile);
+      } catch (fsErr) {
+        handleFirestoreError(fsErr, OperationType.CREATE, `users/${cred.user.uid}`);
+      }
 
       // Initialize Academy student record in SQLite immediately
       const qs = new URLSearchParams({
@@ -173,12 +214,50 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
         userType: "PUBLIC",
       });
       await fetch(`/api/academy/curriculum/${encodeURIComponent(cred.user.uid)}?${qs.toString()}`).catch(() => {});
+      navigate("/portal/student", { replace: true });
     } catch (err: any) {
       if (err?.code === "auth/email-already-in-use") {
-        setError("This email already has an account. Switch to Sign In instead.");
+        setError("This email already has an account. Switch to Staff & Student Sign In above.");
       } else {
         setError(err?.message || "Could not create your student account right now.");
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCompleteStudentSetup = async () => {
+    const activeAuthUser = auth.currentUser;
+    if (!activeAuthUser) return;
+    setLoading(true);
+    setError("");
+    try {
+      const resolvedName = (
+        fullName.trim() ||
+        activeAuthUser.displayName ||
+        (activeAuthUser.email ? activeAuthUser.email.split("@")[0] : "") ||
+        "Academy Student"
+      ).slice(0, 100);
+      const resolvedEmail = (activeAuthUser.email || emailInput.trim()).toLowerCase();
+      const profile: Record<string, any> = {
+        uid: activeAuthUser.uid,
+        fullName: resolvedName,
+        email: resolvedEmail,
+        role: "ACADEMY_STUDENT",
+        userType: "PUBLIC",
+        status: "ACTIVE",
+        createdAt: new Date().toISOString(),
+      };
+      try {
+        await setDoc(doc(db, "users", activeAuthUser.uid), profile);
+      } catch (fsErr) {
+        handleFirestoreError(fsErr, OperationType.CREATE, `users/${activeAuthUser.uid}`);
+      }
+      const qs = new URLSearchParams({ name: resolvedName, userType: "PUBLIC" });
+      await fetch(`/api/academy/curriculum/${encodeURIComponent(activeAuthUser.uid)}?${qs.toString()}`).catch(() => {});
+      navigate("/portal/student", { replace: true });
+    } catch (err: any) {
+      setError(err?.message || "Could not finish your student profile.");
     } finally {
       setLoading(false);
     }
@@ -202,6 +281,10 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
       setResetLoading(false);
     }
   };
+
+  if (isAuthenticated && !isStaff) {
+    return <Navigate to="/portal/student" replace />;
+  }
 
   if (isAuthenticated) {
     return (
@@ -772,6 +855,28 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                   Staff &amp; Student Sign In
                 </button>
               </div>
+
+              {auth.currentUser && user?.needsProfile && (
+                <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#212E61]">
+                      Signed in as {auth.currentUser.email}
+                    </p>
+                    <p className="text-xs text-[#475569] mt-0.5">
+                      Click Finish Setup to open your Student Dashboard right away.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={loading}
+                    onClick={handleCompleteStudentSetup}
+                    className="rounded-xl shrink-0"
+                  >
+                    {loading ? "Opening..." : "Finish Setup & Enter"}
+                  </Button>
+                </div>
+              )}
 
               {error && (
                 <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold p-4 rounded-xl flex items-start gap-2.5">

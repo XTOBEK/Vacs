@@ -8,6 +8,7 @@ import {
   Building2,
   Check,
   Copy,
+  GraduationCap,
   Heart,
   Lock,
   ShieldCheck,
@@ -213,9 +214,33 @@ export default function PortalDirectoryPage() {
           })}
         </div>
 
-        {/* Client & Enrollment Secondary Strip */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        {/* Student, Client & Enrollment Secondary Strip */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 flex flex-col justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-[#EEF6F6] text-[#212E61] flex items-center justify-center shrink-0">
+                <GraduationCap size={20} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-[#212E61]">
+                  E-Academy Student Portal
+                </h3>
+                <p className="text-sm text-[#667085] mt-0.5">
+                  Open your 16-week lessons, Skills Lab, Nurse Eunice practice, and certificates.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/login/student">
+                <Button className="rounded-xl">Student Sign In</Button>
+              </Link>
+              <Link to="/dashboard/academy">
+                <Button variant="outline" className="rounded-xl">Enroll</Button>
+              </Link>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 flex flex-col justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
               <div className="w-11 h-11 rounded-xl bg-[#F7F0E4] text-[#86602B] flex items-center justify-center shrink-0">
                 <Heart size={20} />
@@ -236,14 +261,14 @@ export default function PortalDirectoryPage() {
             </Link>
           </div>
 
-          <div className="bg-[#212E61] text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-[#212E61] text-white rounded-2xl p-6 flex flex-col justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
               <div className="w-11 h-11 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
                 <UserPlus size={20} />
               </div>
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-white">
-                  New Care Request or Job Application?
+                  New Care Request or Job?
                 </h3>
                 <p className="text-sm text-[#E6EAF0]/80 mt-0.5">
                   Apply for Caregiver or RN roles, or start a client care assessment.
@@ -251,16 +276,11 @@ export default function PortalDirectoryPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
-              <Link to="/dashboard/academy">
-                <Button variant="gold" size="sm" className="rounded-xl">
-                  Training Academy
-                </Button>
-              </Link>
               <Link to="/careers">
                 <Button
-                  variant="outline"
+                  variant="gold"
                   size="sm"
-                  className="rounded-xl border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                  className="rounded-xl"
                 >
                   Go to Careers
                 </Button>

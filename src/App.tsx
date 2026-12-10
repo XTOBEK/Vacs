@@ -29,6 +29,7 @@ import NotFound from "./pages/public/NotFound";
 import RNDashboard from "./pages/rn/RNDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
+import StudentDashboard from "./pages/student/StudentDashboard";
 import LegalPage from "./pages/public/LegalPage";
 import VerifyCertificatePage from "./pages/public/VerifyCertificatePage";
 import AcademyPortalPage from "./pages/public/AcademyPortalPage";
@@ -45,7 +46,7 @@ function getHomePathForUser(user: any): string {
   if (user.role === "ADMIN") return "/admin/coordinator";
   if (user.role === "RN") return "/admin/rm";
   if (user.role === "CLIENT") return "/portal/client";
-  if (user.role === "ACADEMY_STUDENT") return "/dashboard/academy";
+  if (user.role === "ACADEMY_STUDENT") return "/portal/student";
   return "/portal/caregiver";
 }
 
@@ -133,7 +134,7 @@ function ProtectedRoute({
     if (role === "ADMIN") return <Navigate to={isSuperReq ? "/login/superadmin" : "/login/coordinator"} replace />;
     if (role === "RN") return <Navigate to="/login/rn-supervisor" replace />;
     if (role === "CLIENT") return <Navigate to="/client-login" replace />;
-    if (role === "ACADEMY_STUDENT") return <Navigate to="/dashboard/academy" replace />;
+    if (role === "ACADEMY_STUDENT") return <Navigate to="/login/student" replace />;
     return <Navigate to="/login/caregiver" replace />;
   }
 
@@ -148,15 +149,21 @@ function ProtectedRoute({
     return <>{children}</>;
   }
 
+  if (role === "ACADEMY_STUDENT" && user?.needsProfile) {
+    return <Navigate to="/dashboard/academy" replace />;
+  }
+
   if (isUserSuper || !user || user.role !== role) {
     const requiredLabel =
       role === "RN"
         ? "Registered Nurse Supervisor (RN)"
         : role === "CLIENT"
           ? "Client / Family"
-          : role === "ADMIN"
-            ? "Branch Coordinator"
-            : "Caregiver";
+          : role === "ACADEMY_STUDENT"
+            ? "E-Academy Student"
+            : role === "ADMIN"
+              ? "Branch Coordinator"
+              : "Caregiver";
     return <AccessRestrictedView user={user} requiredLabel={requiredLabel} />;
   }
 
@@ -490,6 +497,7 @@ export default function App() {
         />
         <Route path="/login/caregiver" element={<LoginPage allowedRole={["CAREGIVER"]} portalSlug="caregiver" currentUser={user} />} />
         <Route path="/login/rn-supervisor" element={<LoginPage allowedRole={["RN"]} portalSlug="rn-supervisor" currentUser={user} />} />
+        <Route path="/login/student" element={<LoginPage allowedRole={["ACADEMY_STUDENT"]} portalSlug="student" currentUser={user} />} />
         <Route
           path="/login/coordinator"
           element={
@@ -619,6 +627,18 @@ export default function App() {
             />
           }
         />
+
+        {/* E-Academy Student Portal (/portal/student/* canonical + /student/* alias) */}
+        <Route
+          path="/portal/student/*"
+          element={
+            <ProtectedRoute user={user} role="ACADEMY_STUDENT">
+              <StudentDashboard user={user} onLogout={handleLogout} />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/student/*" element={<Navigate to="/portal/student" replace />} />
+        <Route path="/student" element={<Navigate to="/portal/student" replace />} />
 
         {/* Clients & Families (/portal/client/* canonical + /client/* alias) */}
         <Route
