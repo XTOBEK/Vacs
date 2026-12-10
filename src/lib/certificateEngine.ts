@@ -129,7 +129,7 @@ const INITIAL_CERTIFICATES: CaregiverCertificateRecord[] = [
     rnApproved: true,
     rnApprovedBy: "RN Chinyere Okoro, B.NSc",
     rnApprovedAtWAT: "2026-01-14 04:15 PM WAT",
-    rnNote: "Passed clinical simulation and vital safety protocols.",
+    rnNote: "Passed Academy safety simulation and daily wellness log protocols.",
 
     coordinatorOrAdminApproved: true,
     approvedByRole: "COORDINATOR",
@@ -305,7 +305,7 @@ export function signRnApproval(certId: string, rnName: string, note?: string): C
         rnApproved: rnApp,
         rnApprovedBy: rnName || "RN Supervisor",
         rnApprovedAtWAT: "Today 02:15 PM WAT",
-        rnNote: note || "RN clinical clearance granted.",
+        rnNote: note || "RN quality & safety clearance granted.",
         fieldCleared: cleared,
         status: cleared ? ("FIELD_CLEARED" as const) : c.status,
       };
@@ -384,3 +384,58 @@ export function revokeCertificate(certId: string): CaregiverCertificateRecord[] 
   saveStoredCertificates(updated);
   return updated;
 }
+
+export function mapMintedAcademyCertToRecord(minted: {
+  certId: string;
+  tierCode: "PCA" | "HCA" | "SCA_I" | "SCA_II";
+  title?: string;
+  learnerName: string;
+  userId: string;
+  userType?: "STAFF" | "PUBLIC";
+  scorePct: number;
+  issuedAtIso: string;
+  issuedAtWat: string;
+}): CaregiverCertificateRecord {
+  const rank = VACS_CERTIFICATE_RANKS[minted.tierCode] ? minted.tierCode : "PCA";
+  const spec = VACS_CERTIFICATE_RANKS[rank];
+  const issueDate = (minted.issuedAtIso || new Date().toISOString()).split("T")[0];
+  const expiryObj = new Date(minted.issuedAtIso || Date.now());
+  expiryObj.setFullYear(expiryObj.getFullYear() + spec.validityYears);
+  const expiryDate = expiryObj.toISOString().split("T")[0];
+
+  return {
+    id: minted.certId,
+    staffId: minted.userId,
+    staffName: minted.learnerName || "VACS Graduate",
+    rank,
+    rankFullName: spec.fullName,
+    designation: `${spec.fullName} — VACS Academy Certification (${minted.scorePct}%)`,
+    certificationStatus:
+      minted.userType === "PUBLIC"
+        ? "Public Academy Graduate · Non-Medical Home Care Standard"
+        : spec.statusDescription,
+    attestationText: `This certificate verifies that ${minted.learnerName} completed all prep modules and passed the ${minted.title || spec.fullName} proctored non-medical assessment with a score of ${minted.scorePct}%.`,
+    restrictionText: spec.restriction,
+    issueDate,
+    expiryDate,
+    issuingBranch: "VACS Academy Digital Registry · Owerri HQ",
+    academyCompleted: true,
+    academyCompletedAtWAT: minted.issuedAtWat,
+    rnApproved: true,
+    rnApprovedBy: "VACS Academy Curriculum Board",
+    rnApprovedAtWAT: minted.issuedAtWat,
+    coordinatorOrAdminApproved: true,
+    approvedByRole: "SUPERADMIN",
+    approvedByName: "Visiting Angels Caregivers Solutions",
+    approvedAtWAT: minted.issuedAtWat,
+    fieldCleared: true,
+    superAdminApproved: true,
+    superAdminApprovedBy: "Automated Academy Credential System",
+    superAdminApprovedAtWAT: minted.issuedAtWat,
+    canDownload: true,
+    status: "ACTIVE",
+    issuedAtWAT: minted.issuedAtWat,
+    certificateHash: `SHA256-${minted.certId}`,
+  };
+}
+

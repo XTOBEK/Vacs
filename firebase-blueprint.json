@@ -8,7 +8,8 @@
         "uid": { "type": "string" },
         "fullName": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "role": { "type": "string", "enum": ["ADMIN", "RN", "CAREGIVER", "CLIENT"] },
+        "role": { "type": "string", "enum": ["ADMIN", "RN", "CAREGIVER", "CLIENT", "ACADEMY_STUDENT"] },
+        "userType": { "type": "string", "enum": ["STAFF", "PUBLIC"] },
         "status": {
           "type": "string",
           "enum": ["PENDING", "ACTIVE", "SUSPENDED", "active", "pending_review", "locked_pending_review", "permanently_terminated"]

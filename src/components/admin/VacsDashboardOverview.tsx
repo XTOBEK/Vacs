@@ -87,7 +87,6 @@ export interface VacsDashboardOverviewProps {
 }
 
 const DEFAULT_WORKFORCE_RANKS: WorkforceRankCount[] = [
-  { label: "PCA", count: 0 },
   { label: "HCA I", count: 0 },
   { label: "HCA II", count: 0 },
   { label: "SCA I", count: 0 },

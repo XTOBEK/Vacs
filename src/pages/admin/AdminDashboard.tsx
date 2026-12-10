@@ -186,7 +186,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       mobileLabel: "Nurses",
       icon: ShieldCheck,
       section: "Care Team",
-      keywords: "rn nurses supervisors clinical oversight",
+      keywords: "rn nurses supervisors quality safety oversight",
     },
     {
       path: `${basePath}/kyc`,
@@ -516,7 +516,7 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
         }));
 
   const workforceCounts = React.useMemo(() => {
-    const counts = { PCA: 0, "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0 };
+    const counts = { "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0 };
     displayedStaff.forEach((u: any) => {
       const role = String(u.role || "").toUpperCase();
       if (role === "RN") {
@@ -525,8 +525,7 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
       }
       if (role !== "CAREGIVER") return;
       const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
-      if (rawRank === "PCA") counts.PCA += 1;
-      else if (rawRank === "HCA II") counts["HCA II"] += 1;
+      if (rawRank === "HCA II") counts["HCA II"] += 1;
       else if (rawRank === "SCA I") counts["SCA I"] += 1;
       else if (rawRank === "SCA II") counts["SCA II"] += 1;
       else counts["HCA I"] += 1;
@@ -842,22 +841,22 @@ function CMSManager({ user }: any) {
       status: true
     },
     {
-      title: "Home Return & Comfort Care",
-      desc: "Structured daily living support for clients settling back home after a hospital stay or sudden mobility flare-up.",
+      title: "Assisted Daily Living & Transfers",
+      desc: "Structured non-medical daily living support for clients needing steady mobility, hygiene, and household assistance.",
       icon: "Zap",
-      features: ["Safe Transfers & Standing", "Daily Wellness Logs", "Bathing & Grooming Help", "RN Log Review"],
+      features: ["Safe Transfers & Standing", "Daily Wellness Logs", "Bathing & Grooming Help", "RN Quality Review"],
       status: true
     },
     {
       title: "Daily Wellness Tracking",
-      desc: "Consistent non-medical tracking of Temperature, Heart Rate, Blood Pressure, Blood Sugar, and Oxygen levels overseen by Registered Nurses.",
+      desc: "Consistent non-medical tracking of Temperature, Heart Rate, Blood Pressure, Blood Sugar, and Oxygen levels guided by RN Supervisors.",
       icon: "Activity",
-      features: ["Blood Sugar Logging", "BP & Pulse Checks", "Appetite & Mood Notes", "RN Escalation Path"],
+      features: ["Blood Sugar Logging", "BP & Pulse Checks", "Appetite & Mood Notes", "Hospital Escalation Path"],
       status: true
     },
     {
-      title: "Memory & Cognitive Support",
-      desc: "Calm, gentle HCA II and SCA caregivers trained in Mind Jog activities, daily routines, and family relief.",
+      title: "Memory & Companion Support",
+      desc: "Calm, gentle HCA II and SCA caregivers trained in Mind Jog activities, daily routines, and family respite relief.",
       icon: "Shield",
       features: ["Home Safety Checks", "Mind Jog Activities", "Family Respite Support", "24-Hr Rotation Ready"],
       status: true
@@ -867,19 +866,19 @@ function CMSManager({ user }: any) {
   const faqList = cmsData.faq?.list || [
     {
       question: "What is VACS and how is it different from standard agencies?",
-      answer: "Visiting Angels Caregivers Solutions (VACS) pairs trained non-medical caregivers with Registered Nurse (RN) supervision. Families receive daily care activity logs, wellness readings reviewed by an RN, and clear escalation to your Personal Nurse or Preferred Hospital when needed.",
+      answer: "Visiting Angels Caregivers Solutions (VACS) pairs trained non-medical caregivers with RN Supervisors who oversee care quality and caregiver coaching. Families receive daily care logs and clear escalation to their Personal Nurse or Preferred Hospital when needed.",
       category: "Care",
       sort_order: 1
     },
     {
-      question: "What are the 5 Nigeria Service Tiers (including Tier 5 Call-In Surge)?",
-      answer: "VACS offers Tiers 1 to 4 for regular monthly home care (₦100,000 to ₦240,000/month base rates across HCA I to SCA II ranks), plus Tier 5 On-Call Crisis Care for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour emergency 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
+      question: "What are the 5 Nigeria Service Tiers (including Tier 5 Call-In Respite)?",
+      answer: "VACS offers Tiers 1 to 4 for regular monthly non-medical home care (₦100,000 to ₦240,000/month base rates across HCA I to SCA II ranks), plus Tier 5 Call-In Standby & Urgent Home Respite for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour rapid 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
       category: "Billing",
       sort_order: 2
     },
     {
       question: "Do you give injections, IV drips, or hospital treatments?",
-      answer: "No. VACS is strictly a non-medical home care service. Caregivers assist with bathing, meals, mobility, medication reminders, laundry, cleaning, and wellness readings. Urgent medical issues are escalated immediately to your Personal Nurse or Preferred Hospital.",
+      answer: "No. VACS is strictly a non-medical home care provider—never a hospital, clinic, or medical facility. Caregivers assist with bathing, meals, mobility, medication reminders, laundry, and daily check-ins. Urgent medical issues escalate immediately to your Personal Nurse or Preferred Hospital.",
       category: "General",
       sort_order: 3
     },
@@ -897,7 +896,7 @@ function CMSManager({ user }: any) {
       price: "₦100,000",
       period: "per month base (HCA I)",
       desc: "Warm companionship, light chores, errands, and daily household check-ins.",
-      features: ["NIN & Guarantor Verified", "Weekly RN Log Review", "Meals & Med Reminders", "Live Camera Proof Check-In"],
+      features: ["NIN & Guarantor Verified", "Weekly RN Quality Review", "Meals & Med Reminders", "Live Camera Proof Check-In"],
       popular: false,
       status: true
     },
@@ -911,10 +910,10 @@ function CMSManager({ user }: any) {
       status: true
     },
     {
-      name: "Tier 5: On-Call Live-In Crisis Care",
+      name: "Tier 5: Call-In Standby & Urgent Home Respite",
       price: "₦25,000",
       period: "per month standby + ₦10,500/day active care",
-      desc: "Low standby retainer with 2 to 4 hr emergency 24-hr live-in dispatch & 7-day caregiver rotation.",
+      desc: "Low standby retainer with 2 to 4 hr rapid 24-hr live-in dispatch & 7-day caregiver rotation.",
       features: ["HCA II / SCA I / SCA II Only", "7-Day Caregiver Rotation", "₦31.5k 3-Day / ₦70k 7-Day / ₦140k 14-Day", "Personal Nurse & Hospital Escalation"],
       popular: false,
       status: true

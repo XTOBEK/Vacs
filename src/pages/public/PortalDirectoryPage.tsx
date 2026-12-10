@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
 import {
   ArrowRight,
@@ -31,24 +32,24 @@ const PORTALS: PortalCardInfo[] = [
   {
     id: "caregiver",
     title: "Caregiver Portal",
-    subtitle: "PCA, HCA I, HCA II, SCA I & SCA II",
+    subtitle: "4 Ranks: HCA I, HCA II, SCA I & SCA II",
     routePath: "/login/caregiver",
     dashboardPath: "/portal/caregiver",
     roleScope: "Locked to Caregivers only (/portal/caregiver).",
     permissionsSummary:
-      "Clock in and out in Nigeria time. Log daily meals, wellness readings, and shift handovers.",
+      "Clock in and out in Nigeria time. Log daily meals, ADL check-ins, safety observations, and shift handovers.",
     accentClass: "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]/50",
     icon: UserCheck,
   },
   {
     id: "rn",
     title: "RN Supervisor Portal",
-    subtitle: "Registered Nurse Supervision",
+    subtitle: "Non-Medical Care Quality & Coaching",
     routePath: "/login/rn-supervisor",
     dashboardPath: "/admin/rm",
-    roleScope: "Locked to Registered Nurse Supervisors (/admin/rm).",
+    roleScope: "Locked to RN Supervisors (/admin/rm).",
     permissionsSummary:
-      "Check daily care logs, review client assessments, verify staff IDs, and estimate client bills.",
+      "Oversee care quality standards, coach and verify caregivers, review client assessments, and monitor safety escalations.",
     accentClass: "bg-[#EEF6F6] text-[#065F46] border-[#A7F3D0]",
     icon: Stethoscope,
   },
@@ -96,6 +97,10 @@ export default function PortalDirectoryPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="VACS Role Portals Directory | Caregiver, RN, Coordinator, Admin & Client"
+        description="Isolated username and password portals for VACS Caregivers, RN Supervisors, Branch Coordinators, Super Admins, and Client Families."
+      />
       <div className="pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-10 font-sans">
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-3">
@@ -246,8 +251,17 @@ export default function PortalDirectoryPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
-              <Link to="/careers">
+              <Link to="/dashboard/academy">
                 <Button variant="gold" size="sm" className="rounded-xl">
+                  Training Academy
+                </Button>
+              </Link>
+              <Link to="/careers">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-xl border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                >
                   Go to Careers
                 </Button>
               </Link>

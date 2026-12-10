@@ -39,14 +39,14 @@ const SCHEDULE_OPTIONS = [
   "Afternoon Support (12:00 PM to 8:00 PM WAT)",
   "Night Care (8:00 PM to 6:00 AM WAT)",
   "24-Hour Live-In Care (Full Daily Rotation)",
-  "On-Call Crisis Standby - Call In ? (2 to 4 Hr Emergency Dispatch)",
+  "On-Call Home Standby - Call-In (2 to 4 Hr Rapid Dispatch)",
   "Custom Hours (Specify in AM/PM WAT)",
 ];
 
 const LIVING_SITUATION_OPTIONS = [
   {
     id: "SOLO_STANDBY",
-    label: "Lives alone (Call In ? standby backup)",
+    label: "Lives alone (Call-In standby backup)",
     detail: "Mostly independent. Wants fast 24-hour help ready if needed.",
   },
   {
@@ -83,7 +83,7 @@ const FLARE_UP_OPTIONS = [
   },
   {
     id: "OCCASIONAL_CRISIS",
-    label: "Sometimes (wants Call In ? standby ready for sudden flare-ups)",
+    label: "Sometimes (wants Call-In standby ready for urgent home support)",
   },
   {
     id: "FREQUENT_INTENSIVE",
@@ -784,7 +784,7 @@ export default function RegistrationPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      Sudden Flare-Ups or Crisis Frequency *
+                      Urgent Home Support &amp; Respite Frequency *
                     </label>
                     <select
                       value={flareUpFrequency}
@@ -898,10 +898,10 @@ export default function RegistrationPage() {
                   <ShieldCheck size={20} className="text-[#CEA663] shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <p className="text-xs font-bold text-[#CEA663] uppercase tracking-wider">
-                      Nurse-Guided Plan
+                      Quality-Guided Non-Medical Plan
                     </p>
                     <p className="text-xs sm:text-sm text-[#E6EAF0] leading-relaxed">
-                      A registered nurse reviews every form first. You will receive your care plan and clear Naira bill before care begins.
+                      An RN Supervisor reviews every non-medical care plan for quality and safety first. You will receive your daily support schedule and clear Naira bill before care begins.
                     </p>
                   </div>
                 </div>
@@ -944,7 +944,7 @@ export default function RegistrationPage() {
                     rows={3}
                     value={homeNotes}
                     onChange={(e) => setHomeNotes(e.target.value)}
-                    placeholder="Share helpful home details (e.g., sudden standing flare-ups, walker use, meals to reheat, or best time for a nurse phone call)."
+                    placeholder="Share helpful home details (e.g., occasional sudden help needs, walker use, meals to reheat, or best time for an RN quality check-in call)."
                     className="w-full p-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
                   />
                 </div>
@@ -954,10 +954,10 @@ export default function RegistrationPage() {
               <section className="space-y-4 border-t border-[#E6EAF0] pt-6">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                   <KeyRound size={18} />
-                  <h2>4. Home Access &amp; Medical Escalation Contacts</h2>
+                  <h2>4. Home Access &amp; Emergency Healthcare Contacts</h2>
                 </div>
                 <p className="text-xs text-[#667085]">
-                  Shared only with your care team for safe entry and hospital backup.
+                  Shared only with your care team for safe entry and external hospital referral if an emergency occurs.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1055,7 +1055,7 @@ export default function RegistrationPage() {
                 <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-start gap-3">
                   <ShieldCheck size={20} className="text-[#212E61] shrink-0 mt-0.5" />
                   <p className="text-xs text-[#667085] leading-relaxed">
-                    VACS offers nurse-supervised non-medical home care. Caregivers help with bathing, meals, movement, and daily check-ins. Urgent health needs go straight to your Personal Nurse or Preferred Hospital.
+                    <strong className="text-[#212E61]">Non-Medical Care Notice:</strong> VACS provides non-medical home care and daily living support (bathing, meals, mobility, errands, and companionship) with RN quality oversight. VACS is not a hospital, clinic, or medical facility and does not offer medical diagnosis, treatment, or emergency clinical care. Urgent medical needs go straight to your Personal Nurse or Preferred Hospital.
                   </p>
                 </div>
 
@@ -1067,7 +1067,7 @@ export default function RegistrationPage() {
                     className="mt-0.5 w-4 h-4 accent-[#212E61]"
                   />
                   <span>
-                    I confirm these details are true. I understand VACS provides nurse-supervised non-medical home care.
+                    I confirm these details are true. I understand VACS provides non-medical home care and does not replace a hospital, clinic, or medical doctor.
                   </span>
                 </label>
 

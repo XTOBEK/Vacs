@@ -208,7 +208,7 @@ export function resolveTierDisplayName(tier: ServiceTierId): string {
     case "TIER_4":
       return "Tier 4";
     case "TIER_5":
-      return "Tier 5 Call In ?";
+      return "Tier 5 Call-In";
   }
 }
 
@@ -802,7 +802,7 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       clientId: "VAC-CL-115",
       clientName: "Client A (Owerri)",
       serviceTier: "TIER_5",
-      serviceTierLabel: "Tier 5 Call In ?",
+      serviceTierLabel: "Tier 5 Call-In",
       shiftCategory: "24-Hour Live-In",
       shiftDate: getWatDateKey(nowMs - 12 * dayMs),
       scheduledStartIso: iso(12, 8, 0),
@@ -817,7 +817,7 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       overtimeApproved: false,
       overtimePayNGN: 0,
       handoverCompleted: true,
-      careLogNotes: "Completed 7-day Tier 5 Crisis Live-In rotation block; meals not provided on-site (₦2,500/day feeding allowance applies); Day-7 handover signed.",
+      careLogNotes: "Completed 7-day Tier 5 Call-In live-in rotation block; meals not provided on-site (₦2,500/day feeding allowance applies); Day-7 handover signed.",
       earlyExitReason: "",
       earlyExitFlagged: false,
       mealsProvidedByClient: false,
@@ -908,7 +908,7 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       clientId: "VAC-CL-115",
       clientName: "Client A (Owerri)",
       serviceTier: "TIER_5",
-      serviceTierLabel: "Tier 5 Call In ?",
+      serviceTierLabel: "Tier 5 Call-In",
       shiftCategory: "24-Hour Live-In",
       shiftDate: getWatDateKey(nowMs - 8 * dayMs),
       scheduledStartIso: iso(8, 8, 0),
@@ -923,7 +923,7 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       overtimeApproved: false,
       overtimePayNGN: 0,
       handoverCompleted: true,
-      careLogNotes: "3-day minimum Tier 5 crisis relief live-in block; household meals provided on-site (₦0 feeding allowance).",
+      careLogNotes: "3-day minimum Tier 5 call-in respite live-in block; household meals provided on-site (₦0 feeding allowance).",
       earlyExitReason: "",
       earlyExitFlagged: false,
       mealsProvidedByClient: true,

@@ -46,7 +46,7 @@ interface SequenceLabProps {
   onPass: () => void;
 }
 
-function ClinicalSequenceLab({
+function CareSequenceLab({
   title,
   subtitle,
   steps,
@@ -161,7 +161,7 @@ function ClinicalSequenceLab({
           {isComplete && (
             <div className="p-3.5 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-xs sm:text-sm font-semibold flex items-center gap-2">
               <ShieldCheck size={16} className="shrink-0" />
-              <span>Well done, Angel. Exact clinical sequence verified by VACS standards.</span>
+              <span>Well done, Angel. Exact care safety sequence verified by VACS standards.</span>
             </div>
           )}
 
@@ -279,7 +279,7 @@ export default function TrackASkillsLabTab({
       </div>
 
       {/* 1. Universal Beginning Steps Gate */}
-      <ClinicalSequenceLab
+      <CareSequenceLab
         title="Gate 1: Universal Beginning Steps Protocol (7 Steps)"
         subtitle="Must be completed in exact order before beginning any personal care or vital sign check in a Nigerian home."
         steps={UNIVERSAL_BEGINNING_STEPS}
@@ -369,9 +369,9 @@ export default function TrackASkillsLabTab({
       </div>
 
       {/* 3. Glove Doffing Lab */}
-      <ClinicalSequenceLab
+      <CareSequenceLab
         title="Lab 2: Aseptic Glove Doffing Workflow (7 Steps)"
-        subtitle="Prevent cross-contamination of bare skin and VACS clinical scrubs during PPE removal."
+        subtitle="Prevent cross-contamination of bare skin and VACS caregiver scrubs during PPE removal."
         steps={GLOVE_DOFFING_STEPS}
         passed={progress.gloveDoffingPassed}
         locked={!progress.beginningGatePassed}
@@ -380,7 +380,7 @@ export default function TrackASkillsLabTab({
       />
 
       {/* 4. TED Compression Stocking Lab */}
-      <ClinicalSequenceLab
+      <CareSequenceLab
         title="Lab 3: TED Anti-Embolism Compression Stockings (6 Steps)"
         subtitle="Apply smoothly while the client is supine before morning ambulation to prevent blood pooling and skin shear."
         steps={TED_STOCKING_STEPS}
@@ -421,7 +421,7 @@ export default function TrackASkillsLabTab({
       </div>
 
       {/* 6. Universal Ending Steps Closure Gate */}
-      <ClinicalSequenceLab
+      <CareSequenceLab
         title="Gate 4: Universal Ending Steps Closure Protocol (6 Steps)"
         subtitle="Execute final fall-prevention, dignity, hand hygiene, and digital documentation steps before exiting the bedside."
         steps={UNIVERSAL_ENDING_STEPS}

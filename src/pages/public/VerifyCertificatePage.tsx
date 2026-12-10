@@ -1,21 +1,16 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Award,
   ShieldCheck,
   Search,
-  CheckCircle2,
   AlertTriangle,
-  Printer,
   ArrowLeft,
-  Building2,
-  Lock,
-  UserCheck,
 } from "lucide-react";
 import {
   CaregiverCertificateRecord,
+  mapMintedAcademyCertToRecord,
   verifyCertificateReference,
-  VACS_CERTIFICATE_RANKS,
 } from "../../lib/certificateEngine";
 import { RichVacsCertificate } from "../../components/admin/RichVacsCertificate";
 import SiteFooter from "../../components/layout/SiteFooter";
@@ -28,19 +23,54 @@ export default function VerifyCertificatePage() {
     initialQuery ? verifyCertificateReference(initialQuery) : null
   );
   const [hasSearched, setHasSearched] = useState<boolean>(Boolean(initialQuery));
+  const [searching, setSearching] = useState<boolean>(false);
+
+  const performVerification = useCallback(async (rawQuery: string) => {
+    const query = rawQuery.trim();
+    if (!query) return;
+    setSearching(true);
+    try {
+      const localMatch = verifyCertificateReference(query);
+      if (localMatch) {
+        setResult(localMatch);
+        setHasSearched(true);
+        return;
+      }
+
+      const resp = await fetch(
+        `/api/academy/certificates/verify/${encodeURIComponent(query)}`,
+        { cache: "no-store" }
+      );
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data?.found && data?.certificate) {
+          setResult(mapMintedAcademyCertToRecord(data.certificate));
+          setHasSearched(true);
+          return;
+        }
+      }
+      setResult(null);
+      setHasSearched(true);
+    } catch {
+      setResult(verifyCertificateReference(query));
+      setHasSearched(true);
+    } finally {
+      setSearching(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initialQuery) {
+      performVerification(initialQuery);
+    }
+  }, [initialQuery, performVerification]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const query = inputVal.trim();
     if (!query) return;
-    const found = verifyCertificateReference(query);
-    setResult(found);
-    setHasSearched(true);
     setSearchParams({ ref: query });
-  };
-
-  const handlePrint = () => {
-    window.print();
+    performVerification(query);
   };
 
   return (
@@ -110,12 +140,22 @@ export default function VerifyCertificatePage() {
                   type="submit"
                   className="px-8 py-3 bg-[#212E61] hover:bg-[#19234b] text-white font-bold rounded-xl shadow transition text-sm flex items-center justify-center gap-2"
                 >
-                  <ShieldCheck className="w-4 h-4 text-[#CEA663]" /> Verify Credential
+                  <ShieldCheck className="w-4 h-4 text-[#CEA663]" />{" "}
+                  {searching ? "Checking..." : "Verify Credential"}
                 </button>
               </div>
             </div>
-            <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
-              <span>Sample test ID: <code className="font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-800">VACS-CERT-2026-HCA-1001</code></span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1">
+              <span>
+                Sample IDs:{" "}
+                <code className="font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-800">
+                  VACS-PCA-2026-A104F1
+                </code>{" "}
+                or{" "}
+                <code className="font-mono bg-slate-100 px-2 py-0.5 rounded text-slate-800">
+                  VACS-CERT-2026-HCA-1001
+                </code>
+              </span>
               <span className="text-emerald-700 font-medium">Secure SSL Verified Registry</span>
             </div>
           </form>

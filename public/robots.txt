@@ -16,4 +16,4 @@ Allow: /
 User-agent: ClaudeBot
 Allow: /
 
-Sitemap: https://visitingangels.ng/sitemap.xml
+Sitemap: https://visitingangels.com.ng/sitemap.xml

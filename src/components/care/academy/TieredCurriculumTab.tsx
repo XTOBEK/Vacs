@@ -1,39 +1,66 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Award,
   BookOpen,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  CreditCard,
+  ExternalLink,
+  GraduationCap,
   Lock,
+  Printer,
   ShieldAlert,
   ShieldCheck,
   Unlock,
-  UserCheck,
   Users,
+  X,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { cn } from "../../../lib/utils";
 import {
   ACADEMY_TIERS,
+  evaluateTierSubjects,
   formatCooldownRemaining,
+  type AcademyLevelState,
+  type AcademyPacingMode,
   type AcademyTierId,
+  type AcademyTierNumber,
+  type MintedAcademyCertificate,
+  type SubjectAccessEvaluation,
   type TieredAcademyCourse,
   type UserCertificationRecord,
 } from "../../../lib/academyTieredCurriculum";
+import {
+  COURSE_PROGRAM_SUMMARY,
+  formatWaitDurationDaysHours,
+  type SanitizedStudyLibraryUnit,
+} from "../../../lib/academyStudyLibrary";
+import {
+  type CaregiverCertificateRecord,
+  mapMintedAcademyCertToRecord,
+} from "../../../lib/certificateEngine";
+import { RichVacsCertificate } from "../../admin/RichVacsCertificate";
 
 interface TierStatusResponse {
   tierId: AcademyTierId;
-  tierNumber: 1 | 2 | 3 | 4;
+  tierNumber: AcademyTierNumber;
+  tierCode: "PCA" | "HCA" | "SCA_I" | "SCA_II";
+  shortName: string;
   title: string;
   targetRankLabel: string;
   coreOperationalScope: string;
   passMarkPct: number;
+  publicTuitionNgn: number;
+  staffTuitionNgn: number;
+  tuitionRequiredNgn: number;
+  tuitionPaid: boolean;
+  prerequisiteMet: boolean;
   assessmentFocus: string;
-  minVerifiedShifts: number;
-  requiresPromotionApproval: boolean;
-  requiresRnSignOff: boolean;
-  badgeCode: string;
-  badgeLabel: string;
+  state: AcademyLevelState;
   unlocked: boolean;
   passed: boolean;
   inCooldown: boolean;
@@ -49,6 +76,7 @@ interface SanitizedQuestion {
   id: string;
   tierId: AcademyTierId;
   courseId: string;
+  topicLabel?: string;
   scenarioLevel: string;
   questionText: string;
   options: { optionKey: "A" | "B" | "C" | "D"; text: string }[];
@@ -56,23 +84,31 @@ interface SanitizedQuestion {
 
 interface ExamResultBreakdown {
   questionId: string;
+  topicLabel?: string;
   selectedKey: string;
   correctOptionKey: string;
   isCorrect: boolean;
   rationale: string;
 }
 
+interface DomainSummaryItem {
+  topic: string;
+  correct: number;
+  total: number;
+  pct: number;
+}
+
 interface CertificationQueueItem {
   certification: UserCertificationRecord;
-  tierStatuses: {
-    tierId: AcademyTierId;
-    title: string;
-    unlocked: boolean;
-    passed: boolean;
-    inCooldown: boolean;
-    cooldownRemainingMs: number;
-    blockers: string[];
-  }[];
+  tierStatuses: TierStatusResponse[];
+}
+
+interface PendingPaystackCheckout {
+  reference: string;
+  tierId: AcademyTierId;
+  tierNumber: AcademyTierNumber;
+  tierTitle: string;
+  amountNgn: number;
 }
 
 interface TieredCurriculumTabProps {
@@ -82,18 +118,24 @@ interface TieredCurriculumTabProps {
     examOpen: boolean;
     durationMinutes: number;
     windowNote: string;
+    pacingMode?: AcademyPacingMode;
+    daysPerSubject?: number;
   };
   canBypassExamGate?: boolean;
 }
 
 const RANK_LABELS: Record<string, string> = {
-  NCA: "New Care Assistant (NCA)",
+  NCA: "New Learner",
   PCA: "Personal Care Assistant (PCA)",
   HCA_I: "Home Care Assistant I (HCA I)",
-  HCA_II: "Home Care Assistant II (HCA II)",
+  HCA_II: "Home Care Assistant (HCA)",
   SCA_I: "Senior Care Assistant I (SCA I)",
   SCA_II: "Senior Care Assistant II (SCA II)",
 };
+
+function formatNaira(amount: number): string {
+  return `₦${Number(amount || 0).toLocaleString("en-NG")}`;
+}
 
 export default function TieredCurriculumTab({
   effectiveUserId,
@@ -112,8 +154,14 @@ export default function TieredCurriculumTab({
     ? "RN"
     : "";
 
+  const isStaffUser =
+    isSuperAdmin ||
+    ["CAREGIVER", "RN", "ADMIN"].includes(userRoleUpper) ||
+    String(user?.userType || "").toUpperCase() === "STAFF";
+  const inferredUserType: "STAFF" | "PUBLIC" = isStaffUser ? "STAFF" : "PUBLIC";
+
   const [inspectedUserId, setInspectedUserId] = useState<string>(
-    isReviewer ? "caregiver-b-chinedu" : effectiveUserId
+    isReviewer ? "caregiver-a-amaka" : effectiveUserId
   );
   const activeTargetUserId = isReviewer ? inspectedUserId : effectiveUserId;
 
@@ -122,28 +170,74 @@ export default function TieredCurriculumTab({
   const [tiers, setTiers] = useState<TierStatusResponse[]>([]);
   const [courses, setCourses] = useState<TieredAcademyCourse[]>([]);
   const [questionsByTier, setQuestionsByTier] = useState<Record<string, SanitizedQuestion[]>>({});
-  const [selectedTierId, setSelectedTierId] = useState<AcademyTierId>("TIER_1");
-  const [selectedCourseId, setSelectedCourseId] = useState<string>("");
+  const [studyLibrary, setStudyLibrary] = useState<Record<string, SanitizedStudyLibraryUnit>>({});
+  const [subjectStatusesByTier, setSubjectStatusesByTier] = useState<
+    Record<string, SubjectAccessEvaluation[]>
+  >({});
+  const [serverExamSettings, setServerExamSettings] = useState<{
+    pacingMode?: AcademyPacingMode;
+    daysPerSubject?: number;
+  } | null>(null);
 
-  const [examStarted, setExamStarted] = useState(false);
+  // Interactive Study Library Reader state
+  const [expandedTierId, setExpandedTierId] = useState<AcademyTierId | null>(null);
+  const [selectedCourseId, setSelectedCourseId] = useState<string>("");
+  const [selectedChapterId, setSelectedChapterId] = useState<"c1" | "c2" | "c3">("c1");
+  const [markingModuleId, setMarkingModuleId] = useState<string | null>(null);
+  const [practiceAnswers, setPracticeAnswers] = useState<Record<string, "A" | "B" | "C" | "D">>({});
+  const [submittingPractice, setSubmittingPractice] = useState(false);
+  const [practiceOutcome, setPracticeOutcome] = useState<{
+    courseId: string;
+    passed: boolean;
+    scorePct: number;
+    correctCount: number;
+    total: number;
+    message: string;
+    breakdown: {
+      questionId: string;
+      topicLabel?: string;
+      selectedKey: string;
+      correctOptionKey: string;
+      isCorrect: boolean;
+      rationale: string;
+    }[];
+  } | null>(null);
+
+  // Paystack Tuition state
+  const [payingTierId, setPayingTierId] = useState<AcademyTierId | null>(null);
+  const [pendingCheckout, setPendingCheckout] = useState<PendingPaystackCheckout | null>(null);
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
+
+  // Proctored Exam Modal state
+  const [examTierId, setExamTierId] = useState<AcademyTierId | null>(null);
+  const [examQuestionIdx, setExamQuestionIdx] = useState(0);
   const [examAnswers, setExamAnswers] = useState<Record<string, "A" | "B" | "C" | "D">>({});
   const [submittingExam, setSubmittingExam] = useState(false);
   const [examOutcome, setExamOutcome] = useState<{
+    tierId: AcademyTierId;
     passed: boolean;
     scorePct: number;
     passMarkPct: number;
     message: string;
     cooldownUntilIso: string | null;
+    mintedCertificate: MintedAcademyCertificate | null;
+    domainSummary: DomainSummaryItem[];
     breakdown: ExamResultBreakdown[];
   } | null>(null);
 
-  const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [markingModuleId, setMarkingModuleId] = useState<string | null>(null);
+  // Certificates Vault & Printable Viewer state
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [previewCertRecord, setPreviewCertRecord] = useState<CaregiverCertificateRecord | null>(null);
+
+  // Supervisor Desk state
   const [queueRecords, setQueueRecords] = useState<CertificationQueueItem[]>([]);
   const [busyActionUserId, setBusyActionUserId] = useState<string | null>(null);
   const [shiftDrafts, setShiftDrafts] = useState<Record<string, number>>({});
   const [infractionDrafts, setInfractionDrafts] = useState<Record<string, number>>({});
+
+  const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+
   const examDurationSecs = Math.max(5, Number(examSettings?.durationMinutes || 30)) * 60;
   const [examSecondsLeft, setExamSecondsLeft] = useState<number>(examDurationSecs);
   const examOpenForLearner = examSettings ? examSettings.examOpen || canBypassExamGate : true;
@@ -154,10 +248,10 @@ export default function TieredCurriculumTab({
   }, []);
 
   useEffect(() => {
-    if (!examStarted) {
+    if (!examTierId) {
       setExamSecondsLeft(examDurationSecs);
     }
-  }, [examDurationSecs, examStarted]);
+  }, [examDurationSecs, examTierId]);
 
   useEffect(() => {
     if (!isReviewer) {
@@ -170,6 +264,7 @@ export default function TieredCurriculumTab({
     try {
       const qs = new URLSearchParams();
       if (!isReviewer) {
+        qs.set("userType", inferredUserType);
         if (user?.fullName) qs.set("name", String(user.fullName));
         if (user?.rank || user?.requestedRank || user?.tier) {
           qs.set("rank", String(user.rank || user.requestedRank || user.tier));
@@ -185,16 +280,32 @@ export default function TieredCurriculumTab({
         setTiers(data.tiers || []);
         setCourses(data.courses || []);
         setQuestionsByTier(data.questionsByTier || {});
+        setStudyLibrary(data.studyLibrary || {});
+        setSubjectStatusesByTier(data.subjectStatusesByTier || {});
+        if (data.examSettings) {
+          setServerExamSettings({
+            pacingMode: data.examSettings.pacingMode,
+            daysPerSubject: data.examSettings.daysPerSubject,
+          });
+        }
       }
     } catch {
       setBanner({
         type: "error",
-        text: "Could not load Academy curriculum state right now.",
+        text: "Could not load Academy lessons and exam status right now.",
       });
     } finally {
       setLoading(false);
     }
-  }, [activeTargetUserId, isReviewer, user?.fullName, user?.rank, user?.requestedRank, user?.tier]);
+  }, [
+    activeTargetUserId,
+    inferredUserType,
+    isReviewer,
+    user?.fullName,
+    user?.rank,
+    user?.requestedRank,
+    user?.tier,
+  ]);
 
   const loadQueue = useCallback(async () => {
     if (!isReviewer) return;
@@ -223,155 +334,488 @@ export default function TieredCurriculumTab({
     loadQueue();
   }, [loadCurriculum, loadQueue]);
 
-  const selectedTierStatus = useMemo(
-    () => tiers.find((t) => t.tierId === selectedTierId) || tiers[0] || null,
-    [tiers, selectedTierId]
-  );
-
-  const tierCourses = useMemo(
-    () => courses.filter((c) => c.tierId === selectedTierId),
-    [courses, selectedTierId]
-  );
-
+  // Verify Paystack redirect callback (?paystack_ref=...) if returning from Paystack checkout
   useEffect(() => {
-    if (tierCourses.length > 0 && !tierCourses.some((c) => c.id === selectedCourseId)) {
-      setSelectedCourseId(tierCourses[0].id);
-    }
-  }, [tierCourses, selectedCourseId]);
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get("paystack_ref") || params.get("reference");
+    if (!ref || !activeTargetUserId) return;
 
-  const selectedCourse = useMemo(
-    () => tierCourses.find((c) => c.id === selectedCourseId) || tierCourses[0] || null,
-    [tierCourses, selectedCourseId]
-  );
+    let cancelled = false;
+    (async () => {
+      try {
+        const resp = await fetch("/api/academy/tuition/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: activeTargetUserId, reference: ref }),
+        });
+        const data = await resp.json();
+        if (cancelled) return;
+        if (resp.ok) {
+          setBanner({
+            type: "success",
+            text: data?.message || "Payment confirmed. Study notes are now unlocked.",
+          });
+          await loadCurriculum();
+        } else {
+          setBanner({
+            type: "error",
+            text: data?.message || "Payment could not be verified yet.",
+          });
+        }
+      } catch {
+        // ignore network hiccup
+      } finally {
+        params.delete("paystack_ref");
+        params.delete("reference");
+        params.delete("tierId");
+        const nextUrl =
+          window.location.pathname + (params.toString() ? `?${params.toString()}` : "");
+        window.history.replaceState({}, "", nextUrl);
+      }
+    })();
 
-  const tierQuestions = useMemo(
-    () => questionsByTier[selectedTierId] || [],
-    [questionsByTier, selectedTierId]
-  );
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTargetUserId, loadCurriculum]);
 
   const completedModulesSet = useMemo(
     () => new Set(certification?.completedModuleIds || []),
     [certification?.completedModuleIds]
   );
 
-  const liveCooldownRemainingMs = useMemo(() => {
-    if (!selectedTierStatus?.cooldownUntilIso) return 0;
-    const target = Date.parse(selectedTierStatus.cooldownUntilIso);
-    return target > nowTick ? target - nowTick : 0;
-  }, [selectedTierStatus?.cooldownUntilIso, nowTick]);
+  const earnedCertificates = useMemo(() => {
+    const map = certification?.certificates || {};
+    return (Object.values(map) as (MintedAcademyCertificate | undefined)[])
+      .filter((c): c is MintedAcademyCertificate => Boolean(c && c.certId))
+      .sort((a, b) => a.levelNumber - b.levelNumber);
+  }, [certification?.certificates]);
 
-  const handleSelectTier = (tierId: AcademyTierId) => {
-    setSelectedTierId(tierId);
-    setExamStarted(false);
-    setExamAnswers({});
-    setExamOutcome(null);
+  const effectivePacingMode: AcademyPacingMode =
+    examSettings?.pacingMode || serverExamSettings?.pacingMode || "FOUR_MONTH";
+  const effectiveDaysPerSubject: number =
+    examSettings?.daysPerSubject ?? serverExamSettings?.daysPerSubject ?? 5;
+
+  // Determine the single best "Next Step" hero action
+  const nextStepInfo = useMemo(() => {
+    if (tiers.length === 0) return null;
+    const firstUncertified = tiers.find((t) => !t.passed);
+    if (!firstUncertified) {
+      return {
+        kind: "ALL_DONE" as const,
+        tier: tiers[tiers.length - 1],
+        headline: "All 4 Certification Levels Complete",
+        detail: "You have finished the 16-week VACS curriculum and earned all certificates.",
+        ctaLabel: "Open My Certificates",
+      };
+    }
+
+    const cooldownMs = firstUncertified.cooldownUntilIso
+      ? Math.max(0, Date.parse(firstUncertified.cooldownUntilIso) - nowTick)
+      : 0;
+
+    if (firstUncertified.state === "PAYWALL") {
+      return {
+        kind: "PAYWALL" as const,
+        tier: firstUncertified,
+        headline: `Unlock ${firstUncertified.title}`,
+        detail: `Pay ${formatNaira(firstUncertified.tuitionRequiredNgn)} via Paystack to open the guided Study Library and exam.`,
+        ctaLabel: `Pay ${formatNaira(firstUncertified.tuitionRequiredNgn)}`,
+      };
+    }
+
+    if (cooldownMs > 0) {
+      return {
+        kind: "COOLDOWN" as const,
+        tier: firstUncertified,
+        headline: `Retake Wait Time for Level ${firstUncertified.tierNumber}`,
+        detail: `You can try this exam again in ${formatCooldownRemaining(cooldownMs)}. Review your Study Library chapters while waiting.`,
+        ctaLabel: "Open Study Library",
+      };
+    }
+
+    if (firstUncertified.state === "PREP_ONLY") {
+      const done = firstUncertified.completedModuleCount;
+      const total = firstUncertified.totalModuleCount;
+      const tierSubjs = subjectStatusesByTier[firstUncertified.tierId] || [];
+      const waitingSubj = tierSubjs.find((s) => s.state === "PACING_WAIT");
+      const openSubj = tierSubjs.find((s) => s.state === "OPEN");
+
+      if (waitingSubj && !openSubj) {
+        const waitMs = waitingSubj.unlocksAtIso
+          ? Math.max(0, Date.parse(waitingSubj.unlocksAtIso) - nowTick)
+          : waitingSubj.waitRemainingMs;
+        if (waitMs > 0) {
+          const waitCourse = courses.find((c) => c.id === waitingSubj.courseId);
+          return {
+            kind: "PREP" as const,
+            tier: firstUncertified,
+            headline: `Next Subject Opens in ${formatWaitDurationDaysHours(waitMs)}`,
+            detail: `You are paced on a 3–4 month schedule (${done} of ${total} Level ${firstUncertified.tierNumber} subjects done). ${
+              waitCourse?.title || "Your next weekly subject"
+            } unlocks automatically soon—review earlier chapters in the meantime.`,
+            ctaLabel: "Review Study Library",
+          };
+        }
+      }
+
+      const openCourse = openSubj ? courses.find((c) => c.id === openSubj.courseId) : null;
+      return {
+        kind: "PREP" as const,
+        tier: firstUncertified,
+        headline: openCourse
+          ? `Study Subject ${openSubj?.orderIndex || done + 1} of ${total}: ${openCourse.title}`
+          : `Study Level ${firstUncertified.tierNumber} Library`,
+        detail: `Take one subject at a time (${done} of ${total} subjects complete). Read the 3 short chapters and pass the quick practice check to advance.`,
+        ctaLabel: done === 0 ? "Start Study Library" : "Continue Study Library",
+      };
+    }
+
+    return {
+      kind: "EXAM" as const,
+      tier: firstUncertified,
+      headline: `Ready for Level ${firstUncertified.tierNumber} Exam (${firstUncertified.shortName})`,
+      detail: `All ${firstUncertified.totalModuleCount} weekly subjects are complete. Pass mark is ${firstUncertified.passMarkPct}%.`,
+      ctaLabel: examOpenForLearner ? "Take Certification Exam" : "Review Study Library",
+    };
+  }, [tiers, nowTick, examOpenForLearner, subjectStatusesByTier, courses]);
+
+  const pickFirstUnreadChapter = (chaptersRead: string[] | undefined): "c1" | "c2" | "c3" => {
+    const read = new Set(chaptersRead || []);
+    if (!read.has("c1")) return "c1";
+    if (!read.has("c2")) return "c2";
+    if (!read.has("c3")) return "c3";
+    return "c1";
+  };
+
+  const openStudyNotesForTier = (tierId: AcademyTierId) => {
+    setExpandedTierId(tierId);
+    const tierList = courses.filter((c) => c.tierId === tierId);
+    const statuses = subjectStatusesByTier[tierId] || [];
+    const openEval = statuses.find((s) => s.state === "OPEN");
+    const waitEval = statuses.find((s) => s.state === "PACING_WAIT");
+    const targetEval = openEval || waitEval || statuses[0];
+
+    if (targetEval) {
+      setSelectedCourseId(targetEval.courseId);
+      setSelectedChapterId(pickFirstUnreadChapter(targetEval.chaptersRead));
+    } else if (tierList.length > 0) {
+      const firstIncomplete = tierList.find((c) => !completedModulesSet.has(c.id));
+      setSelectedCourseId((firstIncomplete || tierList[0]).id);
+      setSelectedChapterId("c1");
+    }
+    setPracticeAnswers({});
+    setPracticeOutcome(null);
     setBanner(null);
   };
 
-  const handleMarkModuleComplete = async (courseId: string) => {
-    setMarkingModuleId(courseId);
+  const handleSelectSubject = (courseId: string, subjEval?: SubjectAccessEvaluation) => {
+    setSelectedCourseId(courseId);
+    setSelectedChapterId(pickFirstUnreadChapter(subjEval?.chaptersRead));
+    setPracticeAnswers({});
+    setPracticeOutcome(null);
+  };
+
+  const handleMarkChapterRead = async (courseId: string, chapterId: "c1" | "c2" | "c3") => {
+    setMarkingModuleId(`${courseId}:${chapterId}`);
     setBanner(null);
     try {
       const resp = await fetch(
-        `/api/academy/module-complete/${encodeURIComponent(activeTargetUserId)}`,
+        `/api/academy/chapter-complete/${encodeURIComponent(activeTargetUserId)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ courseId }),
+          body: JSON.stringify({ courseId, chapterId }),
         }
       );
       const data = await resp.json();
       if (!resp.ok) {
-        setBanner({ type: "error", text: data?.message || "Module could not be marked complete." });
+        setBanner({ type: "error", text: data?.message || "Could not save chapter progress." });
         return;
       }
-      setBanner({ type: "success", text: "Lesson marked complete." });
+      const nextRead = new Set<string>(data.chaptersRead || []);
+      if (chapterId === "c1" && !nextRead.has("c2")) {
+        setSelectedChapterId("c2");
+      } else if (chapterId === "c2" && !nextRead.has("c3")) {
+        setSelectedChapterId("c3");
+      }
+      setBanner({
+        type: "success",
+        text:
+          nextRead.size >= 3
+            ? "All 3 chapters read! Take the 2-question Practice Check below to finish this subject."
+            : "Chapter saved. Continue to the next chapter.",
+      });
       await loadCurriculum();
     } catch {
-      setBanner({ type: "error", text: "Network error saving lesson progress." });
+      setBanner({ type: "error", text: "Network error saving chapter progress." });
     } finally {
       setMarkingModuleId(null);
     }
   };
 
-  const handleSubmitTierExam = useCallback(async (timedOut = false) => {
-    if (!selectedTierStatus) return;
-    if (!timedOut && tierQuestions.some((q) => !examAnswers[q.id])) {
+  const handleSubmitPracticeCheck = async (
+    courseId: string,
+    unit: SanitizedStudyLibraryUnit
+  ) => {
+    const missing = unit.practiceChecks.some((pq) => !practiceAnswers[pq.id]);
+    if (missing) {
       setBanner({
         type: "error",
-        text: "Answer all questions before submitting the exam.",
+        text: "Please pick an answer for both Practice Check questions before submitting.",
       });
       return;
     }
-    setSubmittingExam(true);
+
+    setSubmittingPractice(true);
     setBanner(null);
     try {
       const resp = await fetch(
-        `/api/academy/tier-exam/submit/${encodeURIComponent(activeTargetUserId)}`,
+        `/api/academy/subject-check/${encodeURIComponent(activeTargetUserId)}`,
         {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(reviewerRoleHeader ? { "x-vacs-role": reviewerRoleHeader } : {}),
-          },
-          body: JSON.stringify({
-            tierId: selectedTierId,
-            answers: examAnswers,
-            timedOut,
-          }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ courseId, answers: practiceAnswers }),
         }
       );
       const data = await resp.json();
       if (!resp.ok) {
         setBanner({
           type: "error",
-          text: data?.message || "Exam submission could not be processed.",
+          text: data?.message || "Could not check practice answers right now.",
         });
+        return;
+      }
+
+      setPracticeOutcome({
+        courseId,
+        passed: Boolean(data.passed),
+        scorePct: Number(data.scorePct || 0),
+        correctCount: Number(data.correctCount || 0),
+        total: Number(data.total || unit.practiceChecks.length),
+        message: data.message || "",
+        breakdown: data.breakdown || [],
+      });
+
+      if (data.passed) {
+        setBanner({ type: "success", text: data.message });
+        await loadCurriculum();
+        await loadQueue();
+      } else {
+        setBanner({
+          type: "error",
+          text: data.message || "Review the explanation notes below and try again.",
+        });
+      }
+    } catch {
+      setBanner({ type: "error", text: "Network error checking practice answers." });
+    } finally {
+      setSubmittingPractice(false);
+    }
+  };
+
+  const handleStartPaystackCheckout = async (tier: TierStatusResponse) => {
+    setPayingTierId(tier.tierId);
+    setBanner(null);
+    try {
+      const resp = await fetch("/api/academy/tuition/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: activeTargetUserId,
+          tierId: tier.tierId,
+          email: user?.email || undefined,
+          learnerName: certification?.caregiverName || user?.fullName || undefined,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setBanner({
+          type: "error",
+          text: data?.message || "Could not start Paystack checkout right now.",
+        });
+        return;
+      }
+      if (data.alreadyPaid) {
+        setBanner({ type: "success", text: data.message });
         await loadCurriculum();
         return;
       }
-      setExamOutcome({
-        passed: Boolean(data.passed),
-        scorePct: Number(data.scorePct || 0),
-        passMarkPct: Number(data.passMarkPct || selectedTierStatus.passMarkPct),
-        message: timedOut ? `Time is up! Exam auto-submitted. ${data.message}` : data.message,
-        cooldownUntilIso: data.cooldownUntilIso || null,
-        breakdown: data.breakdown || [],
-      });
-      setExamStarted(false);
-      await loadCurriculum();
-      await loadQueue();
+      if (data.mode === "PAYSTACK_LIVE" && data.authorizationUrl) {
+        window.location.assign(data.authorizationUrl);
+        return;
+      }
+      if (data.mode === "PREVIEW_CHECKOUT" && data.reference) {
+        setPendingCheckout({
+          reference: data.reference,
+          tierId: tier.tierId,
+          tierNumber: tier.tierNumber,
+          tierTitle: tier.title,
+          amountNgn: Number(data.amountNgn || tier.tuitionRequiredNgn || tier.publicTuitionNgn),
+        });
+      }
     } catch {
-      setBanner({ type: "error", text: "Network error grading tier exam." });
+      setBanner({
+        type: "error",
+        text: "Network error starting Paystack checkout.",
+      });
     } finally {
-      setSubmittingExam(false);
+      setPayingTierId(null);
     }
-  }, [activeTargetUserId, examAnswers, loadCurriculum, loadQueue, reviewerRoleHeader, selectedTierId, selectedTierStatus, tierQuestions]);
+  };
+
+  const handleConfirmPreviewPayment = async () => {
+    if (!pendingCheckout) return;
+    setVerifyingPayment(true);
+    setBanner(null);
+    try {
+      const resp = await fetch("/api/academy/tuition/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: activeTargetUserId,
+          reference: pendingCheckout.reference,
+          confirmPreview: true,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setBanner({ type: "error", text: data?.message || "Payment check did not finish." });
+        return;
+      }
+      const paidTier = pendingCheckout.tierId;
+      setPendingCheckout(null);
+      setBanner({
+        type: "success",
+        text: data?.message || "Payment confirmed. Study notes unlocked.",
+      });
+      await loadCurriculum();
+      openStudyNotesForTier(paidTier);
+    } catch {
+      setBanner({ type: "error", text: "Network error confirming payment." });
+    } finally {
+      setVerifyingPayment(false);
+    }
+  };
+
+  const startExamForTier = (tier: TierStatusResponse) => {
+    setExamAnswers({});
+    setExamOutcome(null);
+    setExamQuestionIdx(0);
+    setExamSecondsLeft(examDurationSecs);
+    setExamTierId(tier.tierId);
+    setBanner(null);
+  };
+
+  const activeExamTier = useMemo(
+    () => (examTierId ? tiers.find((t) => t.tierId === examTierId) || null : null),
+    [tiers, examTierId]
+  );
+
+  const activeExamQuestions = useMemo(
+    () => (examTierId ? questionsByTier[examTierId] || [] : []),
+    [questionsByTier, examTierId]
+  );
+
+  const handleSubmitExam = useCallback(
+    async (timedOut = false) => {
+      if (!examTierId || !activeExamTier) return;
+      if (!timedOut && activeExamQuestions.some((q) => !examAnswers[q.id])) {
+        setBanner({
+          type: "error",
+          text: "Answer all questions before submitting your exam.",
+        });
+        return;
+      }
+      setSubmittingExam(true);
+      setBanner(null);
+      try {
+        const resp = await fetch(
+          `/api/academy/tier-exam/submit/${encodeURIComponent(activeTargetUserId)}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(reviewerRoleHeader ? { "x-vacs-role": reviewerRoleHeader } : {}),
+            },
+            body: JSON.stringify({
+              tierId: examTierId,
+              answers: examAnswers,
+              timedOut,
+            }),
+          }
+        );
+        const data = await resp.json();
+        if (!resp.ok) {
+          setBanner({
+            type: "error",
+            text: data?.message || "Could not grade exam right now.",
+          });
+          setExamTierId(null);
+          await loadCurriculum();
+          return;
+        }
+        setExamOutcome({
+          tierId: examTierId,
+          passed: Boolean(data.passed),
+          scorePct: Number(data.scorePct || 0),
+          passMarkPct: Number(data.passMarkPct || activeExamTier.passMarkPct),
+          message: timedOut ? `Time ended and your answers were submitted. ${data.message}` : data.message,
+          cooldownUntilIso: data.cooldownUntilIso || null,
+          mintedCertificate: data.mintedCertificate || null,
+          domainSummary: data.domainSummary || [],
+          breakdown: data.breakdown || [],
+        });
+        setExamTierId(null);
+        await loadCurriculum();
+        await loadQueue();
+      } catch {
+        setBanner({ type: "error", text: "Network error submitting exam." });
+      } finally {
+        setSubmittingExam(false);
+      }
+    },
+    [
+      activeExamQuestions,
+      activeExamTier,
+      activeTargetUserId,
+      examAnswers,
+      examTierId,
+      loadCurriculum,
+      loadQueue,
+      reviewerRoleHeader,
+    ]
+  );
 
   useEffect(() => {
-    if (!examStarted || submittingExam) return;
+    if (!examTierId || submittingExam) return;
     if (examSecondsLeft <= 0) {
-      handleSubmitTierExam(true);
+      handleSubmitExam(true);
       return;
     }
     const id = setInterval(() => {
       setExamSecondsLeft((s) => (s > 0 ? s - 1 : 0));
     }, 1000);
     return () => clearInterval(id);
-  }, [examStarted, examSecondsLeft, submittingExam, handleSubmitTierExam]);
+  }, [examTierId, examSecondsLeft, submittingExam, handleSubmitExam]);
 
   const handlePromotionAction = async (
     targetUserId: string,
-    action: "UPDATE_METRICS" | "APPROVE_TIER_3" | "APPROVE_TIER_4" | "RN_SIGNOFF_TIER_4",
-    extra?: { resetCooldownTierId?: AcademyTierId }
-  ) => {
-    if (!reviewerRoleHeader) {
-      setBanner({
-        type: "error",
-        text: "Only RN Supervisor or Super Admin can approve promotions or adjust verified shift metrics.",
-      });
-      return;
+    action:
+      | "UPDATE_METRICS"
+      | "APPROVE_TIER_3"
+      | "APPROVE_TIER_4"
+      | "RN_SIGNOFF_TIER_4"
+      | "WAIVE_TUITION"
+      | "ADVANCE_SUBJECT_WEEK",
+    extra?: {
+      resetCooldownTierId?: AcademyTierId;
+      waiveTierNumber?: AcademyTierNumber;
+      advanceCourseId?: string;
     }
+  ) => {
+    if (!reviewerRoleHeader) return;
     setBusyActionUserId(targetUserId);
     setBanner(null);
     try {
@@ -393,14 +837,14 @@ export default function TieredCurriculumTab({
       });
       const data = await resp.json();
       if (!resp.ok) {
-        setBanner({ type: "error", text: data?.message || "Promotion action rejected." });
+        setBanner({ type: "error", text: data?.message || "Could not update learner record." });
         return;
       }
-      setBanner({ type: "success", text: data.message || "Certification record updated." });
+      setBanner({ type: "success", text: data.message || "Learner record updated." });
       await loadQueue();
       await loadCurriculum();
     } catch {
-      setBanner({ type: "error", text: "Network error processing promotion review." });
+      setBanner({ type: "error", text: "Network error updating learner record." });
     } finally {
       setBusyActionUserId(null);
     }
@@ -409,560 +853,966 @@ export default function TieredCurriculumTab({
   if (loading && !certification) {
     return (
       <div className="bg-white border border-[#E6EAF0] rounded-2xl p-8 text-center text-sm font-medium text-[#667085]">
-        Loading VACS 4-Tier Curriculum &amp; Rank Gates...
+        Loading VACS Academy certification track...
       </div>
     );
   }
 
-  const currentRankCode = certification?.currentRank || "HCA_I";
+  const displayUserType = certification?.userType || inferredUserType;
+  const currentRankCode = certification?.currentRank || "NCA";
+  const highestLevel = Number(certification?.highestCertifiedLevel || 0);
 
   return (
     <div className="space-y-6">
-      {/* Rank Gate Overview Header */}
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-              4-Tier Promotion Pipeline &amp; Non-Medical Scope Gate
-            </p>
-            <h3 className="text-xl font-bold text-[#212E61]">
-              {certification?.caregiverName || user?.fullName || "Caregiver Profile"}
-            </h3>
-            <p className="text-xs text-[#667085] tabular-nums">
-              Active Rank:{" "}
-              <strong className="text-[#212E61]">
-                {RANK_LABELS[currentRankCode] || currentRankCode}
-              </strong>{" "}
-              · Verified Shifts:{" "}
-              <strong className="text-[#212E61]">
-                {certification?.verifiedShiftsCount ?? 0}
-              </strong>{" "}
-              · Critical Infractions:{" "}
-              <strong className="text-[#212E61]">
-                {certification?.criticalInfractions ?? 0}
-              </strong>{" "}
-              · Passed Tiers:{" "}
-              <strong className="text-[#212E61]">
-                {certification?.passedTiers?.length || 0} / 4
-              </strong>
+      {/* 1. Clean Learner Header */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#86602B]">
+              <GraduationCap size={15} />
+              <span>VACS Progressive Certification</span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight truncate">
+              {certification?.caregiverName || user?.fullName || "Academy Learner"}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#667085] tabular-nums">
+              <span>
+                {displayUserType === "STAFF" ? "Staff Learner · Schooling Track" : "Academy Student"}
+              </span>
+              <span aria-hidden="true"> · </span>
+              <span>Level: {highestLevel} of 4 Certified</span>
+              <span aria-hidden="true"> · </span>
+              <span>Rank: {RANK_LABELS[currentRankCode] || currentRankCode}</span>
             </p>
           </div>
 
-          {isReviewer && queueRecords.length > 0 && (
-            <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-3 space-y-1">
-              <label
-                htmlFor="academy-inspect-caregiver"
-                className="block text-[11px] font-bold uppercase tracking-wider text-[#667085]"
-              >
-                Supervisor Caregiver Preview
-              </label>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {isReviewer && queueRecords.length > 0 && (
               <select
-                id="academy-inspect-caregiver"
+                aria-label="Inspect Learner Record"
                 value={activeTargetUserId}
                 onChange={(e) => {
                   setInspectedUserId(e.target.value);
-                  setExamStarted(false);
+                  setExpandedTierId(null);
+                  setExamTierId(null);
                   setExamOutcome(null);
                   setBanner(null);
                 }}
-                className="w-full sm:w-64 bg-white border border-[#E6EAF0] rounded-lg px-3 py-1.5 text-xs font-bold text-[#212E61]"
+                className="h-11 px-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-bold text-[#212E61] cursor-pointer"
               >
                 {queueRecords.map((item) => (
                   <option key={item.certification.userId} value={item.certification.userId}>
                     {item.certification.caregiverName || item.certification.userId} (
-                    {item.certification.currentRank})
+                    {item.certification.userType === "PUBLIC" ? "Public" : "Staff"} · L
+                    {item.certification.highestCertifiedLevel || 0})
                   </option>
                 ))}
               </select>
-            </div>
-          )}
+            )}
+
+            <button
+              type="button"
+              onClick={() => setVaultOpen(true)}
+              className="inline-flex items-center gap-2 h-11 px-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:bg-white hover:border-[#212E61] text-xs font-bold text-[#212E61] whitespace-nowrap cursor-pointer transition-colors"
+            >
+              <Award size={16} className="text-[#86602B]" />
+              <span className="tabular-nums">My Certificates ({earnedCertificates.length})</span>
+            </button>
+          </div>
         </div>
 
-        {/* Non-Medical Scope Reminder */}
-        <div className="p-3.5 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-xs text-[#263044] flex items-start gap-2.5">
-          <ShieldCheck size={16} className="text-[#212E61] shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            <strong>Non-Medical Boundary Rule:</strong> Caregivers observe, assist, and report. Never
-            diagnose, prescribe, administer injections/unapproved medications, or adjust oxygen flow.
-            Tier 1 and Tier 2 test when to stop and call the Supervising RN; Tier 3 and Tier 4 test
-            how to stabilize the home environment and execute emergency dispatch while awaiting medical
-            help.
-          </p>
-        </div>
-
-        {/* 4-Tier Selector Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-          {tiers.map((tier) => {
-            const isSelected = tier.tierId === selectedTierId;
-            const tierCooldownMs = tier.cooldownUntilIso
-              ? Math.max(0, Date.parse(tier.cooldownUntilIso) - nowTick)
-              : 0;
-            return (
-              <button
-                key={tier.tierId}
-                type="button"
-                onClick={() => handleSelectTier(tier.tierId)}
-                className={cn(
-                  "text-left p-4 rounded-xl border transition-colors cursor-pointer space-y-2",
-                  isSelected
-                    ? "bg-[#212E61] text-white border-[#212E61]"
-                    : tier.unlocked
-                    ? "bg-white text-[#263044] border-[#E6EAF0] hover:border-[#212E61]/50"
-                    : "bg-[#F7F8FA] text-[#667085] border-[#E6EAF0] hover:border-[#212E61]/30"
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={cn(
-                      "text-[11px] font-bold uppercase tracking-wider",
-                      isSelected ? "text-[#CEA663]" : "text-[#86602B]"
-                    )}
-                  >
-                    Tier {tier.tierNumber} · {tier.passMarkPct}% Pass
-                  </span>
-                  {tier.passed ? (
-                    <CheckCircle2
-                      size={16}
-                      className={isSelected ? "text-[#A7F3D0]" : "text-[#059669]"}
-                    />
-                  ) : tier.unlocked ? (
-                    <Unlock
-                      size={15}
-                      className={isSelected ? "text-[#CEA663]" : "text-[#212E61]"}
-                    />
-                  ) : (
-                    <Lock size={15} className={isSelected ? "text-white/75" : "text-[#667085]"} />
-                  )}
-                </div>
-
-                <div>
-                  <h4 className="text-sm font-bold">{tier.title.replace(/^Tier \d:\s*/, "")}</h4>
-                  <p
-                    className={cn(
-                      "text-xs mt-0.5",
-                      isSelected ? "text-white/80" : "text-[#667085]"
-                    )}
-                  >
-                    {tier.targetRankLabel}
-                  </p>
-                </div>
-
-                <div
-                  className={cn(
-                    "pt-2 border-t text-[11px] font-semibold tabular-nums",
-                    isSelected ? "border-white/15 text-white/90" : "border-[#E6EAF0] text-[#263044]"
-                  )}
-                >
-                  {tier.passed
-                    ? `Certified · ${tier.completedModuleCount}/${tier.totalModuleCount} lessons`
-                    : tierCooldownMs > 0
-                    ? `Retake locked · ${formatCooldownRemaining(tierCooldownMs)}`
-                    : tier.unlocked
-                    ? `Open · ${tier.completedModuleCount}/${tier.totalModuleCount} lessons`
-                    : `Locked · ${tier.blockers[0] || "Requirements pending"}`}
-                </div>
-              </button>
-            );
-          })}
+        {/* 16-Week Study Program & Non-Medical Guardrail Strip */}
+        <div className="mt-4 pt-4 border-t border-[#E6EAF0] space-y-2.5 text-xs text-[#475569]">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-[#212E61] tabular-nums">
+            <span>Course Length: {COURSE_PROGRAM_SUMMARY.totalMonthsLabel}</span>
+            <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+            <span>
+              Subjects Finished: {completedModulesSet.size} of {COURSE_PROGRAM_SUMMARY.totalSubjects}
+            </span>
+            <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+            <span>
+              Study Pace:{" "}
+              {effectivePacingMode === "FLEXIBLE"
+                ? "Self-Paced (Immediate Unlock)"
+                : effectivePacingMode === "ACCELERATED"
+                ? `Accelerated (${effectiveDaysPerSubject}d/subject)`
+                : `Full 3–4 Month (${effectiveDaysPerSubject} days per subject)`}
+            </span>
+          </div>
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck size={16} className="text-[#212E61] shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong className="text-[#212E61]">Non-Medical Care Scope:</strong> Study one weekly subject at a time. Caregivers help with daily living, observe safety changes, and call a nurse or emergency help right away. Never diagnose or give prescription injections.
+            </p>
+          </div>
         </div>
       </div>
 
+      {/* Feedback Banner */}
       {banner && (
         <div
           className={cn(
-            "p-4 rounded-xl border text-xs font-semibold flex items-center gap-2.5",
+            "p-4 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-3",
             banner.type === "success"
               ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
               : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
           )}
         >
-          {banner.type === "success" ? (
-            <CheckCircle2 size={16} className="shrink-0" />
-          ) : (
-            <ShieldAlert size={16} className="shrink-0" />
-          )}
-          <span>{banner.text}</span>
+          <span className="flex items-center gap-2.5 min-w-0">
+            {banner.type === "success" ? (
+              <CheckCircle2 size={16} className="shrink-0" />
+            ) : (
+              <ShieldAlert size={16} className="shrink-0" />
+            )}
+            <span>{banner.text}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            aria-label="Dismiss message"
+            className="p-1 rounded-lg hover:bg-black/5 cursor-pointer shrink-0"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
-      {/* Selected Tier Body */}
-      {selectedTierStatus && (
-        <div className="space-y-6">
-          {/* Tier Banner & Unlock Gates */}
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                  {selectedTierStatus.targetRankLabel} · Pass Mark {selectedTierStatus.passMarkPct}%
-                </p>
-                <h3 className="text-lg font-bold text-[#212E61]">{selectedTierStatus.title}</h3>
-                <p className="text-xs text-[#667085] mt-1">
-                  Scope: {selectedTierStatus.coreOperationalScope}
-                </p>
-              </div>
-              <div className="text-xs text-[#263044] font-semibold tabular-nums shrink-0">
-                Status:{" "}
-                <strong
-                  className={
-                    selectedTierStatus.passed
-                      ? "text-[#059669]"
-                      : selectedTierStatus.unlocked
-                      ? "text-[#212E61]"
-                      : "text-[#991B1B]"
-                  }
-                >
-                  {selectedTierStatus.passed
-                    ? "Certified"
-                    : selectedTierStatus.unlocked
-                    ? "Unlocked for Training & Exam"
-                    : "Locked"}
-                </strong>
-              </div>
-            </div>
-
-            {!selectedTierStatus.unlocked && (
-              <div className="p-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                  <Lock size={14} />
-                  <span>Unlock Requirements ({selectedTierStatus.title})</span>
-                </div>
-                <p className="text-xs">
-                  Course quizzes and certification exam questions remain locked until all items below
-                  are completed:
-                </p>
-                <ul className="list-disc pl-5 text-xs space-y-1 font-medium tabular-nums">
-                  {selectedTierStatus.blockers.map((b, idx) => (
-                    <li key={idx}>{b}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {selectedTierStatus.tierId === "TIER_4" &&
-              selectedTierStatus.passed &&
-              !certification?.rnSignOffTier4 && (
-                <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-xs text-[#212E61] font-semibold flex items-center gap-2">
-                  <UserCheck size={16} className="shrink-0" />
-                  <span>
-                    Tier 4 Mastery Exam passed. Final RN Supervisor sign-off is required before the
-                    SCA II credential becomes active.
-                  </span>
-                </div>
-              )}
+      {/* 2. Dynamic "Your Next Step" Hero Card */}
+      {nextStepInfo && !examTierId && !examOutcome && (
+        <div className="bg-[#212E61] text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
+              Your Next Step
+            </p>
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight">
+              {nextStepInfo.headline}
+            </h3>
+            <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
+              {nextStepInfo.detail}
+            </p>
           </div>
 
-          {/* Courses + Lesson Reader */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 space-y-2.5">
-              <div className="flex items-center justify-between px-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
-                  Mandatory Modules
-                </p>
-                <span className="text-xs font-bold text-[#212E61] tabular-nums">
-                  {selectedTierStatus.completedModuleCount}/{selectedTierStatus.totalModuleCount} done
-                </span>
-              </div>
+          <Button
+            type="button"
+            variant="gold"
+            disabled={payingTierId === nextStepInfo.tier.tierId}
+            onClick={() => {
+              if (nextStepInfo.kind === "ALL_DONE") {
+                setVaultOpen(true);
+              } else if (nextStepInfo.kind === "PAYWALL") {
+                handleStartPaystackCheckout(nextStepInfo.tier);
+              } else if (nextStepInfo.kind === "PREP" || nextStepInfo.kind === "COOLDOWN") {
+                openStudyNotesForTier(nextStepInfo.tier.tierId);
+              } else if (nextStepInfo.kind === "EXAM") {
+                if (examOpenForLearner) {
+                  startExamForTier(nextStepInfo.tier);
+                } else {
+                  openStudyNotesForTier(nextStepInfo.tier.tierId);
+                }
+              }
+            }}
+            className="h-11 px-5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0"
+          >
+            {payingTierId === nextStepInfo.tier.tierId
+              ? "Opening Checkout..."
+              : nextStepInfo.ctaLabel}
+          </Button>
+        </div>
+      )}
 
-              {tierCourses.map((course) => {
-                const done = completedModulesSet.has(course.id);
-                const active = selectedCourse?.id === course.id;
-                return (
-                  <button
-                    key={course.id}
-                    type="button"
-                    onClick={() => setSelectedCourseId(course.id)}
-                    className={cn(
-                      "w-full text-left p-4 rounded-xl border transition-colors cursor-pointer flex items-start gap-3",
-                      active
-                        ? "bg-[#212E61] text-white border-[#212E61]"
-                        : "bg-white text-[#263044] border-[#E6EAF0] hover:border-[#212E61]/40"
-                    )}
-                  >
-                    {!selectedTierStatus.unlocked ? (
-                      <Lock
-                        size={16}
-                        className={active ? "text-white/80 mt-0.5 shrink-0" : "text-[#667085] mt-0.5 shrink-0"}
-                      />
-                    ) : done ? (
-                      <CheckCircle2
-                        size={16}
-                        className={active ? "text-[#A7F3D0] mt-0.5 shrink-0" : "text-[#059669] mt-0.5 shrink-0"}
-                      />
-                    ) : (
-                      <BookOpen
-                        size={16}
-                        className={active ? "text-[#CEA663] mt-0.5 shrink-0" : "text-[#667085] mt-0.5 shrink-0"}
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold leading-snug">{course.title}</p>
-                      <p
-                        className={cn(
-                          "text-xs mt-1 tabular-nums",
-                          active ? "text-white/75" : "text-[#667085]"
-                        )}
-                      >
-                        {course.durationMins} min · {done ? "Completed" : selectedTierStatus.unlocked ? "Ready" : "Locked"}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+      {/* Exam Results Summary Panel (shown right above levels after submission) */}
+      {examOutcome && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E6EAF0]">
+            <div className="space-y-1">
+              <p
+                className={cn(
+                  "text-xs font-bold uppercase tracking-wider",
+                  examOutcome.passed ? "text-[#065F46]" : "text-[#991B1B]"
+                )}
+              >
+                {examOutcome.passed ? "Level Passed · Certificate Issued" : "Try Again After 24-Hour Wait"}
+              </p>
+              <h3 className="text-lg sm:text-xl font-bold text-[#212E61]">
+                {examOutcome.message}
+              </h3>
             </div>
+            <div className="text-left sm:text-right shrink-0 tabular-nums">
+              <p
+                className={cn(
+                  "text-2xl font-mono font-bold",
+                  examOutcome.passed ? "text-[#065F46]" : "text-[#991B1B]"
+                )}
+              >
+                {examOutcome.scorePct}%
+              </p>
+              <p className="text-xs text-[#667085]">Pass mark: {examOutcome.passMarkPct}%</p>
+            </div>
+          </div>
 
-            <div className="lg:col-span-8 bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
-              {selectedCourse ? (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E6EAF0]">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                        {selectedCourse.requiredRankLabel} · Module {selectedCourse.orderIndex}
-                      </p>
-                      <h4 className="text-lg font-bold text-[#212E61] mt-0.5">
-                        {selectedCourse.title}
-                      </h4>
-                    </div>
-                    <span className="text-xs font-semibold text-[#667085] inline-flex items-center gap-1 tabular-nums">
-                      <Clock size={14} /> {selectedCourse.durationMins} min
+          {examOutcome.mintedCertificate && (
+            <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-xs font-bold text-[#212E61]">
+                  Official Certificate Number:{" "}
+                  <span className="font-mono">{examOutcome.mintedCertificate.certId}</span>
+                </p>
+                <p className="text-xs text-[#475569]">
+                  Saved to your VACS profile and verifiable online anytime.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() =>
+                    setPreviewCertRecord(
+                      mapMintedAcademyCertToRecord(examOutcome.mintedCertificate!)
+                    )
+                  }
+                  className="h-10 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
+                >
+                  <Printer size={14} /> Download Certificate
+                </Button>
+                <Link
+                  to={examOutcome.mintedCertificate.verificationUrl}
+                  className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-xs font-bold text-[#212E61] whitespace-nowrap hover:bg-[#F7F8FA]"
+                >
+                  <ExternalLink size={14} /> Verify ID
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* Topic Performance Summary */}
+          {examOutcome.domainSummary.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+                Topic Breakdown
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {examOutcome.domainSummary.map((d) => (
+                  <div
+                    key={d.topic}
+                    className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-2 text-xs tabular-nums"
+                  >
+                    <span className="font-semibold text-[#263044] truncate">{d.topic}</span>
+                    <span
+                      className={cn(
+                        "font-bold shrink-0",
+                        d.pct >= examOutcome.passMarkPct ? "text-[#065F46]" : "text-[#991B1B]"
+                      )}
+                    >
+                      {d.correct}/{d.total} ({d.pct}%)
                     </span>
                   </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-                  <p className="text-sm font-medium text-[#263044]">{selectedCourse.summary}</p>
+          {/* Answer Review */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+                Question Notes
+              </p>
+              <button
+                type="button"
+                onClick={() => setExamOutcome(null)}
+                className="text-xs font-semibold text-[#212E61] hover:underline cursor-pointer"
+              >
+                Close Results
+              </button>
+            </div>
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              {examOutcome.breakdown.map((item, idx) => (
+                <div
+                  key={item.questionId}
+                  className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs space-y-1"
+                >
+                  <p className="font-bold text-[#212E61]">
+                    Question {idx + 1} ({item.topicLabel || "Care Standard"}): You picked{" "}
+                    {item.selectedKey || "None"} ·{" "}
+                    <span className={item.isCorrect ? "text-[#065F46]" : "text-[#991B1B]"}>
+                      {item.isCorrect ? "Correct" : `Answer is ${item.correctOptionKey}`}
+                    </span>
+                  </p>
+                  <p className="text-[#475569] leading-relaxed">{item.rationale}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
-                  {selectedTierStatus.unlocked ? (
-                    <>
-                      <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] leading-relaxed">
-                        {selectedCourse.content}
-                      </div>
+      {/* 3. Vertical Progressive Track (4 Level Cards) */}
+      <div className="relative space-y-4">
+        <div
+          aria-hidden="true"
+          className="hidden sm:block absolute left-5 top-8 bottom-8 w-px bg-[#E6EAF0]"
+        />
 
-                      <div className="p-4 rounded-xl bg-[#FEF3C7]/60 border border-[#FDE68A] text-xs text-[#78350F] space-y-1">
-                        <p className="font-bold uppercase tracking-wider">Strict Non-Medical Guardrail</p>
-                        <p>{selectedCourse.nonMedicalGuardrail}</p>
-                      </div>
+        {tiers.map((tier) => {
+          const isExpanded = expandedTierId === tier.tierId;
+          const tierCourses = courses.filter((c) => c.tierId === tier.tierId);
+          const certForTier = certification?.certificates?.[tier.tierId];
+          const cooldownMs = tier.cooldownUntilIso
+            ? Math.max(0, Date.parse(tier.cooldownUntilIso) - nowTick)
+            : 0;
+          const activeCourse =
+            tierCourses.find((c) => c.id === selectedCourseId) || tierCourses[0] || null;
+          const examQuestionsCount = (questionsByTier[tier.tierId] || []).length;
 
-                      <div className="space-y-2">
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
-                          Field Verification Checklist
+          return (
+            <div key={tier.tierId} className="relative sm:pl-14">
+              {/* Step Node */}
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "hidden sm:flex absolute left-0 top-6 w-10 h-10 rounded-full items-center justify-center text-sm font-bold border-2 z-10 tabular-nums",
+                  tier.state === "CERTIFIED"
+                    ? "bg-[#065F46] border-[#065F46] text-white"
+                    : tier.unlocked
+                    ? "bg-[#212E61] border-[#212E61] text-white"
+                    : "bg-white border-[#E6EAF0] text-[#667085]"
+                )}
+              >
+                {tier.state === "CERTIFIED" ? (
+                  <Check size={18} />
+                ) : tier.unlocked ? (
+                  tier.tierNumber
+                ) : (
+                  <Lock size={15} />
+                )}
+              </div>
+
+              <div
+                className={cn(
+                  "bg-white rounded-2xl border transition-colors",
+                  isExpanded
+                    ? "border-[#212E61]"
+                    : tier.state === "LOCKED"
+                    ? "border-[#E6EAF0] bg-[#FAFBFD]"
+                    : "border-[#E6EAF0]"
+                )}
+              >
+                {/* Card Summary Row */}
+                <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold tabular-nums">
+                      <span className="font-bold uppercase tracking-wider text-[#86602B]">
+                        Level {tier.tierNumber} · {tier.shortName}
+                      </span>
+                      <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+                      <span className="text-[#475569]">Pass mark {tier.passMarkPct}%</span>
+                      <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
+                      {tier.tuitionPaid ? (
+                        <span className="text-[#065F46]">Tuition Paid</span>
+                      ) : (
+                        <span className="text-[#212E61] font-bold">
+                          Tuition: {formatNaira(tier.tuitionRequiredNgn)}
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-base sm:text-lg font-bold text-[#212E61]">
+                      {tier.title}
+                    </h3>
+
+                    <p className="text-xs sm:text-sm text-[#667085] leading-relaxed">
+                      {tier.coreOperationalScope}
+                    </p>
+
+                    {/* Deterministic State Details */}
+                    <div className="pt-1 text-xs font-medium tabular-nums">
+                      {tier.state === "CERTIFIED" && certForTier ? (
+                        <p className="text-[#065F46] font-semibold">
+                          Certified · Score {certForTier.scorePct}% · {certForTier.issuedAtWat} · ID{" "}
+                          <span className="font-mono">{certForTier.certId}</span>
                         </p>
-                        <ul className="space-y-1.5 text-sm text-[#263044] list-disc pl-5">
-                          {selectedCourse.keyChecklist.map((item, idx) => (
-                            <li key={idx}>{item}</li>
-                          ))}
-                        </ul>
-                      </div>
+                      ) : tier.state === "CERTIFIED" ? (
+                        <p className="text-[#065F46] font-semibold">
+                          Passed · {tier.completedModuleCount}/{tier.totalModuleCount} study notes complete
+                        </p>
+                      ) : tier.state === "LOCKED" ? (
+                        <p className="text-[#667085]">
+                          Locked · {tier.blockers[0] || `Pass Level ${tier.tierNumber - 1} first`}
+                        </p>
+                      ) : tier.state === "PAYWALL" ? (
+                        <p className="text-[#92400E] font-semibold">
+                          Ready to unlock · Pay {formatNaira(tier.tuitionRequiredNgn)} via Paystack to open study notes &amp; exam
+                        </p>
+                      ) : cooldownMs > 0 ? (
+                        <p className="text-[#991B1B] font-semibold">
+                          Retake locked for {formatCooldownRemaining(cooldownMs)} · Review study notes in the meantime
+                        </p>
+                      ) : tier.state === "PREP_ONLY" ? (
+                        <p className="text-[#212E61] font-semibold">
+                          Study progress: {tier.completedModuleCount} of {tier.totalModuleCount} notes done — finish all notes to take the exam
+                        </p>
+                      ) : (
+                        <p className="text-[#065F46] font-semibold">
+                          All {tier.totalModuleCount} study notes complete · Exam ready ({examQuestionsCount || 14} questions)
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
-                      <div className="pt-3 border-t border-[#E6EAF0] flex items-center justify-between gap-3">
-                        {completedModulesSet.has(selectedCourse.id) ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#059669]">
-                            <CheckCircle2 size={16} /> Lesson Completed
+                  {/* Single Primary Action Group */}
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    {tier.state === "CERTIFIED" && (
+                      <>
+                        {certForTier && (
+                          <Button
+                            type="button"
+                            onClick={() =>
+                              setPreviewCertRecord(mapMintedAcademyCertToRecord(certForTier))
+                            }
+                            className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
+                          >
+                            <Award size={15} /> View Certificate
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() =>
+                            isExpanded
+                              ? setExpandedTierId(null)
+                              : openStudyNotesForTier(tier.tierId)
+                          }
+                          className="h-11 px-4 rounded-xl text-xs font-bold whitespace-nowrap"
+                        >
+                          {isExpanded ? "Hide Notes" : "Review Notes"}
+                        </Button>
+                      </>
+                    )}
+
+                    {tier.state === "LOCKED" && (
+                      <span className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#F1F5F9] text-xs font-semibold text-[#64748B] whitespace-nowrap">
+                        <Lock size={14} /> Complete Level {tier.tierNumber - 1} First
+                      </span>
+                    )}
+
+                    {tier.state === "PAYWALL" && (
+                      <Button
+                        type="button"
+                        variant="gold"
+                        disabled={payingTierId === tier.tierId}
+                        onClick={() => handleStartPaystackCheckout(tier)}
+                        className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap"
+                      >
+                        <CreditCard size={15} />
+                        <span>
+                          {payingTierId === tier.tierId
+                            ? "Starting..."
+                            : `Pay ${formatNaira(tier.tuitionRequiredNgn)} via Paystack`}
+                        </span>
+                      </Button>
+                    )}
+
+                    {(tier.state === "PREP_ONLY" || tier.state === "EXAM_READY") && (
+                      <>
+                        <Button
+                          type="button"
+                          variant={tier.state === "PREP_ONLY" ? "primary" : "outline"}
+                          onClick={() =>
+                            isExpanded
+                              ? setExpandedTierId(null)
+                              : openStudyNotesForTier(tier.tierId)
+                          }
+                          className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
+                        >
+                          <BookOpen size={15} />
+                          <span>
+                            {isExpanded
+                              ? "Hide Study Library"
+                              : `Study Library (${tier.completedModuleCount}/${tier.totalModuleCount})`}
+                          </span>
+                        </Button>
+
+                        {tier.state === "PREP_ONLY" ? (
+                          <button
+                            type="button"
+                            disabled
+                            title="Finish all weekly subjects first"
+                            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] text-xs font-semibold text-[#64748B] whitespace-nowrap cursor-not-allowed"
+                          >
+                            <Lock size={14} />
+                            <span>Finish all subjects first</span>
+                          </button>
+                        ) : cooldownMs > 0 ? (
+                          <button
+                            type="button"
+                            disabled
+                            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-xs font-semibold text-[#991B1B] whitespace-nowrap cursor-not-allowed tabular-nums"
+                          >
+                            <Clock size={14} />
+                            <span>Wait {formatCooldownRemaining(cooldownMs)}</span>
+                          </button>
+                        ) : !examOpenForLearner ? (
+                          <span className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-xs font-semibold text-[#92400E] whitespace-nowrap">
+                            <Clock size={14} /> Exam Closed for Study Prep
                           </span>
                         ) : (
                           <Button
                             type="button"
-                            disabled={markingModuleId === selectedCourse.id}
-                            onClick={() => handleMarkModuleComplete(selectedCourse.id)}
-                            className="h-10 px-5 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white"
+                            onClick={() => startExamForTier(tier)}
+                            className="h-11 px-5 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
                           >
-                            {markingModuleId === selectedCourse.id
-                              ? "Saving..."
-                              : "Mark Lesson Complete"}
+                            <ShieldCheck size={15} />
+                            <span>Take Certification Exam</span>
                           </Button>
                         )}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Inline 16-Week Sequential Study Library (Expandable inside unlocked Level Card) */}
+                {isExpanded && tier.unlocked && (() => {
+                  const tierSubjectStatuses = subjectStatusesByTier[tier.tierId] || [];
+                  const activeSubjEval =
+                    tierSubjectStatuses.find((s) => s.courseId === activeCourse?.id) ||
+                    tierSubjectStatuses[0];
+                  const activeUnit = activeCourse ? studyLibrary[activeCourse.id] : undefined;
+                  const readList = activeSubjEval?.chaptersRead || [];
+                  const readSet = new Set(readList);
+                  const activeChapter =
+                    activeUnit?.chapters.find((ch) => ch.chapterId === selectedChapterId) ||
+                    activeUnit?.chapters[0];
+                  const allChaptersRead = Boolean(
+                    activeUnit && activeUnit.chapters.every((ch) => readSet.has(ch.chapterId))
+                  );
+                  const liveWaitMs = activeSubjEval?.unlocksAtIso
+                    ? Math.max(0, Date.parse(activeSubjEval.unlocksAtIso) - nowTick)
+                    : activeSubjEval?.waitRemainingMs || 0;
+                  const isLockedByPrev = activeSubjEval?.state === "LOCKED_PREV_SUBJECT";
+                  const isLockedByPace = activeSubjEval?.state === "PACING_WAIT" && liveWaitMs > 0;
+                  const activePracticeOutcome =
+                    practiceOutcome && activeCourse && practiceOutcome.courseId === activeCourse.id
+                      ? practiceOutcome
+                      : null;
+
+                  return (
+                    <div className="border-t border-[#E6EAF0] p-5 sm:p-6 bg-[#FAFBFD] rounded-b-2xl space-y-5">
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        {/* Left Track: One Subject at a Time */}
+                        <div className="lg:col-span-4 space-y-2">
+                          <div className="flex items-center justify-between px-1">
+                            <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+                              Subjects · {COURSE_PROGRAM_SUMMARY.weeksByTier[tier.tierId]}
+                            </p>
+                            <span className="text-[11px] font-bold text-[#212E61] tabular-nums">
+                              {tier.completedModuleCount}/{tier.totalModuleCount}
+                            </span>
+                          </div>
+
+                          {tierCourses.map((course, idx) => {
+                            const subjEval = tierSubjectStatuses.find((s) => s.courseId === course.id);
+                            const unitMeta = studyLibrary[course.id];
+                            const subjWaitMs = subjEval?.unlocksAtIso
+                              ? Math.max(0, Date.parse(subjEval.unlocksAtIso) - nowTick)
+                              : subjEval?.waitRemainingMs || 0;
+                            const done = subjEval?.state === "COMPLETE" || completedModulesSet.has(course.id);
+                            const waitingPace = subjEval?.state === "PACING_WAIT" && subjWaitMs > 0;
+                            const waitingPrev = subjEval?.state === "LOCKED_PREV_SUBJECT";
+                            const active = activeCourse?.id === course.id;
+                            const chCount = subjEval?.chaptersRead?.length || (done ? 3 : 0);
+
+                            return (
+                              <button
+                                key={course.id}
+                                type="button"
+                                onClick={() => handleSelectSubject(course.id, subjEval)}
+                                className={cn(
+                                  "w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer flex items-start gap-3 min-h-[56px]",
+                                  active
+                                    ? "bg-[#212E61] text-white border-[#212E61]"
+                                    : waitingPrev || waitingPace
+                                    ? "bg-[#F8FAFC] text-[#475569] border-[#E6EAF0] hover:border-[#212E61]/30"
+                                    : "bg-white text-[#263044] border-[#E6EAF0] hover:border-[#212E61]/40"
+                                )}
+                              >
+                                {done ? (
+                                  <CheckCircle2
+                                    size={16}
+                                    className={
+                                      active
+                                        ? "text-[#A7F3D0] mt-0.5 shrink-0"
+                                        : "text-[#065F46] mt-0.5 shrink-0"
+                                    }
+                                  />
+                                ) : waitingPace ? (
+                                  <Clock
+                                    size={16}
+                                    className={
+                                      active
+                                        ? "text-[#CEA663] mt-0.5 shrink-0"
+                                        : "text-[#B45309] mt-0.5 shrink-0"
+                                    }
+                                  />
+                                ) : waitingPrev ? (
+                                  <Lock
+                                    size={16}
+                                    className={
+                                      active
+                                        ? "text-white/75 mt-0.5 shrink-0"
+                                        : "text-[#94A3B8] mt-0.5 shrink-0"
+                                    }
+                                  />
+                                ) : (
+                                  <BookOpen
+                                    size={16}
+                                    className={
+                                      active
+                                        ? "text-[#CEA663] mt-0.5 shrink-0"
+                                        : "text-[#212E61] mt-0.5 shrink-0"
+                                    }
+                                  />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-[11px] font-bold uppercase tracking-wider opacity-80">
+                                    {unitMeta?.weekLabel || `Subject ${idx + 1}`}
+                                  </p>
+                                  <p className="text-xs sm:text-sm font-bold leading-snug mt-0.5">
+                                    {idx + 1}. {course.title}
+                                  </p>
+                                  <p
+                                    className={cn(
+                                      "text-[11px] mt-1 tabular-nums",
+                                      active
+                                        ? "text-white/85"
+                                        : waitingPace
+                                        ? "text-[#92400E] font-semibold"
+                                        : done
+                                        ? "text-[#065F46] font-semibold"
+                                        : "text-[#667085]"
+                                    )}
+                                  >
+                                    {done
+                                      ? `Complete · ${unitMeta?.estimatedHours || 6}h study`
+                                      : waitingPace
+                                      ? `Opens in ${formatWaitDurationDaysHours(subjWaitMs)}`
+                                      : waitingPrev
+                                      ? `Finish Subject ${idx} first`
+                                      : `Open · ${chCount}/3 chapters · ${unitMeta?.estimatedHours || 6}h`}
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Right Zone: Active Subject Library & Practice Check */}
+                        <div className="lg:col-span-8 bg-white border border-[#E6EAF0] rounded-xl p-5 space-y-5">
+                          {activeCourse ? (
+                            isLockedByPrev || isLockedByPace ? (
+                              <div className="py-10 px-4 text-center max-w-md mx-auto space-y-3">
+                                <div className="w-12 h-12 rounded-2xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center mx-auto">
+                                  {isLockedByPace ? <Clock size={22} /> : <Lock size={22} />}
+                                </div>
+                                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                                  {activeUnit?.weekLabel || `Subject ${activeCourse.orderIndex}`} · One Subject at a Time
+                                </p>
+                                <h4 className="text-lg font-bold text-[#212E61]">
+                                  {isLockedByPace
+                                    ? `Opens in ${formatWaitDurationDaysHours(liveWaitMs)}`
+                                    : "Complete Your Current Subject First"}
+                                </h4>
+                                <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                                  {isLockedByPace
+                                    ? `To build steady home-care confidence over 3–4 months, VACS unlocks ${activeCourse.title} after your review window (${activeSubjEval?.unlocksAtIso ? new Date(activeSubjEval.unlocksAtIso).toLocaleDateString("en-NG", { month: "short", day: "numeric" }) : "soon"}). Read any completed chapters while waiting.`
+                                    : activeSubjEval?.blockerMessage ||
+                                      "Read all 3 chapters and pass the Practice Check in the open subject on the left before moving forward."}
+                                </p>
+                              </div>
+                            ) : activeUnit && activeChapter ? (
+                              <>
+                                {/* Subject Title & Linked Exam Topics */}
+                                <div className="pb-4 border-b border-[#E6EAF0] space-y-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                                      {activeUnit.weekLabel} · Subject {activeCourse.orderIndex} of {tierCourses.length}
+                                    </p>
+                                    <span className="text-xs font-semibold text-[#667085] inline-flex items-center gap-1 tabular-nums">
+                                      <Clock size={14} /> ~{activeUnit.estimatedHours}h guided study
+                                    </span>
+                                  </div>
+                                  <h4 className="text-base sm:text-lg font-bold text-[#212E61]">
+                                    {activeCourse.title}
+                                  </h4>
+                                  <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                                    {activeUnit.subjectSummary}
+                                  </p>
+                                  {activeUnit.examTopicsCovered.length > 0 && (
+                                    <p className="text-xs text-[#212E61] font-medium pt-1">
+                                      <span className="font-bold">Exam Topics Covered:</span>{" "}
+                                      {activeUnit.examTopicsCovered.join(" · ")}
+                                    </p>
+                                  )}
+                                </div>
+
+                                {/* 3 Chapter Switcher Tabs */}
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  {activeUnit.chapters.map((ch) => {
+                                    const chDone = readSet.has(ch.chapterId);
+                                    const chActive = ch.chapterId === activeChapter.chapterId;
+                                    return (
+                                      <button
+                                        key={ch.chapterId}
+                                        type="button"
+                                        onClick={() =>
+                                          setSelectedChapterId(ch.chapterId as "c1" | "c2" | "c3")
+                                        }
+                                        className={cn(
+                                          "text-left p-3 rounded-xl border transition-colors cursor-pointer flex items-center gap-2",
+                                          chActive
+                                            ? "bg-[#EEF6F6] border-[#212E61] text-[#212E61]"
+                                            : "bg-[#F7F8FA] border-[#E6EAF0] text-[#475569] hover:border-[#212E61]/40"
+                                        )}
+                                      >
+                                        {chDone ? (
+                                          <CheckCircle2
+                                            size={15}
+                                            className="text-[#065F46] shrink-0"
+                                          />
+                                        ) : (
+                                          <span className="w-4 h-4 rounded-full border border-[#94A3B8] text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                                            {ch.chapterNumber}
+                                          </span>
+                                        )}
+                                        <span className="text-xs font-bold truncate">
+                                          Ch {ch.chapterNumber}: {ch.title}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+
+                                {/* Active Chapter Lesson Content */}
+                                <div className="space-y-4">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h5 className="text-sm sm:text-base font-bold text-[#212E61]">
+                                      Chapter {activeChapter.chapterNumber}: {activeChapter.title}
+                                    </h5>
+                                    <span className="text-xs font-semibold text-[#667085] tabular-nums">
+                                      {activeChapter.readTimeMins} min read
+                                    </span>
+                                  </div>
+
+                                  <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] leading-relaxed">
+                                    {activeChapter.lessonBody}
+                                  </div>
+
+                                  <div className="p-4 rounded-xl bg-[#FEF3C7]/55 border border-[#FDE68A] text-xs sm:text-sm text-[#78350F] space-y-1">
+                                    <p className="text-xs font-bold uppercase tracking-wider">
+                                      Real Home Example
+                                    </p>
+                                    <p className="leading-relaxed">{activeChapter.fieldExample}</p>
+                                  </div>
+
+                                  <div className="space-y-1.5">
+                                    <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
+                                      Key Takeaways
+                                    </p>
+                                    <ul className="space-y-1.5 text-sm text-[#263044] list-disc pl-5">
+                                      {activeChapter.keyTakeaways.map((tip, idx) => (
+                                        <li key={idx}>{tip}</li>
+                                      ))}
+                                    </ul>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                                    {readSet.has(activeChapter.chapterId) ? (
+                                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#065F46]">
+                                        <CheckCircle2 size={16} /> Chapter {activeChapter.chapterNumber} Read
+                                      </span>
+                                    ) : (
+                                      <Button
+                                        type="button"
+                                        disabled={
+                                          markingModuleId === `${activeCourse.id}:${activeChapter.chapterId}`
+                                        }
+                                        onClick={() =>
+                                          handleMarkChapterRead(
+                                            activeCourse.id,
+                                            activeChapter.chapterId as "c1" | "c2" | "c3"
+                                          )
+                                        }
+                                        className="h-11 px-5 rounded-xl text-xs font-bold whitespace-nowrap"
+                                      >
+                                        {markingModuleId === `${activeCourse.id}:${activeChapter.chapterId}`
+                                          ? "Saving..."
+                                          : `Mark Chapter ${activeChapter.chapterNumber} Read`}
+                                      </Button>
+                                    )}
+
+                                    <span className="text-xs font-semibold text-[#667085] tabular-nums">
+                                      {readList.length} of {activeUnit.chapters.length} chapters read
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {/* Subject Practice Check Block */}
+                                <div className="pt-4 border-t border-[#E6EAF0] space-y-4">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                                        Subject Practice Check
+                                      </p>
+                                      <p className="text-xs text-[#667085]">
+                                        Answer these 2 quick questions to complete {activeUnit.weekLabel}.
+                                      </p>
+                                    </div>
+                                    {activeSubjEval?.state === "COMPLETE" && (
+                                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#065F46]">
+                                        <CheckCircle2 size={15} /> Subject Finished
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {!allChaptersRead ? (
+                                    <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-medium text-[#475569] flex items-center gap-2.5">
+                                      <Lock size={15} className="text-[#64748B] shrink-0" />
+                                      <span>
+                                        Read all 3 chapters above first ({readList.length}/3 done) to unlock this Practice Check.
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-4">
+                                      {activeUnit.practiceChecks.map((pq, qIdx) => (
+                                        <div
+                                          key={pq.id}
+                                          className="p-4 rounded-xl bg-[#FAFBFD] border border-[#E6EAF0] space-y-2.5"
+                                        >
+                                          <p className="text-xs font-bold text-[#212E61]">
+                                            {qIdx + 1}. {pq.questionText}
+                                          </p>
+                                          <div className="space-y-1.5">
+                                            {pq.options.map((opt) => {
+                                              const picked = practiceAnswers[pq.id] === opt.optionKey;
+                                              return (
+                                                <button
+                                                  key={opt.optionKey}
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setPracticeAnswers((prev) => ({
+                                                      ...prev,
+                                                      [pq.id]: opt.optionKey,
+                                                    }))
+                                                  }
+                                                  className={cn(
+                                                    "w-full text-left p-3 rounded-xl border text-xs transition-colors cursor-pointer flex items-start gap-2.5",
+                                                    picked
+                                                      ? "bg-[#212E61] border-[#212E61] text-white font-semibold"
+                                                      : "bg-white border-[#E6EAF0] text-[#263044] hover:border-[#212E61]/40"
+                                                  )}
+                                                >
+                                                  <span className="font-mono font-bold shrink-0">
+                                                    {opt.optionKey}.
+                                                  </span>
+                                                  <span>{opt.text}</span>
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      ))}
+
+                                      {activePracticeOutcome && (
+                                        <div
+                                          className={cn(
+                                            "p-4 rounded-xl border space-y-2 text-xs",
+                                            activePracticeOutcome.passed
+                                              ? "bg-[#D1FAE5]/60 border-[#A7F3D0] text-[#065F46]"
+                                              : "bg-[#FEE2E2]/70 border-[#FECACA] text-[#991B1B]"
+                                          )}
+                                        >
+                                          <p className="font-bold">
+                                            {activePracticeOutcome.message}
+                                          </p>
+                                          {activePracticeOutcome.breakdown.map((b, i) => (
+                                            <p key={b.questionId} className="leading-relaxed">
+                                              Q{i + 1}: {b.isCorrect ? "Correct" : `Answer is ${b.correctOptionKey}`} — {b.rationale}
+                                            </p>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      <div className="flex flex-wrap items-center justify-between gap-3">
+                                        <Button
+                                          type="button"
+                                          variant="gold"
+                                          disabled={submittingPractice}
+                                          onClick={() =>
+                                            handleSubmitPracticeCheck(activeCourse.id, activeUnit)
+                                          }
+                                          className="h-11 px-5 rounded-xl text-xs font-bold whitespace-nowrap"
+                                        >
+                                          {submittingPractice
+                                            ? "Checking..."
+                                            : activeSubjEval?.state === "COMPLETE"
+                                            ? "Retake Practice Check"
+                                            : "Check My Answers"}
+                                        </Button>
+
+                                        {tier.allModulesDone &&
+                                          cooldownMs === 0 &&
+                                          examOpenForLearner && (
+                                            <Button
+                                              type="button"
+                                              onClick={() => startExamForTier(tier)}
+                                              className="h-11 px-5 rounded-xl text-xs font-bold whitespace-nowrap"
+                                            >
+                                              {tier.passed
+                                                ? "Retake Level Exam"
+                                                : "All Subjects Done — Take Exam"}
+                                            </Button>
+                                          )}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#E6EAF0]">
+                                  <div>
+                                    <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                                      Subject {activeCourse.orderIndex} of {tierCourses.length}
+                                    </p>
+                                    <h4 className="text-base sm:text-lg font-bold text-[#212E61] mt-0.5">
+                                      {activeCourse.title}
+                                    </h4>
+                                  </div>
+                                  <span className="text-xs font-semibold text-[#667085] inline-flex items-center gap-1 tabular-nums">
+                                    <Clock size={14} /> {activeCourse.durationMins} min
+                                  </span>
+                                </div>
+                                <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] leading-relaxed">
+                                  {activeCourse.content}
+                                </div>
+                              </>
+                            )
+                          ) : (
+                            <p className="text-sm text-[#667085]">
+                              Pick a subject on the left to start studying.
+                            </p>
+                          )}
+                        </div>
                       </div>
-                    </>
-                  ) : (
-                    <div className="p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs text-[#667085] space-y-2">
-                      <p className="font-bold text-[#212E61] flex items-center gap-1.5">
-                        <Lock size={14} /> Full Lesson Content &amp; Assessment Locked
-                      </p>
-                      <p>
-                        Non-medical boundary preview: {selectedCourse.nonMedicalGuardrail}
-                      </p>
-                      <p>
-                        Complete prerequisite tier exams and required shift milestones to unlock full
-                        study materials and exams for {selectedTierStatus.title}.
-                      </p>
                     </div>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-[#667085]">Select a module to inspect details.</p>
-              )}
+                  );
+                })()}
+              </div>
             </div>
-          </div>
+          );
+        })}
+      </div>
 
-          {/* Tier Exam Panel */}
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6EAF0]">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                  Level Exam · {selectedTierStatus.passMarkPct}% Pass Mark · {Math.round(examDurationSecs / 60)} Min Timer
-                </p>
-                <h4 className="text-lg font-bold text-[#212E61]">
-                  {selectedTierStatus.title} Exam
-                </h4>
-                <p className="text-xs text-[#667085] mt-0.5">
-                  Focus: {selectedTierStatus.assessmentFocus}
-                </p>
-              </div>
-
-              {examStarted ? (
-                <div
-                  className={cn(
-                    "px-4 py-2 rounded-xl border text-xs font-mono font-bold tabular-nums flex items-center gap-2 shrink-0",
-                    examSecondsLeft <= 120
-                      ? "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
-                      : "bg-[#EEF6F6] border-[#A3C7CF] text-[#212E61]"
-                  )}
-                >
-                  <Clock size={15} />
-                  <span>
-                    Time Left: {String(Math.floor(examSecondsLeft / 60)).padStart(2, "0")}:
-                    {String(examSecondsLeft % 60).padStart(2, "0")}
-                  </span>
-                </div>
-              ) : (
-                selectedTierStatus.unlocked &&
-                examOpenForLearner &&
-                liveCooldownRemainingMs === 0 && (
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setExamAnswers({});
-                      setExamOutcome(null);
-                      setExamSecondsLeft(examDurationSecs);
-                      setExamStarted(true);
-                    }}
-                    className="h-11 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white shrink-0"
-                  >
-                    {selectedTierStatus.passed ? "Retake Exam" : "Start Timed Exam"}
-                  </Button>
-                )
-              )}
-            </div>
-
-            {!selectedTierStatus.unlocked ? (
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs text-[#667085] flex items-center gap-2.5">
-                <Lock size={16} className="shrink-0" />
-                <span>
-                  Exam questions stay locked until {selectedTierStatus.title} is unlocked.
-                </span>
-              </div>
-            ) : !examOpenForLearner ? (
-              <div className="p-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold flex items-center gap-2.5">
-                <Clock size={16} className="shrink-0" />
-                <span>
-                  Exam is closed right now for study prep.{" "}
-                  {examSettings?.windowNote || "Read your lessons and wait for Super Admin to open the exam."}
-                </span>
-              </div>
-            ) : liveCooldownRemainingMs > 0 ? (
-              <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <Clock size={16} className="shrink-0" />
-                  Retake locked for 48 hours after a failed try. Review your lessons before trying again.
-                </span>
-                <span className="font-mono font-bold tabular-nums shrink-0">
-                  Time left: {formatCooldownRemaining(liveCooldownRemainingMs)}
-                </span>
-              </div>
-            ) : examStarted ? (
-              <div className="space-y-6">
-                {tierQuestions.map((q, idx) => (
-                  <div key={q.id} className="space-y-2.5">
-                    <p className="text-sm font-bold text-[#263044]">
-                      {idx + 1}. {q.questionText}
-                    </p>
-                    <div className="grid gap-2">
-                      {q.options.map((opt) => {
-                        const chosen = examAnswers[q.id] === opt.optionKey;
-                        return (
-                          <button
-                            key={opt.optionKey}
-                            type="button"
-                            onClick={() =>
-                              setExamAnswers((prev) => ({ ...prev, [q.id]: opt.optionKey }))
-                            }
-                            className={cn(
-                              "w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer",
-                              chosen
-                                ? "bg-[#212E61] text-white border-[#212E61]"
-                                : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
-                            )}
-                          >
-                            <strong className="mr-2">{opt.optionKey}.</strong>
-                            {opt.text}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-
-                <div className="flex flex-wrap gap-3 pt-4 border-t border-[#E6EAF0]">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setExamStarted(false)}
-                    className="h-10 px-5 rounded-xl text-xs font-bold"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={submittingExam}
-                    onClick={() => handleSubmitTierExam(false)}
-                    className="h-10 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white"
-                  >
-                    {submittingExam ? "Grading..." : "Submit Exam"}
-                  </Button>
-                </div>
-              </div>
-            ) : examOutcome ? (
-              <div className="space-y-4">
-                <div
-                  className={cn(
-                    "p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2",
-                    examOutcome.passed
-                      ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
-                      : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
-                  )}
-                >
-                  <div>
-                    <p className="text-sm font-bold">{examOutcome.message}</p>
-                  </div>
-                  <span className="text-xl font-mono font-bold tabular-nums shrink-0">
-                    {examOutcome.scorePct}% / {examOutcome.passMarkPct}%
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {examOutcome.breakdown.map((item, idx) => (
-                    <div
-                      key={item.questionId}
-                      className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs space-y-1"
-                    >
-                      <p className="font-bold text-[#212E61]">
-                        Question {idx + 1}: Selected {item.selectedKey} ·{" "}
-                        {item.isCorrect ? "Correct" : `Correct Answer: ${item.correctOptionKey}`}
-                      </p>
-                      <p className="text-[#667085]">{item.rationale}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-[#667085]">
-                Complete all mandatory lessons in {selectedTierStatus.title}, then start the
-                scenario exam ({tierQuestions.length} questions, {selectedTierStatus.passMarkPct}%
-                minimum score required).
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* RN Supervisor & Super Admin Promotion Queue */}
+      {/* 4. RN Supervisor & Super Admin Learner Oversight Desk (Hidden from Caregivers & Public Students) */}
       {isReviewer && (
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E6EAF0]">
@@ -970,16 +1820,15 @@ export default function TieredCurriculumTab({
               <Users size={18} className="text-[#212E61]" />
               <div>
                 <h4 className="text-base font-bold text-[#212E61]">
-                  RN &amp; Super Admin Rank Promotion Desk
+                  Supervisor Academy &amp; Rank Desk
                 </h4>
                 <p className="text-xs text-[#667085]">
-                  Verify completed shift thresholds, review infractions, grant Tier 3 (SCA I) / Tier
-                  4 (SCA II) approvals, and execute Tier 4 RN Final Sign-Off.
+                  Review staff and public student progress, update verified shift counts, clear 24-hour exam waits, or waive tuition.
                 </p>
               </div>
             </div>
             <span className="text-xs font-semibold text-[#667085] tabular-nums">
-              {queueRecords.length} Caregiver Records
+              {queueRecords.length} Learners
             </span>
           </div>
 
@@ -1007,6 +1856,20 @@ export default function TieredCurriculumTab({
                   Date.parse(rec.cooldowns[t.tierId] as string) > nowTick
               );
 
+              const nextUnpaidLevel = ([1, 2, 3, 4] as AcademyTierNumber[]).find(
+                (lvl) =>
+                  !(rec.paidLevels || []).includes(lvl) &&
+                  Number(rec.highestCertifiedLevel || 0) < lvl
+              );
+
+              const waitingWeekSubject = ACADEMY_TIERS.flatMap((t) =>
+                evaluateTierSubjects(t.tierId, rec, {
+                  pacingMode: effectivePacingMode,
+                  daysPerSubject: effectiveDaysPerSubject,
+                  nowMs: nowTick,
+                })
+              ).find((s) => s.state === "PACING_WAIT" && s.waitRemainingMs > 0);
+
               return (
                 <div
                   key={rec.userId}
@@ -1016,92 +1879,128 @@ export default function TieredCurriculumTab({
                     <div>
                       <p className="text-sm font-bold text-[#212E61]">
                         {rec.caregiverName || rec.userId} ·{" "}
-                        {RANK_LABELS[rec.currentRank] || rec.currentRank}
+                        {rec.userType === "PUBLIC" ? "Public Student" : "Staff"} · Level{" "}
+                        {rec.highestCertifiedLevel || 0} of 4
                       </p>
                       <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
-                        Passed Tiers:{" "}
-                        {rec.passedTiers.length > 0 ? rec.passedTiers.join(", ") : "None"} · Tier 3
-                        Approval: {rec.tier3PromotionApproved ? "Granted" : "Pending"} · Tier 4
-                        Approval: {rec.tier4PromotionApproved ? "Granted" : "Pending"} · RN Tier 4
-                        Sign-Off: {rec.rnSignOffTier4 ? "Signed" : "Pending"}
+                        Rank: {RANK_LABELS[rec.currentRank] || rec.currentRank} · Passed:{" "}
+                        {rec.passedTiers.length > 0 ? rec.passedTiers.join(", ") : "None"}
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="text-[11px] font-semibold text-[#263044] flex items-center gap-1.5">
-                        Shifts:
-                        <input
-                          type="number"
-                          min={0}
-                          value={shiftDrafts[rec.userId] ?? rec.verifiedShiftsCount}
-                          onChange={(e) =>
-                            setShiftDrafts((prev) => ({
-                              ...prev,
-                              [rec.userId]: Math.max(0, Number(e.target.value)),
-                            }))
-                          }
-                          className="w-16 px-2 py-1 rounded-lg bg-white border border-[#E6EAF0] text-xs font-bold tabular-nums"
-                        />
-                      </label>
-                      <label className="text-[11px] font-semibold text-[#263044] flex items-center gap-1.5">
-                        Infractions:
-                        <input
-                          type="number"
-                          min={0}
-                          value={infractionDrafts[rec.userId] ?? rec.criticalInfractions}
-                          onChange={(e) =>
-                            setInfractionDrafts((prev) => ({
-                              ...prev,
-                              [rec.userId]: Math.max(0, Number(e.target.value)),
-                            }))
-                          }
-                          className="w-14 px-2 py-1 rounded-lg bg-white border border-[#E6EAF0] text-xs font-bold tabular-nums"
-                        />
-                      </label>
+                    {rec.userType === "STAFF" && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="text-xs font-semibold text-[#263044] flex items-center gap-1.5">
+                          Shifts:
+                          <input
+                            type="number"
+                            min={0}
+                            value={shiftDrafts[rec.userId] ?? rec.verifiedShiftsCount}
+                            onChange={(e) =>
+                              setShiftDrafts((prev) => ({
+                                ...prev,
+                                [rec.userId]: Math.max(0, Number(e.target.value)),
+                              }))
+                            }
+                            className="w-16 h-9 px-2 rounded-lg bg-white border border-[#E6EAF0] text-xs font-bold tabular-nums"
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-[#263044] flex items-center gap-1.5">
+                          Infractions:
+                          <input
+                            type="number"
+                            min={0}
+                            value={infractionDrafts[rec.userId] ?? rec.criticalInfractions}
+                            onChange={(e) =>
+                              setInfractionDrafts((prev) => ({
+                                ...prev,
+                                [rec.userId]: Math.max(0, Number(e.target.value)),
+                              }))
+                            }
+                            className="w-14 h-9 px-2 rounded-lg bg-white border border-[#E6EAF0] text-xs font-bold tabular-nums"
+                          />
+                        </label>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busyActionUserId === rec.userId}
+                          onClick={() => handlePromotionAction(rec.userId, "UPDATE_METRICS")}
+                          className="h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap"
+                        >
+                          Save Shifts
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6EAF0]">
+                    {rec.userType === "STAFF" && (
+                      <>
+                        <Button
+                          type="button"
+                          disabled={!canApproveTier3 || busyActionUserId === rec.userId}
+                          onClick={() => handlePromotionAction(rec.userId, "APPROVE_TIER_3")}
+                          className="h-9 px-3.5 rounded-lg text-xs font-bold disabled:opacity-45 whitespace-nowrap"
+                        >
+                          {rec.tier3PromotionApproved
+                            ? "Level 3 Field Approved"
+                            : "Approve Level 3"}
+                        </Button>
+
+                        <Button
+                          type="button"
+                          disabled={!canApproveTier4 || busyActionUserId === rec.userId}
+                          onClick={() => handlePromotionAction(rec.userId, "APPROVE_TIER_4")}
+                          className="h-9 px-3.5 rounded-lg text-xs font-bold disabled:opacity-45 whitespace-nowrap"
+                        >
+                          {rec.tier4PromotionApproved
+                            ? "Level 4 Field Approved"
+                            : "Approve Level 4"}
+                        </Button>
+
+                        <Button
+                          type="button"
+                          disabled={!canSignOffTier4 || busyActionUserId === rec.userId}
+                          onClick={() => handlePromotionAction(rec.userId, "RN_SIGNOFF_TIER_4")}
+                          className="h-9 px-3.5 rounded-lg text-xs font-bold bg-[#065F46] hover:bg-[#064E3B] text-white disabled:opacity-45 whitespace-nowrap"
+                        >
+                          <Award size={14} className="mr-1.5" />
+                          {rec.rnSignOffTier4 ? "RN Sign-Off Complete" : "RN Final Sign-Off"}
+                        </Button>
+                      </>
+                    )}
+
+                    {isSuperAdmin && nextUnpaidLevel && (
                       <Button
                         type="button"
                         variant="outline"
                         disabled={busyActionUserId === rec.userId}
-                        onClick={() => handlePromotionAction(rec.userId, "UPDATE_METRICS")}
-                        className="h-8 px-3 rounded-lg text-xs font-bold"
+                        onClick={() =>
+                          handlePromotionAction(rec.userId, "WAIVE_TUITION", {
+                            waiveTierNumber: nextUnpaidLevel,
+                          })
+                        }
+                        className="h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap"
                       >
-                        Save Shifts
+                        <Unlock size={13} className="mr-1" /> Waive Level {nextUnpaidLevel} Fee
                       </Button>
-                    </div>
-                  </div>
+                    )}
 
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6EAF0]">
-                    <Button
-                      type="button"
-                      disabled={!canApproveTier3 || busyActionUserId === rec.userId}
-                      onClick={() => handlePromotionAction(rec.userId, "APPROVE_TIER_3")}
-                      className="h-8 px-3.5 rounded-lg text-xs font-bold bg-[#212E61] text-white disabled:opacity-45"
-                    >
-                      {rec.tier3PromotionApproved
-                        ? "Tier 3 (SCA I) Approved"
-                        : "Approve Tier 3 (SCA I)"}
-                    </Button>
-
-                    <Button
-                      type="button"
-                      disabled={!canApproveTier4 || busyActionUserId === rec.userId}
-                      onClick={() => handlePromotionAction(rec.userId, "APPROVE_TIER_4")}
-                      className="h-8 px-3.5 rounded-lg text-xs font-bold bg-[#212E61] text-white disabled:opacity-45"
-                    >
-                      {rec.tier4PromotionApproved
-                        ? "Tier 4 (SCA II) Approved"
-                        : "Approve Tier 4 (SCA II)"}
-                    </Button>
-
-                    <Button
-                      type="button"
-                      disabled={!canSignOffTier4 || busyActionUserId === rec.userId}
-                      onClick={() => handlePromotionAction(rec.userId, "RN_SIGNOFF_TIER_4")}
-                      className="h-8 px-3.5 rounded-lg text-xs font-bold bg-[#059669] hover:bg-[#047857] text-white disabled:opacity-45"
-                    >
-                      <Award size={14} className="mr-1.5" />
-                      {rec.rnSignOffTier4 ? "RN Tier 4 Sign-Off Complete" : "RN Tier 4 Final Sign-Off"}
-                    </Button>
+                    {waitingWeekSubject && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busyActionUserId === rec.userId}
+                        onClick={() =>
+                          handlePromotionAction(rec.userId, "ADVANCE_SUBJECT_WEEK", {
+                            advanceCourseId: waitingWeekSubject.courseId,
+                          })
+                        }
+                        className="h-9 px-3 rounded-lg text-xs font-bold border-sky-300 text-[#212E61] whitespace-nowrap"
+                      >
+                        <Unlock size={13} className="mr-1" /> Unlock Next Week
+                      </Button>
+                    )}
 
                     {isSuperAdmin &&
                       activeCooldownTiers.map((t) => (
@@ -1115,15 +2014,330 @@ export default function TieredCurriculumTab({
                               resetCooldownTierId: t.tierId,
                             })
                           }
-                          className="h-8 px-3 rounded-lg text-xs font-bold border-amber-300 text-amber-900"
+                          className="h-9 px-3 rounded-lg text-xs font-bold border-amber-300 text-amber-900 whitespace-nowrap"
                         >
-                          Clear {t.tierId} Cooldown
+                          Clear Level {t.tierNumber} Wait
                         </Button>
                       ))}
                   </div>
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Paystack Checkout Modal (used in preview mode when live key is not set) */}
+      {pendingCheckout && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl max-w-md w-full p-6 space-y-5 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                  Paystack Tuition Checkout
+                </p>
+                <h4 className="text-lg font-bold text-[#212E61] mt-0.5">
+                  {pendingCheckout.tierTitle}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingCheckout(null)}
+                aria-label="Close checkout"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#667085] hover:bg-[#F7F8FA] cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[#667085]">Amount Due</span>
+                <span className="text-lg font-mono font-bold text-[#212E61] tabular-nums">
+                  {formatNaira(pendingCheckout.amountNgn)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#667085]">Payment Reference</span>
+                <span className="font-mono font-semibold text-[#263044]">
+                  {pendingCheckout.reference}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#667085]">Unlock Scope</span>
+                <span className="font-semibold text-[#263044]">Study Notes &amp; Exam</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPendingCheckout(null)}
+                className="flex-1 h-11 rounded-xl text-xs font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="gold"
+                disabled={verifyingPayment}
+                onClick={handleConfirmPreviewPayment}
+                className="flex-1 h-11 rounded-xl text-xs font-bold whitespace-nowrap"
+              >
+                {verifyingPayment
+                  ? "Confirming..."
+                  : `Pay ${formatNaira(pendingCheckout.amountNgn)}`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Proctored Exam Runner Modal */}
+      {examTierId && activeExamTier && activeExamQuestions.length > 0 && (
+        <div className="fixed inset-0 z-50 bg-[#F7F8FA] flex flex-col overflow-y-auto">
+          {/* Exam Sticky Header */}
+          <div className="sticky top-0 z-10 bg-white border-b border-[#E6EAF0]">
+            <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#86602B] uppercase tracking-wider">
+                  Level {activeExamTier.tierNumber} Exam · Pass {activeExamTier.passMarkPct}%
+                </p>
+                <p className="text-sm font-bold text-[#212E61] truncate">
+                  {activeExamTier.shortName} Assessment
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 shrink-0">
+                <span
+                  className={cn(
+                    "px-3 py-2 rounded-xl border text-xs font-mono font-bold tabular-nums inline-flex items-center gap-1.5",
+                    examSecondsLeft <= 120
+                      ? "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+                      : "bg-[#EEF6F6] border-[#A3C7CF] text-[#212E61]"
+                  )}
+                >
+                  <Clock size={14} />
+                  {String(Math.floor(examSecondsLeft / 60)).padStart(2, "0")}:
+                  {String(examSecondsLeft % 60).padStart(2, "0")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setExamTierId(null)}
+                  className="h-10 px-3 rounded-xl border border-[#E6EAF0] text-xs font-semibold text-[#667085] hover:text-[#212E61] cursor-pointer"
+                >
+                  Exit
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+            {/* Compact Question Step Dots */}
+            <div className="flex flex-wrap gap-1.5">
+              {activeExamQuestions.map((q, idx) => {
+                const answered = Boolean(examAnswers[q.id]);
+                const active = idx === examQuestionIdx;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setExamQuestionIdx(idx)}
+                    className={cn(
+                      "w-9 h-9 rounded-lg text-xs font-bold tabular-nums border cursor-pointer transition-colors",
+                      active
+                        ? "bg-[#212E61] text-white border-[#212E61]"
+                        : answered
+                        ? "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]"
+                        : "bg-white text-[#667085] border-[#E6EAF0]"
+                    )}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Question Card */}
+            {(() => {
+              const q = activeExamQuestions[examQuestionIdx];
+              const answeredCount = Object.keys(examAnswers).length;
+              const isLast = examQuestionIdx === activeExamQuestions.length - 1;
+              return (
+                <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-7 space-y-5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#667085] tabular-nums">
+                    <span>
+                      Question {examQuestionIdx + 1} of {activeExamQuestions.length}
+                      {q.topicLabel ? ` · ${q.topicLabel}` : ""}
+                    </span>
+                    <span>
+                      {answeredCount}/{activeExamQuestions.length} answered
+                    </span>
+                  </div>
+
+                  <h3 className="text-base sm:text-lg font-bold text-[#212E61] leading-snug">
+                    {q.questionText}
+                  </h3>
+
+                  <div className="space-y-2.5">
+                    {q.options.map((opt) => {
+                      const chosen = examAnswers[q.id] === opt.optionKey;
+                      return (
+                        <button
+                          key={opt.optionKey}
+                          type="button"
+                          onClick={() =>
+                            setExamAnswers((prev) => ({ ...prev, [q.id]: opt.optionKey }))
+                          }
+                          className={cn(
+                            "w-full text-left px-4 py-3.5 rounded-xl border text-sm font-medium transition-colors cursor-pointer min-h-[48px]",
+                            chosen
+                              ? "bg-[#212E61] text-white border-[#212E61]"
+                              : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white hover:border-[#212E61]/40"
+                          )}
+                        >
+                          <strong className="mr-2">{opt.optionKey}.</strong>
+                          {opt.text}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-4 border-t border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={examQuestionIdx === 0}
+                      onClick={() => setExamQuestionIdx((i) => Math.max(0, i - 1))}
+                      className="h-11 px-4 rounded-xl text-xs font-bold gap-1"
+                    >
+                      <ChevronLeft size={15} /> Previous
+                    </Button>
+
+                    <div className="flex items-center gap-2.5">
+                      {!isLast && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() =>
+                            setExamQuestionIdx((i) =>
+                              Math.min(activeExamQuestions.length - 1, i + 1)
+                            )
+                          }
+                          className="h-11 px-4 rounded-xl text-xs font-bold gap-1"
+                        >
+                          Next <ChevronRight size={15} />
+                        </Button>
+                      )}
+
+                      <Button
+                        type="button"
+                        disabled={
+                          submittingExam || answeredCount < activeExamQuestions.length
+                        }
+                        onClick={() => handleSubmitExam(false)}
+                        className="h-11 px-5 rounded-xl text-xs font-bold whitespace-nowrap"
+                      >
+                        {submittingExam
+                          ? "Grading..."
+                          : answeredCount < activeExamQuestions.length
+                          ? `Submit (${answeredCount}/${activeExamQuestions.length})`
+                          : "Submit Final Exam"}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* Certificates Vault Modal */}
+      {vaultOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-xl my-8">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E6EAF0]">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                  Credential Vault
+                </p>
+                <h4 className="text-lg font-bold text-[#212E61]">
+                  My VACS Academy Certificates ({earnedCertificates.length})
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVaultOpen(false)}
+                aria-label="Close certificates vault"
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-[#667085] hover:bg-[#F7F8FA] cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {earnedCertificates.length === 0 ? (
+              <div className="p-8 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-center space-y-2">
+                <Award size={28} className="text-[#86602B] mx-auto" />
+                <p className="text-sm font-bold text-[#212E61]">No Certificates Yet</p>
+                <p className="text-xs text-[#667085]">
+                  Finish Level 1 study notes and score 80% or higher on the exam to earn your first official VACS certificate.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {earnedCertificates.map((cert) => (
+                  <div
+                    key={cert.certId}
+                    className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <p className="text-sm font-bold text-[#212E61]">{cert.title}</p>
+                      <p className="text-xs text-[#475569] font-mono">
+                        ID: {cert.certId}
+                      </p>
+                      <p className="text-xs text-[#667085] tabular-nums">
+                        Score: {cert.scorePct}% · Issued: {cert.issuedAtWat}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          setVaultOpen(false);
+                          setPreviewCertRecord(mapMintedAcademyCertToRecord(cert));
+                        }}
+                        className="h-10 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
+                      >
+                        <Printer size={14} /> Download PDF
+                      </Button>
+                      <Link
+                        to={cert.verificationUrl}
+                        className="inline-flex items-center gap-1 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-bold text-[#212E61] whitespace-nowrap"
+                      >
+                        <ExternalLink size={14} /> Verify
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Full Rich Certificate Modal */}
+      {previewCertRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 overflow-y-auto">
+          <div className="max-w-5xl w-full my-8">
+            <RichVacsCertificate
+              certificate={previewCertRecord}
+              showWorkflowStamps={true}
+              onClose={() => setPreviewCertRecord(null)}
+              allowTemplateToggle={true}
+            />
           </div>
         </div>
       )}

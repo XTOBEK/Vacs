@@ -168,7 +168,7 @@ export default function TrackBRoleplayAndVitalsTab({
       <div className="bg-[#EEF6F6] border border-[#A3C7CF] rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
-            Track B · Clinical Red Flags &amp; AI RN Escalation Simulator
+            Track B · Safety Red Flags &amp; AI RN Escalation Simulator
           </p>
           <h3 className="text-lg sm:text-xl font-bold text-[#263044]">
             Adult Vital Signs Matrix &amp; Nurse Eunice SBAR Roleplay
@@ -184,7 +184,7 @@ export default function TrackBRoleplayAndVitalsTab({
         </div>
       </div>
 
-      {/* 1. AI Clinical Roleplay Simulator */}
+      {/* 1. AI Safety Roleplay Simulator */}
       <div className="bg-white border-2 border-[#212E61]/20 rounded-2xl p-5 sm:p-6 space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#E6EAF0]">
           <div className="flex items-center gap-3">
@@ -193,7 +193,7 @@ export default function TrackBRoleplayAndVitalsTab({
             </div>
             <div>
               <h3 className="text-lg font-bold text-[#212E61]">
-                Nurse Eunice AI Clinical Escalation Simulator (SBAR)
+                Nurse Eunice AI Safety Escalation Simulator (SBAR)
               </h3>
               <p className="text-xs text-[#667085]">
                 Supervisory RN Line: {VACS_ACADEMY_CONTACT.dispatchPhone} · Lead immediately with abnormal vitals
@@ -441,7 +441,7 @@ export default function TrackBRoleplayAndVitalsTab({
                     )}
                     <div>
                       <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
-                        Nurse Eunice Clinical Debrief
+                        Nurse Eunice Safety &amp; Quality Debrief
                       </p>
                       <h4 className="text-base font-bold text-[#263044]">
                         {evaluation.passed ? "Escalation Passed" : "Needs Revision Before Field Clearance"}

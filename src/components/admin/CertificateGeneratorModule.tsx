@@ -135,7 +135,7 @@ export const CertificateGeneratorModule: React.FC<CertificateGeneratorModuleProp
           </div>
           <h1 className="text-2xl font-bold tracking-tight">Staff Certificates & Field Clearance CMS</h1>
           <p className="text-slate-300 text-sm max-w-2xl mt-1">
-            Manage Academy completion, RN clinical sign-off, Coordinator / Admin approval, and Super Admin download release for caregiver field operations.
+            Manage Academy completion, RN quality sign-off, Coordinator / Admin approval, and Super Admin download release for caregiver field operations.
           </p>
         </div>
         {viewerRole === "SUPERADMIN" && (
@@ -153,7 +153,7 @@ export const CertificateGeneratorModule: React.FC<CertificateGeneratorModuleProp
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="text-slate-500 text-xs font-medium">Total Certificates</div>
           <div className="text-2xl font-bold text-[#212E61] mt-1">{certificates.length}</div>
-          <div className="text-xs text-slate-500 mt-1">All Ranks (HCA, PCA, SCA I/II)</div>
+          <div className="text-xs text-slate-500 mt-1">All Ranks (HCA I/II, SCA I/II)</div>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="text-slate-500 text-xs font-medium">Field Operations Cleared</div>
@@ -191,7 +191,7 @@ export const CertificateGeneratorModule: React.FC<CertificateGeneratorModuleProp
           />
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
-          {["ALL", "HCA", "PCA", "SCA_I", "SCA_II"].map((rankKey) => (
+          {["ALL", "HCA", "SCA_I", "SCA_II"].map((rankKey) => (
             <button
               key={rankKey}
               onClick={() => setSelectedRankFilter(rankKey)}
@@ -359,10 +359,10 @@ export const CertificateGeneratorModule: React.FC<CertificateGeneratorModuleProp
               Granting approval for <span className="font-bold text-slate-900">{signingCert.staffName}</span> ({signingCert.rankFullName}).
             </p>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Approval Note / Clinical Comments</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Approval Note / Quality &amp; Safety Comments</label>
               <textarea
                 rows={3}
-                placeholder="Enter verification details or clinical clearance notes..."
+                placeholder="Enter verification details or care quality clearance notes..."
                 value={signNote}
                 onChange={(e) => setSignNote(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-[#212E61] focus:outline-none"
@@ -431,8 +431,7 @@ export const CertificateGeneratorModule: React.FC<CertificateGeneratorModuleProp
                     onChange={(e) => setNewRank(e.target.value as CertificateRank)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold text-[#212E61]"
                   >
-                    <option value="HCA">HCA - Home Care Assistant</option>
-                    <option value="PCA">PCA - Personal Care Assistant</option>
+                    <option value="HCA">HCA - Home Care Assistant (I / II)</option>
                     <option value="SCA_I">SCA I - Senior Care Assistant I</option>
                     <option value="SCA_II">SCA II - Senior Care Assistant II</option>
                   </select>

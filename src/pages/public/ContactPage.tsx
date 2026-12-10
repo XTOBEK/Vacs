@@ -72,12 +72,12 @@ export default function ContactPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="Contact VACS Nigeria | Home Care Inquiries & Support"
-        description="Contact Visiting Angels Caregivers Solutions (VACS) in Owerri, Lagos, and Abuja. Reach out for nurse-supervised home care and caregiver support."
+        title="Contact VACS Nigeria | Non-Medical Home Care Inquiries & Support"
+        description="Contact Visiting Angels Caregivers Solutions (VACS) in Owerri, Lagos, and Abuja for non-medical home care, daily living assistance, and family support."
         schema={{
           "@type": "ContactPage",
           "name": "Contact VACS Nigeria",
-          "description": "Get in touch with VACS for professional home care inquiries and family support."
+          "description": "Get in touch with VACS for non-medical home care inquiries and family support."
         }}
       />
       <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
@@ -241,7 +241,7 @@ export default function ContactPage() {
           </div>
           <h3 className="text-xl font-bold text-[#212E61]">Protected Family &amp; Care Records</h3>
           <p className="text-sm text-[#667085]">
-            Private, nurse-supervised home care across Nigeria.
+            Private, non-medical home care and family support across Nigeria.
           </p>
         </div>
       </section>

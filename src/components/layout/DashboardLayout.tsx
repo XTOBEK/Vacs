@@ -83,14 +83,46 @@ export default function DashboardLayout({
     }
   }, [isQuickFindOpen]);
 
+  const displayUser = user;
+  const isSuper =
+    displayUser?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
+    displayUser?.isSuper === true;
+
+  const isStaffOps =
+    isSuper ||
+    displayUser?.role === "ADMIN" ||
+    displayUser?.role === "RN";
+
+  const [pendingStaffList, setPendingStaffList] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!isStaffOps) return;
+    const fetchStaff = () => {
+      fetch("/api/applications")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d && Array.isArray(d.applications)) {
+            const pending = d.applications.filter(
+              (a: any) => a.status === "PENDING" || a.status === "PENDING_REVIEW"
+            );
+            setPendingStaffList(pending);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchStaff();
+    const interval = setInterval(fetchStaff, 15000);
+    return () => clearInterval(interval);
+  }, [isStaffOps]);
+
   useEffect(() => {
     const uid = auth.currentUser?.uid || user?.uid;
-    if (!uid) return;
+    if (!uid && !isStaffOps) return;
 
-    const q = query(
-      collection(db, "notifications"),
-      where("userId", "==", uid)
-    );
+    const notifCollection = collection(db, "notifications");
+    const q = isStaffOps
+      ? notifCollection
+      : query(notifCollection, where("userId", "==", uid));
 
     const unsubscribe = onSnapshot(
       q,
@@ -120,7 +152,7 @@ export default function DashboardLayout({
     );
 
     return () => unsubscribe();
-  }, [user?.uid]);
+  }, [user?.uid, isStaffOps]);
 
   const handleMarkAllSynchronized = async () => {
     const unread = notifications.filter((n: any) => !n.read);
@@ -139,16 +171,6 @@ export default function DashboardLayout({
     }
   };
 
-  const displayUser = user;
-  const isSuper =
-    displayUser?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
-    displayUser?.isSuper === true;
-
-  const isStaffOps =
-    isSuper ||
-    displayUser?.role === "ADMIN" ||
-    displayUser?.role === "RN";
-
   const pendingAssessments = useMemo(
     () => clientEnrollments.filter((e) => isUnreadPendingStatus(e.status)),
     [clientEnrollments]
@@ -156,7 +178,7 @@ export default function DashboardLayout({
 
   const unreadCount = notifications.filter((n: any) => !n.read).length;
   const combinedBadgeCount =
-    unreadCount + (isStaffOps ? pendingAssessments.length : 0);
+    unreadCount + (isStaffOps ? (pendingAssessments.length + pendingStaffList.length) : 0);
 
   const assessmentTargetRoute = useMemo(() => {
     const found = (menuItems || []).find(
@@ -713,6 +735,34 @@ export default function DashboardLayout({
                     </p>
                   </div>
 
+                  {pendingStaffList.length > 0 && (
+                    <div className="space-y-2">
+                      {pendingStaffList.map((app: any) => (
+                        <Link
+                          key={app.id}
+                          to={`/admin/superadmin/enrollments?queue=careers&appId=${app.id}`}
+                          onClick={() => setIsNotifOpen(false)}
+                          className="block p-3.5 bg-[#FEF3C7]/40 hover:bg-[#FEF3C7]/70 rounded-xl border border-[#FDE68A] transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-[11px] font-bold text-[#92400E] uppercase tracking-wider">
+                              New Staff Application
+                            </span>
+                            <span className="text-[11px] text-[#92400E] font-semibold">
+                              Needs Review
+                            </span>
+                          </div>
+                          <p className="text-sm font-bold text-[#212E61]">
+                            {app.fullName}
+                          </p>
+                          <p className="text-xs text-[#475569] mt-0.5">
+                            {app.rankLabel || app.requestedRank} · {app.dispatchedBy || "Owerri Hub"}
+                          </p>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
                   {notifications.map((n: any) => (
                     <div
                       key={n.id}
@@ -747,7 +797,7 @@ export default function DashboardLayout({
                     </div>
                   ))}
 
-                  {notifications.length === 0 && pendingAssessments.length === 0 && (
+                  {notifications.length === 0 && pendingAssessments.length === 0 && pendingStaffList.length === 0 && (
                     <div className="py-12 text-center">
                       <Bell
                         size={36}

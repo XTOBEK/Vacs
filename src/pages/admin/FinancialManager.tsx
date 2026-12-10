@@ -109,7 +109,7 @@ export default function FinancialManager({
   const [amount, setAmount] = useState("25000");
   const [dueDate, setDueDate] = useState("Prior to Solo Living Activation / 1st of Month");
   const [itemsBreakdown, setItemsBreakdown] = useState(
-    "Monthly Standby Retainer Fee (Active profile, RN/Admin readiness & 2 to 4 hr crisis dispatch)"
+    "Monthly Standby Retainer Fee (Active profile, RN/Admin readiness & 2 to 4 hr call-in dispatch)"
   );
   const [includeCalloutDepositLine, setIncludeCalloutDepositLine] = useState(true);
   const [guarantorName, setGuarantorName] = useState("");
@@ -412,7 +412,7 @@ export default function FinancialManager({
         ? quoteTier5Block === "STANDBY_ONLY"
           ? "Monthly Standby Retainer Fee"
           : quoteTier5Block === "SURGE_3_DAY"
-          ? "3-Day Minimum Crisis Call-Out Block"
+          ? "3-Day Minimum Call-In Respite Block"
           : quoteTier5Block === "SURGE_7_DAY"
           ? "7-Day Weekly Live-In Block"
           : "14-Day Care Block (Two 7-Day Rotations)"
@@ -532,7 +532,7 @@ export default function FinancialManager({
     if (includeCalloutDepositLine && billingCategory === "STANDBY_RETAINER") {
       lineItems.push({
         itemNo: 2,
-        description: "Initial Crisis Call-Out Security Deposit",
+        description: "Initial Call-In Respite Security Deposit",
         detail:
           "Optional / Held against first 3-day minimum deployment at ₦10,500/day (*Payable upon first call-out)",
         quantityLabel: "Optional",
@@ -1335,7 +1335,7 @@ export default function FinancialManager({
                       onChange={(e) => setIncludeCalloutDepositLine(e.target.checked)}
                       className="w-4 h-4 accent-[#212E61]"
                     />
-                    Include optional ₦31,500 Crisis Call-Out Deposit line (₦0.00* payable upon first call-out)
+                    Include optional ₦31,500 Call-In Respite Deposit line (₦0.00* payable upon first call-out)
                   </label>
                 )}
 
@@ -1780,11 +1780,11 @@ export default function FinancialManager({
                 <div className="space-y-2 text-sm text-[#1E293B] leading-relaxed">
                   <h4 className="font-bold text-[#212E61]">1. Client Care Profile &amp; 5 Approved Support Duties</h4>
                   <p className="text-xs sm:text-sm text-[#475569]">
-                    Package: On-Call / Episodic 24-Hour Live-In Support (Qualified HCA II / SCA I / SCA II with mandatory 7-day caregiver rotation). Sudden flare-ups without early warning triggers (cold weather, physical or emotional stress) typically last 1 to 2 weeks.
+                    Package: On-Call / Episodic 24-Hour Live-In Non-Medical Support (Qualified HCA II / SCA I / SCA II with mandatory 7-day caregiver rotation). Sudden home assistance episodes typically last 1 to 2 weeks.
                   </p>
                   <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm">
                     <li><strong>Mobility &amp; Physical Comfort:</strong> Walking, standing, safe transfers, positioning, and physical comfort.</li>
-                    <li><strong>Companion Monitoring &amp; Check-Ins:</strong> Continuous live-in presence and immediate alert if symptoms escalate.</li>
+                    <li><strong>Companion Monitoring &amp; Check-Ins:</strong> Continuous live-in presence and immediate escalation if health needs change.</li>
                     <li><strong>Errands:</strong> Pharmacy pickups, grocery runs, and essential household errands.</li>
                     <li><strong>Dietician Coordination &amp; Meal Reheating:</strong> Direct communication with the Client&apos;s Dietician; meals delivered ready-to-eat or freezer-stocked requiring reheating and serving only (no unapproved food preparation).</li>
                     <li><strong>Light Housekeeping:</strong> Daily home chores to keep living spaces clean, safe, and clutter-free.</li>
@@ -1794,7 +1794,7 @@ export default function FinancialManager({
                 <div className="space-y-2 text-sm">
                   <h4 className="font-bold text-[#212E61]">2. Non-Medical Scope &amp; Emergency Escalation Contacts</h4>
                   <p className="text-xs sm:text-sm text-[#475569]">
-                    VACS caregivers do not give clinical advice, give injections, or change medications. Urgent hospital visits escalate immediately to:
+                    VACS is not a hospital, clinic, or medical facility. VACS caregivers do not give clinical advice, give injections, or change medications. Urgent hospital visits escalate immediately to:
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm bg-[#F8FAFC] p-4 rounded-xl border border-[#E2E8F0]">
                     <p><strong>Primary Emergency Contact:</strong> {activeSubject?.guarantorName || "[To Be Provided]"} ({activeSubject?.guarantorPhone || "Phone"})</p>
@@ -1805,9 +1805,9 @@ export default function FinancialManager({
                 </div>
 
                 <div className="space-y-2 text-xs sm:text-sm text-[#475569]">
-                  <h4 className="font-bold text-sm text-[#212E61]">3. Crisis Call-Out (2 to 4 Hr Dispatch) &amp; Home Access</h4>
+                  <h4 className="font-bold text-sm text-[#212E61]">3. Rapid Call-In Dispatch (2 to 4 Hr Arrival) &amp; Home Access</h4>
                   <p>
-                    Upon flare-up call-in to Super Admin ({settlementWhatsappPhone}), VACS deploys an assigned caregiver within <strong>2 to 4 hours</strong>. Because flare-ups impair standing/walking, a working spare key or door passcode (or guaranteed NOK key release) must be lodged on file before activation.
+                    Upon call-in to Super Admin ({settlementWhatsappPhone}), VACS deploys an assigned caregiver within <strong>2 to 4 hours</strong>. Because mobility assistance may require immediate home entry, a working spare key or door passcode (or guaranteed NOK key release) must be lodged on file before activation.
                   </p>
                   <h4 className="font-bold text-sm text-[#212E61] pt-2">4. Standby Retainer &amp; Active Billing</h4>
                   <p>
@@ -2288,7 +2288,7 @@ export default function FinancialManager({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs space-y-1.5">
-                <p className="font-bold text-[#212E61] uppercase">Reference Rate Schedule (Future Crisis Deployments)</p>
+                <p className="font-bold text-[#212E61] uppercase">Reference Rate Schedule (Future Call-In Deployments)</p>
                 <p>• Active 24-Hr Live-In Surge: <strong>₦10,500 / day</strong> (3-day min = ₦31,500)</p>
                 <p>• 7-Day Weekly Block: <strong>₦70,000 / week</strong> (14-Day Care Block = ₦140,000)</p>
                 <p>• Feeding Allowance: <strong>₦2,500 / day</strong> (₦17,500 / week) if meals not provided</p>

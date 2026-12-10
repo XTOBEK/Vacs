@@ -69,7 +69,7 @@ export const ROLE_GUIDE_PRESETS: RoleGuideConfig[] = [
   },
   {
     id: "rn-supervisor",
-    roleName: "RN Supervisor (Clinical Quality Lead)",
+    roleName: "RN Supervisor (Non-Medical Quality & Safety Lead)",
     scopeLevel: "Branch / State non-medical care plan oversight, vitals triage & rank clearance",
     dashboardSections: [
       "Applicant & Enrollment Intake",
@@ -113,11 +113,11 @@ export const COORDINATOR_ACADEMY_MODULES: CoordinatorAcademyModuleItem[] = [
       "Avoid unauthorized system, financial, or disciplinary overrides",
     ],
     summary:
-      "You coordinate caregiver coverage, logistics, and branch readiness across your assigned hub without acting as a clinician or overriding Super Admin controls.",
+      "You coordinate caregiver coverage, logistics, and branch readiness across your assigned hub without acting as a medical provider or overriding Super Admin controls.",
     operationalStandard:
       "Confirm every client request passes RN Care Readiness before dispatch, and ensure caregivers strictly observe, assist, and log rather than diagnose or medicate.",
     escalationBoundary:
-      "Escalate clinical symptom concerns to RN Admin immediately; escalate system permissions, lock overrides, and billing exceptions to Super Admin.",
+      "Escalate wellness or safety concerns to RN Admin immediately; escalate system permissions, lock overrides, and billing exceptions to Super Admin.",
   },
   {
     id: "coord-2-dashboard-nav",
@@ -142,7 +142,7 @@ export const COORDINATOR_ACADEMY_MODULES: CoordinatorAcademyModuleItem[] = [
     title: "Shift & Coverage Operations",
     coreFocus: "Keeping 12-hour AM/PM WAT shifts covered",
     keyTasks: [
-      "Assign rank-eligible caregivers (PCA, HCA I/II, SCA I/II) by care tier",
+      "Assign rank-eligible caregivers (HCA I/II, SCA I/II) by care tier",
       "Spot uncovered Morning, Daytime, Graveyard, or Day-7 rotation slots early",
       "Handle last-minute call-outs and caregiver swap requests cleanly",
     ],
@@ -168,7 +168,7 @@ export const COORDINATOR_ACADEMY_MODULES: CoordinatorAcademyModuleItem[] = [
     operationalStandard:
       "Audit Care Log timestamps in 12-hour hh:mm AM/PM WAT format and confirm Dispatch Issue or Care Kit Issue tickets receive immediate follow-up.",
     escalationBoundary:
-      "Never clear or dismiss clinical red flags (abnormal vitals, falls, hypoxia) independently; route immediately to RN Admin and keep Super Admin informed.",
+      "Never clear or dismiss safety red flags (abnormal vitals, falls, low oxygen) independently; route immediately to RN Admin and keep Super Admin informed.",
   },
   {
     id: "coord-5-quality-reporting",
@@ -202,7 +202,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
       },
       {
         optionKey: "B",
-        text: "Refuse the clinical request under VACS non-medical boundaries and escalate immediately to RN Admin to coordinate with the family's Personal Nurse or physician.",
+        text: "Refuse the medical request under VACS non-medical boundaries and escalate immediately to RN Admin to coordinate with the family's Personal Nurse or physician.",
       },
       {
         optionKey: "C",
@@ -337,7 +337,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
       },
       {
         optionKey: "B",
-        text: "Force-releasing an active client shift lock, altering Caregiver Bank Payout Vault details, voiding invoices, or granting RN Clinical Care Plan sign-off.",
+        text: "Force-releasing an active client shift lock, altering Caregiver Bank Payout Vault details, voiding invoices, or granting RN Quality & Care Plan sign-off.",
       },
       {
         optionKey: "C",
@@ -350,7 +350,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
     ],
     correctOptionKey: "B",
     rationale:
-      "Force-releasing shift locks, voiding invoices, altering payout vaults, and granting RN clinical sign-off are restricted strictly to Super Admin or RN Admin.",
+      "Force-releasing shift locks, voiding invoices, altering payout vaults, and granting RN quality sign-off are restricted strictly to Super Admin or RN Admin.",
   },
   {
     id: "COORD-Q7",
@@ -404,7 +404,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
     ],
     correctOptionKey: "B",
     rationale:
-      "SpO2 < 90% is a critical clinical red flag. Coordinators never issue medical orders; they ensure immediate RN Admin and emergency dispatch escalation while tracking live resolution.",
+      "SpO2 < 90% is a critical safety red flag. Coordinators never issue medical orders; they ensure immediate RN Admin and emergency dispatch escalation while tracking live resolution.",
   },
   {
     id: "COORD-Q9",
@@ -448,7 +448,7 @@ export function buildParameterizedRoleGuide(
       id: "role-overview",
       heading: "1. ROLE OVERVIEW & OPERATING MANDATE",
       subtitle: `${config.roleName} · ${config.scopeLevel}`,
-      summary: `As ${config.roleName}, you own day-to-day operational continuity across ${config.scopeLevel}. You connect clients, caregivers, and supervisors while protecting VACS non-medical boundaries and escalating immediately to ${escList} whenever clinical, disciplinary, or system authority is required.`,
+      summary: `As ${config.roleName}, you own day-to-day operational continuity across ${config.scopeLevel}. You connect clients, caregivers, and supervisors while protecting VACS non-medical boundaries and escalating immediately to ${escList} whenever RN oversight, disciplinary, or system authority is required.`,
       blocks: [
         {
           title: "Daily Operational Ownership",
@@ -463,11 +463,11 @@ export function buildParameterizedRoleGuide(
         },
         {
           title: "Strict Non-Medical & Scope Stop Line",
-          detail: `Never cross into medical diagnosis, medication dosing, clinical wound care, or unauthorized system edits. Route clinical questions and system overrides strictly to ${escList}.`,
+          detail: `Never cross into medical diagnosis, medication dosing, wound care, or unauthorized system edits. Route wellness/safety questions and system overrides strictly to ${escList}.`,
           actionSteps: [
             "Never advise families or caregivers on prescription changes, injections, or oxygen flow rates.",
             "Never approve an unqualified caregiver (such as HCA I on dementia or bedbound cases) to fill a coverage gap.",
-            "Never modify caregiver bank payout accounts, invoice voids, or RN clinical readiness sign-offs.",
+            "Never modify caregiver bank payout accounts, invoice voids, or RN quality readiness sign-offs.",
           ],
           badgeLabel: "Hard Stop Boundary",
         },
@@ -542,7 +542,7 @@ export function buildParameterizedRoleGuide(
           return {
             title: sectionName,
             detail:
-              "Workforce roster displaying rank tiers (PCA, HCA I/II, SCA I/II), KYC verification status, Care Kit clearance, and active visit lock state.",
+              "Workforce roster displaying rank tiers (HCA I/II, SCA I/II), KYC verification status, Care Kit clearance, and active visit lock state.",
             actionSteps: [
               "Check VerificationStatus = VERIFIED and KitStatus = VERIFIED prior to dispatch.",
               "Monitor compliance strikes and refer Tier 3/4 promotion candidates to RN/Super Admin.",
@@ -584,7 +584,7 @@ export function buildParameterizedRoleGuide(
               "Security Desk & Emergency Notification queue tracking Dispatch Issues, Care Kit Issues, hazard reports, and active lock unlock requests.",
             actionSteps: [
               "Resolve branch Dispatch Issues and Care Kit shortages directly.",
-              `Route clinical emergencies and shift-lock force-release requests to ${escList}.`,
+              `Route urgent health escalations and shift-lock force-release requests to ${escList}.`,
             ],
             badgeLabel: `View ${idx + 1}`,
             routePath: `${basePath}/security`,
@@ -681,7 +681,7 @@ export function buildParameterizedRoleGuide(
             "Protect billing accuracy and client safety audit trails.",
           actionSteps: [
             "Direct Action: Message caregiver immediately to capture live camera proof and complete missing meal/hydration/handover fields.",
-            "Escalate: If wellness values appear abnormal or falsified, alert RN Admin immediately for clinical verification and flag shift for payroll hold.",
+            "Escalate: If wellness values appear abnormal or falsified, alert RN Admin immediately for quality verification and flag shift for payroll hold.",
           ],
           badgeLabel: "Proof Exception",
         },
@@ -708,7 +708,7 @@ export function buildParameterizedRoleGuide(
         {
           title: "Allowed Directly vs. Requires Escalation",
           detail:
-            "Clear separation of duties prevents accidental compliance, payroll, or clinical violations.",
+            "Clear separation of duties prevents accidental compliance, payroll, or safety boundary violations.",
           actionSteps: [
             "DIRECT ACTION: Assign rank-eligible caregivers to scheduled shifts and update landmark/travel dispatch notes.",
             "DIRECT ACTION: Triage branch Dispatch Issues & Care Kit Issues, verify live camera proof, and submit Super Admin unlock requests.",
@@ -723,7 +723,7 @@ export function buildParameterizedRoleGuide(
           actionSteps: [
             "Confirm understanding of VACS non-medical boundaries and 12-hour AM/PM WAT shift windows.",
             "Distinguish Stage 1 (Applicant & Enrollment Intake) from Stage 2 (Client Care Assessments) and Stage 3 (Active Clients).",
-            "Demonstrate filtering caregivers by rank (PCA, HCA I/II, SCA I/II) and care specialty in Scheduling & Client Care Assessments.",
+            "Demonstrate filtering caregivers by rank (HCA I/II, SCA I/II) and care specialty in Scheduling & Client Care Assessments.",
             "Locate unresolved Emergency Notifications, Proof & Wellness Logs, and Super Admin Unlock Request controls.",
             "Pass the Coordinator Operations Competency Exam at 85% or higher.",
           ],

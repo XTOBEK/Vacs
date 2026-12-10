@@ -572,7 +572,7 @@ export function computeKycCompletion(profile: any): {
 
 export type CaregiverRankCode = "PCA" | "HCA_I" | "HCA_II" | "SCA_I" | "SCA_II";
 export type ServiceTierId = "TIER_1" | "TIER_2" | "TIER_3" | "TIER_4" | "TIER_5";
-export type ServiceTierState = "Scheduled Routine" | "Standby" | "Active Crisis Surge";
+export type ServiceTierState = "Scheduled Routine" | "Standby" | "Active Call-In Respite";
 export type DerivedShiftType =
   | "Morning Shift"
   | "Daytime Shift"
@@ -672,7 +672,7 @@ export const BILLING_CATEGORY_META: Record<
     enforcementRule: "Profile activation held until receipt",
   },
   ACTIVE_CARE_CRISIS: {
-    label: "Active Care / Crisis",
+    label: "Active Call-In Respite",
     dueTiming: "Upfront or upon deployment confirmation (3-day minimum)",
     enforcementRule: "Deployment on hold until cleared",
   },
@@ -785,22 +785,23 @@ export interface RateCardConfig {
   };
 }
 
+export const LEGACY_PCA_RANK: CaregiverRankDefinition = {
+  code: "PCA",
+  shortLabel: "PCA",
+  label: "Personal Care Assistant (PCA - Legacy)",
+  multiplier: 0.9,
+  tier5SurgeEligible: false,
+  summary: "Legacy entry companion rank mapped to Foundation daily living support.",
+};
+
 export const CAREGIVER_RANKS: CaregiverRankDefinition[] = [
-  {
-    code: "PCA",
-    shortLabel: "PCA",
-    label: "Personal Care Assistant (PCA)",
-    multiplier: 0.9,
-    tier5SurgeEligible: false,
-    summary: "Dedicated personal companion for household tidying, errands, safety observation, and approved meal tray service.",
-  },
   {
     code: "HCA_I",
     shortLabel: "HCA I",
     label: "Home Care Assistant I (HCA I)",
     multiplier: 1.0,
     tier5SurgeEligible: false,
-    summary: "Trained entry-level caregiver for companionship, light housekeeping, approved meal reheating, and daily check-ins.",
+    summary: "Foundation VACS Academy rank for companionship, light housekeeping, errands, approved meal tray service, and daily check-ins.",
   },
   {
     code: "HCA_II",
@@ -808,7 +809,7 @@ export const CAREGIVER_RANKS: CaregiverRankDefinition[] = [
     label: "Home Care Assistant II (HCA II)",
     multiplier: 1.15,
     tier5SurgeEligible: true,
-    summary: "Experienced caregiver certified for safe mobility transfers, daily wellness logs, and Tier 5 Call In ? Surge relief.",
+    summary: "Intermediate VACS Academy rank certified for bathing/grooming, safe mobility transfers, wellness logs, and Tier 5 Call-In respite.",
   },
   {
     code: "SCA_I",
@@ -816,7 +817,7 @@ export const CAREGIVER_RANKS: CaregiverRankDefinition[] = [
     label: "Senior Care Assistant I (SCA I)",
     multiplier: 1.3,
     tier5SurgeEligible: true,
-    summary: "Senior field assistant experienced in extended shifts, 24-hour live-in rotation, and flare-up home support.",
+    summary: "Advanced VACS Academy rank experienced in extended 12-hour shifts, memory-routine support, and 24-hour live-in rotation.",
   },
   {
     code: "SCA_II",
@@ -824,7 +825,7 @@ export const CAREGIVER_RANKS: CaregiverRankDefinition[] = [
     label: "Senior Care Assistant II (SCA II)",
     multiplier: 1.45,
     tier5SurgeEligible: true,
-    summary: "Highest caregiver rank for high-dependency 24/7 non-medical care, live-in lead rotation, and family liaison.",
+    summary: "Mastery VACS Academy rank for continuous 24/7 non-medical home care, live-in lead rotation, peer coaching, and family liaison.",
   },
 ];
 
@@ -873,12 +874,12 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_3: {
       id: "TIER_3",
-      name: "Tier 3: Intensive Non-Medical Care (Daily / Extended)",
-      shortName: "Tier 3: Intensive Care",
+      name: "Tier 3: Extended Daily Living Support (12-Hr)",
+      shortName: "Tier 3: Extended Care",
       baseMonthlyNgn: 185000,
       caregiverMonthlyPayNgn: 120000,
       rnOversightAllocationNgn: 10000,
-      scheduleLabel: "12-Hour Day or Extended Shift Coverage",
+      scheduleLabel: "12-Hour Day or Extended Non-Medical Coverage",
       minRank: "SCA_I",
       popular: false,
     },
@@ -895,12 +896,12 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_5: {
       id: "TIER_5",
-      name: "Tier 5: Call In ? On-Call 24-Hr Crisis Care",
-      shortName: "Tier 5: Call In ?",
+      name: "Tier 5: Call-In Standby & Urgent Home Respite",
+      shortName: "Tier 5: Call-In Respite",
       baseMonthlyNgn: 25000,
       caregiverMonthlyPayNgn: 0,
       rnOversightAllocationNgn: 0,
-      scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Surge",
+      scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Support",
       minRank: "HCA_II",
       popular: false,
     },
@@ -950,7 +951,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     code: "Tier 1",
     name: "Tier 1: Companionship & Errands (Live-Out)",
     shortName: "Companionship & Errands",
-    tagline: "Warm companionship, light chores, errands, and daily household check-ins for independent older adults.",
+    tagline: "Warm companionship, light housekeeping, errands, and daily household check-ins for independent older adults.",
     scheduleLabel: "Live-Out Daily Visits (HCA I)",
     minRank: "HCA_I",
     baseMonthlyNgn: 100000,
@@ -960,7 +961,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
       "Friendly companionship & Mind Jog activities",
       "Approved meal reheating, tray service & hydration checks",
       "Medication reminders (non-administering)",
-      "RN Supervisor oversight & Care Log review",
+      "RN Supervisor quality check & Care Log review",
     ],
   },
   {
@@ -968,7 +969,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     code: "Tier 2",
     name: "Tier 2: Assisted Daily Living & Mobility (Live-Out)",
     shortName: "Assisted Daily Living",
-    tagline: "Hands-on daytime support for bathing, safe home transfers, guided walks, and wellness tracking.",
+    tagline: "Hands-on daytime non-medical support for bathing, grooming, safe home transfers, guided walks, and wellness logs.",
     scheduleLabel: "8-Hour Daytime Live-Out Support (HCA II)",
     minRank: "HCA_II",
     baseMonthlyNgn: 140000,
@@ -977,17 +978,17 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     popular: true,
     highlights: [
       "Safe transfer, standing & indoor walking assistance",
-      "Personal hygiene, bathing & dressing support",
+      "Personal hygiene, bathing & grooming support",
       "Daily Temp, BP, Heart Rate & SpO2 wellness logging",
-      "RN Supervisor review of out-of-range wellness entries",
+      "RN Supervisor review of out-of-range safety entries",
     ],
   },
   {
     id: "TIER_3",
     code: "Tier 3",
-    name: "Tier 3: Intensive Non-Medical Care (Daily / Extended)",
-    shortName: "Intensive Non-Medical Care",
-    tagline: "Extended 12-hour day or night presence for clients who should not be left alone for long periods.",
+    name: "Tier 3: Extended Daily Living Support (12-Hr)",
+    shortName: "Extended Daily Living",
+    tagline: "Extended 12-hour day or night non-medical presence for clients who benefit from steady household assistance.",
     scheduleLabel: "12-Hour Extended Shift (Senior Care Assistant)",
     minRank: "SCA_I",
     baseMonthlyNgn: 185000,
@@ -996,8 +997,8 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     highlights: [
       "Dedicated Senior Care Assistant (SCA I or II)",
       "12-hour continuous non-medical safety companionship",
-      "Dietary liaison & tray service of approved/dietician meals",
-      "Mandatory digital Shift Handover & RN log sign-off",
+      "Meal prep support & tray service of approved meals",
+      "Mandatory digital Shift Handover & RN quality check",
     ],
   },
   {
@@ -1005,7 +1006,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     code: "Tier 4",
     name: "Tier 4: Continuous 24/7 Live-In Support (Monthly)",
     shortName: "Continuous 24/7 Live-In",
-    tagline: "Continuous round-the-clock live-in home care with scheduled 7-day caregiver rotation.",
+    tagline: "Continuous round-the-clock non-medical live-in home care with scheduled 7-day caregiver rotation.",
     scheduleLabel: "24-Hour Live-In Care (SCA / HCA II)",
     minRank: "SCA_I",
     baseMonthlyNgn: 240000,
@@ -1013,7 +1014,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     rnOversightAllocationNgn: 12000,
     highlights: [
       "24/7 live-in presence with mandatory Day-7 caregiver rotation",
-      "Full ADL support: bathing, reheated approved meals, mobility, cleaning",
+      "Full ADL support: bathing, grooming, meals, mobility, housekeeping",
       "Direct escalation path to family, Personal Nurse & Preferred Hospital",
       "Private resting space + household meals or ₦2,500/day feeding",
     ],
@@ -1021,10 +1022,10 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
   {
     id: "TIER_5",
     code: "Tier 5",
-    name: "Tier 5: Call In ? On-Call 24-Hr Crisis Care",
-    shortName: "Call In ? Crisis Care",
-    tagline: "Built for solo-living clients who stay independent normally but face sudden mobility or standing flare-ups.",
-    scheduleLabel: "₦25,000/mo Standby + 2 to 4 Hr Emergency Dispatch",
+    name: "Tier 5: Call-In Standby & Urgent Home Respite",
+    shortName: "Call-In Home Respite",
+    tagline: "Built for solo-living clients who stay independent normally but want rapid 24-hour non-medical respite or daily living backup.",
+    scheduleLabel: "₦25,000/mo Standby + 2 to 4 Hr Rapid Dispatch",
     minRank: "HCA_II",
     baseMonthlyNgn: 25000,
     caregiverMonthlyPayNgn: 0,
@@ -1032,7 +1033,7 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     isEpisodic: true,
     highlights: [
       "Low monthly Standby Retainer keeps file & key protocol active",
-      "2 to 4 hour emergency live-in dispatch upon flare-up call-in",
+      "2 to 4 hour live-in non-medical respite dispatch upon call-in",
       "Qualified HCA II, SCA I, or SCA II with 7-day rotation rule",
       "Pre-agreed escalation to Personal Nurse, Dietician & Preferred Hospital",
     ],
@@ -1084,8 +1085,8 @@ export function deriveShiftFromTier(
     const isGraveyard = mode === "GRAVEYARD" || mode === "NIGHT";
     return {
       tierId: "TIER_3",
-      tierLabel: "Tier 3: Intensive Care",
-      tierShortLabel: "Tier 3 · Intensive Care",
+      tierLabel: "Tier 3: Extended Care",
+      tierShortLabel: "Tier 3 · Extended Care",
       tierState: "Scheduled Routine",
       derivedShiftType: isGraveyard ? "Graveyard Shift" : "Daytime Shift",
       windowLabelWat: isGraveyard ? "08:00 PM - 08:00 AM WAT" : "08:00 AM - 08:00 PM WAT",
@@ -1120,13 +1121,13 @@ export function deriveShiftFromTier(
     const isStandby = mode === "STANDBY" || mode === "STANDBY_ONLY";
     return {
       tierId: "TIER_5",
-      tierLabel: "Tier 5: Call In ?",
-      tierShortLabel: "Tier 5 · Call In ?",
-      tierState: isStandby ? "Standby" : "Active Crisis Surge",
+      tierLabel: "Tier 5: Call-In Respite",
+      tierShortLabel: "Tier 5 · Call-In Respite",
+      tierState: isStandby ? "Standby" : "Active Call-In Respite",
       derivedShiftType: "24-Hour Live-In",
       windowLabelWat: isStandby
         ? "Standby Readiness (2 to 4 Hr Dispatch)"
-        : "08:00 AM - 08:00 AM WAT (24-Hr Crisis Surge)",
+        : "08:00 AM - 08:00 AM WAT (24-Hr Live-In Respite)",
       startTime: "08:00",
       endTime: "08:00",
       defaultStartTime24: "08:00",
@@ -1160,17 +1161,18 @@ export function formatNaira(amount: number): string {
 
 export function getRankDefinition(rankCode?: string): CaregiverRankDefinition {
   const norm = String(rankCode || "").toUpperCase().replace(/[\s-]+/g, "_");
+  if (norm.includes("PCA") || norm.includes("PERSONAL_CARE")) {
+    return LEGACY_PCA_RANK;
+  }
   return (
     CAREGIVER_RANKS.find((r) => r.code === norm) ||
-    (norm.includes("PCA") || norm.includes("PERSONAL_CARE")
-      ? CAREGIVER_RANKS[0]
-      : norm.includes("SCA_II")
-        ? CAREGIVER_RANKS[4]
-        : norm.includes("SCA")
-          ? CAREGIVER_RANKS[3]
-          : norm.includes("HCA_II")
-            ? CAREGIVER_RANKS[2]
-            : CAREGIVER_RANKS[1])
+    (norm.includes("SCA_II")
+      ? CAREGIVER_RANKS[3]
+      : norm.includes("SCA")
+        ? CAREGIVER_RANKS[2]
+        : norm.includes("HCA_II")
+          ? CAREGIVER_RANKS[1]
+          : CAREGIVER_RANKS[0])
   );
 }
 

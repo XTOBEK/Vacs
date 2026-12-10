@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, createUserWithEmailAndPassword, updateProfile, signOut } from "firebase/auth";
-import { doc, getFirestore, setDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getFirestore, setDoc } from "firebase/firestore";
 import { db, firebaseConfig } from "../../lib/firebase";
 import MainLayout from "../../components/layout/MainLayout";
 import { Button } from "../../components/ui/Button";
@@ -36,13 +36,6 @@ const DISPATCH_BRANCHES = [
 
 const RANK_OPTIONS = [
   {
-    value: "PCA",
-    label: "Personal Care Assistant (PCA)",
-    role: "CAREGIVER",
-    portalPath: "/login/caregiver",
-    portalName: "Caregiver Portal",
-  },
-  {
     value: "HCA_I",
     label: "Home Care Assistant I (HCA I)",
     role: "CAREGIVER",
@@ -51,21 +44,21 @@ const RANK_OPTIONS = [
   },
   {
     value: "HCA_II",
-    label: "Home Care Assistant II (HCA II) - Call In Eligible",
+    label: "Home Care Assistant II (HCA II) - Call-In Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
   },
   {
     value: "SCA_I",
-    label: "Senior Care Assistant I (SCA I) - Call In Eligible",
+    label: "Senior Care Assistant I (SCA I) - Call-In Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
   },
   {
     value: "SCA_II",
-    label: "Senior Care Assistant II (SCA II) - Call In Eligible",
+    label: "Senior Care Assistant II (SCA II) - Call-In Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
@@ -79,7 +72,7 @@ const RANK_OPTIONS = [
   },
   {
     value: "COORDINATOR",
-    label: "Branch Coordinator (Manager Access)",
+    label: "Branch Coordinator (Scheduling & Hub Operations)",
     role: "ADMIN",
     portalPath: "/login/coordinator",
     portalName: "Branch Coordinator Portal",
@@ -88,10 +81,9 @@ const RANK_OPTIONS = [
 
 function normalizeRankParam(raw: string): string {
   const up = raw.toUpperCase().replace(/[\s-]+/g, "_");
-  if (up === "PCA") return "PCA";
-  if (up === "HCA") return "HCA_I";
+  if (up === "PCA" || up === "HCA") return "HCA_I";
   if (up === "SCA") return "SCA_I";
-  return RANK_OPTIONS.some((r) => r.value === up) ? up : "PCA";
+  return RANK_OPTIONS.some((r) => r.value === up) ? up : "HCA_I";
 }
 
 export default function ApplicationForm() {
@@ -250,6 +242,7 @@ export default function ApplicationForm() {
     });
 
     let createdUid: string | null = null;
+    let existingAccount = false;
     const secondaryAppName = `VACSEnrollWorker_${Date.now()}`;
     const secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
     const secondaryAuth = getAuth(secondaryApp);
@@ -257,40 +250,55 @@ export default function ApplicationForm() {
 
     try {
       // 1. Provision user credentials cleanly via isolated secondary Firebase Auth app
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, password);
-      createdUid = cred.user.uid;
-      await updateProfile(cred.user, { displayName: fullName.trim() });
+      try {
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, password);
+        createdUid = cred.user.uid;
+        await updateProfile(cred.user, { displayName: fullName.trim() });
 
-      // Note: Self-created /users/{uid} documents only allow CAREGIVER, RN, or CLIENT on create.
-      // Coordinator requests start as CAREGIVER with requestedRole: "ADMIN" and are promoted upon Super Admin approval.
-      const initialUserRole = rankMeta.role === "ADMIN" ? "CAREGIVER" : rankMeta.role;
+        // Note: Self-created /users/{uid} documents only allow CAREGIVER, RN, or CLIENT on create.
+        // Coordinator requests start as CAREGIVER with requestedRole: "ADMIN" and are promoted upon Super Admin approval.
+        const initialUserRole = rankMeta.role === "ADMIN" ? "CAREGIVER" : rankMeta.role;
 
-      await setDoc(doc(secondaryDb, "users", createdUid), {
-        uid: createdUid,
-        fullName: fullName.trim(),
-        email: cleanEmail,
-        phone: phone.trim(),
-        address: address.trim(),
-        stateLga,
-        role: initialUserRole,
-        requestedRole: rankMeta.role,
-        rank: rankMeta.label,
-        requestedRank: rankMeta.value,
-        dispatchedBy: branchMeta.label,
-        branchId: branchMeta.id,
-        status: "pending_review",
-        verificationStatus: "PENDING",
-        kitStatus: "PENDING",
-        kitVerified: false,
-        guarantorStatus: "PENDING",
-        guarantorVerified: false,
-        kycCompletionPct: completion.pct,
-        bankInfo,
-        kyc,
-        guarantors,
-        experience: experience.trim(),
-        createdAt: nowIso,
-      });
+        await setDoc(doc(secondaryDb, "users", createdUid), {
+          uid: createdUid,
+          fullName: fullName.trim(),
+          email: cleanEmail,
+          phone: phone.trim(),
+          address: address.trim(),
+          stateLga,
+          role: initialUserRole,
+          requestedRole: rankMeta.role,
+          rank: rankMeta.label,
+          requestedRank: rankMeta.value,
+          dispatchedBy: branchMeta.label,
+          branchId: branchMeta.id,
+          status: "pending_review",
+          verificationStatus: "PENDING",
+          kitStatus: "PENDING",
+          kitVerified: false,
+          guarantorStatus: "PENDING",
+          guarantorVerified: false,
+          kycCompletionPct: completion.pct,
+          bankInfo,
+          kyc,
+          guarantors,
+          experience: experience.trim(),
+          createdAt: nowIso,
+        });
+      } catch (authErr: any) {
+        const authErrStr = String(authErr?.code || authErr?.message || "");
+        if (authErrStr.includes("email-already-in-use")) {
+          // The applicant already has an account in Firebase Auth.
+          // This is normal and expected when someone previously registered in the Academy or re-applies.
+          existingAccount = true;
+        } else if (authErrStr.includes("weak-password")) {
+          throw new Error("Please choose a password with at least 6 characters.");
+        } else if (authErrStr.includes("invalid-email")) {
+          throw new Error("Please enter a valid email address format.");
+        } else {
+          console.warn("Secondary auth notice, proceeding with application intake:", authErr);
+        }
+      }
 
       // 2. Prepare sanitized application payload (zero plaintext password)
       const applicationPayload = {
@@ -317,74 +325,65 @@ export default function ApplicationForm() {
         createdAt: nowIso,
       };
 
-      // Write to Firestore applications using authenticated secondaryDb or primary db
+      // 3. Persist to backend SQLite registry FIRST so the record is guaranteed safe
+      let apiSaved = false;
+      try {
+        const apiRes = await fetch("/api/applications", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(applicationPayload),
+        });
+        if (apiRes.ok) {
+          apiSaved = true;
+        } else {
+          const apiErr = await apiRes.json().catch(() => ({}));
+          console.warn("API application intake notice:", apiErr);
+        }
+      } catch (apiErr) {
+        console.warn("API application post error:", apiErr);
+      }
+
+      // 4. Also persist to Firestore applications collection
       let firestoreSaved = false;
       try {
-        await setDoc(doc(secondaryDb, "applications", appId), applicationPayload);
-        firestoreSaved = true;
-      } catch (fsErr) {
-        console.warn("Secondary Firestore application write warning, trying primary:", fsErr);
-        try {
+        if (createdUid) {
+          await setDoc(doc(secondaryDb, "applications", appId), applicationPayload);
+          firestoreSaved = true;
+        } else {
           await setDoc(doc(db, "applications", appId), applicationPayload);
           firestoreSaved = true;
-        } catch (primaryErr) {
-          console.warn("Primary Firestore application write warning:", primaryErr);
         }
+      } catch (fsErr) {
+        console.warn("Firestore application write notice:", fsErr);
       }
 
-      // Persist to backend SQLite registry
-      const apiRes = await fetch("/api/applications", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(applicationPayload),
-      });
-
-      if (!apiRes.ok && !firestoreSaved) {
-        const apiErr = await apiRes.json().catch(() => ({}));
-        throw new Error(apiErr.error || "Unable to save your enrollment record right now.");
+      // 5. Send real-time notification to Super Admin and RN Supervisor
+      try {
+        await addDoc(collection(db, "notifications"), {
+          type: "APPLICATION_SUBMITTED",
+          title: "New Caregiver Application",
+          message: `${fullName.trim()} applied for ${rankMeta.label} at ${branchMeta.label}.`,
+          severity: "INFO",
+          read: false,
+          branchId: branchMeta.id,
+          createdAt: nowIso,
+          targetUrl: "/admin/superadmin/enrollments?queue=careers"
+        });
+      } catch (notifErr) {
+        console.warn("Notification stream write notice:", notifErr);
       }
 
-      setSubmittedRecord(applicationPayload);
+      if (!apiSaved && !firestoreSaved) {
+        throw new Error("Unable to save your application right now. Please check your internet connection and try again.");
+      }
+
+      setSubmittedRecord({ ...applicationPayload, existingAccount });
     } catch (err: any) {
-      if (err?.code === "auth/email-already-in-use" || String(err?.message || "").includes("email-already-in-use")) {
-        // If email already registered in auth, still record/upsert the application in Firestore and SQLite
-        try {
-          const applicationPayload = {
-            id: appId,
-            applicantUid: null,
-            fullName: fullName.trim(),
-            email: cleanEmail,
-            phone: phone.trim(),
-            address: address.trim(),
-            stateLga,
-            requestedRank: rankMeta.value,
-            rankLabel: rankMeta.label,
-            role: rankMeta.role,
-            dispatchedBy: branchMeta.label,
-            branchId: branchMeta.id,
-            status: "PENDING_REVIEW",
-            guarantorStatus: "PENDING",
-            kycStatus: "PENDING",
-            kycCompletionPct: completion.pct,
-            bankInfo,
-            kyc,
-            guarantors,
-            experience: experience.trim(),
-            createdAt: nowIso,
-          };
-          await setDoc(doc(db, "applications", appId), applicationPayload, { merge: true });
-          await fetch("/api/applications", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(applicationPayload),
-          });
-          setSubmittedRecord(applicationPayload);
-          return;
-        } catch (fallbackErr) {
-          console.warn("Fallback application write warning:", fallbackErr);
-        }
+      let friendly = err?.message || "Application submission failed. Please check your entries and try again.";
+      if (friendly.includes("email-already-in-use")) {
+        friendly = "An account with this email already exists. You can sign in directly or continue.";
       }
-      setErrorMsg(err?.message || "Enrollment submission failed. Please review your entries and try again.");
+      setErrorMsg(friendly);
     } finally {
       try {
         await signOut(secondaryAuth);
@@ -414,7 +413,7 @@ export default function ApplicationForm() {
                   Application Sent for Review
                 </h1>
                 <p className="text-sm text-[#475569] mt-1">
-                  Thank you, <span className="font-semibold text-[#1E293B]">{submittedRecord.fullName}</span>. Our nurse supervisor and admin team will now review your application.
+                  Thank you, <span className="font-semibold text-[#1E293B]">{submittedRecord.fullName}</span>. Our nurse supervisor and Super Admin team will now review your application.
                 </p>
               </div>
             </div>
@@ -433,20 +432,28 @@ export default function ApplicationForm() {
                 <p className="font-semibold text-[#1E293B] mt-0.5">{submittedRecord.dispatchedBy}</p>
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#475569]">Account &amp; Guarantor Status</p>
+                <p className="text-xs font-semibold text-[#475569]">Application &amp; KYC Status</p>
                 <div className="flex flex-wrap gap-2 mt-1">
                   <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold">
                     Pending Review
                   </span>
                   <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold">
-                    Guarantor Check Pending
+                    KYC Verification Pending
                   </span>
                 </div>
               </div>
             </div>
 
             <div className="bg-[#E0F2FE]/50 border border-[#BAE6FD] rounded-xl p-4 text-xs sm:text-sm text-[#212E61] font-medium leading-relaxed">
-              Your portal login is ready for <span className="font-bold">{submittedRecord.email}</span>. After approval, sign in through your staff portal link below.
+              {submittedRecord.existingAccount ? (
+                <span>
+                  We found an existing VACS login for <span className="font-bold">{submittedRecord.email}</span>. Your staff application is under review by Super Admin and Nurse Supervisor. Once approved, you can sign in directly with your password.
+                </span>
+              ) : (
+                <span>
+                  Your portal login is ready for <span className="font-bold">{submittedRecord.email}</span>. After approval, sign in through your staff portal link below.
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-3 pt-2">
@@ -497,17 +504,16 @@ export default function ApplicationForm() {
                 </h1>
               </div>
               <span className="px-3 py-1.5 rounded-lg bg-white/15 text-xs font-semibold">
-                Step {step} of 4
+                Step {step} of 3
               </span>
             </div>
 
             {/* Step Tabs */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-6">
+            <div className="grid grid-cols-3 gap-2 mt-6">
               {[
                 { num: 1, title: "1. Account & Hub" },
-                { num: 2, title: "2. Bank & KYC" },
-                { num: 3, title: "3. Guarantors" },
-                { num: 4, title: "4. Review & Submit" },
+                { num: 2, title: "2. ID & Academics" },
+                { num: 3, title: "3. Review & Submit" },
               ].map((s) => (
                 <div
                   key={s.num}

@@ -1,0 +1,1594 @@
+import { ACADEMY_TIERS, TIERED_ACADEMY_QUESTIONS } from "./academyTieredCurriculum";
+import type { AcademyTierId } from "./academyTieredCurriculum";
+
+export interface StudyLibraryChapter {
+  chapterId: string;
+  chapterNumber: 1 | 2 | 3;
+  title: string;
+  readTimeMins: number;
+  lessonBody: string;
+  fieldExample: string;
+  keyTakeaways: string[];
+}
+
+export interface StudyLibraryPracticeQuestion {
+  id: string;
+  topicLabel: string;
+  questionText: string;
+  options: {
+    optionKey: "A" | "B" | "C" | "D";
+    text: string;
+  }[];
+  correctOptionKey: "A" | "B" | "C" | "D";
+  rationale: string;
+}
+
+export interface StudyLibrarySubjectUnit {
+  courseId: string;
+  tierId: AcademyTierId;
+  weekLabel: string;
+  weekNumber: number;
+  recommendedDays: number;
+  estimatedHours: number;
+  subjectSummary: string;
+  examTopicsCovered: string[];
+  chapters: StudyLibraryChapter[];
+  practiceChecks: StudyLibraryPracticeQuestion[];
+}
+
+export type SanitizedStudyLibraryUnit = Omit<StudyLibrarySubjectUnit, "practiceChecks"> & {
+  practiceChecks: Omit<StudyLibraryPracticeQuestion, "correctOptionKey" | "rationale">[];
+};
+
+const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "examTopicsCovered">> = {
+  // =========================================================================
+  // LEVEL 1: PCA (Weeks 1 - 4)
+  // =========================================================================
+  "t1-ethics-boundaries": {
+    courseId: "t1-ethics-boundaries",
+    tierId: "TIER_1",
+    weekLabel: "Week 1 of 16",
+    weekNumber: 1,
+    recommendedDays: 7,
+    estimatedHours: 6,
+    subjectSummary:
+      "Learn exact non-medical boundaries, medication reminder limits, 12-hour WAT shift locks, side-payment rules, and when to call VACS Dispatch.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Your Non-Medical Role: Observe, Help & Report",
+        readTimeMins: 25,
+        lessonBody:
+          "VACS caregivers give warm daily living support—never medical treatment. You help clients bathe, eat safely, move around the house, keep rooms tidy, and stay company. You never diagnose sickness, give injections, insert drips, start feeding-tube boluses, or change tablet schedules. Even when a family asks nicely or offers extra cash, medical tasks belong only to licensed nurses and doctors.",
+        fieldExample:
+          "In New Owerri, a client complains of a sudden headache and asks for an extra blood pressure tablet. You stop chores, help them sit calmly, give NO extra pill, and call VACS Dispatch (0806 214 6613) right away.",
+        keyTakeaways: [
+          "Never give pills independently, inject insulin, or crush pills into feeding tubes.",
+          "Give only calm verbal reminders on pre-packaged doses.",
+          "Decline private cash offers outside VACS and report them to Dispatch.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "12-Hour WAT Shift Locks & Live Camera Rules",
+        readTimeMins: 25,
+        lessonBody:
+          "VACS operates on 12-hour Nigeria time (WAT) shift windows protected by a single-staff shift lock. Only one caregiver can be clocked in for a client at a time so care stays accountable. Always use live camera capture inside the app during clock-in and task proofs—never upload old saved photos from your phone gallery, and never ask a driver or friend to sign in for you.",
+        fieldExample:
+          "You arrive at 8:00 AM WAT and see the outgoing caregiver forgot to close Shift Handover. Wait safely, contact the outgoing caregiver or Dispatch to release the shift lock properly, and never work unlogged.",
+        keyTakeaways: [
+          "Clock in and out in 12h AM/PM WAT time using live camera checks only.",
+          "Respect single-staff client locks; complete handover before releasing shifts.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "When to Stop Work & Call 0806 214 6613",
+        readTimeMins: 25,
+        lessonBody:
+          "Knowing when to stop routine cleaning and ask for help is what separates a trained caregiver from a domestic helper. Whenever a client shows sudden pain, severe dizziness, coughing during meals, fever, or odd readings, pause sweeping or laundry immediately, keep the client safe and supported, and call VACS Supervisory Dispatch on 0806 214 6613 (plus 112 in immediate emergencies).",
+        fieldExample:
+          "Instead of waiting until your 4:00 PM shift ends to mention a high fever, you call 0806 214 6613 at once with the exact thermometer number.",
+        keyTakeaways: [
+          "Official VACS Supervisory Dispatch line: 0806 214 6613.",
+          "Safety alerts always beat household chores—never wait until shift end.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T1-1A",
+        topicLabel: "Non-Medical Scope",
+        questionText:
+          "A client's relative offers you ₦5,000 privately to give a quick Vitamin B injection at home without logging it. What must you do?",
+        options: [
+          { optionKey: "A", text: "Give the injection carefully after clocking out." },
+          { optionKey: "B", text: "Politely refuse both the injection and private payment, keep care non-medical, and report the request to VACS Dispatch." },
+          { optionKey: "C", text: "Take the money and ask the neighbor to watch." },
+          { optionKey: "D", text: "Replace the injection with leftover antibiotics." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Non-medical boundaries forbid all injections and private side payments outside VACS.",
+      },
+      {
+        id: "PC-T1-1B",
+        topicLabel: "Shift Lock Rules",
+        questionText:
+          "At shift start, the app warns that the morning caregiver has not released the single-staff lock yet. What is right?",
+        options: [
+          { optionKey: "A", text: "Have the security guard sign you in using a gallery screenshot." },
+          { optionKey: "B", text: "Wait for handover release or call Dispatch on 0806 214 6613 so the lock transfers cleanly." },
+          { optionKey: "C", text: "Uninstall the app and keep hours on paper." },
+          { optionKey: "D", text: "Work silently all week without clocking in." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Single-staff shift locks and live camera checks protect shift records and client safety.",
+      },
+    ],
+  },
+
+  "t1-hygiene-sanitation": {
+    courseId: "t1-hygiene-sanitation",
+    tierId: "TIER_1",
+    weekLabel: "Week 2 of 16",
+    weekNumber: 2,
+    recommendedDays: 7,
+    estimatedHours: 6,
+    subjectSummary:
+      "Master the 20-second handwashing steps, clean-paper faucet barriers, laundry handling, and separating kitchen surfaces from soiled care areas.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "The 20-Second Handwashing Standard",
+        readTimeMins: 25,
+        lessonBody:
+          "Clean hands protect fragile older adults more than any other habit. Wash with liquid soap and clean running water for at least 20 full seconds before and after client contact—even if you plan to wear gloves. Scrub every part: palms, backs of hands, spaces between fingers, thumbs, wrists, and under fingernails (cuticles).",
+        fieldExample:
+          "Before entering Madam Grace's bedroom and right after emptying her commode, you spend 20 full seconds lathering every hand surface—never a quick 5-second splash.",
+        keyTakeaways: [
+          "Scrub 6 hand zones for 20 seconds minimum.",
+          "Rinse with fingers pointing downward so dirty water runs off fingertips, not up arms.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Tap Barriers & Clean vs. Soiled Separation",
+        readTimeMins: 25,
+        lessonBody:
+          "Manual bathroom taps carry germs from unwashed hands. Never shut a twist faucet directly with freshly washed bare palms—dry hands from fingertips to wrists first, then grip the handle with a clean dry disposable paper towel (or use your elbow). When changing damp sheets or briefs, roll soiled linen inward away from your navy VACS scrubs and never place soiled items near food tables.",
+        fieldExample:
+          "In a shared Nigerian family home, kitchen dish towels stay strictly in the kitchen drawer while bathroom and bedside cloths stay labeled and stored separately.",
+        keyTakeaways: [
+          "Shut manual taps with a clean dry paper towel or elbow.",
+          "Roll soiled linens inward away from scrubs; never shake sheets in the air.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Safe Household Sanitizing Without Sterile Claims",
+        readTimeMins: 20,
+        lessonBody:
+          "Keep bedrails, dining trays, toilet handles, and door knobs wiped clean with mild household disinfectant. Never reuse hygiene gloves to handle lunch plates—remove gloves safely, wash hands for 20 seconds, and start kitchen tasks fresh. Leave sterile hospital wound dressings to visiting nurses.",
+        fieldExample:
+          "After changing morning briefs, you dispose of gloves in a lined bin, scrub for 20 seconds, and only then enter the kitchen to warm soup.",
+        keyTakeaways: [
+          "Never cook or serve meals in gloves worn for toileting or laundry.",
+          "Sanitize high-touch surfaces (door knobs, bedrails, bathroom taps) daily.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T1-2A",
+        topicLabel: "Hand Hygiene",
+        questionText:
+          "You finished drying your freshly washed hands in a home bathroom with a twist-handle tap. How do you turn the water off cleanly?",
+        options: [
+          { optionKey: "A", text: "Grip the metal tap directly with your wet palm." },
+          { optionKey: "B", text: "Use a clean dry paper towel barrier (or elbow) between your clean hand and the tap." },
+          { optionKey: "C", text: "Wipe it with your VACS uniform sleeve." },
+          { optionKey: "D", text: "Leave the tap running all afternoon." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "A clean dry paper towel barrier prevents dirty tap handles from re-contaminating washed hands.",
+      },
+      {
+        id: "PC-T1-2B",
+        topicLabel: "Clean vs Soiled Separation",
+        questionText:
+          "When pulling off damp soiled bedsheets in a client's bedroom, what keeps germs off your clothes and room dust clean?",
+        options: [
+          { optionKey: "A", text: "Shake the bedsheets hard in the air first." },
+          { optionKey: "B", text: "Fold and roll soiled edges inward away from your uniform directly into the laundry bag." },
+          { optionKey: "C", text: "Rest them on the clean dining chairs." },
+          { optionKey: "D", text: "Reuse your toileting gloves to plate lunch." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Rolling soiled linen inward without shaking stops dust and germs from spreading onto uniforms or room surfaces.",
+      },
+    ],
+  },
+
+  "t1-dignity-privacy": {
+    courseId: "t1-dignity-privacy",
+    tierId: "TIER_1",
+    weekLabel: "Week 3 of 16",
+    weekNumber: 3,
+    recommendedDays: 7,
+    estimatedHours: 6,
+    subjectSummary:
+      "Practice knock-and-wait entry, warm Nigerian elder respect, privacy draping, confidential logs, and mandatory bedside closing checks.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Universal Beginning Steps & Respectful Greeting",
+        readTimeMins: 20,
+        lessonBody:
+          "Respect starts at the bedroom door. Always knock softly, wait for an answer, and enter calmly—never burst into an older adult's room unannounced. Greet them warmly using their preferred Nigerian name or title (such as Chief, Papa, Mama, or Sir/Ma), introduce yourself as a VACS caregiver, and clearly explain what you want to help with before touching them or their things.",
+        fieldExample:
+          "You knock, hear Papa Bernard say 'Come in,' greet him respectfully, explain it is time for his warm towel wash, and close the bedroom curtain before uncovering an arm.",
+        keyTakeaways: [
+          "Knock, pause, greet by preferred title, and ask permission before every task.",
+          "Close bedroom doors and draw curtains before personal care starts.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Household Privacy & WhatsApp Confidentiality",
+        readTimeMins: 25,
+        lessonBody:
+          "Families invite VACS into private homes based on complete trust. Keep every detail—medicines on the nightstand, client mobility limits, family discussions, or photos—strictly confidential inside VACS Care Logs. Never discuss a client's health with curious neighbors, drivers, or security guards, and never post photos or stories on WhatsApp status or social media even without naming the street.",
+        fieldExample:
+          "A friendly neighbor asks at the gate why Mama now uses a walker. You smile warmly and explain that VACS keeps all household matters private.",
+        keyTakeaways: [
+          "Never gossip with neighbors or show your Care Log screen to visitors.",
+          "Never share client photos or health notes on WhatsApp or social media.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Universal Ending Steps Before Leaving Bedside",
+        readTimeMins: 25,
+        lessonBody:
+          "Never walk away from a bedside without completing closing safety checks: straighten wrinkled bedsheets so skin stays comfortable, place the client's phone or call bell directly within arm's reach, lower an adjustable bed to its lowest safe height, open or close curtains as the client prefers, wash hands, and log objective notes right away.",
+        fieldExample:
+          "Before stepping into the kitchen, you double-check that Mama's phone is on her bedside stool within easy reach and the bed height is all the way down.",
+        keyTakeaways: [
+          "Smooth linens, lower the bed, and place the call bell or phone within reach.",
+          "Complete closing hand hygiene and write factual care notes.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T1-3A",
+        topicLabel: "Confidentiality",
+        questionText:
+          "A compound neighbor greets you outside and asks what tablet caused the older client's dizziness yesterday. Best reply?",
+        options: [
+          { optionKey: "A", text: "Name the tablet quickly so they can help pray." },
+          { optionKey: "B", text: "Politely explain that all client and household details stay strictly confidential inside VACS records." },
+          { optionKey: "C", text: "Let the neighbor read yesterday's Care Log on your phone." },
+          { optionKey: "D", text: "Post a general warning on WhatsApp without naming the estate." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Protecting household confidentiality is a core ethical duty for every VACS caregiver.",
+      },
+      {
+        id: "PC-T1-3B",
+        topicLabel: "Closing Bedside Checks",
+        questionText:
+          "Before leaving a client resting in bed to tidy the kitchen, which bedside checks protect safety?",
+        options: [
+          { optionKey: "A", text: "Leave the bed raised high so you don't bend down later." },
+          { optionKey: "B", text: "Smooth wrinkles out of linens, place phone/call bell within easy reach, lower bed all the way, and wash hands." },
+          { optionKey: "C", text: "Put the phone across the room to prevent calls." },
+          { optionKey: "D", text: "Ask the client to write their own evening Care Log." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Lowest bed height, call device within reach, smooth sheets, and hand hygiene prevent falls and discomfort.",
+      },
+    ],
+  },
+
+  "t1-nutrition-hydration": {
+    courseId: "t1-nutrition-hydration",
+    tierId: "TIER_1",
+    weekLabel: "Week 4 of 16",
+    weekNumber: 4,
+    recommendedDays: 7,
+    estimatedHours: 6,
+    subjectSummary:
+      "Serve approved meals upright at 90 degrees, spot choking/aspiration warning sounds immediately, and write exact %, mL, and wellness logs.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "90-Degree Upright Posture & Safe Feeding",
+        readTimeMins: 25,
+        lessonBody:
+          "Serve only foods approved in the client's care plan (soft swallows, low-salt soups, chopped meals). Always sit the client upright at a full 90 degrees while eating or drinking—never feed someone lying nearly flat in bed. Keep them seated upright for at least 30 minutes after meals so food travels safely down to the stomach without entering the airway.",
+        fieldExample:
+          "Before serving warm oats in the morning, you help Papa sit fully upright at 90 degrees supported by firm pillows, offer unhurried small spoonfuls, and let him sit upright for 30 minutes afterward.",
+        keyTakeaways: [
+          "Always position upright at 90 degrees during meals AND 30 minutes after.",
+          "Serve unhurried small bites; never rush swallowing.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Spotting Choking & Wet-Voice Red Flags",
+        readTimeMins: 25,
+        lessonBody:
+          "When thin drinks or soup slip toward the windpipe, clients often cough repeatedly right after sipping or develop a wet, gurgly voice. Never offer extra water to 'wash it down' and never lay the client flat! Stop ALL food and water immediately, keep them upright at 90 degrees, gently encourage small coughs if awake, and call the VACS Supervising RN right away.",
+        fieldExample:
+          "During lunch in Umuguma, a client coughs twice after sipping water and sounds gurgly. You put the cup down at once, keep him upright at 90 degrees, and alert Nurse Eunice immediately.",
+        keyTakeaways: [
+          "Coughing on drinks or a wet voice = stop all food and liquids immediately.",
+          "Never push more water to clear coughing; keep 90 degrees upright and call RN.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Objective Logging: Percentages, Milliliters & Numbers",
+        readTimeMins: 20,
+        lessonBody:
+          "Vague words like 'ate well' or 'drank okay' hide dehydration before a family notices. VACS Care Logs must record exact measurable amounts: percentage of meal eaten (e.g., 75%), exact water or tea consumed in milliliters (e.g., 300 mL), and actual measured thermometer or cuff numbers. Never include medical guesses like 'client has malaria.'",
+        fieldExample:
+          "Good VACS log: 'Client sat upright at 90 degrees, ate 75% of soft vegetable lunch, and drank 300 mL clean water. Urine pale yellow.'",
+        keyTakeaways: [
+          "Write exact %, mL, and measured numbers rather than 'ate fine' or 'looks sick'.",
+          "Never write medical diagnoses in family or shift logs.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T1-4A",
+        topicLabel: "Meal & Choking Safety",
+        questionText:
+          "Mid-sip during lunch, an older client coughs repeatedly and their voice turns wet and gurgly. What do you do first?",
+        options: [
+          { optionKey: "A", text: "Pour a full glass of cold water to wash down the throat." },
+          { optionKey: "B", text: "Stop all food and liquids right away, keep sitting upright at 90 degrees, and notify the Supervising RN immediately." },
+          { optionKey: "C", text: "Recline the chair flat so they can nap." },
+          { optionKey: "D", text: "Finish serving pudding slowly and note it at 5:00 PM." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Wet gurgly voice and coughing during intake signal airway risk—stop food/drinks immediately and keep upright at 90 degrees.",
+      },
+      {
+        id: "PC-T1-4B",
+        topicLabel: "Objective Logging",
+        questionText:
+          "Which log note gives the family and Supervising RN clear, objective non-medical facts?",
+        options: [
+          { optionKey: "A", text: "'Client drank okay and needs typhoid antibiotics tomorrow.'" },
+          { optionKey: "B", text: "'Client ate 80% of warm breakfast upright at 90 degrees and drank 350 mL water; alert and cheerful.'" },
+          { optionKey: "C", text: "'Everything was normal, nothing to write.'" },
+          { optionKey: "D", text: "'Skipped meals so she would not cough.'" },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Objective %, mL, and observed posture facts help the RN spot nutrition or hydration dips early without diagnosing.",
+      },
+    ],
+  },
+
+  // =========================================================================
+  // LEVEL 2: HCA (Weeks 5 - 8)
+  // =========================================================================
+  "t2-mobility-falls": {
+    courseId: "t2-mobility-falls",
+    tierId: "TIER_2",
+    weekLabel: "Week 5 of 16",
+    weekNumber: 5,
+    recommendedDays: 7,
+    estimatedHours: 7,
+    subjectSummary:
+      "Prevent morning dizziness falls with 2-minute bed-edge sitting, lock wheelchair brakes cleanly, protect your back, and fit TED compression stockings safely.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Preventing Dizziness Drops Before Standing",
+        readTimeMins: 25,
+        lessonBody:
+          "Older adults often suffer sudden drops in blood pressure when pulled straight up from lying flat to standing. Before helping any client stand, clear loose mats and cords from the floor, lock BOTH brakes on any wheelchair or bedside commode, and help them sit on the side of the bed with legs dangling calmly for 2 full minutes while staying right beside them.",
+        fieldExample:
+          "Each morning at 7:00 AM, you sit Papa calmly on the bed edge for 2 full minutes, ask if the room feels steady or spinning, and only then cue a slow steady stand.",
+        keyTakeaways: [
+          "Sit upright at bed edge with legs dangling for 2 minutes before standing.",
+          "Always lock both wheelchair brakes and clear throw rugs before transfers.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Wide-Stance Body Mechanics & Zero Back Twisting",
+        readTimeMins: 25,
+        lessonBody:
+          "A caregiver's back is easily hurt by twisting or pulling on one arm. Stand with feet shoulder-width apart (wide base), bend at your knees—not your waist—keep your spine straight, hold the transfer close to your center of gravity, and pivot your feet toward the chair instead of twisting your lower back.",
+        fieldExample:
+          "Moving Mama from bed to wheelchair, you set both brakes, plant feet wide, bend your knees, count '1-2-3 stand,' and step around cleanly with your feet.",
+        keyTakeaways: [
+          "Wide stance, bent knees, straight back, and foot pivots—never waist twists.",
+          "Never yank a client up by one shoulder or wrist.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Supine TED Compression Stockings",
+        readTimeMins: 25,
+        lessonBody:
+          "If a recovering client uses anti-embolism (TED) stockings, apply them FIRST while the client is lying flat (supine) in bed before morning walking—never after legs have swelled from walking. Turn the stocking down to the heel pocket, fit the heel squarely, smooth up the calf with zero wrinkles or rolled tight bands below the knee, and check that toes stay warm and unpinched.",
+        fieldExample:
+          "At 6:45 AM before rising, you check dry intact skin on both calves, smooth the TED stocking up evenly without wrinkles, and confirm warm pink toe tips.",
+        keyTakeaways: [
+          "Put TED stockings on while lying flat before getting out of bed.",
+          "Check for zero wrinkles, unrolled top bands, and warm uncompressed toes.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T2-1A",
+        topicLabel: "Safe Bed Transfers",
+        questionText:
+          "Why do you sit an older client on the edge of the bed with legs dangling for 2 minutes before helping them stand?",
+        options: [
+          { optionKey: "A", text: "To let blood pressure adjust smoothly and prevent sudden dizziness or fainting falls." },
+          { optionKey: "B", text: "So you can walk out to tidy the kitchen alone." },
+          { optionKey: "C", text: "To keep wheelchair brakes unlocked." },
+          { optionKey: "D", text: "Because standing quickly is unsafe only at night." },
+        ],
+        correctOptionKey: "A",
+        rationale:
+          "2 minutes of supervised bed-edge sitting prevents sudden standing dizziness (orthostatic drops).",
+      },
+      {
+        id: "PC-T2-1B",
+        topicLabel: "TED Compression Stockings",
+        questionText:
+          "When should anti-embolism (TED) stockings be fitted, and what check confirms safe circulation?",
+        options: [
+          { optionKey: "A", text: "After a 2-hour walk, rolled tightly below the knee." },
+          { optionKey: "B", text: "While lying flat before morning rising, smoothed wrinkle-free with warm unpinched toes." },
+          { optionKey: "C", text: "Over wet skin straight out of the shower." },
+          { optionKey: "D", text: "Twisted around the ankle bone." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Supine application before standing with zero fabric wrinkles protects venous circulation and skin.",
+      },
+    ],
+  },
+
+  "t2-personal-care-adls": {
+    courseId: "t2-personal-care-adls",
+    tierId: "TIER_2",
+    weekLabel: "Week 6 of 16",
+    weekNumber: 6,
+    recommendedDays: 7,
+    estimatedHours: 7,
+    subjectSummary:
+      "Deliver warm draped bed baths, check bathwater safely, remove soiled gloves skin-to-skin, and catch Stage-1 skin redness early.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Draped Partial Bed Baths & Water Warmth Checks",
+        readTimeMins: 25,
+        lessonBody:
+          "Partial bed baths preserve warmth and dignity when a client cannot stand in the bathroom. Close doors and curtains, cover the body with a clean bath blanket, and uncover only the single part being washed at that moment. Test water temperature on your sensitive inner forearm—never bare elbow guesswork—and always ask the client if the water feels comfortable. Wash cleanest to most soiled (face first, perineal area last).",
+        fieldExample:
+          "Washing Mama's arm first while her chest and legs stay warmly covered keeps her relaxed, dignified, and safe from chills or hot burns.",
+        keyTakeaways: [
+          "Drape completely and uncover only one quadrant at a time.",
+          "Test bathwater on inner forearm AND ask the client's comfort.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Skin-to-Skin Clean Glove Removal",
+        readTimeMins: 20,
+        lessonBody:
+          "When pulling off soiled disposable gloves: (1) Pinch the outside of Glove #1 near the palm and pull it inside-out; (2) Ball Glove #1 inside your remaining gloved hand; (3) Slide two clean bare fingers UNDER the inner clean cuff of Glove #2 (skin-to-skin) and peel it down inside-out over Glove #1; (4) Drop both into a lined bin away from scrubs and wash hands 20 seconds immediately.",
+        fieldExample:
+          "Never snap dirty gloves across the bedroom or tuck them in your uniform pocket—skin-to-skin rolling locks every mess neatly inside.",
+        keyTakeaways: [
+          "Slide bare fingers inside the clean cuff (skin-to-skin) to peel the second glove over the first.",
+          "Wash hands for 20 seconds right after throwing gloves away.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Spotting Early Stage-1 Pressure Redness",
+        readTimeMins: 25,
+        lessonBody:
+          "During every bath or brief change, inspect bony areas—heels, lower back (sacrum), hips, and elbows—for redness or skin darkening that stays red when gently touched. NEVER rub or scrub red pressure spots with spirit or massage oil, and NEVER apply leftover prescription creams. Instead float weight off the spot with soft pillows and report the exact skin finding to the Supervising RN.",
+        fieldExample:
+          "Noticing a red mark on Papa's right heel during bathing, you place a soft pillow under his lower calf so the heel hangs freely, avoid rubbing it, and alert the RN.",
+        keyTakeaways: [
+          "Check heels, sacrum, hips, and elbows daily for persistent redness.",
+          "Offload pressure gently; never rub red pressure points or apply unapproved creams.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T2-2A",
+        topicLabel: "Clean Glove Removal",
+        questionText:
+          "You pinched off the first soiled glove and balled it inside your gloved hand. What is your next step for the second glove?",
+        options: [
+          { optionKey: "A", text: "Pinch the dirty outside of the second glove with your bare thumb." },
+          { optionKey: "B", text: "Slide clean bare fingers under the inside clean wrist cuff (skin-to-skin) and roll it down inside-out over the first." },
+          { optionKey: "C", text: "Keep it on while serving dinner." },
+          { optionKey: "D", text: "Put it in your pocket until shift end." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Skin-to-skin cuff rolling keeps bare fingers away from soiled surfaces.",
+      },
+      {
+        id: "PC-T2-2B",
+        topicLabel: "Early Skin Redness",
+        questionText:
+          "You spot a red area on a client's heel that does not fade after shifting weight. What is the correct non-medical step?",
+        options: [
+          { optionKey: "A", text: "Massage the red heel hard with alcohol spirit." },
+          { optionKey: "B", text: "Float the heel off the bed with a pillow, do not scrub it, log what you saw, and call the Supervising RN." },
+          { optionKey: "C", text: "Apply leftover wound cream found in a cabinet." },
+          { optionKey: "D", text: "Wait until skin opens before reporting." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Early redness requires immediate weight offloading and RN reporting without rubbing or unprescribed creams.",
+      },
+    ],
+  },
+
+  "t2-wellness-logs": {
+    courseId: "t2-wellness-logs",
+    tierId: "TIER_2",
+    weekLabel: "Week 7 of 16",
+    weekNumber: 7,
+    recommendedDays: 7,
+    estimatedHours: 7,
+    subjectSummary:
+      "Master proper resting BP setup, 60-second pulse and quiet breath counts, normal baseline ranges, dark-skin oxygen cues, and red-flag reporting.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Accurate Pulse, Breathing & Resting Blood Pressure",
+        readTimeMins: 30,
+        lessonBody:
+          "Accurate numbers take patience. For Blood Pressure: rest the client quietly for 5 minutes with feet flat on the floor (never crossed) and bare cuffed arm supported level with their heart. For wrist pulse: use index and middle fingers ONLY—never your thumb, which has its own pulse—and count a full 60 seconds to catch missed beats. Immediately after, keep fingers lightly on the wrist and discreetly watch chest rises for 60 seconds so the client does not alter their natural breathing.",
+        fieldExample:
+          "Mrs. Okonkwo just walked from the dining room. Instead of squeezing the cuff right away, you let her chat calmly seated for 5 minutes, uncross her legs, rest her bare arm on a table pillow at heart height, and measure cleanly.",
+        keyTakeaways: [
+          "5 min quiet rest, flat feet, bare arm at heart level for BP.",
+          "Index + middle fingers (never thumb) 60s pulse, then silent 60s breathing count.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Normal Ranges vs. Critical Red-Flag Thresholds",
+        readTimeMins: 25,
+        lessonBody:
+          "Memorize normal adult baselines: Heart Rate 60–100 bpm; Breathing 12–20/min; Blood Pressure 100–129 / 60–80 mmHg; SpO2 95–100%; Temp 36.5–37.3 C. Know exact Critical Red Flags that mean STOP routine work and escalate to RN immediately: BP >= 180/110 or < 90/60 mmHg; Pulse < 50 or > 110 bpm; Breaths < 12 or > 24/min; SpO2 < 90%; Temp >= 38.0 C or < 35.0 C.",
+        fieldExample:
+          "If BP measures 186/112 mmHg and Temp reads 38.3 C, NEVER alter the numbers to avoid panicking the family and NEVER diagnose malaria—write the exact numbers and call the Supervising RN right away.",
+        keyTakeaways: [
+          "Normal adult: HR 60–100, RR 12–20, BP 100–129/60–80, SpO2 95–100%, Temp 36.5–37.3 C.",
+          "Log exact readings objectively—never soften abnormal numbers or diagnose illnesses.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Spotting Low Oxygen Cues in Darker Skin",
+        readTimeMins: 20,
+        lessonBody:
+          "Standard textbook drawings of blue lips can mislead caregivers caring for Nigerian elders. In darker-skinned clients, low oxygen (cyanosis) shows as an ashen, dusky gray, or pale tone inside the lower eyelids, tongue, inner cheeks/mouth lining, and fingernail beds. Always inspect those areas alongside pulse oximeter numbers.",
+        fieldExample:
+          "Seeing SpO2 dip to 88% and noticing dusky pale inner lower eyelids, you raise the head of bed upright to 90 degrees and escalate immediately.",
+        keyTakeaways: [
+          "Check inner eyelids, mouth lining, tongue, and nailbeds for dusky gray/ashen pallor.",
+          "Pair visual skin cues with SpO2 readings.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T2-3A",
+        topicLabel: "Radial Pulse Technique",
+        questionText:
+          "How should you measure a client's wrist pulse so irregular beats are never missed?",
+        options: [
+          { optionKey: "A", text: "Use your thumb for 10 seconds and multiply by 6." },
+          { optionKey: "B", text: "Use your index and middle fingers (never thumb) and count for 60 full seconds." },
+          { optionKey: "C", text: "Press flat with your palm over their shirt." },
+          { optionKey: "D", text: "Ask the client to guess their heartbeat." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Index/middle fingers avoid thumb pulse interference, and a 60-second count reveals irregular beats.",
+      },
+      {
+        id: "PC-T2-3B",
+        topicLabel: "Observation vs Diagnosis",
+        questionText:
+          "You record BP 186/112 mmHg and Temp 38.3 C. What should you tell the client's family and log in the app?",
+        options: [
+          { optionKey: "A", text: "Tell them he has acute typhoid and hypertension and will need antibiotics tonight." },
+          { optionKey: "B", text: "Write exact measured readings with zero diagnosis, rest him comfortably seated, and escalate to the Supervising RN right away." },
+          { optionKey: "C", text: "Write 140/85 mmHg so nobody gets upset." },
+          { optionKey: "D", text: "Check again only tomorrow morning." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Objective exact values + immediate RN escalation—never alter data or diagnose medical conditions.",
+      },
+    ],
+  },
+
+  "t2-home-hazards-firstaid": {
+    courseId: "t2-home-hazards-firstaid",
+    tierId: "TIER_2",
+    weekLabel: "Week 8 of 16",
+    weekNumber: 8,
+    recommendedDays: 7,
+    estimatedHours: 6,
+    subjectSummary:
+      "Run daily fall-hazard room checks, support safe night lighting, handle minor skin scrapes simply, and follow strict do-not-lift post-fall protocols.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Daily Home Hazard & Bathroom Grab-Bar Audits",
+        readTimeMins: 20,
+        lessonBody:
+          "Most elder falls happen at home over small overlooked items. Walk hallways, bedrooms, and bathrooms every morning: tape down or remove loose throw rugs, coil dangling phone/fan cords safely away from feet, dry damp bathroom tiles immediately, check toilet grab bars for tightness, and confirm working nightlights between bed and toilet.",
+        fieldExample:
+          "Arriving at 6:00 PM for an evening shift, you spot a burnt hallway bulb near the toilet and loose extension wires near the armchair—fixing hazards before dusk prevents midnight falls.",
+        keyTakeaways: [
+          "Secure loose mats, clear trailing electrical cords, and dry wet bathroom floors.",
+          "Verify hallway and toilet nightlights before evening rest.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Post-Fall Rule: Keep Still & Never Lift Painful Falls",
+        readTimeMins: 25,
+        lessonBody:
+          "If you find a client on the floor after a fall—especially holding their hip, thigh, back, neck, or head in pain—DO NOT try to heave or drag them back into bed! Moving an unseen hip or neck fracture can cause severe permanent injury. Speak softly, keep them still and covered with a warm blanket where they lie, check breathing/alertness, and immediately call the Supervising RN (0806 214 6613) + 112 and log it in Security Desk.",
+        fieldExample:
+          "You hear a thud and find Madam on the tiles holding her left hip. You kneel calmly beside her, tuck a warm wrapper over her without moving her leg, and call RN + 112 at once.",
+        keyTakeaways: [
+          "Never lift a fallen client complaining of hip, neck, back, or head pain.",
+          "Keep warm and still in place, call RN & 112, and file a Security Desk report.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Basic External First Aid & Security Desk Reports",
+        readTimeMins: 20,
+        lessonBody:
+          "For tiny external kitchen nicks with intact alertness, wash around the nick gently with clean cool running water and apply light pressure with a clean dry cloth. Never put toothpaste, herbal leaves, ash, or leftover prescription antibiotic powder on cuts. Log every scrape, near-miss trip, or fall cleanly inside VACS Security Desk so patterns get fixed across shifts.",
+        fieldExample:
+          "After a slight morning trip over a loose slipper (no fall), you log a quick near-miss note and remind family to swap to non-slip footwear.",
+        keyTakeaways: [
+          "Clean minor scrapes with clean water & dry cloth only—no home pastes or powders.",
+          "File every fall or near-miss immediately in VACS Security Desk.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T2-4A",
+        topicLabel: "Post-Fall Response",
+        questionText:
+          "You enter the parlor and find your client sitting on the tiles holding their right hip in severe pain. First step?",
+        options: [
+          { optionKey: "A", text: "Lift them onto the sofa right away so they feel dignified." },
+          { optionKey: "B", text: "Keep them still and warm right where they are without lifting, and alert Supervising RN + 112 plus file Security Desk." },
+          { optionKey: "C", text: "Rub the painful hip with warm balm and tell them to walk." },
+          { optionKey: "D", text: "Wait until housekeeping is done before making calls." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Lifting a client with hip or spinal pain risks worsening fractures—keep still and escalate.",
+      },
+      {
+        id: "PC-T2-4B",
+        topicLabel: "Home Hazard Audit",
+        questionText:
+          "Which quick daily routine prevents indoor falls for an older adult moving to the toilet at night?",
+        options: [
+          { optionKey: "A", text: "Leaving hallway lights off to save power and tucking cords under loose rugs." },
+          { optionKey: "B", text: "Keeping walkways clear of cords/mats, keeping bathroom floors dry, and testing working nightlights." },
+          { optionKey: "C", text: "Polishing bedroom tiles with wax." },
+          { optionKey: "D", text: "Placing stools in the middle of the doorway." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Lit clear dry pathways prevent most night-time indoor falls.",
+      },
+    ],
+  },
+
+  // =========================================================================
+  // LEVEL 3: SCA I (Weeks 9 - 12)
+  // =========================================================================
+  "t3-dementia-cognitive": {
+    courseId: "t3-dementia-cognitive",
+    tierId: "TIER_3",
+    weekLabel: "Week 9 of 16",
+    weekNumber: 9,
+    recommendedDays: 7,
+    estimatedHours: 7,
+    subjectSummary:
+      "Guide older adults with memory changes gently through sundowning hours using validation, calm light, simple prompts, and safe compound exit checks.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Understanding Sundowning & Calm Validation",
+        readTimeMins: 25,
+        lessonBody:
+          "Late afternoon shadows (4:00–7:00 PM WAT) often trigger 'sundowning' confusion in memory-care clients—restlessness, pacing, or wanting to 'go home' or catch a bus. Never argue facts ('Mama, you have lived here 30 years!') and never lock someone inside a room. Instead validate the feeling warmly ('You want to make sure your family is safe'), speak softly at eye level, and gently redirect to warm tea or familiar photo albums.",
+        fieldExample:
+          "At 5:30 PM, Mama packs her wrapper for a bus to Aba. You smile calmly, acknowledge how important family visits feel, hand her a warm mug of tea near calm light, and sit quietly beside her.",
+        keyTakeaways: [
+          "Validate emotions calmly rather than arguing forgotten dates or places.",
+          "Never restrain hands or lock bedroom doors.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Simple One-Step Prompts & Visual Calm",
+        readTimeMins: 25,
+        lessonBody:
+          "Loud televisions, shiny glare on tiles, and long 4-part instructions overwhelm an aging brain. Switch off noisy TV channels during care routines, close curtains softly against evening glare, use gentle warm voice speed, and offer short one-step cues ('Let's put on your slippers' before offering the next step). Give unhurried space if a client refuses an optional task.",
+        fieldExample:
+          "Instead of shouting three bathing steps across the parlor, you mute the TV, step beside Papa at eye level, and gently offer one warm towel at a time.",
+        keyTakeaways: [
+          "Lower loud noise/glare and offer one calm step at a time.",
+          "Pause non-urgent tasks if refusal escalates; return warmly in 10 minutes.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Discreet Safety & Wandering Prevention",
+        readTimeMins: 20,
+        lessonBody:
+          "Protect clients who pace or try exits without humiliating or trapping them. Verify front doors and compound gates stay discreetly secured according to family safety plans, stay within calm sightlines when pacing happens, log exact afternoon triggers and times in VACS Care Logs, and never give leftover unapproved sleeping pills to force rest.",
+        fieldExample:
+          "Checking gate latches unobtrusively before 5:00 PM sundowning hours and walking calmly together inside the garden keeps Mama safe without confrontation.",
+        keyTakeaways: [
+          "Verify compound/front exit safety unobtrusively without restraints.",
+          "Never use unprescribed sleeping pills or physical holds.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T3-1A",
+        topicLabel: "Sundowning Care",
+        questionText:
+          "At 5:30 PM WAT, a memory-care client grows restless and tries opening the front door saying she must catch a bus to Aba. Best action?",
+        options: [
+          { optionKey: "A", text: "Lock her in the bedroom and insist loudly she is wrong." },
+          { optionKey: "B", text: "Validate her feeling calmly, lower harsh TV noise, redirect gently toward warm tea or photos, confirm door safety, and log the trigger." },
+          { optionKey: "C", text: "Hold both her wrists tightly in an armchair." },
+          { optionKey: "D", text: "Give an unapproved sleeping tablet." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Warm validation + low stimulation + gentle redirection stops wandering agitation safely without restraints.",
+      },
+      {
+        id: "PC-T3-1B",
+        topicLabel: "Environmental Calm",
+        questionText:
+          "When a client with memory loss loudly refuses afternoon grooming, what helps restore peace first?",
+        options: [
+          { optionKey: "A", text: "Speak louder and push ahead faster." },
+          { optionKey: "B", text: "Pause non-urgent grooming, lower room TV/noise, give calm space, and speak gently in short one-step phrases." },
+          { optionKey: "C", text: "Call neighbors in to force cooperation." },
+          { optionKey: "D", text: "Hold their shoulders down firmly." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Lowering sensory load and pausing non-urgent chores de-escalates refusal respectfully.",
+      },
+    ],
+  },
+
+  "t3-behavioral-deescalation": {
+    courseId: "t3-behavioral-deescalation",
+    tierId: "TIER_3",
+    weekLabel: "Week 10 of 16",
+    weekNumber: 10,
+    recommendedDays: 7,
+    estimatedHours: 7,
+    subjectSummary:
+      "Recognize hidden physical causes behind sudden agitation—thirst, fever, dark urine, or severe blood pressure—and escalate cleanly.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Why Sudden Behavior Shifts Are Physical Warning Clues",
+        readTimeMins: 25,
+        lessonBody:
+          "Never shrug off sudden new confusion, shouting at mirrors, or evening refusal in a normally gentle elder as 'just old age.' In older adults, sudden behavior flips often point to physical discomfort: unrecognized pain, extreme thirst/dehydration, constipation, high blood pressure headache, fever, or a urinary tract infection (UTI) marked by scant dark amber urine.",
+        fieldExample:
+          "Papa Bernard is usually calm, yet refuses lunch and snaps at voices. Checking his logs reveals he passed only 100 mL dark amber urine and has a 38.1 C temperature—a physical cue for RN review!",
+        keyTakeaways: [
+          "Sudden confusion + dark amber urine + fever = immediate physical warning, not 'normal aging'.",
+          "Never restrict drinking water or offer home leftover antibiotics.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "De-escalation Room Steps & Safe Distance",
+        readTimeMins: 20,
+        lessonBody:
+          "When sudden anger flares, protect safety first without confrontation: step back slightly to give personal space, gently move hot kettles, scissors, or heavy glass objects out of easy reach, keep room exits unobstructed for yourself, speak calmly without pointing fingers, and check comfort basics (toileting need, hunger, room heat) once breathing slows.",
+        fieldExample:
+          "Moving a hot tea flask gently aside while staying calm and steady prevents accidental burns during sudden agitation.",
+        keyTakeaways: [
+          "Pause chores, secure hot or sharp items calmly, and give breathing space.",
+          "Check comfort needs, temperature, and hydration logs objectively.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "High-BP Headache & Vision Red Flags",
+        readTimeMins: 25,
+        lessonBody:
+          "Severe restlessness or sudden headache paired with visual changes ('dark spots,' flashing lights, blurred sight) can mean Hypertensive Crisis (BP >= 180/110 mmHg). Measure cuff readings cleanly while seated, stay beside the client, NEVER lay them flat head-down or give extra morning tablets, and call the Supervising RN immediately stating the exact BP reading and headache/vision symptoms.",
+        fieldExample:
+          "Chief Emeka in Works Layout reports dark spots and BP reads 188/114 mmHg. You keep him comfortably upright seated and phone the RN immediately.",
+        keyTakeaways: [
+          "BP >= 180/110 + headache or dark vision spots = urgent RN escalation.",
+          "Keep seated safely; never lay flat with raised feet or double medication doses.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T3-2A",
+        topicLabel: "Confusion & Dark Urine",
+        questionText:
+          "A normally gentle 82-year-old suddenly becomes confused, agitated, and passes scant dark amber urine with Temp 38.1 C. What should you do?",
+        options: [
+          { optionKey: "A", text: "Tell the family it is harmless old age and cut back drinking water." },
+          { optionKey: "B", text: "Calm the space, log exact temperature and dark urine mL without diagnosing, and immediately escalate to the Supervising RN." },
+          { optionKey: "C", text: "Force evening shower tasks before calling anyone." },
+          { optionKey: "D", text: "Give leftover family antibiotics." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Sudden confusion, dark concentrated urine, and fever require prompt RN assessment—never restrict fluids or self-medicate.",
+      },
+      {
+        id: "PC-T3-2B",
+        topicLabel: "Hypertensive Warning",
+        questionText:
+          "A client complains of throbbing headache and dark spots in vision; BP reads 188/114 mmHg. Correct response?",
+        options: [
+          { optionKey: "A", text: "Lay him flat with legs raised on two pillows." },
+          { optionKey: "B", text: "Keep him seated comfortably, stay beside him, give no extra tablets, and alert the Supervising RN immediately with BP 188/114." },
+          { optionKey: "C", text: "Give an extra morning blood pressure pill." },
+          { optionKey: "D", text: "Finish vacuuming first." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Severe BP spike with vision symptoms is a critical crisis—stay beside the seated client and escalate immediately.",
+      },
+    ],
+  },
+
+  "t3-chronic-routine": {
+    courseId: "t3-chronic-routine",
+    tierId: "TIER_3",
+    weekLabel: "Week 11 of 16",
+    weekNumber: 11,
+    recommendedDays: 7,
+    estimatedHours: 8,
+    subjectSummary:
+      "Manage post-surgery calf warnings, home oxygen dial guardrails, warning vs. critical BP/pulse/temp thresholds, and safe stroke-side movement.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Post-Hospital Recovery & Never Massaging Sore Calves",
+        readTimeMins: 25,
+        lessonBody:
+          "Clients returning home within days after hip or knee surgery face high clot risks when sitting long hours. Never massage a warm, swollen, or sore calf muscle—rubbing could dislodge a deep clot toward the lungs! If a post-surgery client develops calf soreness alongside sudden breathlessness (e.g., RR 28/min, SpO2 88%, low BP), keep them seated upright calmly, touch NO calf or oxygen dials, and call RN + 112 immediately.",
+        fieldExample:
+          "Five days after knee surgery, Mama has a tight sore calf and suddenly breathes fast at 28/min. You keep her seated still (no leg massage!) and dial RN + 112 right away.",
+        keyTakeaways: [
+          "NEVER massage a painful, swollen, or warm calf—rest calmly and call RN.",
+          "Post-surgery sudden breathlessness + low SpO2 requires urgent 112 + RN escalation.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Strict Oxygen Concentrator & Insulin Guardrails",
+        readTimeMins: 25,
+        lessonBody:
+          "Oxygen is treated like a prescribed medicine. Even if a breathless client begs you to turn their home concentrator dial up from 2 L/min to 5 L/min, DO NOT change oxygen flow settings independently—high uncontrolled oxygen can harm certain chronic lung clients! Sit them upright, check nasal tubing is not kinked, and call the Supervising RN right away. Likewise, never draw up or adjust insulin units.",
+        fieldExample:
+          "Checking that tubing is unpinched and sitting Papa upright while calling 0806 214 6613 keeps breathing support completely within safe non-medical limits.",
+        keyTakeaways: [
+          "NEVER adjust oxygen concentrator L/min dials independently.",
+          "Check tubing kinks, raise head upright, and call Supervising RN.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Warning Zones vs. Critical Triggers (BP, Temp, Pulse)",
+        readTimeMins: 30,
+        lessonBody:
+          "Distinguish Warning numbers (recheck & monitor closely, e.g., BP 130–139 / 81–89 mmHg, Temp 37.5–37.9 C, Pulse 50–59 or 101–110 bpm) from Critical Red Flags needing IMMEDIATE escalation: BP < 90/60 or >= 180/110 mmHg; Temp >= 38.0 C or < 35.0 C; Pulse < 50 bpm (e.g., 44 bpm) or > 110 bpm or uneven rhythm. Keep supporting weak arms/legs cleanly on post-stroke transfers and never skip 2-minute dangling.",
+        fieldExample:
+          "Counting a 44 bpm uneven wrist pulse, you never round it up to 65—you sit the client down safely and escalate 44 bpm immediately.",
+        keyTakeaways: [
+          "Warning BP 130–139 / 81–89 = monitor & recheck; Critical >= 180/110 or < 90/60 = immediate call.",
+          "Pulse < 50, Temp >= 38.0 C, and uneven beats demand immediate RN alert.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T3-3A",
+        topicLabel: "Oxygen Guardrail",
+        questionText:
+          "A client feels slightly breathless and asks you to turn up the oxygen concentrator knob from 2 L/min to 6 L/min. Required step?",
+        options: [
+          { optionKey: "A", text: "Turn it up to 6 L/min immediately." },
+          { optionKey: "B", text: "Never adjust oxygen flow dials yourself; help them sit upright at 90 degrees and call the Supervising RN right away." },
+          { optionKey: "C", text: "Switch the oxygen concentrator off." },
+          { optionKey: "D", text: "Ask the gate guard to turn the knob." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Caregivers must never alter oxygen settings independently; raise upright and escalate to RN.",
+      },
+      {
+        id: "PC-T3-3B",
+        topicLabel: "Post-Surgery Escalation",
+        questionText:
+          "A client 5 days home after knee surgery has right calf soreness and suddenly breathes fast (RR 28/min, SpO2 88%). What must you NEVER do?",
+        options: [
+          { optionKey: "A", text: "Keep them seated calmly upright." },
+          { optionKey: "B", text: "Massage the sore calf or walk them around the room." },
+          { optionKey: "C", text: "Escalate RR 28 and SpO2 88% to VACS RN + 112 immediately." },
+          { optionKey: "D", text: "Prepare compound gate access." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Massaging a tender post-surgery calf risks dislodging a clot—keep still, upright, and escalate urgently.",
+      },
+    ],
+  },
+
+  "t3-family-handover": {
+    courseId: "t3-family-handover",
+    tierId: "TIER_3",
+    weekLabel: "Week 12 of 16",
+    weekNumber: 12,
+    recommendedDays: 7,
+    estimatedHours: 6,
+    subjectSummary:
+      "Lead urgent RN calls with SBAR Situation first, run complete Day-7 Live-In shift handovers, and guide family questions professionally.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Opening Urgent Calls with SBAR Situation First",
+        readTimeMins: 20,
+        lessonBody:
+          "During emergencies, every second counts. SBAR means: S — Situation (state client name + the single worst reading or physical sign in your VERY FIRST sentence!); B — Background (relevant surgery, allergies, recent decline); A — Assessment (all measured vitals and visible cues); R — Recommendation (request urgent RN review or 112 dispatch). Never waste the first 30 seconds describing chores finished.",
+        fieldExample:
+          "'Hello Nurse Eunice, this is Amaka with Chief Nwosu—his BP just read 192/114 mmHg with severe headache and dark spots.' Urgent clarity in 8 seconds.",
+        keyTakeaways: [
+          "Lead SBAR emergency calls with Client Name + Top Critical Number FIRST.",
+          "Follow quickly with Background, full readings, and immediate action request.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Structured Day-7 & 12-Hour Shift Handovers",
+        readTimeMins: 20,
+        lessonBody:
+          "Before releasing any single-staff shift lock or ending a 7-day Live-In block, complete a full Shift Handover entry. Include exact latest readings, meal percentages, water mL total, mobility notes (e.g., dizzy on sitting?), mood/sundowning triggers, and pending RN messages. Walk incoming relief staff through room safety items before signing out.",
+        fieldExample:
+          "Never drop a brief 'Client was ok, bye' note or leave hours early before relief arrives—thorough handover prevents repeated mistakes.",
+        keyTakeaways: [
+          "Log objective readings, meal %, mL, triggers, and safety notes before lock release.",
+          "Brief incoming caregivers calmly at shift handover.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Warm, Bounded Family Updates",
+        readTimeMins: 20,
+        lessonBody:
+          "Adult children abroad or in Lagos rely heavily on clear daily feedback. Share factual observations openly with authorized family contacts (meals eaten, water mL, walks, measured BP/temp readings). When relatives ask medical questions—such as whether to double blood pressure tablets or stop insulin—warmly confirm the exact readings and connect them directly with the VACS Supervising RN and client physician.",
+        fieldExample:
+          "An adult son calls asking if Mama's tablets should double tomorrow. You read him today's exact BP readings calmly and link him straight to the Supervising RN.",
+        keyTakeaways: [
+          "Share factual care notes clearly with authorized relatives.",
+          "Route every medication-change or diagnosis question to the RN and doctor.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T3-4A",
+        topicLabel: "SBAR Call Opening",
+        questionText:
+          "When calling the VACS Supervising RN using SBAR during an urgent change, what belongs in your very first sentence?",
+        options: [
+          { optionKey: "A", text: "How cleanly you mopped the kitchen today." },
+          { optionKey: "B", text: "Client's full name and the most critical abnormal reading or safety sign right away." },
+          { optionKey: "C", text: "Your next month's holiday schedule." },
+          { optionKey: "D", text: "A guess at which prescription drug is best." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "SBAR opens directly with Situation—who the client is and the most urgent finding.",
+      },
+      {
+        id: "PC-T3-4B",
+        topicLabel: "Family Question Boundaries",
+        questionText:
+          "A client's son phones asking whether to double his mother's evening tablet dose. How should an SCA I reply?",
+        options: [
+          { optionKey: "A", text: "Tell him to double it for three days." },
+          { optionKey: "B", text: "Give the exact recorded BP readings objectively and connect him with the Supervising RN and client's doctor." },
+          { optionKey: "C", text: "Promise his mother needs no more medicines." },
+          { optionKey: "D", text: "Refuse to share any meal or observation log." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "SCA staff share factual logs and route all dosing decisions straight to licensed clinicians.",
+      },
+    ],
+  },
+
+  // =========================================================================
+  // LEVEL 4: SCA II (Weeks 13 - 16)
+  // =========================================================================
+  "t4-bedbound-skin": {
+    courseId: "t4-bedbound-skin",
+    tierId: "TIER_4",
+    weekLabel: "Week 13 of 16",
+    weekNumber: 13,
+    recommendedDays: 6,
+    estimatedHours: 7,
+    subjectSummary:
+      "Lead 2-hour bedbound draw-sheet turning, heel offloading, smooth dry bedding, and immediate RN escalation for blisters or skin breakdown.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Scheduled 2-Hour Turns & Draw-Sheet Protection",
+        readTimeMins: 25,
+        lessonBody:
+          "Bedbound clients develop painful pressure wounds quickly when bony spots press against damp or wrinkled mattresses. Reposition bedbound clients at least every 2 hours following an alternating schedule (left side, back, right side). Never drag heels or hips across mattress cloth—use soft draw sheets so skin slides smoothly without tearing.",
+        fieldExample:
+          "With a co-worker or careful draw-sheet lift, you roll Papa smoothly onto his side, place pillows neatly behind his back and between knees, and log the turn time.",
+        keyTakeaways: [
+          "Turn bedbound clients every 2 hours using smooth draw-sheet support.",
+          "Never drag fragile skin across sheets.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Floating Heels & Monitoring All Bony Pressure Points",
+        readTimeMins: 25,
+        lessonBody:
+          "At every turn and brief check, inspect sacrum (lower back), heels, hips, shoulder blades, and elbows. Keep bedsheets bone-dry and stretched completely free of creases. Float heels slightly above the mattress using a soft pillow tucked smoothly beneath the calves—avoid leaving bare heels grinding against mattress seams.",
+        fieldExample:
+          "After changing damp underpads, you smooth every sheet crease and tuck a soft pillow under Mama's calves so both heels float freely off the sheet.",
+        keyTakeaways: [
+          "Inspect sacrum, heels, hips, and elbows every turn.",
+          "Float heels cleanly off the mattress and eliminate linen creases.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Blister Rules: Never Pierce, Never Apply Unprescribed Creams",
+        readTimeMins: 20,
+        lessonBody:
+          "If you discover a blister, open skin break, foul odor, or skin redness paired with elevated temperature (e.g., 38.5 C) and rapid breathing, NEVER pop the blister, NEVER apply hot water bottles, and NEVER sprinkle unprescribed antibiotic powders! Offload pressure gently onto dry smooth linens, raise head of bed if breathing is fast, and call the Supervising RN immediately.",
+        fieldExample:
+          "Discovering a lower-back blister with wet bedding and Temp 38.5 C, you move the client gently off that side onto dry linens and alert the RN right away.",
+        keyTakeaways: [
+          "Leave blisters intact; keep linens dry and pressure off the area.",
+          "Escalate skin breakdown, fever, or rapid breathing to the RN at once.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T4-1A",
+        topicLabel: "Bedbound Skin Care",
+        questionText:
+          "During a 2-hour turn on a bedbound client, you find a new blister on the lower back, wet sheets, Temp 38.5 C, and RR 26/min. Exact SCA II step?",
+        options: [
+          { optionKey: "A", text: "Pop the blister cleanly and sprinkle leftover antibiotic powder." },
+          { optionKey: "B", text: "Draw-sheet turn off the blister onto dry smooth linens, raise bed head slightly for breathing ease, and call Supervising RN immediately with Temp 38.5 C and RR 26." },
+          { optionKey: "C", text: "Place a hot water bottle against the blister." },
+          { optionKey: "D", text: "Drag the client flat across the mattress." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Never pierce blisters or use unapproved powders—offload safely, fix wet linens, and escalate fever/fast breathing at once.",
+      },
+      {
+        id: "PC-T4-1B",
+        topicLabel: "Skin Pressure Points",
+        questionText:
+          "Which bony areas require routine skin inspection during every bedbound repositioning turn?",
+        options: [
+          { optionKey: "A", text: "Only palms and hair once every 3 months." },
+          { optionKey: "B", text: "Lower back (sacrum), heels, hips, and elbows every turn to catch early redness early." },
+          { optionKey: "C", text: "Fingernails only." },
+          { optionKey: "D", text: "Inspection is unnecessary when blankets are thick." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Sacrum, heels, hips, and elbows carry the highest bed pressure risk.",
+      },
+    ],
+  },
+
+  "t4-palliative-companion": {
+    courseId: "t4-palliative-companion",
+    tierId: "TIER_4",
+    weekLabel: "Week 14 of 16",
+    weekNumber: 14,
+    recommendedDays: 6,
+    estimatedHours: 7,
+    subjectSummary:
+      "Provide calm dignified end-of-life comfort, safe moistened oral lip swabs when drowsy, steady family support, and clear legal/clinical boundaries.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Dignified Bedside Presence & Cultural Sensitivity",
+        readTimeMins: 25,
+        lessonBody:
+          "In end-of-life companion care, your quiet calm sets the tone for the entire home. Soften bright overhead bulbs, keep voices unhurried, honor family prayer, hymns, or cultural traditions peacefully, align pillows gently to ease breathing comfort, and reassure anxious relatives calmly while staying present.",
+        fieldExample:
+          "Relatives sit quietly anxious by the bed. You align pillows softly beneath Papa's shoulders, dim harsh light, and guide family calmly while keeping the bedside serene.",
+        keyTakeaways: [
+          "Keep bedroom lighting soft, peaceful, and culturally respectful.",
+          "Support anxious relatives gently without making medical promises.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Oral Comfort Swab Safety for Drowsy Clients",
+        readTimeMins: 20,
+        lessonBody:
+          "When a frail palliative client turns very drowsy or unresponsive, swallowing reflexes fade. NEVER pour cups of water, tea, or solid food into an unresponsive or semi-conscious mouth—fluid goes straight into the lungs! Keep dry lips comfortable by gently dabbing with a lightly moistened oral comfort swab without dripping free water, and keep the head gently angled.",
+        fieldExample:
+          "Papa stops responding verbally and his lips look dry. You gently dab his lips with a lightly damp comfort swab—never pouring sips from a cup—and alert the RN.",
+        keyTakeaways: [
+          "Never pour drinks or push food into a drowsy or unresponsive mouth.",
+          "Use lightly moistened oral comfort swabs only for lip moisture.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Strict Palliative Clinical & Legal Boundaries",
+        readTimeMins: 20,
+        lessonBody:
+          "Even as a Senior Care Assistant II, VACS strictly maintains non-medical boundaries in end-of-life care. Never inject morphine or pain medications, never connect IV drips, and never pronounce death or sign legal family certificates. When noisy shallow breathing starts, distress builds, or responsiveness ends, call the VACS Supervising RN and the family's Personal Nurse/doctor immediately.",
+        fieldExample:
+          "Noticing cold hands, shallow noisy breaths, and non-response to voice, you maintain peaceful comfort and immediately telephone the Supervising RN and Personal Nurse.",
+        keyTakeaways: [
+          "Never inject pain drugs, insert drips, pronounce death, or sign legal forms.",
+          "Call RN Supervisor and Personal Nurse at once for distress or unresponsiveness.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T4-2A",
+        topicLabel: "Palliative Boundaries",
+        questionText:
+          "During palliative support, a frail client stops responding to voice and breathes shallowly while family gathers anxiously. Required SCA II action?",
+        options: [
+          { optionKey: "A", text: "Inject liquid pain medicine from the bedroom kit." },
+          { optionKey: "B", text: "Keep peaceful bedside comfort, support family gently, and call Supervising RN and Personal Nurse without pronouncing death or injecting drugs." },
+          { optionKey: "C", text: "Pour water into the client's mouth." },
+          { optionKey: "D", text: "Sign a formal death declaration paper for the family." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Comfort presence + prompt RN/Personal Nurse call preserves dignity within strict non-medical boundaries.",
+      },
+      {
+        id: "PC-T4-2B",
+        topicLabel: "Oral Comfort Safety",
+        questionText:
+          "A drowsy, barely responsive client appears to have dry cracked lips. Safe comfort step?",
+        options: [
+          { optionKey: "A", text: "Pour half a glass of warm water slowly down their throat." },
+          { optionKey: "B", text: "Use a lightly moistened lip/oral comfort swab with zero dripping liquid and inform the RN." },
+          { optionKey: "C", text: "Feed solid oats quickly." },
+          { optionKey: "D", text: "Ignore lip dryness completely." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Lightly moistened swabs protect comfort without aspiration danger.",
+      },
+    ],
+  },
+
+  "t4-emergency-triage": {
+    courseId: "t4-emergency-triage",
+    tierId: "TIER_4",
+    weekLabel: "Week 15 of 16",
+    weekNumber: 15,
+    recommendedDays: 6,
+    estimatedHours: 8,
+    subjectSummary:
+      "Lead high-stakes stabilization for FAST stroke signs, hypoxia (SpO2 < 90%), breathing depression (RR 8), cardiac/PE chest pain, low BP, and hypothermia.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "FAST Stroke Check & Gate Readiness",
+        readTimeMins: 25,
+        lessonBody:
+          "Recognize sudden stroke instantaneously using FAST: F — Face drooping on one side; A — Arm weakness/drift; S — Speech slurred or garbled; T — Time to call 112 and VACS RN (0806 214 6613) RIGHT NOW! Give NOTHING by mouth (no water, juice, aspirin, or BP pills), note the exact minute signs began, keep the airway safely supported, and alert estate security/relatives to unlock gates for emergency access.",
+        fieldExample:
+          "Seeing sudden left facial droop and slurred speech at 10:12 AM WAT with BP 196/118, you note '10:12 AM onset,' withhold all water/pills, and call 112 + RN leading with FAST + BP.",
+        keyTakeaways: [
+          "FAST = Face drooping, Arm weakness, Speech difficulty, Time to call emergency/RN.",
+          "Withhold food/water/pills, note exact onset time, and prepare gate access.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Breathing Emergencies: RR <= 8, SpO2 < 90% & PE Alerts",
+        readTimeMins: 30,
+        lessonBody:
+          "Critical breathing triggers allow zero delay: (1) Opioid-linked drowsiness + RR 8/min; (2) SpO2 plunging below 90% (e.g., 84%) with flared nostrils; (3) Radiating chest pressure + cold sweat + HR 126 + low BP (possible heart/PE emergency). Keep client sitting upright at 90 degrees, NEVER leave them alone to sleep or wash laundry, NEVER massage calves or adjust oxygen dials, and lead SBAR calls with the worst vital sign.",
+        fieldExample:
+          "Finding SpO2 84% after hygiene in Irete, you raise the bed back upright at 90 degrees immediately, stay beside the client, and dial Dispatch leading with 'SpO2 84%.'",
+        keyTakeaways: [
+          "Raise upright at 90 degrees, stay beside the client continuously, and call 112 + RN.",
+          "Lead immediately with RR 8, SpO2 84%, or chest pressure + BP 84/52.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Low BP (Trendelenburg Ban) & Hypothermia (< 35.0 C)",
+        readTimeMins: 25,
+        lessonBody:
+          "Two quiet errors worsen crises: (1) On low BP (e.g., 86/54 mmHg with dizziness), NEVER tilt the head down / legs high (Trendelenburg position) without an explicit RN order—keep them supported calmly and call RN; (2) A low temperature below 35.0 C (e.g., 34.7 C) with cold clammy skin is CRITICAL Hypothermia—add gentle warm dry blankets (no hot scalding bottles, no iced drinks) and call the RN right away.",
+        fieldExample:
+          "Thermometer reads 34.7 C on a cold rainy morning. You cover Mama with warm dry blankets and call the RN immediately rather than dismissing a low reading.",
+        keyTakeaways: [
+          "Never place hypotensive clients head-down (Trendelenburg) independently.",
+          "Temp < 35.0 C = Critical Hypothermia -> gentle warm blankets + immediate RN alert.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T4-3A",
+        topicLabel: "FAST Stroke Dispatch",
+        questionText:
+          "A client suddenly develops left facial droop, arm drift, and slurred speech at 11:05 AM WAT with BP 196/118. Required SCA II sequence?",
+        options: [
+          { optionKey: "A", text: "Offer cold orange juice and 2 morning BP tablets while waiting 20 minutes." },
+          { optionKey: "B", text: "Keep airway safe (nothing by mouth), note exact 11:05 AM onset, call 112 + VACS RN leading with FAST + BP 196/118, and ready gate access." },
+          { optionKey: "C", text: "Turn oxygen up to 10 L/min yourself." },
+          { optionKey: "D", text: "Walk the client outside to get fresh air." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "FAST stroke signs demand zero oral intake, exact onset timing, immediate 112/RN escalation, and ready entry.",
+      },
+      {
+        id: "PC-T4-3B",
+        topicLabel: "Low BP Positioning",
+        questionText:
+          "When BP measures 86/54 mmHg with dizziness, which position is strictly forbidden without an RN's order?",
+        options: [
+          { optionKey: "A", text: "Supporting the client calmly while phoning the RN." },
+          { optionKey: "B", text: "Placing the client head-down with legs elevated high (Trendelenburg)." },
+          { optionKey: "C", text: "Checking pulse and staying beside them." },
+          { optionKey: "D", text: "Preparing exact readings for SBAR." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Head-down Trendelenburg posture is prohibited without RN instruction.",
+      },
+    ],
+  },
+
+  "t4-mentorship-audits": {
+    courseId: "t4-mentorship-audits",
+    tierId: "TIER_4",
+    weekLabel: "Week 16 · Part A",
+    weekNumber: 16,
+    recommendedDays: 5,
+    estimatedHours: 6,
+    subjectSummary:
+      "Coach junior PCA/HCA caregivers respectfully in private, model Universal VACS Beginning/Ending habits, and escalate coaching notes to the Supervising RN.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Constructive Private Coaching on Dual Shifts",
+        readTimeMins: 20,
+        lessonBody:
+          "As a Senior Care Assistant II, junior PCA and HCA caregivers look to you as a role model. If you spot a teammate skipping the 20-second handwash, shutting a dirty tap with bare wet hands, or twisting their waist during a bed lift, step in gently WITHOUT humiliating them in front of the client or visiting relatives. Pull them aside warmly, demonstrate the proper clean habit, and log neutral coaching notes for the Supervising RN.",
+        fieldExample:
+          "Seeing a new PCA close a bathroom tap with bare hands, you gently hand them a fresh dry paper towel in private and demonstrate why tap barriers protect both of you.",
+        keyTakeaways: [
+          "Never scold junior staff in front of clients or families.",
+          "Coach kindly in private and pass coaching observations to the RN.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Modeling Universal Beginning & Ending Standards",
+        readTimeMins: 20,
+        lessonBody:
+          "Consistency beats speeches. Let junior staff watch you follow all 7 Universal Beginning steps (knock-wait, title greeting, consent, 20s handwash, paper barrier, privacy) and all 6 Ending steps (smooth linens, call device in reach, lowest bed height, curtains, handwash, factual logs) on every routine shift.",
+        fieldExample:
+          "Demonstrating a calm 2-minute bed-edge sit every single morning teaches safe transfer discipline faster than any lecture.",
+        keyTakeaways: [
+          "Model complete Beginning/Ending safety routines on every shift.",
+          "Verify relief caregivers know client hazards before handover lock release.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Leadership Limits: Coaching vs. HR Discipline",
+        readTimeMins: 20,
+        lessonBody:
+          "SCA II leaders mentor safety and quality on the floor—you never independently fire staff, deduct pay, or rewrite shift assignments. When serious boundary slips or repeated safety skips happen despite private coaching, document exact dates/facts objectively and escalate straight to your Supervising RN and Branch Coordinator.",
+        fieldExample:
+          "Reporting factual shift-handover observations to RN Supervisor and Coordinator keeps discipline fair and documented.",
+        keyTakeaways: [
+          "Mentors guide daily quality; hiring, pay, and formal HR actions stay with Coordinators/Super Admin.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T4-4A",
+        topicLabel: "Peer Coaching",
+        questionText:
+          "While guiding a junior caregiver on a dual shift, they wash hands for only 5 seconds and grab the dirty tap directly. How does an SCA II respond?",
+        options: [
+          { optionKey: "A", text: "Scold them loudly in front of the client's daughter and fire them." },
+          { optionKey: "B", text: "Coach them warmly in private to repeat the 20-second scrub with a paper tap barrier, and log coaching feedback for the RN." },
+          { optionKey: "C", text: "Ignore it because your shift finishes soon." },
+          { optionKey: "D", text: "Post a warning in the neighborhood group chat." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Respectful private coaching protects client trust while maintaining high VACS hygiene standards.",
+      },
+      {
+        id: "PC-T4-4B",
+        topicLabel: "Peer Coaching",
+        questionText:
+          "If a junior caregiver repeats a major safety skip after coaching, what belongs strictly to Super Admin / Coordinator rather than the SCA II?",
+        options: [
+          { optionKey: "A", text: "Demonstrating safe 20-second handwashing." },
+          { optionKey: "B", text: "Formal HR suspension, termination, or payroll deductions." },
+          { optionKey: "C", text: "Showing how to lock wheelchair brakes." },
+          { optionKey: "D", text: "Checking bedsheet smoothness." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "SCA II staff mentor care quality; formal employment discipline stays with Leadership.",
+      },
+    ],
+  },
+
+  "t4-sbar-quality-documentation": {
+    courseId: "t4-sbar-quality-documentation",
+    tierId: "TIER_4",
+    weekLabel: "Week 16 · Part B",
+    weekNumber: 16,
+    recommendedDays: 5,
+    estimatedHours: 6,
+    subjectSummary:
+      "Protect VACS audit integrity by stopping softened or fake numbers, confirming live camera shift proofs, and keeping airtight escalation logs.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Zero-Tolerance for Falsified or 'Softened' Numbers",
+        readTimeMins: 25,
+        lessonBody:
+          "Sometimes a caregiver fears upsetting a family and rounds a dangerous 184/108 BP down to '120/80'—that single lie hides stroke danger until it is too late! During an SCA II quality audit, if you discover guessed, copied, or softened numbers, immediately re-measure the true reading with the client, write the exact factual number, alert the Supervising RN right away, and coach the junior staff on truth saving lives.",
+        fieldExample:
+          "Spotting '120/80' logged moments before finding 184/108 on the monitor, you verify the cuff, record 184/108 honestly, and notify the RN immediately.",
+        keyTakeaways: [
+          "Never alter, round down, or copy earlier wellness numbers.",
+          "Honest abnormal numbers trigger life-saving RN follow-up.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Live Camera Proof & Accurate WAT Timestamps",
+        readTimeMins: 20,
+        lessonBody:
+          "Every hygiene, meal, and arrival check relies on real-time live camera capture stamped in Nigeria time (WAT). Gallery uploads from last week, blank walls, or photographs showing unclothed clients violate both VACS audit honesty and client dignity. Verify live framing covers clean workspaces respectfully without compromising personal privacy.",
+        fieldExample:
+          "Live-capturing a prepared meal tray cleanly framed on the dining tray proves real care without intruding on private moments.",
+        keyTakeaways: [
+          "Live real-time camera capture only—zero old gallery uploads or blank screenshots.",
+          "Never photograph unclothed clients.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Closing the Loop on Red-Flag Alerts",
+        readTimeMins: 20,
+        lessonBody:
+          "An alert logged in silence is half-finished. For any critical reading, fall, or security concern, confirm the entry shows exact WAT time, who you phoned (RN / Coordinator / 112), and the guidance returned. Keeping clear records protects clients, families, and honest caregivers.",
+        fieldExample:
+          "Adding '03:18 PM WAT: Notified Nurse Eunice (0806 214 6613); instructed seated rest and 15-min BP recheck' completes the safety loop.",
+        keyTakeaways: [
+          "Record exact WAT time, person notified, and instructions given for every red flag.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T4-5A",
+        topicLabel: "Audit & Honest Logs",
+        questionText:
+          "Checking shift records, you realize a junior caregiver wrote 'BP 120/80' when the machine showed 184/108 so the family would stay calm. Required action?",
+        options: [
+          { optionKey: "A", text: "Leave 120/80 alone to avoid stress." },
+          { optionKey: "B", text: "Re-check and log the true reading immediately, escalate to the Supervising RN, and coach that hiding high readings puts lives at risk." },
+          { optionKey: "C", text: "Delete all care logs for that week." },
+          { optionKey: "D", text: "Message the family privately without notifying the RN." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Accurate truth in logs lets nurses act before emergencies turn fatal.",
+      },
+      {
+        id: "PC-T4-5B",
+        topicLabel: "Live Camera Integrity",
+        questionText:
+          "Which photo standard protects both VACS shift verification honesty and client dignity?",
+        options: [
+          { optionKey: "A", text: "Old phone gallery photos taken 5 days ago." },
+          { optionKey: "B", text: "Real-time live camera capture during the shift task with WAT timestamp, avoiding private unclothed moments." },
+          { optionKey: "C", text: "Dark blank screenshots." },
+          { optionKey: "D", text: "Photos of unclothed bathing." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Live camera proof with strict dignity boundaries guarantees honest shift verification.",
+      },
+    ],
+  },
+};
+
+export const STUDY_LIBRARY_UNITS: Record<string, StudyLibrarySubjectUnit> = Object.fromEntries(
+  Object.entries(RAW_STUDY_LIBRARY_UNITS).map(([courseId, unit]) => {
+    const topics = Array.from(
+      new Set(
+        TIERED_ACADEMY_QUESTIONS.filter((q) => q.courseId === courseId)
+          .map((q) => q.topicLabel)
+          .filter((t): t is string => Boolean(t))
+      )
+    );
+    return [
+      courseId,
+      {
+        ...unit,
+        examTopicsCovered: topics,
+      },
+    ];
+  })
+);
+
+export const COURSE_PROGRAM_SUMMARY = {
+  totalWeeks: 16,
+  totalMonthsLabel: "3–4 Months (16 Weeks)",
+  totalSubjects: Object.keys(STUDY_LIBRARY_UNITS).length,
+  totalChapters: Object.values(STUDY_LIBRARY_UNITS).reduce((sum, u) => sum + u.chapters.length, 0),
+  totalHours: Object.values(STUDY_LIBRARY_UNITS).reduce((sum, u) => sum + u.estimatedHours, 0),
+  weeksByTier: {
+    TIER_1: "Weeks 1–4 (~1 Month)",
+    TIER_2: "Weeks 5–8 (~1 Month)",
+    TIER_3: "Weeks 9–12 (~1 Month)",
+    TIER_4: "Weeks 13–16 (~1 Month)",
+  } as Record<AcademyTierId, string>,
+  tuitionTotalNgn: ACADEMY_TIERS.reduce((sum, t) => sum + t.publicTuitionNgn, 0),
+};
+
+export function sanitizeStudyLibraryForClient(): Record<string, SanitizedStudyLibraryUnit> {
+  const sanitized: Record<string, SanitizedStudyLibraryUnit> = {};
+  for (const [courseId, unit] of Object.entries(STUDY_LIBRARY_UNITS)) {
+    sanitized[courseId] = {
+      ...unit,
+      practiceChecks: unit.practiceChecks.map((pq) => ({
+        id: pq.id,
+        topicLabel: pq.topicLabel,
+        questionText: pq.questionText,
+        options: pq.options,
+      })),
+    };
+  }
+  return sanitized;
+}
+
+export function formatWaitDurationDaysHours(ms: number): string {
+  if (ms <= 0) return "Now";
+  const totalHours = Math.ceil(ms / 3600000);
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  if (days >= 1) {
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  }
+  return `${Math.max(1, hours)}h`;
+}

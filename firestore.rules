@@ -38,7 +38,8 @@ service cloud.firestore {
         && data.uid is string && data.uid.size() <= 128 && (data.uid == request.auth.uid || isAdmin() || isRN())
         && data.fullName is string && data.fullName.size() <= 100
         && data.email is string && data.email.size() <= 200 && data.email.matches('^[^@]+@[^@]+\\.[^@]+$')
-        && data.role in ['ADMIN', 'RN', 'CAREGIVER', 'CLIENT']
+        && data.role in ['ADMIN', 'RN', 'CAREGIVER', 'CLIENT', 'ACADEMY_STUDENT']
+        && (!('userType' in data) || data.userType in ['STAFF', 'PUBLIC'])
         && (!('verificationStatus' in data) || data.verificationStatus in ['DRAFT', 'PENDING', 'VERIFIED', 'REJECTED', 'BLOCKED', 'TERMINATED'])
         && (!('rank' in data) || (data.rank is string && data.rank.size() <= 80))
         && (!('dispatchedBy' in data) || (data.dispatchedBy is string && data.dispatchedBy.size() <= 120))
@@ -252,7 +253,7 @@ service cloud.firestore {
         isSuperAdmin() ||
         (request.auth.uid == userId &&
          !('isSuper' in incoming()) &&
-         (incoming().role in ['RN', 'CAREGIVER', 'CLIENT'] ||
+         (incoming().role in ['RN', 'CAREGIVER', 'CLIENT', 'ACADEMY_STUDENT'] ||
           (request.auth.token.email == 'coordinator@vacs.test' && incoming().role == 'ADMIN')))
       );
 

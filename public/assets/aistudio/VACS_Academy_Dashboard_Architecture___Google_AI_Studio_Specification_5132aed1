@@ -1,0 +1,347 @@
+﻿Visiting Angels Caregivers Solutions (VACS) — Academy Dashboard Architecture & Google AI Studio Guide
+1. Executive Summary & Project Context
+Visiting Angels Caregivers Solutions (VACS) is an established non-medical home care agency operating in Nigeria (visitingangels.com.ng). The agency provides elderly care, companionship, mobility assistance, and post-recovery support, prioritizing professional standard operating procedures (SOPs), dignity, and client safety.
+1.1 Strategic Objective
+The purpose of this architecture is to refactor the internal VACS Academy subsystem into a clean, mobile-first, 4-tier progressive certification engine. The core goals are:
+
+
+* Re-anchor the learning interface natively inside the authenticated dashboard, removing multi-layered menus, extraneous navigation trees, and academic or clinical jargon.
+* Repurpose the existing backend pool of examination questions directly into four structured levels: PCA, HCA, SCA I, and SCA II.
+* Enforce a dual-track business rule set that dynamically handles tuition, progression, and access permissions using a single user model.
+1.2 Dual-Access Model
+The Academy is hosted within the authenticated user application environment (/dashboard/academy). Role isolation occurs dynamically via the database record:
+
+
+User Type
+	DB Identifier
+	Tuition & Fee Model
+	Progression Requirements
+	Internal Agency Staff
+	user_type = 'STAFF'
+	Full Waiver (₦0 across all levels). Automatic institutional access.
+	Strict sequential completion of preparatory notes and passing prior certification exams.
+	Public Academy Students
+	user_type = 'PUBLIC'
+	Pay-per-tier tuition gate via integrated payment gateway (e.g., Paystack/Flutterwave).
+	Sequential completion: Passing prior exam (80%+) + Tier tuition settlement.
+	2. Four-Tier Academy Curriculum & Gating Matrix
+Progression through the Academy is linear. A user cannot skip levels, nor can they challenge an examination without verifying completion of the corresponding preparatory review content.
+
+
+Level & Designation
+	Core Focus & Non-Medical Scope
+	Prerequisites & Gating
+	Pass Mark
+	Tuition: Staff
+	Tuition: Public
+	Level 1: PCAPersonal Care Assistant
+	Agency orientation, ADLs, infection prevention, client confidentiality, non-medical boundaries.
+	Open entry upon registration (Public requires Level 1 payment). Complete Prep Modules 1–4.
+	80%
+	₦0
+	₦15,000 – ₦20,000
+	Level 2: HCAHome Care Assistant
+	Structured home care workflows, chronic condition non-medical support, fall management, emergency SOPs.
+	Level 1 (PCA) Certificate (80%+) + Level 2 payment if Public. Complete Prep Modules 1–4.
+	80%
+	₦0
+	₦30,000
+	Level 3: SCA ISenior Care Assistant I
+	Complex care coordination, client advocacy, cognitive decline support routines, incident reporting.
+	Level 2 (HCA) Certificate (80%+) + Level 3 payment if Public. Complete Prep Modules 1–4.
+	80%
+	₦0
+	₦40,000
+	Level 4: SCA IISenior Care Assistant II
+	Field mentorship, non-medical quality assurance audits, family communication, peer care supervision.
+	Level 3 (SCA I) Certificate (80%+) + Level 4 payment if Public. Complete Prep Modules 1–5.
+	85%
+	₦0
+	₦50,000
+	3. Unified Mobile-First Dashboard Wireframe
+The user interface adapts dynamically to screen widths, prioritizing vertical scrolling, clear contrast, and unambiguous touch targets.
+
+
++-----------------------------------------------------------------------+
+|  [VACS LOGO]  VACS ACADEMY PORTAL                  [My Certificates]  |
+|  User: Adewale Johnson | Role: [STAFF BADGE (₦0)]  | Status: Active   |
++-----------------------------------------------------------------------+
+|                                                                       |
+|  ======================= HERO ACTION CARD ==========================  |
+|  CURRENT ACTIVE LEVEL: Level 2 — Home Care Assistant (HCA)             |
+|  Status: In Progress                                                  |
+|  Prep Modules: [====             ] 2 of 4 Completed (50%)              |
+|  Required Exam Score: 80%                                             |
+|                                                                       |
+|  [ CONTINUE STUDYING PREP NOTES ]   [ TAKE EXAM (Locked until Prep) ] |
+|  ===================================================================  |
+|                                                                       |
+|  CERTIFICATION TRACK PROGRESSION                                      |
+|                                                                       |
+|  +-----------------------------------------------------------------+  |
+|  | [✓] LEVEL 1: PERSONAL CARE ASSISTANT (PCA)          [CERTIFIED] |  |
+|  | Completed: 12 Jan 2025 | Score: 92% | Cert ID: VACS-PCA-2025-089|  |
+|  | [ Download PDF Certificate ]           [ View Verification Bar ] |  |
+|  +-----------------------------------------------------------------+  |
+|                                                                       |
+|  +-----------------------------------------------------------------+  |
+|  | [•] LEVEL 2: HOME CARE ASSISTANT (HCA)             [IN PROGRESS]|  |
+|  | Tuition: WAIVED (Staff Benefit)                                 |  |
+|  | Module 1: Safe Transfers (Read)                                 |  |
+|  | Module 2: Meal Preparation & Dietary Safety (Read)              |  |
+|  | Module 3: Hydration & Medication Reminders (Pending)            |  |
+|  | Module 4: Incident Documentation SOPs (Pending)                 |  |
+|  | [ Resume Module 3 ]                     [ Take Exam (Disabled) ]|  |
+|  +-----------------------------------------------------------------+  |
+|                                                                       |
+|  +-----------------------------------------------------------------+  |
+|  | [🔒] LEVEL 3: SENIOR CARE ASSISTANT I (SCA I)          [LOCKED] |  |
+|  | Prerequisite: Must pass Level 2 (HCA) Exam with 80%+            |  |
+|  | Tuition: Free for Staff / ₦40,000 for Public                     |  |
+|  +-----------------------------------------------------------------+  |
+|                                                                       |
+|  +-----------------------------------------------------------------+  |
+|  | [🔒] LEVEL 4: SENIOR CARE ASSISTANT II (SCA II)         [LOCKED] |  |
+|  | Prerequisite: Must pass Level 3 (SCA I) Exam with 85%+          |  |
+|  | Tuition: Free for Staff / ₦50,000 for Public                     |  |
+|  +-----------------------------------------------------------------+  |
+|                                                                       |
++-----------------------------------------------------------------------+
+4. Dual-Track Business & Database Logic
+4.1 Schema Definition & State Model
+To ensure zero breaking changes when reusing the existing assessment questions, the application models learner progression via state attributes attached directly to the user profile or an adjacent relation:
+
+
+* user_type: Enum string ['STAFF', 'PUBLIC']. Controlled via Admin/SuperAdmin for corporate staff; defaults to 'PUBLIC' upon self-registration.
+* highest_certified_level: Integer 0 | 1 | 2 | 3 | 4 (Where 0 indicates no completed levels; 1 = PCA, 2 = HCA, 3 = SCA I, 4 = SCA II).
+* paid_levels: Array of Integers (e.g., [1, 2]). Tracks settled tuition tiers. Disregarded when user_type === 'STAFF'.
+* prep_progress: Map of level keys to completed module identifiers (e.g., {"level_1": ["m1", "m2", "m3", "m4"], "level_2": ["m1"]}).
+* exam_attempts: Array of attempt logs storing level_id, score_percentage, passed (Boolean), completed_at, and cooldown_until.
+4.2 State Machine & Card Evaluation Algorithm
+For each Level Card ($L \in {1, 2, 3, 4}$), evaluate access using the sequential evaluation pipeline:t
++-----------------------------+
+|  Evaluate Level Card (L)   |
++-----------------------------+
+|
++--------------v--------------+
+| highest_certified_level >= L|
++--------------+--------------+
+/             
+[YES]  /               \  [NO]
+v                 v
++--------------------+  +-------------------------------+
+| State = CERTIFIED  |  | highest_certified_level < L-1 |
+| Show Score & Cert  |  +---------------+---------------+
++--------------------+          /              
+[YES]  /                \  [NO]
+v                  v
++-------------------+  +---------------+
+| State = LOCKED    |  | Is Prereq Met |
+| Show Prerequisite |  | Target = Active
++-------------------+  +-------+-------+
+|
++------------------v------------------+
+| user_type == 'STAFF' OR             |
+| paid_levels.includes(L)?            |
++------------------+------------------+
+/ 
+[YES]  /   \  [NO]
+v     v
++-----------------+ +-----------------+
+| State = ACTIVE  | | State = PAYWALL |
+| Check Prep Done | | Show ₦ Price    |
++--------+--------+ | CTA: "Pay Now"  |
+|          +-----------------+
++---------------v---------------+
+| All Level Prep Modules Read?  |
++---------------+---------------+
+/                 
+[YES]  /                   \  [NO]
+v                     v
++--------------------+     +--------------------+
+| State = EXAM_READY |     | State = PREP_ONLY  |
+| Enable "Take Exam" |     | Exam CTA Disabled  |
++--------------------+     +--------------------+
+
+
+
+### 4.3 Detailed Progression Rules
+
+
+#### Rule 1: Prerequisite Check
+If `highest_certified_level < (Target_Level - 1)`, set UI state to `LOCKED`. Render a lock icon and display: *"Requires completion of Level [Target_Level - 1] Certificate"*.
+
+
+#### Rule 2: Completed Check
+If `highest_certified_level >= Target_Level`, set UI state to `CERTIFIED`. Display final examination score, completion date, and an action button to retrieve the signed PDF Certificate with public verification hash.
+
+
+#### Rule 3: Role & Payment Gate
+If `highest_certified_level === (Target_Level - 1)`:
+* If `user_type === 'STAFF'`, grant immediate access (`Tuition: Waived`).
+* If `user_type === 'PUBLIC'`: Check if `paid_levels.includes(Target_Level)`. If true, grant access. If false, set UI state to `PAYWALL`, displaying the required fee in Nigerian Naira (₦) and a payment initialization trigger.
+
+
+#### Rule 4: Prep-to-Exam Constraint
+Within an active, unlocked level, the *"Take Certification Exam"* button is disabled until all prep notes for that specific tier have been recorded as completed in `prep_progress`.
+
+
+#### Rule 5: Auto-Grading & Cooldown
+Upon exam submission:
+* Compare correct answers against the existing question bank keys.
+* Calculate `percentage = (correct / total) * 100`.
+* If `percentage >= target_pass_mark`:
+  * Increment `highest_certified_level` to `Target_Level`.
+  * Mint verification record: `VACS-[TIER]-[YEAR]-[RANDOM_HEX]`.
+  * Render immediate success screen with instant certificate download.
+* If `percentage < target_pass_mark`:
+  * Keep current level `ACTIVE`.
+  * Display a summary of domain areas requiring revision.
+  * Lock re-examination for 24 hours (`cooldown_until = now() + 24 hours`).
+
+
+## 5. Nigerian Caregiver Training Market Pricing Benchmarks
+
+
+To establish a competitive, context-appropriate tuition schedule for public students while maintaining agency sustainability, recommended fees are calibrated against current standards in the Nigerian health and domestic care training sector:
+
+
+### 5.1 Market Landscape in Nigeria (Lagos, Abuja, Port Harcourt)
+
+
+| Tier / Training Type | Description & Market Duration | Prevailing Market Rate (NGN) |
+| :--- | :--- | :--- |
+| **Registration / Screening Fee** | Baseline background screening, intake interview, and profile registration. | ₦5,000 – ₦7,500 |
+| **Online / Self-Paced Prep & Cert** | Digital modules covering basic elder care, personal grooming, and hygiene. | ₦35,000 – ₦150,000 |
+| **Physical Workshop + Practical Lab** | In-person care training, transfer techniques, vitals measurement (3–4 weeks). | ₦150,000 – ₦250,000 |
+| **Comprehensive Professional Diploma** | Full curriculum, classroom lectures, clinical rotation, and CPR (3–4 months). | ₦230,000 – ₦500,000 |
+
+
+### 5.2 Recommended VACS Academy Tiered Tuition Schedule
+
+
+The VACS public fee structure uses a progressive tiered model. Level 1 acts as an accessible entry point to build commitment, while advanced levels reflect supervisory and specialized non-medical competencies:
+
+
+| VACS Tier | Staff Fee | Public Student Fee | Rationale & Commercial Strategy |
+| :--- | :--- | :--- | :--- |
+| **Level 1: PCA** | **₦0** | **₦15,000 – ₦20,000** | Low-barrier entry point designed to convert informal caregivers and candidates into the certified pipeline. |
+| **Level 2: HCA** | **₦0** | **₦30,000** | Covers specialized non-medical home workflows, routines, and safety protocols. |
+| **Level 3: SCA I** | **₦0** | **₦40,000** | Focuses on complex care management, advocacy, and multi-stakeholder updates. |
+| **Level 4: SCA II** | **₦0** | **₦50,000** | Advanced leadership credential for care managers, peer mentors, and quality field leads. |
+
+
+*Total curriculum cost for an external public student completing the full 4-tier track: ₦135,000 – ₦140,000.*
+
+
+## 6. Ready-to-Paste Implementation Prompt for Google AI Studio
+
+
+Copy and paste the entire block below into Google AI Studio (e.g., using Gemini 1.5 Pro) to generate or refactor the complete client dashboard interface:
+
+
+```markdown
+You are an expert full-stack TypeScript, React, and Tailwind CSS developer refactoring the internal user dashboard for Visiting Angels Caregivers Solutions (VACS), a non-medical home care agency in Nigeria (visitingangels.com.ng).
+
+
+TASK:
+Refactor the existing "Academy" section inside the authenticated user dashboard into a clean, mobile-first, 4-tier progressive certification interface that reuses the agency's existing exam question bank.
+
+
+TECHNICAL CONSTRAINTS & STACK:
+1. Framework: React (Next.js App Router or Vite SPA) with Tailwind CSS and Lucide React icons.
+2. Authentication: The component lives inside an already-authenticated dashboard. User context is provided via a hook (e.g., `useAuth()`).
+3. Terminology: Strictly non-medical home care language (e.g., "Personal Care", "Client Assistance", "Home Safety SOPs", "Daily Living Routines"). Avoid clinical/hospital jargon like "Nursing Diagnosis", "Ward Rounds", or "Prescription Administration".
+
+
+USER MODEL & DATA SHAPE:
+```typescript
+interface UserProfile {
+  id: string;
+  full_name: string;
+  email: string;
+  user_type: 'STAFF' | 'PUBLIC'; // STAFF gets 100% free tuition; PUBLIC pays per tier
+  highest_certified_level: 0 | 1 | 2 | 3 | 4; // 0 = None, 1 = PCA, 2 = HCA, 3 = SCA I, 4 = SCA II
+  paid_levels: number[]; // Array of tier IDs paid for, e.g. [1, 2]
+  prep_progress: Record<string, string[]>; // e.g. { "1": ["m1", "m2", "m3", "m4"] }
+}
+
+THE 4 ACADEMY LEVELS:
+
+
+* Level 1: PCA (Personal Care Assistant) | Pass: 80% | Public Price: ₦20,000 | Staff: Free
+* Level 2: HCA (Home Care Assistant) | Pass: 80% | Public Price: ₦30,000 | Staff: Free | Prerequisite: Level 1
+* Level 3: SCA I (Senior Care Assistant I) | Pass: 80% | Public Price: ₦40,000 | Staff: Free | Prerequisite: Level 2
+* Level 4: SCA II (Senior Care Assistant II) | Pass: 85% | Public Price: ₦50,000 | Staff: Free | Prerequisite: Level 3
+
+
+CORE BUSINESS LOGIC & GATING:
+
+
+1. Staff Exemption: If user_type === 'STAFF', bypass all paywalls (is_paid = true).
+2. Public Paywall: If user_type === 'PUBLIC', user must complete payment for Level N before accessing Level N prep or exams.
+3. Strict Sequential Gating: Level N is locked until highest_certified_level >= N - 1.
+4. Prep Module Requirement: Inside an unlocked level, the user cannot click "Take Exam" until all prep modules for that level are marked completed in prep_progress.
+5. Exam Interaction:
+   * Reuse existing multiple-choice question arrays.
+   * When exam is submitted:
+      * If score >= pass_mark: Increment highest_certified_level, show celebration state, generate certificate ID (VACS-[TIER]-[YEAR]-[RANDOM]), and unlock the next level.
+      * If score < pass_mark: Render failed state with review checklist and lock re-testing for 24 hours.
+
+
+UI/UX REQUIREMENTS:
+
+
+* Top Header: Shows user name, role badge ("Agency Staff" in blue or "Public Student" in gray), and "My Certificates" modal trigger.
+* Hero Action Card ("Your Next Step"): Directly displays the user's immediate priority (e.g., "Resume Level 2 Prep — Module 3 of 4" or "Take Level 1 Certification Exam").
+* Vertical Track of 4 Level Cards:
+   * Certified State: Green pill, score display, and "Download Certificate" button.
+   * Active/In-Progress State: Prep checklist, progress bar, and "Take Exam" CTA (disabled until prep is 100%).
+   * Paywall State (Public only): Level summary, fee in NGN (₦), and "Unlock Level via Paystack" CTA.
+   * Locked State: Grayed out with clear notice (e.g., "Requires Level 1 (PCA) Certification").
+
+
+Produce the clean, modular React component code implementing this exact architecture, with state handling for reading notes, taking the exam, and checking permissions.
+
+
+
+## 7. Full Design Discussion & Requirements Log
+
+
+This log records the requirements, trade-offs, and design iterations that produced the final dashboard architecture:
+
+
+### 7.1 Initial Challenge & Academic Bloat
+The original VACS Academy concept suffered from scope creep: it attempted to replicate a multi-semester nursing curriculum with complex course catalogs, grading rubrics, and clinical jargon. This created operational friction because VACS is fundamentally a non-medical home care agency. The core goal is rapid, verified field readiness—ensuring caregivers follow proper SOPs, respect client rights, ensure fall safety, and document daily observations accurately.
+
+
+### 7.2 Decision to House Academy Inside the Authenticated Dashboard
+Rather than maintaining an external Learning Management System (LMS) on a separate subdomain with disjointed logins, the Academy was unified directly within the core client/caregiver dashboard (`/dashboard/academy`). 
+* *Result:* Caregivers log in once with their standard credentials to view shift allocations, report schedules, and complete their training modules in the same place.
+
+
+### 7.3 Origin of the Dual-Track (Staff vs. Public) Engine
+VACS needed to address two distinct audiences without managing two codebases:
+1. **Internal Agency Caregivers:** Need rapid onboarding and ongoing upskilling. Charging them tuition would introduce internal operational friction. They receive full tuition waivers (`user_type = 'STAFF'`).
+2. **External Public Students:** Independent caregivers or private individuals seeking a recognized VACS credential. They provide tuition revenue to subsidize training operations (`user_type = 'PUBLIC'`).
+* *Architectural Resolution:* Implement a single gating evaluation rule that checks `user_type === 'STAFF'` before evaluating payment verification. This unifies the curriculum, UI layout, and question bank for all users.
+
+
+### 7.4 Calibration with the Nigerian Training Market
+Early drafts proposed pricing parity with US or European caregiver credentials ($100–$300 per course), which is unfeasible for the local Nigerian market. A review of Lagos and Abuja training institutes indicated that entry-level prep certifications range between ₦15,000 and ₦50,000, while physical practical labs range from ₦150,000 to ₦250,000. 
+
+
+VACS adopted a tiered pricing model (Level 1 at ₦15,000–₦20,000, scaling to Level 4 at ₦50,000). This provides an accessible funnel for entry-level workers while reflecting the advanced value of leadership and supervision tiers.
+
+
+### 7.5 Preservation of the Existing Question Bank
+To prevent content authoring bottlenecks, the 4-tier model was mapped directly against the agency's existing pool of multiple-choice questions. Rather than writing an entirely new curriculum, questions were categorized into four progressive tiers:
+* **PCA:** Core orientation, grooming, communication, and client dignity.
+* **HCA:** Transfers, fall prevention, hydration, and emergency escalations.
+* **SCA I:** Chronic condition monitoring, client advocacy, and reporting.
+* **SCA II:** Care supervision, quality auditing, and caregiver mentoring.
+
+
+### 7.6 Elimination of UI Clutter
+All tertiary dashboard elements—such as discussion forums, instructor messaging systems, and extraneous gradebooks—were removed. The resulting interface uses a single-column, vertical progression pipeline: **Study Notes $\rightarrow$ Complete Prep Check $\rightarrow$ Take Exam $\rightarrow$ Receive Instant Certificate $\rightarrow$ Unlock Next Tier**.
+

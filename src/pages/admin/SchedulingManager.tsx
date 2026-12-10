@@ -291,7 +291,7 @@ export default function SchedulingManager() {
                </div>
 
                <div className="space-y-2">
-                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Clinical Care Specialty Gate</label>
+                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Non-Medical Care Specialty Gate</label>
                   <select
                     value={careSpecialty}
                     onChange={(e) => setCareSpecialty(e.target.value as AcademyCareSpecialty)}
@@ -327,7 +327,7 @@ export default function SchedulingManager() {
                      )}
                      {serviceTier === "TIER_5" && (
                        <>
-                         <option value="SURGE_ACTIVE">Active Crisis Surge (24-Hr Live-In Dispatch)</option>
+                         <option value="SURGE_ACTIVE">Active Call-In Respite (24-Hr Live-In Dispatch)</option>
                          <option value="STANDBY">Standby Retainer Check-In (On-Call Watch)</option>
                        </>
                      )}

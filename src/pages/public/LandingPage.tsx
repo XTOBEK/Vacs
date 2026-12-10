@@ -40,22 +40,22 @@ export default function LandingPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="VACS | Visiting Angels Caregivers Solutions Nigeria – Professional Home Care"
-        description="Safe, dignified, and accountable non-medical home care in Nigeria, clinically supervised by Registered Nurses. Elderly care, post-op recovery, and skilled caregiver services."
+        title="VACS | Visiting Angels Caregivers Solutions Nigeria – Non-Medical Home Care"
+        description="Safe, dignified, and accountable non-medical home care in Nigeria. Companionship, daily living support, meal prep, and errands with Registered Nurse quality-of-care oversight."
         schema={{
-          "@type": "MedicalBusiness",
+          "@type": "LocalBusiness",
           "name": "Visiting Angels Caregivers Solutions (VACS)",
           "alternateName": "VACS Nigeria",
-          "url": "https://visitingangels.ng",
-          "logo": "https://visitingangels.ng/assets/vacs-icon-192.png",
-          "description": "Safe, dignified, and accountable non-medical home care in Nigeria, supervised by Registered Nurses.",
+          "url": "https://visitingangels.com.ng",
+          "logo": "https://visitingangels.com.ng/assets/vacs-icon-192.png",
+          "description": "Safe, dignified, and accountable non-medical home care in Nigeria with Registered Nurse quality-of-care oversight.",
           "address": {
             "@type": "PostalAddress",
             "addressLocality": "Owerri",
             "addressRegion": "Imo State",
             "addressCountry": "NG"
           },
-          "telephone": "+2348000000000"
+          "telephone": "+2348062146613"
         }}
       />
       {/* Hero Section: Balanced 7/5 Grid Above the Fold + Clean Mobile Card */}

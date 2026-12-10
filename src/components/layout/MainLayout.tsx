@@ -16,6 +16,7 @@ import {
   PhoneCall,
   ShieldCheck,
   ArrowRight,
+  GraduationCap,
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { db, auth, handleFirestoreError, OperationType } from "../../lib/firebase";
@@ -131,6 +132,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
 
   const portalSubLinks = [
     { name: "Staff Login", path: "/staff-login" },
+    { name: "Training Academy", path: "/dashboard/academy" },
     { name: "All Portals Directory", path: "/portals" },
     { name: "Caregiver Login", path: "/login/caregiver" },
     { name: "RN Supervisor Login", path: "/login/rn-supervisor" },
@@ -189,7 +191,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
           {/* Desktop Navigation (1024px+) */}
           <nav
             aria-label="Main navigation"
-            className="hidden lg:flex items-center gap-4 xl:gap-6 text-sm font-semibold text-[#263044]"
+            className="hidden lg:flex items-center gap-2.5 xl:gap-5 text-[13px] xl:text-sm font-semibold text-[#263044]"
           >
             <Link
               to="/"
@@ -288,6 +290,17 @@ export default function MainLayout({ children }: MainLayoutProps) {
                 </div>
               )}
             </div>
+
+            <Link
+              to="/dashboard/academy"
+              className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors ${
+                isRouteActive("/dashboard/academy") || isRouteActive("/academy-login")
+                  ? "text-[#212E61] border-[#CEA663]"
+                  : "text-[#667085] border-transparent hover:text-[#212E61]"
+              }`}
+            >
+              Academy
+            </Link>
 
             <Link
               to="/careers"
@@ -522,10 +535,14 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   </div>
 
                   {[
+                    { name: "Training Academy", path: "/dashboard/academy", Icon: GraduationCap },
                     { name: "Careers", path: "/careers", Icon: Users },
                     { name: "Contact", path: "/contact", Icon: PhoneCall },
                   ].map(({ name, path, Icon }) => {
-                    const active = isRouteActive(path);
+                    const active =
+                      path === "/dashboard/academy"
+                        ? isRouteActive("/dashboard/academy") || isRouteActive("/academy-login")
+                        : isRouteActive(path);
                     return (
                       <Link
                         key={path}

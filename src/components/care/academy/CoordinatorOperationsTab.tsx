@@ -258,7 +258,7 @@ export default function CoordinatorOperationsTab({
     },
     {
       id: "chk-rank-gating",
-      text: "Verified rank-eligibility blocks (PCA, HCA I/II, SCA I/II) on Scheduling and Client Dispatch",
+      text: "Verified rank-eligibility blocks (HCA I/II, SCA I/II) on Scheduling and Client Dispatch",
     },
     {
       id: "chk-proof-alerts",
@@ -328,8 +328,8 @@ export default function CoordinatorOperationsTab({
           <ShieldCheck size={16} className="text-[#212E61] shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             <strong>Role-Specific Track:</strong> Coordinators manage shift coverage, rank
-            eligibility, proof checks, and alert triage without frontline ADL or clinical testing.
-            Escalate clinical care judgments to <strong>RN Admin</strong> and system or policy
+            eligibility, proof checks, and alert triage without frontline ADL or safety testing.
+            Escalate wellness &amp; safety judgments to <strong>RN Admin</strong> and system or policy
             overrides to <strong>Super Admin</strong>.
           </p>
         </div>

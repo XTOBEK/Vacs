@@ -164,7 +164,7 @@ export async function seedDatabase() {
       },
       {
         id: "plan-tier5",
-        name: "Tier 5: On Call Crisis Care",
+        name: "Tier 5: Call-In Standby & Urgent Home Respite",
         badge: "Live-In Standby",
         price: "₦25,000",
         period: "per month standby + ₦10,500/day active care",
@@ -202,7 +202,7 @@ export async function seedDatabase() {
       {
         question: "What care plans and rates does VACS offer in Nigeria?",
         answer:
-          "VACS offers regular monthly home care across Tiers 1 to 4 (₦100,000 to ₦240,000 per month base rates), plus Tier 5 On Call Crisis Care (₦25,000 monthly standby retainer and ₦10,500 per day active 24-hour live-in care).",
+          "VACS offers regular monthly non-medical home care across Tiers 1 to 4 (₦100,000 to ₦240,000 per month base rates), plus Tier 5 Call-In Standby & Urgent Home Respite (₦25,000 monthly standby retainer and ₦10,500 per day active 24-hour live-in care).",
         category: "Billing",
         sort_order: 2,
       },

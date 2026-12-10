@@ -1,7 +1,7 @@
 export const VACS_CANONICAL_BRANDING = {
   name: "Visiting Angels Caregivers Solutions",
   shortName: "VACS",
-  tagline: "Warm, nurse supervised home care for families across Nigeria.",
+  tagline: "Safe, dignified non-medical home care across Nigeria with RN quality oversight.",
   primaryColor: "#212E61",
   secondaryColor: "#CEA663",
 };
@@ -119,10 +119,10 @@ export function sanitizeCmsLanding(raw?: any) {
   const heroDescription = cleanNonPlaceholder(
     rawDesc,
     LEGACY_LANDING_SUBTITLES,
-    "VACS provides warm, nurse supervised home care across Nigeria. Stay safe and comfortable at home with trusted daily support."
+    "VACS provides warm, non-medical home care across Nigeria with RN quality-of-care oversight. Stay safe and comfortable at home with trusted daily support."
   );
   return {
-    heroBadge: typeof raw?.heroBadge === "string" ? raw.heroBadge.trim() : "Nurse Supervised Home Care",
+    heroBadge: typeof raw?.heroBadge === "string" ? raw.heroBadge.trim() : "Non-Medical Home Care",
     heroTitle,
     heroDescription,
     stat1Value: typeof raw?.stat1Value === "string" ? raw.stat1Value.trim() : "Owerri HQ",
@@ -140,22 +140,22 @@ export function sanitizeCmsAbout(raw?: any) {
     title: cleanNonPlaceholder(
       rawTitle,
       new Set(["About Visiting Angels Caregivers Solutions"]),
-      "Warm, Trusted Home Care Across Nigeria"
+      "Warm, Trusted Non-Medical Home Care Across Nigeria"
     ),
     description: cleanNonPlaceholder(
       rawDesc,
       LEGACY_ABOUT_DESCRIPTIONS,
-      "Trained caregivers and Registered Nurses work together to keep your loved ones safe at home."
+      "Trained non-medical caregivers and RN Supervisors work together to keep your loved ones safe and comfortable at home."
     ),
     missionText: cleanNonPlaceholder(
       raw?.missionText || raw?.mission_statement,
       new Set(["To keep every loved one safe, respected, and cared for at home.", ...LEGACY_ABOUT_DESCRIPTIONS]),
-      "Give every family peace of mind through kind, nurse supervised care at home."
+      "Give every family peace of mind through kind, non-medical home care with RN quality oversight."
     ),
     integrityText: cleanNonPlaceholder(
       raw?.integrityText,
       new Set([]),
-      "Every visit update and wellness reading is time-stamped and checked by a Registered Nurse."
+      "Every daily activity log and wellness observation is time-stamped and checked for quality and safety."
     ),
     bannerUrl: typeof raw?.bannerUrl === "string" ? raw.bannerUrl.trim() : "",
   };

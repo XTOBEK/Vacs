@@ -37,7 +37,7 @@ export default function CarePlanBillCalculator() {
       desc: "Round-the-clock live-in care with 7-day caregiver rotation",
     },
     TIER_5: {
-      name: "Tier 5: On-Call Crisis Care & Standby",
+      name: "Tier 5: Call-In Standby & Urgent Home Respite",
       baseMonthly: 25000,
       desc: "Monthly standby retainer plus 24-hr live-in call-out care",
     },

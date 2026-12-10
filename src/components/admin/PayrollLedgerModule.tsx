@@ -242,7 +242,7 @@ export default function PayrollLedgerModule({
             Shift-Based Multi-Client Payroll Formula (1 to 3 Clients per Caregiver)
           </p>
           <span className="text-xs font-semibold text-[#0F4C5C] tabular-nums">
-            PCA 0.90x · HCA I 1.00x · HCA II 1.15x · SCA I 1.30x · SCA II 1.45x
+            HCA I 1.00x · HCA II 1.15x · SCA I 1.30x · SCA II 1.45x
           </span>
         </div>
         <p className="text-xs sm:text-sm text-[#1E293B] leading-relaxed">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   collection,
   onSnapshot,
@@ -7,6 +7,7 @@ import {
   updateDoc,
   deleteDoc,
   setDoc,
+  getDocs,
   query,
   where,
 } from "firebase/firestore";
@@ -134,7 +135,14 @@ export const ApplicantManager = ({
       : "/admin/coordinator";
 
   const { clientEnrollments: sharedEnrollments } = useVacsData();
-  const [activeQueue, setActiveQueue] = useState<"CLIENTS" | "CAREERS">("CLIENTS");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queueParam = searchParams.get("queue") || searchParams.get("tab") || searchParams.get("type");
+  const appIdParam = searchParams.get("appId") || searchParams.get("id");
+  const initialQueue: "CLIENTS" | "CAREERS" =
+    queueParam?.toLowerCase() === "careers" || queueParam?.toLowerCase() === "staff"
+      ? "CAREERS"
+      : "CLIENTS";
+  const [activeQueue, setActiveQueue] = useState<"CLIENTS" | "CAREERS">(initialQueue);
 
   // Careers / Staff Applications state
   const [firestoreApps, setFirestoreApps] = useState<any[]>([]);
@@ -155,10 +163,27 @@ export const ApplicantManager = ({
   const [clientGateMap, setClientGateMap] = useState<Record<string, PreActivationStatus>>({});
 
   const [filterStatus, setFilterStatus] = useState<"PENDING" | "APPROVED" | "REJECTED" | "ALL">("PENDING");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(appIdParam || null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (queueParam) {
+      const q = queueParam.toLowerCase();
+      if (q === "careers" || q === "staff") {
+        setActiveQueue("CAREERS");
+      } else if (q === "clients") {
+        setActiveQueue("CLIENTS");
+      }
+    }
+  }, [queueParam]);
+
+  useEffect(() => {
+    if (appIdParam) {
+      setExpandedId(appIdParam);
+    }
+  }, [appIdParam]);
 
   const loadSqliteApps = async () => {
     try {
@@ -302,6 +327,12 @@ export const ApplicantManager = ({
     () => mergedApps.filter((a) => isPendingStatus(a.status)).length,
     [mergedApps]
   );
+
+  useEffect(() => {
+    if (!queueParam && clientPendingCount === 0 && careersPendingCount > 0) {
+      setActiveQueue("CAREERS");
+    }
+  }, [clientPendingCount, careersPendingCount, queueParam]);
 
   /* -------------------------------------------------------------------------
      CLIENT CARE ENROLLMENT HANDLERS
@@ -820,7 +851,21 @@ export const ApplicantManager = ({
         }),
       });
 
-      if (app.applicantUid) {
+      let targetUid = app.applicantUid;
+      if (!targetUid && app.email) {
+        try {
+          const userSnap = await getDocs(
+            query(collection(db, "users"), where("email", "==", String(app.email).toLowerCase().trim()))
+          );
+          if (!userSnap.empty) {
+            targetUid = userSnap.docs[0].id;
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (targetUid) {
         const verifiedKyc =
           verifyGuarantors && app.kyc
             ? {
@@ -849,7 +894,7 @@ export const ApplicantManager = ({
         }
 
         try {
-          await setDoc(doc(db, "users", app.applicantUid), userUpdate, { merge: true });
+          await setDoc(doc(db, "users", targetUid), userUpdate, { merge: true });
         } catch (userErr) {
           console.warn("User profile activation warning:", userErr);
         }
@@ -1352,7 +1397,7 @@ export const ApplicantManager = ({
                             )}
                             {item.careAssessment.flareUpFrequencyLabel && (
                               <span>
-                                <strong className="text-[#212E61]">Flare-ups:</strong>{" "}
+                                <strong className="text-[#212E61]">Urgent Support Need:</strong>{" "}
                                 {item.careAssessment.flareUpFrequencyLabel}
                               </span>
                             )}
@@ -1791,7 +1836,7 @@ export const ApplicantManager = ({
                               <p><span className="text-[#667085]">Mobility:</span> {item.careAssessment.mobilityLevelLabel}</p>
                             )}
                             {item.careAssessment.flareUpFrequencyLabel && (
-                              <p><span className="text-[#667085]">Flare-ups:</span> {item.careAssessment.flareUpFrequencyLabel}</p>
+                              <p><span className="text-[#667085]">Urgent Support Need:</span> {item.careAssessment.flareUpFrequencyLabel}</p>
                             )}
                           </div>
                         )}

@@ -462,7 +462,7 @@ export default function AdaptiveAssessmentTab({
             })}
           </div>
 
-          {/* Immediate Clinical Rationale */}
+          {/* Immediate Care Rationale */}
           {selectedAnswers[currentQuestion.id] && (
             <div
               className={cn(
@@ -474,7 +474,7 @@ export default function AdaptiveAssessmentTab({
             >
               <p className="font-bold">
                 {selectedAnswers[currentQuestion.id] === currentQuestion.correctOptionKey
-                  ? "Correct Clinical Decision"
+                  ? "Correct Non-Medical Care Decision"
                   : `Incorrect - Correct Choice is ${currentQuestion.correctOptionKey}`}
               </p>
               <p>{currentQuestion.rationale}</p>

@@ -32,7 +32,7 @@ const PORTAL_META: Record<
     path: "/staff-login",
   },
   caregiver: {
-    heading: "Caregiver Portal (PCA, HCA & SCA)",
+    heading: "Caregiver Portal (HCA & SCA)",
     subheading: "Enter your Caregiver username or email and password",
     badge: "Locked to Caregivers Only",
     path: "/login/caregiver",

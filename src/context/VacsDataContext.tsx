@@ -180,7 +180,7 @@ export function resolveTierCode(rawTier?: string | null): ServiceTierId {
 
 export function resolveTierDisplayLabel(tierId: ServiceTierId): string {
   const found = SERVICE_TIERS.find((t) => t.id === tierId);
-  if (tierId === "TIER_5") return "Tier 5 Call In ?";
+  if (tierId === "TIER_5") return "Tier 5: Call-In Respite";
   return found ? `${found.code}: ${found.shortName}` : "Tier 2: Assisted Daily Living";
 }
 

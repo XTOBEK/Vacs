@@ -1,0 +1,981 @@
+import React, { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Eye,
+  EyeOff,
+  FileCheck2,
+  GraduationCap,
+  LogOut,
+  Phone,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import {
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+} from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
+import { auth, db } from "../../lib/firebase";
+import { isValidEmailFormat, normalizeLoginIdentifier } from "../../lib/autoUsers";
+import {
+  ACADEMY_TIERS,
+  TIERED_ACADEMY_COURSES,
+  type AcademyTierId,
+} from "../../lib/academyTieredCurriculum";
+import {
+  COURSE_PROGRAM_SUMMARY,
+  STUDY_LIBRARY_UNITS,
+} from "../../lib/academyStudyLibrary";
+import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
+import Logo from "../../components/ui/Logo";
+import { Button } from "../../components/ui/Button";
+import AcademyModule from "../../components/care/AcademyModule";
+import vacsAcademyHeroImg from "../../assets/images/vacs_academy_training_1796231198360.jpg";
+
+interface AcademyPortalPageProps {
+  user?: any;
+  onLogout?: () => Promise<void> | void;
+}
+
+function getStaffPortalHome(user: any): string | null {
+  if (!user) return null;
+  const isSuper =
+    user?.isSuper === true ||
+    String(user?.email || "").toLowerCase().trim() === "princewill.iwuoha@gmail.com";
+  if (isSuper) return "/admin/superadmin";
+  if (user.role === "ADMIN") return "/admin/coordinator";
+  if (user.role === "RN") return "/admin/rm";
+  if (user.role === "CAREGIVER") return "/portal/caregiver";
+  return null;
+}
+
+export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageProps) {
+  const [authMode, setAuthMode] = useState<"register" | "login">("register");
+  const [selectedProspectusTierId, setSelectedProspectusTierId] =
+    useState<AcademyTierId>("TIER_1");
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [emailInput, setEmailInput] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [resetSent, setResetSent] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
+
+  const isAuthenticated = Boolean(user && !user.needsProfile);
+  const isStaff =
+    Boolean(user) &&
+    (user?.isSuper === true ||
+      ["ADMIN", "RN", "CAREGIVER"].includes(String(user?.role || "").toUpperCase()) ||
+      String(user?.userType || "").toUpperCase() === "STAFF");
+  const staffPortalHome = getStaffPortalHome(user);
+
+  const selectedProspectusTier = useMemo(
+    () =>
+      ACADEMY_TIERS.find((t) => t.tierId === selectedProspectusTierId) ||
+      ACADEMY_TIERS[0],
+    [selectedProspectusTierId]
+  );
+
+  const selectedProspectusCourses = useMemo(
+    () =>
+      TIERED_ACADEMY_COURSES.filter(
+        (c) => c.tierId === selectedProspectusTier.tierId
+      ).sort((a, b) => a.orderIndex - b.orderIndex),
+    [selectedProspectusTier.tierId]
+  );
+
+  const scrollToAdmissions = (mode: "register" | "login") => {
+    setAuthMode(mode);
+    setError("");
+    const el = document.getElementById("admissions-desk");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const cleanEmail = normalizeLoginIdentifier(emailInput);
+    if (!isValidEmailFormat(cleanEmail)) {
+      setError("Enter a valid email address or staff username.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await signInWithEmailAndPassword(auth, cleanEmail, password);
+    } catch (err: any) {
+      let msg = "Email or password did not match.";
+      if (err?.code === "auth/too-many-requests") {
+        msg = "Too many sign-in tries. Please wait a few minutes.";
+      }
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePublicRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const cleanName = fullName.trim();
+    const cleanEmail = emailInput.trim().toLowerCase();
+    const cleanPhone = phone.trim();
+
+    if (cleanName.length < 3) {
+      setError("Please enter your full name as it should appear on your certificate.");
+      return;
+    }
+    if (!isValidEmailFormat(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters long.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      const profile = {
+        uid: cred.user.uid,
+        fullName: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone || undefined,
+        role: "ACADEMY_STUDENT",
+        userType: "PUBLIC",
+        status: "ACTIVE",
+        createdAt: new Date().toISOString(),
+      };
+      await setDoc(doc(db, "users", cred.user.uid), profile);
+
+      // Initialize Academy student record in SQLite immediately
+      const qs = new URLSearchParams({
+        name: cleanName,
+        userType: "PUBLIC",
+      });
+      await fetch(`/api/academy/curriculum/${encodeURIComponent(cred.user.uid)}?${qs.toString()}`).catch(() => {});
+    } catch (err: any) {
+      if (err?.code === "auth/email-already-in-use") {
+        setError("This email already has an account. Switch to Sign In instead.");
+      } else {
+        setError(err?.message || "Could not create your student account right now.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    const cleanEmail = normalizeLoginIdentifier(emailInput);
+    if (!isValidEmailFormat(cleanEmail)) {
+      setError("Enter your email address first, then click Forgot password.");
+      return;
+    }
+    setResetLoading(true);
+    setResetSent(false);
+    setError("");
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      setResetSent(true);
+    } catch (err: any) {
+      setError(err?.message || "Could not send password reset email.");
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  if (isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-[#F7F8FA] text-[#263044] font-sans flex flex-col">
+        <SEOHead
+          title="VACS Training Academy | 4-Level Certification Portal"
+          description="Complete your VACS Academy prep notes, pass timed proctored assessments, and earn verifiable non-medical home care credentials."
+        />
+
+        {/* Clean Single-Row Portal Top Bar */}
+        <header className="sticky top-0 z-40 bg-white border-b border-[#E6EAF0]">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Link to="/" className="shrink-0" aria-label="Visiting Angels Home">
+                <Logo size="sm" showWordmark subtitle="Training Academy" />
+              </Link>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <div className="hidden md:flex flex-col text-right mr-1">
+                <span className="text-xs font-bold text-[#212E61] truncate max-w-[180px]">
+                  {user?.fullName || user?.email}
+                </span>
+                <span className="text-[11px] font-medium text-[#667085]">
+                  {isStaff ? "Staff Account · Schooling Track" : "Academy Student Account"}
+                </span>
+              </div>
+
+              {staffPortalHome && (
+                <Link
+                  to={staffPortalHome}
+                  className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:bg-white text-xs font-semibold text-[#212E61] whitespace-nowrap transition-colors"
+                >
+                  <ArrowLeft size={14} />
+                  <span className="hidden sm:inline">My Staff Portal</span>
+                  <span className="sm:hidden">Portal</span>
+                </Link>
+              )}
+
+              <Link
+                to="/verify-certificate"
+                className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white hover:bg-[#F7F8FA] text-xs font-semibold text-[#212E61] whitespace-nowrap transition-colors"
+              >
+                <Award size={14} />
+                <span>Verify Certificate</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => (onLogout ? onLogout() : auth.signOut())}
+                className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-[#E6EAF0] bg-white hover:bg-[#FEE2E2] hover:border-[#FECACA] hover:text-[#991B1B] text-xs font-semibold text-[#667085] whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <LogOut size={14} />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+          <AcademyModule user={user} />
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <MainLayout>
+      <SEOHead
+        title="VACS Training E-Academy | 16-Week Non-Medical Caregiver School"
+        description="Official front portal for VACS Training Academy in Nigeria. Browse the 16-week caregiver syllabus, school fees across 4 levels (PCA to SCA II), admissions steps, and student sign in."
+      />
+
+      {/* 1. School Front Portal Hero Banner */}
+      <section className="pt-[64px] sm:pt-[80px] lg:pt-[116px] bg-[#F5F7FA] border-b border-[#E6EAF0]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+            {/* Left Zone: School Identity, Manifesto & Direct Admissions Actions */}
+            <div className="lg:col-span-7 flex flex-col justify-center space-y-5 min-w-0">
+              <p className="text-xs font-bold text-[#86602B] tracking-wide">
+                Visiting Angels Training School &middot; Owerri &amp; Online E-Academy
+              </p>
+
+              <h1 className="text-[clamp(2rem,4vw,3.35rem)] font-extrabold text-[#212E61] leading-[1.08] tracking-tight">
+                VACS School of Home Care.
+                <br />
+                <span className="text-[#86602B]">Learn Step by Step.</span>
+              </h1>
+
+              <p className="text-base sm:text-lg text-[#263044] max-w-2xl leading-relaxed font-medium">
+                A structured 16-week caregiver school built around real home visits, safety checks, and Nurse Eunice guidance. Students master one weekly subject at a time across 4 progressive certificate levels—never a rushed 1-day cram.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  type="button"
+                  variant="gold"
+                  size="lg"
+                  onClick={() => scrollToAdmissions("register")}
+                  className="rounded-xl px-6 gap-2 shadow-sm whitespace-nowrap shrink-0"
+                >
+                  <span>Enroll as New Student</span>
+                  <ArrowRight size={17} />
+                </Button>
+
+                <button
+                  type="button"
+                  onClick={() => scrollToAdmissions("login")}
+                  className="inline-flex items-center justify-center min-h-[48px] px-6 rounded-xl border border-[#212E61]/25 bg-white text-[#212E61] text-sm font-semibold hover:bg-[#EEF6F6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Student &amp; Staff Sign In
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-sm font-semibold">
+                <a
+                  href="#school-syllabus"
+                  className="text-[#212E61] hover:text-[#86602B] inline-flex items-center gap-1.5 transition-colors py-1"
+                >
+                  <BookOpen size={15} />
+                  <span>Browse 16-Week Syllabus</span>
+                </a>
+                <span className="text-[#CBD5E1]" aria-hidden="true">&middot;</span>
+                <Link
+                  to="/verify-certificate"
+                  className="text-[#475569] hover:text-[#212E61] inline-flex items-center gap-1.5 transition-colors py-1"
+                >
+                  <FileCheck2 size={15} />
+                  <span>Verify a Graduate Certificate</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* Right Zone: Campus Classroom Visual Frame */}
+            <div className="lg:col-span-5 flex flex-col">
+              <div className="relative flex-1 min-h-[260px] sm:min-h-[320px] lg:min-h-[380px] rounded-2xl overflow-hidden border border-[#E6EAF0] bg-[#212E61] shadow-sm">
+                <img
+                  src={vacsAcademyHeroImg}
+                  alt="VACS Supervising Registered Nurse instructing two caregiver students during a practical home-care training session"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-center"
+                />
+                <div
+                  className="absolute inset-0 bg-gradient-to-t from-[#18234C]/90 via-[#18234C]/35 to-transparent"
+                  aria-hidden="true"
+                />
+                <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 text-white space-y-1">
+                  <p className="text-xs font-bold text-[#CEA663]">
+                    Practical Caregiver Training · Nigeria
+                  </p>
+                  <p className="text-sm sm:text-base font-bold leading-snug">
+                    51 Study Chapters &middot; 4 Timed Certification Exams &middot; Nurse-Guided Standards
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. 4-Column Academic Structure Strip */}
+      <section className="bg-[#212E61] text-white border-b border-[#18234C]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x lg:divide-white/15">
+          <div className="flex items-center lg:justify-center gap-3.5 px-2 lg:px-5">
+            <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
+              <Calendar size={20} />
+            </div>
+            <div className="min-w-0 tabular-nums">
+              <p className="text-sm font-bold text-white leading-tight">
+                {COURSE_PROGRAM_SUMMARY.totalMonthsLabel}
+              </p>
+              <p className="text-xs text-white/80 leading-tight mt-0.5">
+                Paced Weekly Study Schedule
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center lg:justify-center gap-3.5 px-2 lg:px-5">
+            <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
+              <BookOpen size={20} />
+            </div>
+            <div className="min-w-0 tabular-nums">
+              <p className="text-sm font-bold text-white leading-tight">
+                {COURSE_PROGRAM_SUMMARY.totalSubjects} Weekly Subjects
+              </p>
+              <p className="text-xs text-white/80 leading-tight mt-0.5">
+                {COURSE_PROGRAM_SUMMARY.totalChapters} Chapters &amp; {COURSE_PROGRAM_SUMMARY.totalHours}h Study
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center lg:justify-center gap-3.5 px-2 lg:px-5">
+            <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
+              <GraduationCap size={20} />
+            </div>
+            <div className="min-w-0 tabular-nums">
+              <p className="text-sm font-bold text-white leading-tight">
+                4 Progressive Levels
+              </p>
+              <p className="text-xs text-white/80 leading-tight mt-0.5">
+                PCA, HCA, SCA I &amp; SCA II
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center lg:justify-center gap-3.5 px-2 lg:px-5">
+            <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
+              <Award size={20} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-white leading-tight">
+                Verified School IDs
+              </p>
+              <p className="text-xs text-white/80 leading-tight mt-0.5">
+                Public Certificate Lookup
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Academic Prospectus & 16-Week Syllabus Explorer */}
+      <section
+        id="school-syllabus"
+        className="py-14 sm:py-18 px-4 sm:px-6 lg:px-8 bg-white border-b border-[#E6EAF0] scroll-mt-24"
+      >
+        <div className="max-w-7xl mx-auto space-y-8">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="max-w-2xl space-y-2">
+              <p className="text-xs font-bold text-[#86602B] tracking-wide">
+                Academic Prospectus &amp; Curriculum
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#212E61] tracking-tight">
+                What You Study Across All 4 School Levels
+              </h2>
+              <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
+                Select any level below to preview every weekly subject, exam topic, study hour requirement, and school fee before you enroll.
+              </p>
+            </div>
+
+            {/* Functional Level Tabs (Segmented Button Bar) */}
+            <div
+              role="tablist"
+              aria-label="Academy Certification Levels"
+              className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl shrink-0"
+            >
+              {ACADEMY_TIERS.map((tier) => {
+                const active = selectedProspectusTier.tierId === tier.tierId;
+                return (
+                  <button
+                    key={tier.tierId}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedProspectusTierId(tier.tierId)}
+                    className={`px-3.5 py-2.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+                      active
+                        ? "bg-[#212E61] text-white shadow-xs"
+                        : "text-[#475569] hover:text-[#212E61]"
+                    }`}
+                  >
+                    Level {tier.tierNumber} · {tier.shortName}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Selected Level Syllabus Card */}
+          <div className="rounded-2xl border border-[#E6EAF0] bg-[#FAFBFD] overflow-hidden">
+            {/* Level Header Summary */}
+            <div className="p-6 sm:p-8 bg-white border-b border-[#E6EAF0] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-2 max-w-3xl">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-[#475569] tabular-nums">
+                  <span className="font-bold text-[#86602B]">
+                    Level {selectedProspectusTier.tierNumber} · {selectedProspectusTier.shortName}
+                  </span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span>{COURSE_PROGRAM_SUMMARY.weeksByTier[selectedProspectusTier.tierId]}</span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span>Pass Mark {selectedProspectusTier.passMarkPct}%</span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span>{selectedProspectusTier.targetRankLabel}</span>
+                </div>
+
+                <h3 className="text-xl sm:text-2xl font-bold text-[#212E61]">
+                  {selectedProspectusTier.title}
+                </h3>
+
+                <p className="text-sm text-[#475569] leading-relaxed">
+                  {selectedProspectusTier.coreOperationalScope}
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-3 shrink-0 pt-2 lg:pt-0">
+                <div className="lg:text-right tabular-nums">
+                  <p className="text-2xl font-bold text-[#212E61]">
+                    ₦{selectedProspectusTier.publicTuitionNgn.toLocaleString("en-NG")}
+                  </p>
+                  <p className="text-xs font-medium text-[#667085]">
+                    Level {selectedProspectusTier.tierNumber} School Fee (Paystack)
+                  </p>
+                </div>
+
+                <Button
+                  type="button"
+                  onClick={() => scrollToAdmissions("register")}
+                  className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap shrink-0"
+                >
+                  <span>Apply for Level {selectedProspectusTier.tierNumber}</span>
+                  <ArrowRight size={15} />
+                </Button>
+              </div>
+            </div>
+
+            {/* Weekly Subjects Syllabus Table */}
+            <div className="divide-y divide-[#E6EAF0]">
+              {selectedProspectusCourses.map((course, idx) => {
+                const unit = STUDY_LIBRARY_UNITS[course.id];
+                return (
+                  <div
+                    key={course.id}
+                    className="p-5 sm:px-8 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-white transition-colors"
+                  >
+                    <div className="space-y-1.5 min-w-0 max-w-3xl">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-[#667085] tabular-nums">
+                        <span className="font-bold text-[#212E61]">
+                          {unit?.weekLabel || `Subject ${idx + 1}`}
+                        </span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span>Subject {idx + 1} of {selectedProspectusCourses.length}</span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span>3 Study Chapters</span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span>~{unit?.estimatedHours || 6} Hours Guided Study</span>
+                      </div>
+
+                      <h4 className="text-base font-bold text-[#212E61]">
+                        {course.title}
+                      </h4>
+
+                      <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                        {unit?.subjectSummary || course.summary}
+                      </p>
+
+                      {unit?.examTopicsCovered && unit.examTopicsCovered.length > 0 && (
+                        <p className="text-xs text-[#263044] font-medium pt-0.5">
+                          <span className="font-bold text-[#86602B]">Exam Topics:</span>{" "}
+                          {unit.examTopicsCovered.join(" · ")}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#475569] shrink-0 tabular-nums">
+                      <Clock size={14} className="text-[#86602B]" />
+                      <span>1 Practice Check &middot; {unit?.recommendedDays || 5}d Paced</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-6 sm:px-8 py-4 bg-white border-t border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#475569] tabular-nums">
+              <span>
+                Students pay one level at a time as they progress from Level 1 through Level 4.
+              </span>
+              <span className="font-bold text-[#212E61]">
+                Full 4-Level Program Total: ₦{COURSE_PROGRAM_SUMMARY.tuitionTotalNgn.toLocaleString("en-NG")}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. How Enrollment Works + Academic Oversight & Non-Medical Charter */}
+      <section className="py-14 sm:py-18 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA] border-b border-[#E6EAF0]">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          {/* Left: 4 Editorial Steps */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[#86602B] tracking-wide">
+                Admissions &amp; Study Path
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#212E61] tracking-tight">
+                How VACS Schooling Works
+              </h2>
+              <p className="text-sm sm:text-base text-[#475569]">
+                Clear steps for new public learners and current VACS staff advancing their caregiver rank.
+              </p>
+            </div>
+
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl divide-y divide-[#E6EAF0]">
+              {[
+                {
+                  num: "01",
+                  title: "Create Your Student Account",
+                  body: "Register below using your legal name—the exact name printed on your certificates. Existing VACS caregivers and RN supervisors sign in with their staff username.",
+                },
+                {
+                  num: "02",
+                  title: "Pay Your Level Fee via Paystack",
+                  body: "Start with Level 1 (₦35,000). Each new level opens only after you pass the level before it, ensuring every graduate has real foundational readiness.",
+                },
+                {
+                  num: "03",
+                  title: "Study One Subject per Week",
+                  body: "Read all 3 chapters and pass the 2-question Practice Check in your current subject. Under the full 3–4 month schedule, the next weekly subject opens automatically after 5 days.",
+                },
+                {
+                  num: "04",
+                  title: "Sit Your Timed Exam & Earn a Verified Certificate",
+                  body: "Once every weekly subject in your level is done, complete the timed exam to receive an official Certificate ID anyone can check on VACS.",
+                },
+              ].map((step) => (
+                <div key={step.num} className="p-5 sm:p-6 flex items-start gap-4">
+                  <span className="text-base font-mono font-bold text-[#86602B] shrink-0 pt-0.5 tabular-nums">
+                    {step.num}.
+                  </span>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-bold text-[#212E61]">{step.title}</h3>
+                    <p className="text-sm text-[#475569] leading-relaxed">{step.body}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Right: Academic Oversight & Non-Medical Care Charter */}
+          <div className="lg:col-span-5 space-y-5">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-7 space-y-5">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF6F6] text-[#212E61] flex items-center justify-center shrink-0">
+                  <Users size={20} />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-[#212E61]">
+                    RN Faculty Oversight
+                  </h3>
+                  <p className="text-xs text-[#667085] mt-0.5">
+                    Guided by Nurse Eunice &amp; VACS Supervising RNs
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-sm text-[#475569] leading-relaxed">
+                Every lesson, safe transfer standard, wellness observation threshold, and Level 4 mastery sign-off is reviewed by VACS Registered Nurse Supervisors to protect clients and uphold trustworthy home-care standards across Nigeria.
+              </p>
+
+              <div className="pt-4 border-t border-[#E6EAF0] space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck size={17} className="text-[#065F46] shrink-0 mt-0.5" />
+                  <p className="text-xs font-bold text-[#212E61]">
+                    Non-Medical Training Scope Charter
+                  </p>
+                </div>
+                <p className="text-xs text-[#475569] leading-relaxed">
+                  VACS Training Academy prepares caregivers strictly for non-medical daily living assistance—bathing, grooming, safe transfers, meal preparation, household order, companionship, and reporting safety red flags. VACS is not a medical college or hospital and certificates never authorize medical diagnosis, prescriptions, or injections.
+                </p>
+              </div>
+
+              <div className="pt-4 border-t border-[#E6EAF0] space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#667085]">Admissions Helpline</span>
+                  <a
+                    href="tel:+2348062146613"
+                    className="inline-flex items-center gap-1.5 font-bold text-[#212E61] hover:text-[#86602B] tabular-nums"
+                  >
+                    <Phone size={13} />
+                    <span>0806 214 6613</span>
+                  </a>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#667085]">Employer &amp; Family Lookup</span>
+                  <Link
+                    to="/verify-certificate"
+                    className="font-bold text-[#212E61] hover:underline"
+                  >
+                    Verify Certificate ID
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Student & Staff Admissions Desk */}
+      <section
+        id="admissions-desk"
+        className="py-14 sm:py-18 px-4 sm:px-6 lg:px-8 bg-white scroll-mt-24"
+      >
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left Zone: Tuition Schedule Summary & Portal Routing */}
+          <div className="lg:col-span-5 space-y-6">
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[#86602B] tracking-wide">
+                Student Admissions Desk
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#212E61] tracking-tight">
+                Enroll or Sign In to Your Classroom
+              </h2>
+              <p className="text-sm text-[#475569] leading-relaxed">
+                Create your free student account to view your Level 1 study dashboard, or sign in with your existing student email or VACS staff username.
+              </p>
+            </div>
+
+            <div className="bg-[#FAFBFD] border border-[#E6EAF0] rounded-2xl divide-y divide-[#E6EAF0]">
+              {ACADEMY_TIERS.map((tier) => (
+                <div
+                  key={tier.tierId}
+                  className="p-4 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#212E61]">
+                      Level {tier.tierNumber} · {tier.shortName}
+                    </p>
+                    <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
+                      {COURSE_PROGRAM_SUMMARY.weeksByTier[tier.tierId]} ·{" "}
+                      {tier.tierNumber === 4 ? "5 subjects" : "4 subjects"} · Pass {tier.passMarkPct}%
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 tabular-nums">
+                    <p className="text-sm font-bold text-[#212E61]">
+                      ₦{tier.publicTuitionNgn.toLocaleString("en-NG")}
+                    </p>
+                    <p className="text-[11px] font-medium text-[#667085]">School Fee</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-xs text-[#667085] leading-relaxed">
+              Are you a VACS Caregiver or RN Supervisor? Choose <strong className="text-[#212E61]">Staff &amp; Student Sign In</strong> and enter your staff username (no separate Google Sign-In required).
+            </p>
+          </div>
+
+          {/* Right Zone: Email + Password Enrollment / Sign-In Card */}
+          <div className="lg:col-span-7">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-8 shadow-sm space-y-5">
+              {/* Segmented Toggle */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("register");
+                    setError("");
+                  }}
+                  className={`h-11 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    authMode === "register"
+                      ? "bg-[#212E61] text-white"
+                      : "text-[#667085] hover:text-[#212E61]"
+                  }`}
+                >
+                  New Student Sign Up
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("login");
+                    setError("");
+                  }}
+                  className={`h-11 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    authMode === "login"
+                      ? "bg-[#212E61] text-white"
+                      : "text-[#667085] hover:text-[#212E61]"
+                  }`}
+                >
+                  Staff &amp; Student Sign In
+                </button>
+              </div>
+
+              {error && (
+                <div className="bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold p-4 rounded-xl flex items-start gap-2.5">
+                  <ShieldAlert size={16} className="shrink-0 mt-0.5" />
+                  <span className="leading-relaxed">{error}</span>
+                </div>
+              )}
+
+              {resetSent && (
+                <div className="bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-xs font-semibold p-4 rounded-xl flex items-center gap-2">
+                  <CheckCircle2 size={16} className="shrink-0" />
+                  <span>Password reset link sent to your email.</span>
+                </div>
+              )}
+
+              {authMode === "register" ? (
+                <form onSubmit={handlePublicRegister} className="space-y-4">
+                  <div className="space-y-1">
+                    <h3 className="text-lg font-bold text-[#212E61]">
+                      Student Enrollment Application
+                    </h3>
+                    <p className="text-xs text-[#667085]">
+                      Register your student profile to open the VACS classroom. Already enrolled or a VACS staff member? Switch to Sign In above.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Full Name (for Official Certificate)
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Chidinma Okafor"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      className="w-full h-12 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                        Email Address
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        autoComplete="email"
+                        placeholder="you@example.com"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        className="w-full h-12 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                        Phone Number
+                      </label>
+                      <input
+                        type="tel"
+                        placeholder="0803 000 0000"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        className="w-full h-12 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        minLength={6}
+                        autoComplete="new-password"
+                        placeholder="At least 6 characters"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full h-12 pl-4 pr-12 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[#667085] hover:text-[#212E61] cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Confirm Password
+                    </label>
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      placeholder="Type your password again"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full h-12 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
+                    />
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-12 rounded-xl text-sm font-bold gap-2 whitespace-nowrap"
+                  >
+                    <span>{loading ? "Creating Student Account..." : "Submit & Enter Classroom"}</span>
+                    <ArrowRight size={16} />
+                  </Button>
+                </form>
+              ) : (
+                <form onSubmit={handleSignIn} className="space-y-4">
+                  <div className="space-y-1">
+                    <h3 className="text-lg font-bold text-[#212E61]">
+                      Student &amp; Staff Classroom Login
+                    </h3>
+                    <p className="text-xs text-[#667085]">
+                      Enter your student email or VACS staff username (such as amaka.okafor or rn.chidinma).
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Email or Staff Username
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoComplete="username"
+                      placeholder="e.g. you@example.com or amaka.okafor"
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                      className="w-full h-12 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-semibold text-[#667085]">
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handlePasswordReset}
+                        disabled={resetLoading}
+                        className="text-xs font-semibold text-[#212E61] hover:text-[#86602B] hover:underline cursor-pointer"
+                      >
+                        {resetLoading ? "Sending..." : "Forgot password?"}
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        autoComplete="current-password"
+                        placeholder="Enter your password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full h-12 pl-4 pr-12 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[#667085] hover:text-[#212E61] cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-12 rounded-xl text-sm font-bold gap-2 whitespace-nowrap"
+                  >
+                    <span>{loading ? "Signing In..." : "Enter Classroom"}</span>
+                    <ArrowRight size={16} />
+                  </Button>
+                </form>
+              )}
+
+              <div className="pt-4 border-t border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#667085]">
+                <Link to="/verify-certificate" className="font-semibold text-[#212E61] hover:underline">
+                  Verify a Certificate
+                </Link>
+                <Link to="/portals" className="font-semibold hover:text-[#212E61]">
+                  Caregiver, RN &amp; Coordinator Portals
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </MainLayout>
+  );
+}

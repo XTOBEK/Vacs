@@ -162,7 +162,7 @@ export default function RNPayrollReviewView({ rnUser }: RNPayrollReviewViewProps
                     onChange={(e) =>
                       setNoteMap((prev) => ({ ...prev, [sh.id]: e.target.value }))
                     }
-                    placeholder="Enter clinical supervision review note (e.g., Handover verified, early exit family authorized)..."
+                    placeholder="Enter quality & safety review note (e.g., Handover verified, early exit family authorized)..."
                     className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#263044]"
                   />
 

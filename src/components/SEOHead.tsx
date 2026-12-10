@@ -45,7 +45,7 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
     setMetaName("google-extended", "index, follow");
     setMetaName("openai-gpt", "index, follow");
     setMetaName("perplexitybot", "index, follow");
-    setMetaName("keywords", "VACS, Visiting Angels Caregivers Solutions, VACS Nigeria, Home Care Owerri Lagos Abuja, Caregiver Jobs Nigeria, RN Supervised Home Care, Elderly Care Nigeria");
+    setMetaName("keywords", "VACS, Visiting Angels Caregivers Solutions, VACS Nigeria, Non-Medical Home Care Owerri Lagos Abuja, Caregiver Jobs Nigeria, Daily Living Support, Elderly Care Nigeria");
 
     // Update OpenGraph tags
     const updateOgTag = (property: string, content: string) => {
@@ -96,19 +96,19 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
     }
 
     const baseOrgSchema = {
-      "@type": "MedicalBusiness",
+      "@type": "LocalBusiness",
       "name": "Visiting Angels Caregivers Solutions (VACS)",
       "alternateName": ["VACS", "VACS Nigeria", "Visiting Angels Nigeria"],
-      "url": "https://visitingangels.ng",
-      "logo": "https://visitingangels.ng/assets/vacs-icon-192.png",
-      "description": "Safe, dignified, and accountable non-medical home care in Nigeria, supervised by Registered Nurses.",
+      "url": "https://visitingangels.com.ng",
+      "logo": "https://visitingangels.com.ng/assets/vacs-icon-192.png",
+      "description": "Safe, dignified, and accountable non-medical home care in Nigeria with Registered Nurse quality-of-care oversight.",
       "address": {
         "@type": "PostalAddress",
         "addressLocality": "Owerri",
         "addressRegion": "Imo State",
         "addressCountry": "NG"
       },
-      "telephone": "+2348000000000"
+      "telephone": "+2348062146613"
     };
 
     const script = document.createElement("script");

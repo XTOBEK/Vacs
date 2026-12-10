@@ -31,6 +31,7 @@ import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
 import LegalPage from "./pages/public/LegalPage";
 import VerifyCertificatePage from "./pages/public/VerifyCertificatePage";
+import AcademyPortalPage from "./pages/public/AcademyPortalPage";
 
 import { AUTO_USERS } from "./lib/autoUsers";
 import { VacsDataProvider } from "./context/VacsDataContext";
@@ -44,6 +45,7 @@ function getHomePathForUser(user: any): string {
   if (user.role === "ADMIN") return "/admin/coordinator";
   if (user.role === "RN") return "/admin/rm";
   if (user.role === "CLIENT") return "/portal/client";
+  if (user.role === "ACADEMY_STUDENT") return "/dashboard/academy";
   return "/portal/caregiver";
 }
 
@@ -55,6 +57,7 @@ function getRoleDisplayName(user: any): string {
   if (user?.role === "ADMIN") return "Branch Coordinator";
   if (user?.role === "RN") return "Registered Nurse Supervisor (RN)";
   if (user?.role === "CLIENT") return "Client / Family";
+  if (user?.role === "ACADEMY_STUDENT") return "Public Academy Student";
   if (user?.role === "CAREGIVER") return "Caregiver";
   return "Signed-In Account";
 }
@@ -130,6 +133,7 @@ function ProtectedRoute({
     if (role === "ADMIN") return <Navigate to={isSuperReq ? "/login/superadmin" : "/login/coordinator"} replace />;
     if (role === "RN") return <Navigate to="/login/rn-supervisor" replace />;
     if (role === "CLIENT") return <Navigate to="/client-login" replace />;
+    if (role === "ACADEMY_STUDENT") return <Navigate to="/dashboard/academy" replace />;
     return <Navigate to="/login/caregiver" replace />;
   }
 
@@ -586,6 +590,16 @@ export default function App() {
         <Route path="/rn" element={<Navigate to="/admin/rm" replace />} />
         <Route path="/RN/*" element={<Navigate to="/admin/rm" replace />} />
         <Route path="/RN" element={<Navigate to="/admin/rm" replace />} />
+        {/* Unified VACS Training Academy Schooling System (Staff + Students) */}
+        <Route
+          path="/dashboard/academy"
+          element={<AcademyPortalPage user={user} onLogout={handleLogout} />}
+        />
+        <Route
+          path="/academy-login"
+          element={<AcademyPortalPage user={user} onLogout={handleLogout} />}
+        />
+
         <Route path="/caregiver/*" element={<Navigate to="/portal/caregiver" replace />} />
         <Route path="/caregiver" element={<Navigate to="/portal/caregiver" replace />} />
         <Route path="/dashboard/*" element={<Navigate to="/portal/caregiver" replace />} />

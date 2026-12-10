@@ -206,7 +206,7 @@ export const TRACK_A_REFERENCE_CARDS = [
       "Follow the full 20-second friction handwashing standard with running water and liquid soap.",
       "Maintain strict clean vs. contaminated workspace separation in Nigerian domestic homes.",
       "Never touch the outside of used nitrile gloves with bare skin during doffing.",
-      "Keep soiled gloves away from your navy clinical scrubs and dispose directly into lined waste.",
+      "Keep soiled gloves away from your navy caregiver scrubs and dispose directly into lined waste.",
     ],
   },
   {
@@ -289,7 +289,7 @@ export const CRITICAL_SCENARIO_PROTOCOLS = [
   {
     title: "Cardiovascular & Pulmonary Embolism (PE)",
     signs: "Sudden radiating chest pressure (neck, jaw, left shoulder), cold sweats (diaphoresis), sudden breathlessness, fast heart rate, and falling BP.",
-    culturalCue: "Highest risk in post-surgical or bedbound older adults.",
+    culturalCue: "Highest risk in bedbound older adults or clients recently discharged home.",
     action: "Keep client seated calmly, dial VACS Emergency / 112 with RN guidance, give SBAR vitals first, and prepare BLS if unresponsive.",
   },
   {
@@ -301,8 +301,8 @@ export const CRITICAL_SCENARIO_PROTOCOLS = [
   {
     title: "Dehydration & Geriatric Infection",
     signs: "Dark amber or scant urine (oliguria), dry mouth, poor skin turgor, or sudden acute confusion/restlessness (common UTI sign).",
-    culturalCue: "Sudden confusion in an older adult is a clinical red flag, not 'normal aging'.",
-    action: "Measure and log fluid intake/output in mL, record vitals including temperature, and request RN clinical review.",
+    culturalCue: "Sudden confusion in an older adult is a safety red flag, not 'normal aging'.",
+    action: "Measure and log fluid intake/output in mL, record vitals including temperature, and request RN quality & safety review.",
   },
 ];
 
@@ -340,10 +340,10 @@ export const AI_ROLEPLAY_SCENARIOS: SimulationScenario[] = [
   },
   {
     scenarioId: "sim-resp-dep",
-    title: "Post-Op Respiratory Depression in New Owerri",
+    title: "Breathing & Drowsiness Alert in New Owerri",
     clientName: "Mrs. Theresa Okonkwo (80 yrs)",
     clientLocation: "New Owerri, Imo State",
-    clinicalContext: "3 days post-hip surgery on prescribed opioid pain medication. Hard to wake at 2:00 PM check, responds only to gentle shoulder tap.",
+    clinicalContext: "3 days home from hip surgery on prescribed opioid pain medication. Hard to wake at 2:00 PM check, responds only to gentle shoulder tap.",
     baselineVitals: {
       heartRate: 54,
       respiratoryRate: 8,
@@ -427,7 +427,7 @@ export const AI_ROLEPLAY_SCENARIOS: SimulationScenario[] = [
     ],
     expectedCaregiverActions: [
       "Report hypotension 86/54, tachycardia 124, hypoxia 88% immediately",
-      "Confirm post-op immobility background",
+      "Confirm limited-mobility background",
       "Ask RN to coordinate 112 / hospital emergency dispatch",
     ],
   },
@@ -436,7 +436,7 @@ export const AI_ROLEPLAY_SCENARIOS: SimulationScenario[] = [
 export const SHIFT_LOG_SCENARIOS = [
   {
     id: "log-1",
-    title: "New Owerri Post-Op Afternoon Shift",
+    title: "New Owerri Afternoon Home Support Shift",
     prompt:
       "You cared for Mrs. Okonkwo (80 yrs) from 08:00 AM to 04:00 PM WAT. She bathed with partial bed bath assistance (intact skin on heels/sacrum), ate 75% of her soft lunch, drank 350 mL of water, walked 10 minutes with walker after dangling 2 minutes, and at 03:30 PM her BP measured 144/88 mmHg, HR 82 bpm, RR 18/min, SpO2 97%, Temp 37.8 C (slightly warm). Write an objective shift log for the family and Supervising RN without making any medical diagnosis.",
   },
@@ -666,7 +666,7 @@ export const ADAPTIVE_40_QUESTIONS: QuizQuestion[] = [
     id: "Q15",
     category: "ESCALATION",
     questionText:
-      "An immobilized post-operative client suddenly develops radiating chest pressure into the left shoulder, heavy sweating, HR 126 bpm, and BP 84/52 mmHg. What do you suspect and do first?",
+      "An immobilized home-care client suddenly develops radiating chest pressure into the left shoulder, heavy sweating, HR 126 bpm, and BP 84/52 mmHg. What do you suspect and do first?",
     options: [
       { optionKey: "A", text: "Offer warm water and let them lie flat to nap" },
       { optionKey: "B", text: "Suspect a Pulmonary Embolism or cardiac emergency; keep seated calmly, call VACS Emergency / 112 with RN SBAR vitals first" },
@@ -861,7 +861,7 @@ export const ADAPTIVE_40_QUESTIONS: QuizQuestion[] = [
     id: "Q28",
     category: "ETHICS_DIGNITY",
     questionText:
-      "Which digital shift log entry meets VACS clinical documentation standards?",
+      "Which digital shift log entry meets VACS objective documentation standards?",
     options: [
       { optionKey: "A", text: "'Client ate well today and seemed okay.'" },
       { optionKey: "B", text: "'Client ate 75% of soft vegetable lunch upright at 90 degrees and drank 300 mL water. BP 122/76 mmHg, HR 74 bpm.'" },

@@ -24,11 +24,11 @@ export default function AboutPage() {
     <MainLayout>
       <SEOHead
         title="About VACS | Visiting Angels Caregivers Solutions Nigeria"
-        description="Learn about VACS Nigeria, our mission of safe, dignified, and accountable non-medical home care supervised by Registered Nurses in Owerri and across Nigeria."
+        description="Learn about VACS Nigeria, our mission of safe, dignified, and accountable non-medical home care with Registered Nurse quality-of-care oversight in Owerri and across Nigeria."
         schema={{
           "@type": "AboutPage",
           "name": "About VACS Nigeria",
-          "description": "Visiting Angels Caregivers Solutions (VACS) provides professional RN-supervised home care in Nigeria."
+          "description": "Visiting Angels Caregivers Solutions (VACS) provides non-medical home care in Nigeria with RN quality-of-care oversight."
         }}
       />
       <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
@@ -85,15 +85,15 @@ export default function AboutPage() {
               Care &amp; Operations Leadership
             </h2>
             <p className="text-sm text-[#667085]">
-              Based in Owerri, Imo State, with nurse supervised home care across Nigeria.
+              Based in Owerri, Imo State, coordinating non-medical home care across Nigeria.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <LeaderCard
               initials="CE"
               name="RN Chidinma Eze"
-              role="Lead Nurse Supervisor: Owerri"
-              badge="Licensed Registered Nurse"
+              role="Lead RN Supervisor (Quality & Safety)"
+              badge="Non-Medical Care Standards"
             />
             <LeaderCard
               initials="PI"

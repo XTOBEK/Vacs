@@ -149,7 +149,7 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route path="onboarding" element={<OnboardingAndRoutines rnUser={user} />} />
         <Route path="downloads" element={<AppDownloadCenter role="rn" />} />
         <Route path="alerts" element={<AlertTracker />} />
-        <Route path="audit" element={<ClinicalAudit rnUser={user} />} />
+        <Route path="audit" element={<CareQualityAudit rnUser={user} />} />
         <Route
           path="*"
           element={
@@ -484,11 +484,10 @@ function RNOverview({ rnUser }: { rnUser: any }) {
     : "98.0";
 
   const workforceCounts = useMemo(() => {
-    const counts = { PCA: 0, "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: rnStaff.length || 1 };
+    const counts = { "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: rnStaff.length || 1 };
     caregivers.forEach((u) => {
       const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
-      if (rawRank === "PCA") counts.PCA += 1;
-      else if (rawRank === "HCA II") counts["HCA II"] += 1;
+      if (rawRank === "HCA II") counts["HCA II"] += 1;
       else if (rawRank === "SCA I") counts["SCA I"] += 1;
       else if (rawRank === "SCA II") counts["SCA II"] += 1;
       else counts["HCA I"] += 1;
@@ -765,7 +764,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         }}
       />
 
-      {/* 4 Live Clinical Oversight KPI Cards */}
+      {/* 4 Live Quality & Safety Oversight KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
@@ -1354,7 +1353,7 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
   );
 }
 
-function ClinicalAudit({ rnUser }: { rnUser: any }) {
+function CareQualityAudit({ rnUser }: { rnUser: any }) {
   const [shifts, setShifts] = useState<any[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
 

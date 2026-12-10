@@ -151,6 +151,16 @@ export default function SiteFooter({
                 </Link>
               </li>
               <li>
+                <Link to="/dashboard/academy" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  Training Academy
+                </Link>
+              </li>
+              <li>
+                <Link to="/verify-certificate" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  Verify Certificate
+                </Link>
+              </li>
+              <li>
                 <Link to="/careers" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
                   Careers
                 </Link>
@@ -192,6 +202,11 @@ export default function SiteFooter({
               <li>
                 <Link to="/login/coordinator" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
                   Coordinator Portal
+                </Link>
+              </li>
+              <li>
+                <Link to="/dashboard/academy" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  Training Academy
                 </Link>
               </li>
               <li>
@@ -274,8 +289,14 @@ export default function SiteFooter({
           </div>
         </div>
 
+        {/* Non-Medical Home Care Notice */}
+        <div className="mt-10 p-4 rounded-xl bg-white/5 border border-white/15 text-xs text-[#E6EAF0]/90 leading-relaxed text-center max-w-4xl mx-auto">
+          <strong className="text-[#CEA663]">Non-Medical Care Notice:</strong>{" "}
+          Visiting Angels Caregivers Solutions (VACS) provides non-medical home care, daily living assistance, and care coordination. VACS is not a hospital, clinic, or medical facility and does not provide clinical diagnosis, medical treatment, or emergency clinical services.
+        </div>
+
         {/* Bottom Copyright & Legal Row */}
-        <div className="mt-10 pt-6 border-t border-white/15 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 text-xs text-[#E6EAF0]/80">
+        <div className="mt-6 pt-6 border-t border-white/15 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 text-xs text-[#E6EAF0]/80">
           <p className="text-center">
             &copy; {currentYear} {orgName}. All Rights Reserved.
           </p>

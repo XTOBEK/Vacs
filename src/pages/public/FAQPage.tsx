@@ -29,25 +29,25 @@ export default function FAQPage() {
     {
       question: "What is VACS and how is it different from standard agencies?",
       answer:
-        "Visiting Angels Caregivers Solutions (VACS) pairs trained non-medical caregivers with Registered Nurse (RN) supervision. Families receive daily care activity logs, wellness readings reviewed by an RN, and clear escalation to your Personal Nurse or Preferred Hospital when needed.",
+        "Visiting Angels Caregivers Solutions (VACS) pairs trained non-medical caregivers with Registered Nurse Supervisors focused on non-medical care quality, caregiver coaching, and safety escalation checks. Families receive daily care activity logs and clear escalation to your Personal Nurse or Preferred Hospital when medical attention is needed.",
       category: "Care",
     },
     {
       question: "What care plans and rates does VACS offer in Nigeria?",
       answer:
-        "VACS offers regular monthly home care across Tiers 1 to 4 (₦100,000 to ₦240,000 per month base rates), plus Tier 5 Call-In Standby for solo-living clients (₦25,000 monthly standby retainer with 2 to 4 hour emergency 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
+        "VACS offers regular monthly non-medical home care across Tiers 1 to 4 (₦100,000 to ₦240,000 per month base rates), plus Tier 5 Call-In Standby for solo-living clients (₦25,000 monthly standby retainer with 2 to 4 hour rapid 24-hour live-in non-medical respite dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
       category: "Billing",
     },
     {
-      question: "Do you give injections, IV drips, or hospital treatments?",
+      question: "Do you provide hospital, clinic, emergency medical, or diagnostic services?",
       answer:
-        "No. VACS is strictly a non-medical home care service. Caregivers assist with bathing, meals, mobility, medication reminders, laundry, cleaning, and wellness readings. Urgent medical issues are escalated immediately to your Personal Nurse or Preferred Hospital.",
+        "No. VACS is strictly a non-medical home care and care coordination service. Caregivers assist with bathing, meals, mobility, medication reminders, laundry, cleaning, companionship, and wellness observation logs. VACS is not a hospital or clinic, and urgent medical needs are escalated immediately to your Personal Nurse, Preferred Hospital, or emergency services.",
       category: "General",
     },
     {
       question: "How do you screen caregivers and handle 24-hour live-in rotation?",
       answer:
-        "Every caregiver passes Nigerian identity verification (NIN, masked BVN, school credentials, bank account, and 2 verified guarantors) plus a Care Kit check. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
+        "Every caregiver passes Nigerian identity verification (NIN, masked BVN, school credentials, bank account, and 2 verified guarantors) plus a Care Kit check and VACS Academy non-medical training. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
       category: "Standard",
     },
   ];
@@ -62,8 +62,8 @@ export default function FAQPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="Frequently Asked Questions (FAQ) | VACS Home Care Nigeria"
-        description="Find answers about VACS home care plans, Registered Nurse supervision, caregiver vetting, pricing, and care schedules in Nigeria."
+        title="Frequently Asked Questions (FAQ) | VACS Non-Medical Home Care Nigeria"
+        description="Find answers about VACS non-medical home care plans, RN quality oversight, caregiver vetting, Naira pricing, and care schedules in Nigeria."
         schema={{
           "@type": "FAQPage",
           "name": "VACS Home Care FAQ"
@@ -79,7 +79,7 @@ export default function FAQPage() {
               Care &amp; Service FAQ
             </h1>
             <p className="text-base text-[#667085] max-w-xl mx-auto">
-              Clear answers about VACS non-medical home care, Nigeria pricing, 7-day live-in rotation, and RN supervision.
+              Clear answers about VACS non-medical home care, Nigeria pricing, 7-day live-in rotation, and RN quality oversight.
             </p>
           </div>
 

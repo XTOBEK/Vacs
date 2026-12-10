@@ -279,7 +279,7 @@ const AUDIT_SWITCHER_PERSONAS = [
     roleMatch: "CAREGIVER",
     emailHint: "amaka",
     portalRoute: "/portal/caregiver",
-    scopeNote: "Tier 4 / Tier 5 Active Crisis Surge & 24-Hr Live-In shifts, per-client Care Log isolation.",
+    scopeNote: "Tier 4 / Tier 5 Active Call-In Respite & 24-Hr Live-In shifts, per-client Care Log isolation.",
   },
   {
     id: "caregiver_b",
@@ -558,7 +558,7 @@ function SuperAdminOverview({ user }: { user: any }) {
   }, [assessments, coursesCount]);
 
   const workforceCounts = useMemo(() => {
-    const counts = { PCA: 0, "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0 };
+    const counts = { "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0 };
     allDirectoryUsers.forEach((u) => {
       const role = String(u.role || "").toUpperCase();
       if (role === "RN") {
@@ -567,8 +567,7 @@ function SuperAdminOverview({ user }: { user: any }) {
       }
       if (role !== "CAREGIVER") return;
       const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
-      if (rawRank === "PCA") counts.PCA += 1;
-      else if (rawRank === "HCA II") counts["HCA II"] += 1;
+      if (rawRank === "HCA II") counts["HCA II"] += 1;
       else if (rawRank === "SCA I") counts["SCA I"] += 1;
       else if (rawRank === "SCA II") counts["SCA II"] += 1;
       else counts["HCA I"] += 1;
@@ -733,6 +732,37 @@ function SuperAdminOverview({ user }: { user: any }) {
         </div>
       )}
 
+      {/* Prominent Pending Staff / Caregiver Application Banner */}
+      {pendingApplications.length > 0 && (
+        <div className="rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#212E61] text-white flex items-center justify-center shrink-0">
+              <UserPlus size={20} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-bold text-[#212E61]">
+                  New Staff &amp; Caregiver Applications ({pendingApplications.length} Pending Review)
+                </p>
+                <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-xs font-semibold tabular-nums">
+                  Needs Review
+                </span>
+              </div>
+              <p className="text-xs font-medium text-[#475569] mt-0.5">
+                {pendingApplications[0].fullName} applied for {pendingApplications[0].rankLabel || pendingApplications[0].requestedRank} ({pendingApplications[0].dispatchedBy || "Owerri Hub"}). Review identity &amp; academic records.
+              </p>
+            </div>
+          </div>
+          <Link
+            to={`/admin/superadmin/enrollments?queue=careers&appId=${pendingApplications[0].id}`}
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550] shrink-0"
+          >
+            Review Applicant
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      )}
+
       {/* Start Here: 4-Step Common Tasks Strip */}
       <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -747,7 +777,11 @@ function SuperAdminOverview({ user }: { user: any }) {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <Link
-            to="/admin/superadmin/enrollments"
+            to={
+              pendingApplications.length > 0 && pendingClientEnrollments.length === 0
+                ? "/admin/superadmin/enrollments?queue=careers"
+                : "/admin/superadmin/enrollments"
+            }
             className="flex items-center justify-between gap-2.5 p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors"
           >
             <div className="min-w-0">
@@ -975,7 +1009,7 @@ function SuperAdminOverview({ user }: { user: any }) {
                       </p>
                     </div>
                     <Link
-                      to="/admin/superadmin/enrollments"
+                      to={`/admin/superadmin/enrollments?queue=careers&appId=${app.id}`}
                       className="px-3 py-1.5 rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:border-[#212E61] shrink-0"
                     >
                       Review
@@ -1446,7 +1480,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
                     <option value="SUPER_ADMIN">Super Admin</option>
                     <option value="ADMIN">Branch Coordinator (Admin)</option>
                     <option value="RN">RN Supervisor</option>
-                    <option value="CAREGIVER">Caregiver (PCA / HCA / SCA)</option>
+                    <option value="CAREGIVER">Caregiver (HCA / SCA)</option>
                     <option value="CLIENT">Client / Family Sponsor</option>
                     <option value="PATIENT">Client / Family Member</option>
                   </select>
@@ -2073,7 +2107,7 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
 
               <div className="p-5 rounded-2xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
                 <h4 className="text-sm font-bold text-[#212E61]">
-                  Caregiver Rank Rate Multipliers (PCA to SCA II)
+                  Caregiver Rank Rate Multipliers (HCA I to SCA II)
                 </h4>
                 <div className="space-y-3">
                   {CAREGIVER_RANKS.map((r) => (

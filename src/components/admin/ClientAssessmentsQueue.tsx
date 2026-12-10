@@ -782,7 +782,7 @@ export default function ClientAssessmentsQueue({
                       </p>
                     </div>
                     <div className="bg-white rounded-lg p-2.5 border border-[#E6EAF0]">
-                      <p className="text-[#667085] font-semibold">Flare-Ups</p>
+                      <p className="text-[#667085] font-semibold">Urgent Respite Need</p>
                       <p className="font-semibold text-[#263044] mt-0.5">
                         {activeRecord.careAssessment.flareUpFrequencyLabel || "Captured"}
                       </p>
@@ -1170,7 +1170,7 @@ export default function ClientAssessmentsQueue({
 
                     <div>
                       <label className="block text-xs font-semibold text-[#667085] mb-1">
-                        Assign Available Caregiver (HCA I to SCA II / PCA)
+                        Assign Available Caregiver (HCA I to SCA II)
                       </label>
                       <select
                         value={coordCaregiverId}

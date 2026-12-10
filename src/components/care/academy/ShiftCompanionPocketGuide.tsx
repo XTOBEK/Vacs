@@ -95,7 +95,7 @@ export default function ShiftCompanionPocketGuide() {
                 <strong>Situation:</strong> State client name, zone, and the single worst abnormal vital or red flag immediately.
               </li>
               <li>
-                <strong>Background:</strong> Share surgery, diagnosis, or prescription context.
+                <strong>Background:</strong> Share care history, mobility notes, or medication reminder context.
               </li>
               <li>
                 <strong>Assessment:</strong> Read full numbers (BP, HR, RR, SpO2, Temp) and airway/skin signs.

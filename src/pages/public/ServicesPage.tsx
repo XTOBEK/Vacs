@@ -35,22 +35,22 @@ export default function ServicesPage() {
       features: ["Reheating Approved Meals", "Medication Reminders", "Guided Walks", "Light Housekeeping"],
     },
     {
-      title: "Home Return & Comfort Care",
-      desc: "Helpful daily support after a hospital stay or sudden weakness at home.",
+      title: "Assisted Daily Living & Transfers",
+      desc: "Helpful non-medical daily support for bathing, grooming, safe transfers, and comfortable home routines.",
       icon: "Zap",
-      features: ["Mobility & Transfers", "Daily Wellness Checks", "Bathing & Dressing", "Nurse Check In Summary"],
+      features: ["Mobility & Transfers", "Bathing & Grooming", "Household Support", "RN Quality Check-In"],
     },
     {
-      title: "Daily Wellness Checks",
-      desc: "Regular home checks for temperature, pulse, blood pressure, and blood sugar.",
+      title: "Daily Wellness Observation",
+      desc: "Routine non-diagnostic home observation logs for temperature, pulse, blood pressure, and blood sugar readings.",
       icon: "Activity",
-      features: ["Blood Sugar Tracking", "BP & Pulse Checks", "Tray Service & Hydration", "Personal Nurse / Hospital"],
+      features: ["Wellness Log Entries", "Hydration & Meal Notes", "Safety Escalation Checks", "Personal Nurse / Hospital Link"],
     },
     {
       title: "Memory & Routine Support",
-      desc: "Calm, gentle caregivers who guide daily routines and give family members rest.",
+      desc: "Calm, patient caregivers who guide daily household routines and give family members non-medical respite.",
       icon: "Shield",
-      features: ["Home Safety Checks", "Gentle Mind Activities", "Family Relief Support", "7-Day Caregiver Rotation"],
+      features: ["Home Safety Checks", "Gentle Mind Activities", "Family Respite Support", "7-Day Caregiver Rotation"],
     },
   ];
 
@@ -61,12 +61,12 @@ export default function ServicesPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="Professional Home Care & Caregiver Services in Nigeria | VACS"
-        description="Explore VACS home care services including elderly companionship, post-operative recovery, vitals tracking, and nurse-supervised daily care in Nigeria."
+        title="Non-Medical Home Care & Caregiver Services in Nigeria | VACS"
+        description="Explore VACS non-medical home care services including companionship, bathing and grooming assistance, meal prep, errands, and RN quality-of-care oversight in Nigeria."
         schema={{
           "@type": "WebPage",
-          "name": "VACS Professional Home Care Services",
-          "description": "RN-supervised non-medical home care services across Nigeria."
+          "name": "VACS Non-Medical Home Care Services",
+          "description": "Non-medical home care services and daily living support across Nigeria with RN quality-of-care oversight."
         }}
       />
       <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
@@ -74,15 +74,15 @@ export default function ServicesPage() {
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
             <div className="max-w-2xl space-y-3">
               <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                Our Home Care Services
+                Non-Medical Home Care Services
               </p>
               <h1 className="text-[clamp(2rem,4vw,3.25rem)] font-extrabold text-[#212E61] tracking-tight leading-tight break-words">
-                {cmsData?.headerTitle || "Nurse Supervised"}{" "}
-                <span className="text-[#86602B]">{cmsData?.headerHighlight || "Personal"}</span> Home Care
+                {cmsData?.headerTitle || "Quality-Guided"}{" "}
+                <span className="text-[#86602B]">{cmsData?.headerHighlight || "Non-Medical"}</span> Home Care
               </h1>
               <p className="text-base text-[#667085] leading-relaxed">
                 {cmsData?.headerSummary ||
-                  "VACS provides safe non-medical help at home. Registered Nurses review daily updates and escalate urgent medical needs quickly."}
+                  "VACS provides strictly non-medical daily living help at home. Registered Nurse Supervisors oversee caregiver training, care quality standards, and safety escalations."}
               </p>
             </div>
             <div className="flex gap-4 shrink-0">
@@ -92,7 +92,7 @@ export default function ServicesPage() {
               </div>
               <div className="px-6 py-4 bg-[#212E61] rounded-2xl text-center text-white shadow-sm">
                 <p className="text-2xl font-extrabold text-[#CEA663]">RN</p>
-                <p className="text-xs font-semibold text-[#E6EAF0]/80 mt-0.5">Supervised</p>
+                <p className="text-xs font-semibold text-[#E6EAF0]/80 mt-0.5">Quality Oversight</p>
               </div>
             </div>
           </div>
@@ -102,6 +102,15 @@ export default function ServicesPage() {
               <ServiceCard key={i} {...s} />
             ))}
           </div>
+
+          <div className="bg-[#EEF6F6] border border-[#A3C7CF] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-[#212E61] text-[#CEA663] flex items-center justify-center shrink-0">
+              <Shield size={20} />
+            </div>
+            <p className="text-xs sm:text-sm text-[#263044] leading-relaxed">
+              <strong className="text-[#212E61]">Non-Medical Care Notice:</strong> Visiting Angels Caregivers Solutions (VACS) is a non-medical home care and care coordination provider. VACS does not operate as a hospital, clinic, or convalescent facility and does not provide medical diagnosis, clinical treatment, or emergency medical services.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -110,7 +119,7 @@ export default function ServicesPage() {
         <div className="max-w-5xl mx-auto bg-[#212E61] rounded-2xl p-8 sm:p-12 text-white text-center space-y-5 shadow-sm">
           <h2 className="text-2xl sm:text-3xl font-bold">Ready to Arrange Home Care?</h2>
           <p className="text-sm sm:text-base text-[#E6EAF0]/90 max-w-xl mx-auto leading-relaxed">
-            Every family starts with a quick nurse review. We match your loved one with the right caregiver and care plan.
+            Every family starts with a guided care assessment. Our RN Supervisor reviews your home support preferences and matches your loved one with the right caregiver.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <Link to="/enroll">

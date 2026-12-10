@@ -34,7 +34,7 @@ export default function LegalPage({ mode }: { mode: "privacy" | "terms" }) {
           {isPrivacy ? (
             <div className="space-y-5 text-[#263044] text-sm leading-relaxed">
               <p>
-                Visiting Angels Caregivers Solutions (VACS) protects client, family, and caregiver records with strict access rules. Only your assigned caregiver, supervising Registered Nurse, coordinator, and family can view visit notes.
+                Visiting Angels Caregivers Solutions (VACS) protects client, family, and caregiver records with strict access rules. Only your assigned caregiver, RN Supervisor, coordinator, and authorized family can view visit notes.
               </p>
               <div className="p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
                 <h2 className="text-sm font-bold text-[#212E61] flex items-center gap-2">
@@ -42,7 +42,7 @@ export default function LegalPage({ mode }: { mode: "privacy" | "terms" }) {
                 </h2>
                 <ul className="list-disc pl-5 space-y-1.5 text-sm text-[#667085]">
                   <li>Daily visit notes and wellness checks stay inside your private VACS portal.</li>
-                  <li>Passwords and two-step login keys stay private and are never shared.</li>
+                  <li>Passwords and login keys stay private and are never shared.</li>
                   <li>Families can inspect caregiver ID records and visit logs any time.</li>
                 </ul>
               </div>
@@ -50,16 +50,19 @@ export default function LegalPage({ mode }: { mode: "privacy" | "terms" }) {
           ) : (
             <div className="space-y-5 text-[#263044] text-sm leading-relaxed">
               <p>
-                VACS gives non-medical home care guided by licensed Registered Nurses. Caregivers help with meals, bathing, moving around, friendly company, and wellness checks. Medical care always stays with your personal nurse or preferred hospital.
+                VACS provides <strong>non-medical home care</strong> and care coordination. Caregivers assist with Activities of Daily Living (ADLs) including meals, bathing, mobility, errands, and companionship, supported by RN Supervisors who guide care quality, caregiver coaching, and safety escalations.
               </p>
+              <div className="p-4 rounded-xl bg-[#F7F0E4]/70 border border-[#CEA663]/40 text-xs sm:text-sm text-[#263044]">
+                <strong>Non-Medical Care Notice:</strong> VACS is not a hospital, clinic, convalescent facility, or licensed medical practice and does not provide clinical diagnosis, medical treatment, or emergency clinical care. Clinical care always remains with your personal physician, nurse, or preferred hospital.
+              </div>
               <div className="p-5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">
                 <h2 className="text-sm font-bold text-[#212E61] flex items-center gap-2">
                   <ShieldCheck size={17} className="text-[#212E61]" /> Service Agreement Highlights
                 </h2>
                 <ul className="list-disc pl-5 space-y-1.5 text-sm text-[#667085]">
-                  <li>All visits and payments go through VACS to keep nurse oversight active.</li>
+                  <li>All visits and payments go through VACS to maintain care quality and safety oversight.</li>
                   <li>Hospital Standby drops billing to 25% while saving your assigned caregiver.</li>
-                  <li>Urgent care concerns escalate straight to your nurse or preferred hospital.</li>
+                  <li>Urgent health concerns escalate straight to your personal doctor, nurse, or preferred hospital.</li>
                 </ul>
               </div>
             </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
 import { db } from "../../lib/firebase";
 import { doc, onSnapshot } from "firebase/firestore";
@@ -52,18 +53,27 @@ export default function PricingPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="Care Plans & Naira Pricing (Tiers 1 to 5) | VACS Non-Medical Home Care"
+        description="Transparent Naira (₦) pricing for VACS 5 non-medical home care plans and 4 caregiver ranks across Nigeria, from Companionship to 24/7 Live-In and Call-In Respite."
+        schema={{
+          "@type": "WebPage",
+          "name": "VACS Care Plans & Naira Pricing",
+          "description": "5 non-medical home care service tiers in Nigeria priced transparently in Naira."
+        }}
+      />
       <div className="min-h-screen bg-[#F7F8FA] pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
         <div className="max-w-6xl mx-auto space-y-12">
           {/* Header */}
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-              2026 Nigeria Home Care Plans &amp; Naira Rates
+              2026 Nigeria Non-Medical Home Care Plans &amp; Naira Rates
             </p>
             <h1 className="text-[clamp(2rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words">
               Clear Care Plans for Nigerian Homes
             </h1>
             <p className="text-base text-[#667085] leading-relaxed">
-              Pick monthly care (Tiers 1 to 4) or On Call Crisis Care (Tier 5). A Registered Nurse reviews your home needs first.
+              Pick monthly daily living support (Tiers 1 to 4) or Call-In Home Respite (Tier 5). Our RN Supervisor reviews your home support needs first.
             </p>
             <div className="pt-2 flex flex-wrap justify-center gap-3">
               <Link to="/enroll">
@@ -156,17 +166,17 @@ export default function PricingPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E6EAF0] pb-5">
               <div className="space-y-1.5 min-w-0">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#86602B] flex items-center gap-1.5">
-                  <PhoneCall size={14} /> Call In ? On-Call Crisis Care &amp; Live-In Backup
+                  <PhoneCall size={14} /> Call-In Standby &amp; Rapid Live-In Home Respite
                 </p>
                 <h2 className="text-xl sm:text-2xl font-bold text-[#212E61]">
-                  Tier 5: Call In ? On-Call Crisis Care (For Solo Adults)
+                  Tier 5: Call-In Standby &amp; Urgent Home Respite (For Solo Adults)
                 </h2>
                 <p className="text-sm text-[#667085] max-w-3xl">
-                  Stay independent with a monthly standby retainer. Call In ? whenever you need a{" "}
+                  Stay independent with a monthly standby retainer. Call in whenever you need a{" "}
                   <span className="font-semibold text-[#212E61]">
                     {rateCard.tier5.emergencyDeploymentWindow}
                   </span>{" "}
-                  live-in caregiver arrival.
+                  live-in non-medical caregiver arrival.
                 </p>
               </div>
               <Link to="/enroll" className="shrink-0">
@@ -188,7 +198,7 @@ export default function PricingPage() {
                 </p>
               </div>
               <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                <p className="text-xs font-semibold text-[#667085]">Call In ? Active 24-Hr Rate</p>
+                <p className="text-xs font-semibold text-[#667085]">Call-In Active 24-Hr Rate</p>
                 <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
                   {formatNaira(rateCard.tier5.surgeDailyClientNgn)}
                   <span className="text-xs font-semibold text-[#667085]"> / day</span>
@@ -240,7 +250,7 @@ export default function PricingPage() {
               <div className="flex items-start gap-2.5">
                 <Clock size={18} className="text-[#212E61] shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-[#212E61]">Vetted PCA to SCA II Staff:</strong> Caregivers are vetted, trained, and RN supervised.
+                  <strong className="text-[#212E61]">4 Vetted Caregiver Ranks (HCA I to SCA II):</strong> Trained through VACS Academy with RN quality oversight.
                 </span>
               </div>
             </div>
@@ -250,23 +260,23 @@ export default function PricingPage() {
           <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
             <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-2">
               <ShieldCheck size={20} className="text-[#212E61]" />
-              <h3 className="text-base font-bold text-[#212E61]">Nurse Care Review</h3>
+              <h3 className="text-base font-bold text-[#212E61]">RN Quality Review</h3>
               <p className="text-sm text-[#667085] leading-relaxed">
-                A Registered Nurse checks your assessment and confirms the right plan before care starts.
+                An RN Supervisor checks your assessment, matches a trained caregiver rank, and sets non-medical safety standards before care starts.
               </p>
             </div>
             <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-2">
               <CheckCircle2 size={20} className="text-[#86602B]" />
               <h3 className="text-base font-bold text-[#212E61]">Clear Advance Billing</h3>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Retainers and care days are billed upfront with clear receipts and no hidden fees.
+                Retainers and care days are billed upfront in Naira with clear receipts and no hidden fees.
               </p>
             </div>
             <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-2">
               <Home size={20} className="text-[#212E61]" />
-              <h3 className="text-base font-bold text-[#212E61]">Non-Medical Home Care</h3>
+              <h3 className="text-base font-bold text-[#212E61]">Non-Medical Home Care Notice</h3>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Caregivers support mobility, errands, and approved meals. Acute symptoms escalate to your Personal Nurse or Preferred Hospital.
+                VACS does not provide hospital, clinic, emergency medical, or clinical diagnostic services. Medical needs escalate immediately to your Personal Nurse or Preferred Hospital.
               </p>
             </div>
           </section>

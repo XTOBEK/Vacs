@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
 import {
   ShieldCheck,
@@ -12,6 +13,10 @@ import {
 export default function PlanIntroPage() {
   return (
     <MainLayout>
+      <SEOHead
+        title="5 Non-Medical Home Care Plans Overview | VACS Nigeria"
+        description="Overview of VACS 5 non-medical home care tiers in Nigeria: Companionship, Assisted Daily Living, Extended 12-Hour Care, 24/7 Live-In, and Tier 5 Call-In Home Respite."
+      />
       <div className="min-h-screen bg-[#F7F8FA] pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
         <div className="max-w-5xl mx-auto space-y-12">
           {/* Header */}
@@ -20,10 +25,10 @@ export default function PlanIntroPage() {
               VACS Care Overview &amp; Options
             </p>
             <h1 className="text-[clamp(2rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words">
-              Warm, Nurse Supervised Care for Your Family
+              Warm, Non-Medical Home Care for Your Family
             </h1>
             <p className="text-base text-[#667085] leading-relaxed">
-              VACS offers non-medical home care in Nigeria. Registered Nurses guide every daily routine and check-in.
+              VACS provides non-medical home care in Nigeria. RN Supervisors oversee care quality standards, caregiver coaching, and safety check-ins.
             </p>
           </div>
 
@@ -70,16 +75,16 @@ export default function PlanIntroPage() {
                 03
               </div>
               <div>
-                <h2 className="text-xl font-bold text-[#212E61]">Tier 3: Intensive Non-Medical Care</h2>
+                <h2 className="text-xl font-bold text-[#212E61]">Tier 3: Extended Daily Living Support</h2>
                 <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦185,000 per month base rate</p>
               </div>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Longer daytime hours for loved ones needing close personal care and routine checks.
+                Longer 12-hour daytime or evening hours for loved ones needing steady personal care and routine checks.
               </p>
               <ul className="space-y-2 text-xs font-medium text-[#263044] pt-2 border-t border-[#E6EAF0]">
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Extended daytime support hours</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Extended daytime or night support hours</li>
                 <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Daily temperature and blood pressure notes</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Regular Nurse Check In Summary</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Regular RN Quality Check-In Summary</li>
               </ul>
             </div>
 
@@ -109,12 +114,12 @@ export default function PlanIntroPage() {
                 <PhoneCall size={22} />
               </div>
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">On Call Crisis Care</p>
-                <h2 className="text-xl sm:text-2xl font-bold text-white">Tier 5: Standby Retainer &amp; Rapid Live-In Help</h2>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">Call-In Home Respite</p>
+                <h2 className="text-xl sm:text-2xl font-bold text-white">Tier 5: Standby Retainer &amp; Rapid Live-In Support</h2>
               </div>
             </div>
             <p className="text-sm text-[#E6EAF0]/90 max-w-3xl leading-relaxed">
-              Live independently with a ₦25,000 monthly standby retainer. Call anytime during a flare-up for a 2 to 4 hour caregiver arrival.
+              Live independently with a ₦25,000 monthly standby retainer. Call anytime for non-medical respite or daily living backup with a 2 to 4 hour caregiver arrival.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-white/15">
               <div className="p-4 rounded-xl bg-white/5 border border-white/10">
