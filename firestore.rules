@@ -735,7 +735,7 @@ service cloud.firestore {
          incoming().get('promotionApprovedBy', null) == existing().get('promotionApprovedBy', null) &&
          incoming().get('promotionApprovedAtIso', null) == existing().get('promotionApprovedAtIso', null) &&
          incoming().diff(existing()).affectedKeys().hasOnly([
-           'caregiverName', 'currentRank', 'highestCertifiedLevel', 'paidLevels',
+           'caregiverName', 'userType', 'currentRank', 'highestCertifiedLevel', 'paidLevels',
            'fullTuitionPaid', 'studyPace', 'pendingPenaltyNgn', 'penaltyType',
            'penaltyTierId', 'penaltyReason', 'totalPenaltiesPaidNgn', 'prepProgress',
            'certificates', 'unlockedTiers', 'passedTiers', 'completedModuleIds',

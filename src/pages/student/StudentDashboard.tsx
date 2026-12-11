@@ -63,10 +63,13 @@ import AdaptiveAssessmentTab from "../../components/care/academy/AdaptiveAssessm
 import ShiftLogSandboxTab from "../../components/care/academy/ShiftLogSandboxTab";
 import ShiftCompanionPocketGuide from "../../components/care/academy/ShiftCompanionPocketGuide";
 import {
+  bookPracticalShiftWithFallback,
   buildDefaultTiersFromCert,
+  cancelPracticalShiftWithFallback,
   fetchCurriculumWithFallback,
   initializeTuitionWithFallback,
   loadExamSettingsWithFallback,
+  loadPracticalShiftsWithFallback,
   loadProgressWithFallback,
   resolveClassroomTarget,
   saveProgressWithFallback,
@@ -1348,13 +1351,8 @@ function StudentPracticalShiftsView({
     if (!effectiveUserId) return;
     try {
       setLoadingBookings(true);
-      const res = await fetch(`/api/academy/practical-shifts?userId=${encodeURIComponent(effectiveUserId)}`, {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setBookings(Array.isArray(data.bookings) ? data.bookings : []);
-      }
+      const list = await loadPracticalShiftsWithFallback(effectiveUserId);
+      setBookings(list);
     } catch {
       // ignore
     } finally {
@@ -1431,20 +1429,16 @@ function StudentPracticalShiftsView({
     setSubmittingBooking(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/academy/practical-shifts/book", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: effectiveUserId,
-          studentName,
-          sessionId: bookingSession.id,
-          sessionTitle: bookingSession.title,
-          hub: bookingSession.hub,
-          preferredDate: bookingDate,
-          timeWindow: bookingSession.window,
-          phone: bookingPhone.trim(),
-          notes: bookingNotes.trim(),
-        }),
+      const res = await bookPracticalShiftWithFallback({
+        userId: effectiveUserId,
+        studentName,
+        sessionId: bookingSession.id,
+        sessionTitle: bookingSession.title,
+        hub: bookingSession.hub,
+        preferredDate: bookingDate,
+        timeWindow: bookingSession.window,
+        phone: bookingPhone.trim(),
+        notes: bookingNotes.trim(),
       });
 
       if (res.ok) {
@@ -1454,11 +1448,10 @@ function StudentPracticalShiftsView({
         );
         setBookingSession(null);
       } else {
-        const err = await res.json().catch(() => ({}));
-        setFeedback(err?.error || "Could not complete booking right now.");
+        setFeedback(res.error || "Could not complete booking right now.");
       }
     } catch {
-      setFeedback("Network error. Please try booking again.");
+      setFeedback("Could not complete booking right now.");
     } finally {
       setSubmittingBooking(false);
     }
@@ -1468,12 +1461,8 @@ function StudentPracticalShiftsView({
     if (!confirm("Are you sure you want to cancel this practical shift booking?")) return;
     setCancellingId(bookingId);
     try {
-      const res = await fetch(`/api/academy/practical-shifts/${encodeURIComponent(bookingId)}/status`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "CANCELLED" }),
-      });
-      if (res.ok) {
+      const cancelled = await cancelPracticalShiftWithFallback(effectiveUserId, bookingId);
+      if (cancelled) {
         await loadBookings();
         setFeedback("Your practical session booking has been cancelled.");
       }

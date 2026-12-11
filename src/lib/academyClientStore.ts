@@ -395,6 +395,8 @@ export async function syncCertRecordToFirestore(
   cert: UserCertificationRecord,
   options?: { includeStaffFields?: boolean }
 ): Promise<void> {
+  const nowIso = new Date().toISOString();
+  cert.updatedAtIso = nowIso;
   writeLocalCert(cert);
   if (!isValidFirestoreDocId(cert.userId) || !auth.currentUser) return;
   try {
@@ -422,8 +424,8 @@ export async function syncCertRecordToFirestore(
       cooldowns: cert.cooldowns || {},
       recentAttempts: (cert.recentAttempts || []).slice(0, 20),
       subjectProgress: cert.subjectProgress || {},
-      enrolledAtIso: cert.enrolledAtIso || new Date().toISOString(),
-      updatedAtIso: new Date().toISOString(),
+      enrolledAtIso: cert.enrolledAtIso || nowIso,
+      updatedAtIso: nowIso,
     };
 
     if (options?.includeStaffFields) {
@@ -718,7 +720,11 @@ export async function fetchCurriculumWithFallback(
 
   if (apiRes.ok && apiRes.data?.certification && Array.isArray(apiRes.data?.tiers)) {
     const serverCert = apiRes.data.certification as UserCertificationRecord;
-    const merged = mergeCertRecords(serverCert, fsCert || localCert, userId, hints);
+    const secondary =
+      fsCert && localCert
+        ? mergeCertRecords(fsCert, localCert, userId, hints)
+        : fsCert || localCert;
+    const merged = mergeCertRecords(serverCert, secondary, userId, hints);
     writeLocalCert(merged);
     if (
       isValidFirestoreDocId(userId) &&
@@ -727,7 +733,10 @@ export async function fetchCurriculumWithFallback(
     ) {
       await syncCertRecordToFirestore(merged);
     }
-    return apiRes.data;
+    return {
+      ...buildClientCurriculumPayload(merged, apiRes.data.examSettings || globalSettings),
+      paystackConfigured: Boolean(apiRes.data.paystackConfigured),
+    };
   }
 
   // Fallback: compute entire 4-level classroom payload from Firestore + bundled TypeScript curriculum
@@ -1550,10 +1559,7 @@ export async function updateStudyPaceWithFallback(
       body: JSON.stringify({ studyPace }),
     }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
-    if (apiRes.ok && apiRes.data.certification) {
-      await syncCertRecordToFirestore(apiRes.data.certification);
-    }
+  if (apiRes.status === 400 && apiRes.data?.error === "INVALID_STUDY_PACE") {
     return apiRes;
   }
 
@@ -1573,7 +1579,7 @@ export async function updateStudyPaceWithFallback(
           ? "Express Study Pace active: subjects unlock every 2 days."
           : "Standard 3–4 Month Pace active: subjects unlock every 5 days.",
     },
-    networkOrHtmlFallback: true,
+    networkOrHtmlFallback: !apiRes.ok,
   };
 }
 
@@ -1820,4 +1826,104 @@ export async function verifyMintedCertificateWithFallback(
 
   return null;
 }
+
+const PRACTICAL_SHIFTS_PREFIX = "vacs_practical_shifts_v1_";
+
+export async function loadPracticalShiftsWithFallback(userId: string): Promise<any[]> {
+  const res = await fetchJsonSafe<{ bookings?: any[] }>(
+    `/api/academy/practical-shifts?userId=${encodeURIComponent(userId)}`,
+    { cache: "no-store" }
+  );
+  if (res.ok && Array.isArray(res.data?.bookings)) {
+    try {
+      localStorage.setItem(
+        `${PRACTICAL_SHIFTS_PREFIX}${userId}`,
+        JSON.stringify(res.data.bookings)
+      );
+    } catch {
+      // ignore
+    }
+    return res.data.bookings;
+  }
+  try {
+    const raw = localStorage.getItem(`${PRACTICAL_SHIFTS_PREFIX}${userId}`);
+    return raw ? JSON.parse(raw) || [] : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function bookPracticalShiftWithFallback(payload: {
+  userId: string;
+  studentName: string;
+  sessionId: string;
+  sessionTitle: string;
+  hub: string;
+  preferredDate: string;
+  timeWindow: string;
+  phone: string;
+  notes: string;
+}) {
+  const res = await fetchJsonSafe<any>("/api/academy/practical-shifts/book", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (res.ok) {
+    return { ok: true, booking: res.data?.booking || null };
+  }
+  if (!res.networkOrHtmlFallback && res.status === 400) {
+    return { ok: false, error: res.data?.error || "Could not complete booking right now." };
+  }
+
+  try {
+    const raw = localStorage.getItem(`${PRACTICAL_SHIFTS_PREFIX}${payload.userId}`);
+    const existing: any[] = raw ? JSON.parse(raw) || [] : [];
+    const newBooking = {
+      id: `PRAC-${Date.now()}`,
+      user_id: payload.userId,
+      student_name: payload.studentName,
+      session_id: payload.sessionId,
+      session_title: payload.sessionTitle,
+      hub: payload.hub,
+      preferred_date: payload.preferredDate,
+      time_window: payload.timeWindow,
+      phone: payload.phone,
+      notes: payload.notes,
+      status: "SCHEDULED",
+      created_at: new Date().toISOString(),
+    };
+    const updated = [newBooking, ...existing];
+    localStorage.setItem(`${PRACTICAL_SHIFTS_PREFIX}${payload.userId}`, JSON.stringify(updated));
+    return { ok: true, booking: newBooking };
+  } catch {
+    return { ok: false, error: "Could not save booking locally." };
+  }
+}
+
+export async function cancelPracticalShiftWithFallback(
+  userId: string,
+  bookingId: string
+): Promise<boolean> {
+  const res = await fetchJsonSafe<any>(
+    `/api/academy/practical-shifts/${encodeURIComponent(bookingId)}/status`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "CANCELLED" }),
+    }
+  );
+  try {
+    const raw = localStorage.getItem(`${PRACTICAL_SHIFTS_PREFIX}${userId}`);
+    const existing: any[] = raw ? JSON.parse(raw) || [] : [];
+    const updated = existing.map((b) =>
+      b.id === bookingId ? { ...b, status: "CANCELLED" } : b
+    );
+    localStorage.setItem(`${PRACTICAL_SHIFTS_PREFIX}${userId}`, JSON.stringify(updated));
+  } catch {
+    // ignore
+  }
+  return res.ok || res.networkOrHtmlFallback;
+}
+
 
