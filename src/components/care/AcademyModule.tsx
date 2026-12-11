@@ -19,6 +19,12 @@ import ShiftCompanionPocketGuide from "./academy/ShiftCompanionPocketGuide";
 import TieredCurriculumTab from "./academy/TieredCurriculumTab";
 import CoordinatorOperationsTab from "./academy/CoordinatorOperationsTab";
 import SchoolAdminShiftsTab from "./academy/SchoolAdminShiftsTab";
+import {
+  loadExamSettingsWithFallback,
+  loadProgressWithFallback,
+  saveExamSettingsWithFallback,
+  saveProgressWithFallback,
+} from "../../lib/academyClientStore";
 
 interface AcademyModuleProps {
   user?: any;
@@ -97,33 +103,31 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
   const [savingExamSettings, setSavingExamSettings] = useState(false);
 
   useEffect(() => {
-    fetch("/api/academy/exam-settings", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.settings) {
-          setExamSettings({
-            examOpen: Boolean(data.settings.examOpen),
-            durationMinutes: Number(data.settings.durationMinutes || 30),
-            pacingMode: data.settings.pacingMode || "FOUR_MONTH",
-            daysPerSubject: Number(data.settings.daysPerSubject ?? 5),
-            windowNote: String(data.settings.windowNote || ""),
-          });
-        }
+    let active = true;
+    loadExamSettingsWithFallback()
+      .then((settings) => {
+        if (!active || !settings) return;
+        setExamSettings({
+          examOpen: Boolean(settings.examOpen),
+          durationMinutes: Number(settings.durationMinutes || 30),
+          pacingMode: settings.pacingMode || "FOUR_MONTH",
+          daysPerSubject: Number(settings.daysPerSubject ?? 5),
+          windowNote: String(settings.windowNote || ""),
+        });
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
     if (!isCoordinator && !isSupervisor) return;
     let active = true;
-    fetch(`/api/academy/progress/${encodeURIComponent(effectiveUserId)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data?.progress) {
-          setAcademyProgress({
-            ...createDefaultAcademyProgress(effectiveUserId),
-            ...data.progress,
-          });
+    loadProgressWithFallback(effectiveUserId, createDefaultAcademyProgress)
+      .then((progress) => {
+        if (active && progress) {
+          setAcademyProgress(progress);
         }
       })
       .catch(() => {});
@@ -136,11 +140,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
     (patch: Partial<CaregiverAcademyProgress>) => {
       setAcademyProgress((prev) => {
         const merged = { ...prev, ...patch, userId: effectiveUserId };
-        fetch(`/api/academy/progress/${encodeURIComponent(effectiveUserId)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(merged),
-        }).catch(() => {});
+        saveProgressWithFallback(effectiveUserId, merged);
         return merged;
       });
     },
@@ -157,36 +157,32 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
     if (!isSupervisor) return;
     setSavingExamSettings(true);
     try {
-      const resp = await fetch("/api/academy/exam-settings", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-vacs-role": isSuperAdmin ? "SUPERADMIN" : "RN",
-        },
-        body: JSON.stringify({
+      const res = await saveExamSettingsWithFallback(
+        isSuperAdmin ? "SUPERADMIN" : "RN",
+        {
           ...examSettings,
           ...patch,
           updatedBy: user?.fullName || user?.email || "Supervisor",
-        }),
-      });
-      const data = await resp.json().catch(() => null);
-      if (resp.ok && data?.settings) {
+        }
+      );
+      if (res.ok && res.settings) {
+        const saved = res.settings;
         setExamSettings({
-          examOpen: Boolean(data.settings.examOpen),
-          durationMinutes: Number(data.settings.durationMinutes || 30),
-          pacingMode: data.settings.pacingMode || "FOUR_MONTH",
-          daysPerSubject: Number(data.settings.daysPerSubject ?? 5),
-          windowNote: String(data.settings.windowNote || ""),
+          examOpen: Boolean(saved.examOpen),
+          durationMinutes: Number(saved.durationMinutes || 30),
+          pacingMode: saved.pacingMode || "FOUR_MONTH",
+          daysPerSubject: Number(saved.daysPerSubject ?? 5),
+          windowNote: String(saved.windowNote || ""),
         });
         const paceMsg =
-          data.settings.pacingMode === "FOUR_MONTH"
+          saved.pacingMode === "FOUR_MONTH"
             ? "3-4 month pace (5 days per subject)"
-            : data.settings.pacingMode === "ACCELERATED"
+            : saved.pacingMode === "ACCELERATED"
             ? "Accelerated pace (2 days per subject)"
             : "Self-paced (no wait)";
         setStatusBanner(
-          data.settings.examOpen
-            ? `Saved: Exams open (${data.settings.durationMinutes} min) · ${paceMsg}.`
+          saved.examOpen
+            ? `Saved: Exams open (${saved.durationMinutes} min) · ${paceMsg}.`
             : `Saved: Exams closed for study · ${paceMsg}.`
         );
         setTimeout(() => setStatusBanner(null), 4000);

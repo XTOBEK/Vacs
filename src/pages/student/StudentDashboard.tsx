@@ -62,6 +62,18 @@ import TrackBRoleplayAndVitalsTab from "../../components/care/academy/TrackBRole
 import AdaptiveAssessmentTab from "../../components/care/academy/AdaptiveAssessmentTab";
 import ShiftLogSandboxTab from "../../components/care/academy/ShiftLogSandboxTab";
 import ShiftCompanionPocketGuide from "../../components/care/academy/ShiftCompanionPocketGuide";
+import {
+  buildDefaultTiersFromCert,
+  fetchCurriculumWithFallback,
+  initializeTuitionWithFallback,
+  loadExamSettingsWithFallback,
+  loadProgressWithFallback,
+  resolveClassroomTarget,
+  saveProgressWithFallback,
+  updateStudyPaceWithFallback,
+  verifyTuitionWithFallback,
+  type ClassroomTargetResolution,
+} from "../../lib/academyClientStore";
 
 interface StudentDashboardProps {
   user: any;
@@ -195,63 +207,33 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
   const loadStudentData = useCallback(async () => {
     if (!effectiveUserId) return;
     try {
-      const qs = new URLSearchParams({
-        name: studentName,
-        userType: "PUBLIC",
-      });
-      const [currRes, progRes, settingsRes] = await Promise.all([
-        fetch(
-          `/api/academy/curriculum/${encodeURIComponent(effectiveUserId)}?${qs.toString()}`,
-          { cache: "no-store" }
-        ),
-        fetch(`/api/academy/progress/${encodeURIComponent(effectiveUserId)}`, {
-          cache: "no-store",
+      const [data, progress, settings] = await Promise.all([
+        fetchCurriculumWithFallback(effectiveUserId, {
+          name: studentName,
+          userType: "PUBLIC",
         }),
-        fetch("/api/academy/exam-settings", { cache: "no-store" }),
+        loadProgressWithFallback(effectiveUserId, createDefaultProgress),
+        loadExamSettingsWithFallback(),
       ]);
 
-      let loadedCert: UserCertificationRecord | null = null;
-      if (currRes.ok) {
-        const data = await currRes.json();
-        loadedCert = data.certification || null;
-        setCertification(loadedCert);
-        setTiers(Array.isArray(data.tiers) ? data.tiers : []);
-        setCourses(Array.isArray(data.courses) ? data.courses : []);
-        setSubjectStatusesByTier(data.subjectStatusesByTier || {});
-        if (data.examSettings) {
-          setExamSettings({
-            examOpen: Boolean(data.examSettings.examOpen),
-            durationMinutes: Number(data.examSettings.durationMinutes || 30),
-            pacingMode: data.examSettings.pacingMode || "FOUR_MONTH",
-            daysPerSubject: Number(data.examSettings.daysPerSubject ?? 5),
-            windowNote: String(data.examSettings.windowNote || ""),
-          });
-        }
-      }
+      const loadedCert: UserCertificationRecord | null = data?.certification || null;
+      setCertification(loadedCert);
+      setTiers(Array.isArray(data?.tiers) ? data.tiers : []);
+      setCourses(Array.isArray(data?.courses) ? data.courses : []);
+      setSubjectStatusesByTier(data?.subjectStatusesByTier || {});
+      setAcademyProgress(progress);
 
-      if (progRes.ok) {
-        const pData = await progRes.json();
-        if (pData?.progress) {
-          setAcademyProgress({
-            ...createDefaultProgress(effectiveUserId),
-            ...pData.progress,
-          });
-        }
-      }
-
-      if (settingsRes.ok) {
-        const sData = await settingsRes.json();
-        if (sData?.settings) {
-          const resolved = resolveEffectiveLearnerPacing(loadedCert, sData.settings);
-          setExamSettings((prev) => ({
-            ...prev,
-            examOpen: Boolean(sData.settings.examOpen),
-            durationMinutes: Number(sData.settings.durationMinutes || 30),
-            pacingMode: resolved.pacingMode,
-            daysPerSubject: resolved.daysPerSubject,
-            windowNote: String(sData.settings.windowNote || prev.windowNote),
-          }));
-        }
+      const effectiveSettings = data?.examSettings || settings;
+      if (effectiveSettings) {
+        const resolved = resolveEffectiveLearnerPacing(loadedCert, effectiveSettings);
+        setExamSettings((prev) => ({
+          ...prev,
+          examOpen: Boolean(effectiveSettings.examOpen),
+          durationMinutes: Number(effectiveSettings.durationMinutes || 30),
+          pacingMode: resolved.pacingMode,
+          daysPerSubject: resolved.daysPerSubject,
+          windowNote: String(effectiveSettings.windowNote || prev.windowNote),
+        }));
       }
     } catch {
       // ignore transient offline hiccups
@@ -275,11 +257,7 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
     let active = true;
     (async () => {
       try {
-        await fetch("/api/academy/tuition/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: effectiveUserId, reference: payRef }),
-        });
+        await verifyTuitionWithFallback({ userId: effectiveUserId, reference: payRef });
         if (active) await loadStudentData();
       } catch {
         // ignore transient error
@@ -302,11 +280,7 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
     (patch: Partial<CaregiverAcademyProgress>) => {
       setAcademyProgress((prev) => {
         const merged = { ...prev, ...patch, userId: effectiveUserId };
-        fetch(`/api/academy/progress/${encodeURIComponent(effectiveUserId)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(merged),
-        }).catch(() => {});
+        saveProgressWithFallback(effectiveUserId, merged);
         return merged;
       });
     },
@@ -319,6 +293,27 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
       .filter((c): c is MintedAcademyCertificate => Boolean(c && c.certId))
       .sort((a, b) => a.levelNumber - b.levelNumber);
   }, [certification?.certificates]);
+
+  const classroomTarget = useMemo(
+    () => resolveClassroomTarget(tiers, certification),
+    [tiers, certification]
+  );
+
+  const handleOpenClassroomDynamic = useCallback(
+    (tierId?: AcademyTierId) => {
+      if (tierId) {
+        const matched = tiers.find((t) => t.tierId === tierId);
+        if (matched?.tuitionPaid && matched?.prerequisiteMet) {
+          navigate(`${basePath}/classroom?tier=${tierId}`);
+          return;
+        }
+        navigate(`${basePath}/tuition?tier=${tierId}`);
+        return;
+      }
+      navigate(`${basePath}${classroomTarget.primaryPath}`);
+    },
+    [basePath, classroomTarget.primaryPath, navigate, tiers]
+  );
 
   const trackAGatesDone = useMemo(() => {
     let count = 0;
@@ -346,9 +341,10 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
       keywords: "home overview dashboard student summary",
     },
     {
-      path: `${basePath}/classroom`,
-      label: "4-Level Classroom",
-      mobileLabel: "Lessons",
+      path: `${basePath}${classroomTarget.classroomOnlyPath || "/classroom"}`,
+      matchPaths: [`${basePath}/classroom`],
+      label: classroomTarget.sidebarLabel,
+      mobileLabel: classroomTarget.hasAnyPaidClass ? "Lessons" : "Class",
       icon: GraduationCap,
       section: "My Studies",
       keywords: "lessons subjects library study pca hca sca exam",
@@ -421,6 +417,7 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
               trackAGatesDone={trackAGatesDone}
               practicalReadinessPct={practicalReadinessPct}
               earnedCertificates={earnedCertificates}
+              classroomTarget={classroomTarget}
               nowTick={nowTick}
               onNavigate={(sub) => navigate(`${basePath}${sub}`)}
             />
@@ -519,8 +516,9 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
               tiers={tiers}
               examSettings={examSettings}
               trackAGatesDone={trackAGatesDone}
+              classroomTarget={classroomTarget}
               onOpenSkillsLab={() => navigate(`${basePath}/skills-lab`)}
-              onOpenClassroom={() => navigate(`${basePath}/classroom`)}
+              onOpenClassroom={() => handleOpenClassroomDynamic()}
             />
           }
         />
@@ -534,8 +532,9 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
               certification={certification}
               examSettings={examSettings}
               tiers={tiers}
+              classroomTarget={classroomTarget}
               onRefresh={loadStudentData}
-              onOpenClassroom={() => navigate(`${basePath}/classroom`)}
+              onOpenClassroom={(tierId) => handleOpenClassroomDynamic(tierId)}
             />
           }
         />
@@ -546,7 +545,8 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
             <StudentCertificatesView
               earnedCertificates={earnedCertificates}
               tiers={tiers}
-              onOpenClassroom={() => navigate(`${basePath}/classroom`)}
+              classroomTarget={classroomTarget}
+              onOpenClassroom={() => handleOpenClassroomDynamic()}
             />
           }
         />
@@ -578,6 +578,7 @@ function StudentOverviewView({
   trackAGatesDone,
   practicalReadinessPct,
   earnedCertificates,
+  classroomTarget,
   nowTick,
   onNavigate,
 }: {
@@ -598,6 +599,7 @@ function StudentOverviewView({
   trackAGatesDone: number;
   practicalReadinessPct: number;
   earnedCertificates: MintedAcademyCertificate[];
+  classroomTarget: ClassroomTargetResolution;
   nowTick: number;
   onNavigate: (subPath: string) => void;
 }) {
@@ -622,12 +624,15 @@ function StudentOverviewView({
   const nextStep = useMemo(() => {
     if (tiers.length === 0) {
       return {
-        headline: "Start Your Level 1 Caregiver Course",
-        detail:
-          "Open your 4-Level Classroom to unlock Level 1 (Personal Care Assistant) or try the Hands-On Skills Lab right now.",
-        ctaLabel: "Open 4-Level Classroom",
-        ctaTarget: "/classroom",
-        tag: "Level 1 · PCA",
+        headline: classroomTarget.hasAnyPaidClass
+          ? `Continue Level ${classroomTarget.classroomTier?.tierNumber || 1} Classroom`
+          : "Pay Level 1 Fee to Enter Your Classroom",
+        detail: classroomTarget.hasAnyPaidClass
+          ? "Your tuition is active. Enter your paid classroom to continue your subjects or take the level exam."
+          : "Pay your Level 1 fee (or Full Tuition) to unlock weekly lessons and timed exams, or practice Skills Lab right now.",
+        ctaLabel: classroomTarget.primaryLabel,
+        ctaTarget: classroomTarget.primaryPath,
+        tag: classroomTarget.hasAnyPaidClass ? "Classroom Active" : "Level 1 Fee Due",
       };
     }
 
@@ -652,9 +657,9 @@ function StudentOverviewView({
         headline: `Pay Fee to Unlock ${firstUncertified.title}`,
         detail: `Pay ${formatNaira(
           firstUncertified.tuitionRequiredNgn
-        )} safely with Paystack to open your weekly subjects and timed exam. You can also practice Track A Skills Lab while preparing.`,
-        ctaLabel: `Pay ${formatNaira(firstUncertified.tuitionRequiredNgn)}`,
-        ctaTarget: "/tuition",
+        )} safely with Paystack to enter Level ${firstUncertified.tierNumber} Classroom. You can also practice Track A Skills Lab while preparing.`,
+        ctaLabel: `Pay ${formatNaira(firstUncertified.tuitionRequiredNgn)} to Enter`,
+        ctaTarget: `/tuition?tier=${firstUncertified.tierId}`,
         tag: `Level ${firstUncertified.tierNumber} Fee Due`,
       };
     }
@@ -676,9 +681,9 @@ function StudentOverviewView({
         headline: `Retake Wait Time for Level ${firstUncertified.tierNumber}`,
         detail: `Your exam opens again in ${formatCooldownRemaining(
           cooldownMs
-        )}. Review your study chapters or practice Nurse Eunice SBAR calls in the meantime.`,
-        ctaLabel: "Review Study Lessons",
-        ctaTarget: "/classroom",
+        )}. Review your Level ${firstUncertified.tierNumber} chapters or practice Nurse Eunice SBAR calls in the meantime.`,
+        ctaLabel: `Enter Level ${firstUncertified.tierNumber} Classroom`,
+        ctaTarget: `/classroom?tier=${firstUncertified.tierId}`,
         tag: "Study Review",
       };
     }
@@ -714,15 +719,12 @@ function StudentOverviewView({
       return {
         headline: openCourse
           ? `Study Subject ${openSubj?.orderIndex || firstUncertified.completedModuleCount + 1}: ${openCourse.title}`
-          : `Continue Level ${firstUncertified.tierNumber} Lessons`,
+          : `Continue Level ${firstUncertified.tierNumber} Classroom`,
         detail: `${firstUncertified.completedModuleCount} of ${
           firstUncertified.totalModuleCount
         } subjects finished. Read the 3 short chapters and complete the quick 2-question check.`,
-        ctaLabel:
-          firstUncertified.completedModuleCount === 0
-            ? "Start First Lesson"
-            : "Continue Studying",
-        ctaTarget: "/classroom",
+        ctaLabel: `Enter Level ${firstUncertified.tierNumber} Classroom`,
+        ctaTarget: `/classroom?tier=${firstUncertified.tierId}`,
         tag: `Level ${firstUncertified.tierNumber} · ${firstUncertified.shortName}`,
       };
     }
@@ -731,9 +733,9 @@ function StudentOverviewView({
       headline: `Ready for Level ${firstUncertified.tierNumber} Exam (${firstUncertified.shortName})`,
       detail: `All ${firstUncertified.totalModuleCount} subjects are done. Pass mark is ${firstUncertified.passMarkPct}% (${examSettings.durationMinutes} minute timer).`,
       ctaLabel: examSettings.examOpen
-        ? "Open Classroom to Sit Exam"
-        : "Review Study Lessons",
-      ctaTarget: "/classroom",
+        ? `Enter Level ${firstUncertified.tierNumber} Exam Class`
+        : `Review Level ${firstUncertified.tierNumber} Classroom`,
+      ctaTarget: `/classroom?tier=${firstUncertified.tierId}`,
       tag: examSettings.examOpen ? "Exam Ready" : "Exam Window Closed",
     };
   }, [
@@ -742,6 +744,7 @@ function StudentOverviewView({
     subjectStatusesByTier,
     examSettings,
     nowTick,
+    classroomTarget,
     certification?.pendingPenaltyNgn,
     certification?.penaltyReason,
   ]);
@@ -800,10 +803,10 @@ function StudentOverviewView({
 
         <Button
           type="button"
-          onClick={() => onNavigate("/classroom")}
+          onClick={() => onNavigate(classroomTarget.primaryPath)}
           className="h-10 px-4 rounded-xl text-xs font-bold gap-2 self-start sm:self-auto whitespace-nowrap"
         >
-          <span>Open Classroom</span>
+          <span>{classroomTarget.primaryLabel}</span>
           <ArrowRight size={14} />
         </Button>
       </div>
@@ -813,7 +816,7 @@ function StudentOverviewView({
         {/* Card 1: Deep Navy */}
         <button
           type="button"
-          onClick={() => onNavigate("/classroom")}
+          onClick={() => onNavigate(classroomTarget.primaryPath)}
           className="text-left rounded-2xl bg-[#212E61] text-white p-5 flex items-center gap-4 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
         >
           <div className="w-12 h-12 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
@@ -833,7 +836,7 @@ function StudentOverviewView({
         {/* Card 2: Warm Gold */}
         <button
           type="button"
-          onClick={() => onNavigate("/classroom")}
+          onClick={() => onNavigate(classroomTarget.primaryPath)}
           className="text-left rounded-2xl bg-[#CEA663] text-[#212E61] p-5 flex items-center gap-4 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
         >
           <div className="w-12 h-12 rounded-xl bg-[#212E61]/10 text-[#212E61] flex items-center justify-center shrink-0">
@@ -938,10 +941,10 @@ function StudentOverviewView({
               </div>
               <button
                 type="button"
-                onClick={() => onNavigate("/classroom")}
+                onClick={() => onNavigate(classroomTarget.primaryPath)}
                 className="text-xs font-bold text-[#212E61] hover:text-[#86602B] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
-                <span>View All</span>
+                <span>{classroomTarget.hasAnyPaidClass ? "Enter Paid Class" : "Pay Fees"}</span>
                 <ArrowRight size={13} />
               </button>
             </div>
@@ -949,29 +952,7 @@ function StudentOverviewView({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {(tiers.length > 0
                 ? tiers
-                : ACADEMY_TIERS.map((def, idx) => ({
-                    tierId: def.tierId,
-                    tierNumber: def.tierNumber,
-                    tierCode: def.tierCode,
-                    shortName: def.shortName,
-                    title: def.title,
-                    targetRankLabel: def.targetRankLabel,
-                    coreOperationalScope: def.coreOperationalScope,
-                    passMarkPct: def.passMarkPct,
-                    publicTuitionNgn: def.publicTuitionNgn,
-                    staffTuitionNgn: def.staffTuitionNgn,
-                    tuitionRequiredNgn: def.publicTuitionNgn,
-                    tuitionPaid: false,
-                    prerequisiteMet: idx === 0,
-                    state: (idx === 0 ? "PAYWALL" : "LOCKED") as TierSummaryStatus["state"],
-                    unlocked: false,
-                    passed: false,
-                    inCooldown: false,
-                    cooldownRemainingMs: 0,
-                    cooldownUntilIso: null,
-                    completedModuleCount: 0,
-                    totalModuleCount: def.tierNumber === 4 ? 5 : 4,
-                  }))
+                : buildDefaultTiersFromCert(certification)
               ).map((tier) => {
                 const stateLabel =
                   tier.state === "CERTIFIED"
@@ -979,7 +960,7 @@ function StudentOverviewView({
                     : tier.state === "EXAM_READY"
                     ? "Ready for Exam"
                     : tier.state === "PREP_ONLY"
-                    ? "Studying Now"
+                    ? "Paid · Studying"
                     : tier.state === "PAYWALL"
                     ? `Fee Due (${formatNaira(tier.tuitionRequiredNgn)})`
                     : "Locked";
@@ -987,21 +968,29 @@ function StudentOverviewView({
                 const isDone = tier.state === "CERTIFIED";
                 const isOpen = tier.state === "PREP_ONLY" || tier.state === "EXAM_READY";
                 const isPaywall = tier.state === "PAYWALL";
+                const canEnterLevel = Boolean(tier.tuitionPaid && tier.prerequisiteMet);
 
                 return (
                   <button
                     key={tier.tierId}
                     type="button"
-                    onClick={() => onNavigate(`/classroom?tier=${tier.tierId}`)}
+                    disabled={!canEnterLevel && !isPaywall}
+                    onClick={() => {
+                      if (canEnterLevel) {
+                        onNavigate(`/classroom?tier=${tier.tierId}`);
+                      } else if (isPaywall) {
+                        onNavigate(`/tuition?tier=${tier.tierId}`);
+                      }
+                    }}
                     className={cn(
-                      "text-left p-4 rounded-xl border transition-colors cursor-pointer space-y-2",
+                      "text-left p-4 rounded-xl border transition-colors space-y-2",
                       isDone
-                        ? "bg-[#ECFDF5]/60 border-[#A7F3D0]"
+                        ? "bg-[#ECFDF5]/60 border-[#A7F3D0] cursor-pointer"
                         : isOpen
-                        ? "bg-[#EEF6F6]/70 border-[#A3C7CF] hover:border-[#212E61]"
+                        ? "bg-[#EEF6F6]/70 border-[#A3C7CF] hover:border-[#212E61] cursor-pointer"
                         : isPaywall
-                        ? "bg-[#FEF3C7]/40 border-[#FDE68A] hover:border-[#86602B]"
-                        : "bg-[#F7F8FA] border-[#E6EAF0] opacity-80"
+                        ? "bg-[#FEF3C7]/40 border-[#FDE68A] hover:border-[#86602B] cursor-pointer"
+                        : "bg-[#F7F8FA] border-[#E6EAF0] opacity-75 cursor-not-allowed"
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -1030,7 +1019,13 @@ function StudentOverviewView({
                       <span>
                         {tier.completedModuleCount}/{tier.totalModuleCount} subjects done
                       </span>
-                      <span>Pass mark: {tier.passMarkPct}%</span>
+                      <span>
+                        {canEnterLevel
+                          ? "Enter Class →"
+                          : isPaywall
+                          ? "Pay Fee →"
+                          : `Pass L${tier.tierNumber - 1} first`}
+                      </span>
                     </div>
                   </button>
                 );
@@ -1046,10 +1041,10 @@ function StudentOverviewView({
                 <h3 className="text-base font-bold text-[#212E61]">Recent Activity</h3>
                 <button
                   type="button"
-                  onClick={() => onNavigate("/classroom")}
+                  onClick={() => onNavigate(classroomTarget.primaryPath)}
                   className="text-xs font-semibold text-[#212E61] hover:underline cursor-pointer"
                 >
-                  Open Lessons &rarr;
+                  {classroomTarget.hasAnyPaidClass ? "Enter Class →" : "Pay Fees →"}
                 </button>
               </div>
 
@@ -1134,11 +1129,15 @@ function StudentOverviewView({
             <div className="space-y-3 relative z-10">
               <button
                 type="button"
-                onClick={() => onNavigate("/classroom")}
+                onClick={() => onNavigate(classroomTarget.primaryPath)}
                 className="w-full h-12 px-4 rounded-xl bg-[#212E61] hover:bg-[#19244D] text-white text-sm font-bold flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
               >
-                <GraduationCap size={18} />
-                <span>Open 4-Level Classroom</span>
+                {classroomTarget.hasAnyPaidClass ? (
+                  <GraduationCap size={18} />
+                ) : (
+                  <CreditCard size={18} />
+                )}
+                <span>{classroomTarget.primaryLabel}</span>
               </button>
 
               <button
@@ -1310,6 +1309,7 @@ function StudentPracticalShiftsView({
   tiers,
   examSettings,
   trackAGatesDone,
+  classroomTarget,
   onOpenSkillsLab,
   onOpenClassroom,
 }: {
@@ -1325,6 +1325,7 @@ function StudentPracticalShiftsView({
     windowNote: string;
   };
   trackAGatesDone: number;
+  classroomTarget?: ClassroomTargetResolution;
   onOpenSkillsLab: () => void;
   onOpenClassroom: () => void;
 }) {
@@ -1651,7 +1652,7 @@ function StudentPracticalShiftsView({
           onClick={onOpenClassroom}
           className="h-11 px-5 rounded-xl text-xs font-bold"
         >
-          Open 4-Level Classroom
+          {classroomTarget?.primaryLabel || "Pay School Fees"}
         </Button>
       </div>
 
@@ -1770,6 +1771,7 @@ function StudentTuitionView({
   certification,
   examSettings,
   tiers,
+  classroomTarget,
   onRefresh,
   onOpenClassroom,
 }: {
@@ -1781,8 +1783,9 @@ function StudentTuitionView({
     daysPerSubject: number;
   };
   tiers: TierSummaryStatus[];
+  classroomTarget: ClassroomTargetResolution;
   onRefresh: () => Promise<void>;
-  onOpenClassroom: () => void;
+  onOpenClassroom: (tierId?: AcademyTierId) => void;
 }) {
   const [payingKey, setPayingKey] = useState<string | null>(null);
   const [savingPace, setSavingPace] = useState(false);
@@ -1821,21 +1824,18 @@ function StudentTuitionView({
     setPayingKey(payload.key);
     setBanner(null);
     try {
-      const resp = await fetch("/api/academy/tuition/initialize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: effectiveUserId,
-          tierId: payload.tierId,
-          paymentType: payload.paymentType,
-          studyPace: payload.studyPace,
-          email: user?.email || undefined,
-          learnerName: user?.fullName || undefined,
-          returnPath: "/portal/student/tuition",
-        }),
+      const res = await initializeTuitionWithFallback({
+        userId: effectiveUserId,
+        tierId: payload.tierId,
+        paymentType: payload.paymentType,
+        studyPace: payload.studyPace,
+        email: user?.email || undefined,
+        learnerName: user?.fullName || undefined,
+        userType: "PUBLIC",
+        returnPath: "/portal/student/tuition",
       });
-      const data = await resp.json();
-      if (!resp.ok) {
+      const data = res.data;
+      if (!res.ok) {
         setBanner({
           type: "error",
           text: data?.message || "Could not start Paystack payment right now.",
@@ -1863,7 +1863,7 @@ function StudentTuitionView({
     } catch {
       setBanner({
         type: "error",
-        text: "Network error starting Paystack payment.",
+        text: "Could not start Paystack payment right now.",
       });
     } finally {
       setPayingKey(null);
@@ -1875,16 +1875,9 @@ function StudentTuitionView({
     setSavingPace(true);
     setBanner(null);
     try {
-      const resp = await fetch(
-        `/api/academy/study-pace/${encodeURIComponent(effectiveUserId)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ studyPace: nextPace }),
-        }
-      );
-      const data = await resp.json();
-      if (resp.ok) {
+      const res = await updateStudyPaceWithFallback(effectiveUserId, nextPace);
+      const data = res.data;
+      if (res.ok) {
         setBanner({
           type: "success",
           text:
@@ -1903,7 +1896,7 @@ function StudentTuitionView({
     } catch {
       setBanner({
         type: "error",
-        text: "Network error saving your study pace.",
+        text: "Could not save your study pace right now.",
       });
     } finally {
       setSavingPace(false);
@@ -1915,17 +1908,13 @@ function StudentTuitionView({
     setVerifyingPayment(true);
     setBanner(null);
     try {
-      const resp = await fetch("/api/academy/tuition/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: effectiveUserId,
-          reference: pendingCheckout.reference,
-          confirmPreview: true,
-        }),
+      const res = await verifyTuitionWithFallback({
+        userId: effectiveUserId,
+        reference: pendingCheckout.reference,
+        confirmPreview: true,
       });
-      const data = await resp.json();
-      if (!resp.ok) {
+      const data = res.data;
+      if (!res.ok) {
         setBanner({
           type: "error",
           text: data?.message || "Payment check did not complete.",
@@ -1935,42 +1924,18 @@ function StudentTuitionView({
       setPendingCheckout(null);
       setBanner({
         type: "success",
-        text: data?.message || "School fee confirmed! Your lessons are now open.",
+        text: data?.message || "School fee confirmed! Your classroom is now open.",
       });
       await onRefresh();
     } catch {
-      setBanner({ type: "error", text: "Network error confirming payment." });
+      setBanner({ type: "error", text: "Could not confirm payment right now." });
     } finally {
       setVerifyingPayment(false);
     }
   };
 
   const displayTiers =
-    tiers.length > 0
-      ? tiers
-      : ACADEMY_TIERS.map((def, idx) => ({
-          tierId: def.tierId,
-          tierNumber: def.tierNumber,
-          tierCode: def.tierCode,
-          shortName: def.shortName,
-          title: def.title,
-          targetRankLabel: def.targetRankLabel,
-          coreOperationalScope: def.coreOperationalScope,
-          passMarkPct: def.passMarkPct,
-          publicTuitionNgn: def.publicTuitionNgn,
-          staffTuitionNgn: def.staffTuitionNgn,
-          tuitionRequiredNgn: def.publicTuitionNgn,
-          tuitionPaid: false,
-          prerequisiteMet: idx === 0,
-          state: (idx === 0 ? "PAYWALL" : "LOCKED") as TierSummaryStatus["state"],
-          unlocked: false,
-          passed: false,
-          inCooldown: false,
-          cooldownRemainingMs: 0,
-          cooldownUntilIso: null,
-          completedModuleCount: 0,
-          totalModuleCount: def.tierNumber === 4 ? 5 : 4,
-        }));
+    tiers.length > 0 ? tiers : buildDefaultTiersFromCert(certification);
 
   const currentEffectivePace = certification?.studyPace || "STANDARD_FOUR_MONTH";
 
@@ -1985,14 +1950,16 @@ function StudentTuitionView({
             Pay full 4-level tuition ({formatNaira(FULL_PROGRAM_TUITION_NGN)}) or one level at a time, and choose your Express (2 days/subject) or Standard (5 days/subject) study pace.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onOpenClassroom}
-          className="h-10 px-4 rounded-xl text-xs font-bold"
-        >
-          Open Classroom
-        </Button>
+        {classroomTarget.hasAnyPaidClass && classroomTarget.classroomTier && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenClassroom(classroomTarget.classroomTier!.tierId)}
+            className="h-10 px-4 rounded-xl text-xs font-bold"
+          >
+            Enter Level {classroomTarget.classroomTier.tierNumber} Classroom
+          </Button>
+        )}
       </div>
 
       {banner && (
@@ -2226,15 +2193,20 @@ function StudentTuitionView({
                   </p>
                 </div>
 
-                {tier.tuitionPaid ? (
+                {tier.tuitionPaid && tier.prerequisiteMet ? (
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={onOpenClassroom}
+                    onClick={() => onOpenClassroom(tier.tierId)}
                     className="h-10 px-4 rounded-xl text-xs font-bold text-[#065F46] border-[#A7F3D0]"
                   >
-                    Open Lessons
+                    Enter Level {tier.tierNumber} Classroom
                   </Button>
+                ) : tier.tuitionPaid ? (
+                  <span className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-bold text-[#065F46]">
+                    <CheckCircle2 size={14} />
+                    Fee Paid · Finish L{tier.tierNumber - 1}
+                  </span>
                 ) : canPayNow ? (
                   <Button
                     type="button"
@@ -2365,10 +2337,12 @@ function StudentTuitionView({
 function StudentCertificatesView({
   earnedCertificates,
   tiers,
+  classroomTarget,
   onOpenClassroom,
 }: {
   earnedCertificates: MintedAcademyCertificate[];
   tiers: TierSummaryStatus[];
+  classroomTarget: ClassroomTargetResolution;
   onOpenClassroom: () => void;
 }) {
   const [previewCert, setPreviewCert] =
@@ -2413,7 +2387,7 @@ function StudentCertificatesView({
             onClick={onOpenClassroom}
             className="h-11 px-6 rounded-xl text-xs font-bold"
           >
-            Go to 4-Level Classroom
+            {classroomTarget.primaryLabel}
           </Button>
         </div>
       ) : (

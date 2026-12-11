@@ -204,13 +204,37 @@ service cloud.firestore {
 
     function isValidUserCertification(data) {
       return data.keys().hasAll(['userId', 'currentRank', 'unlockedTiers', 'passedTiers'])
+        && data.keys().hasOnly([
+          'userId', 'caregiverName', 'userType', 'currentRank', 'highestCertifiedLevel',
+          'paidLevels', 'fullTuitionPaid', 'studyPace',
+          'pendingPenaltyNgn', 'penaltyType', 'penaltyTierId', 'penaltyReason', 'totalPenaltiesPaidNgn',
+          'prepProgress', 'certificates', 'unlockedTiers', 'passedTiers',
+          'completedModuleIds', 'earnedBadges',
+          'verifiedShiftsCount', 'criticalInfractions',
+          'tier3PromotionApproved', 'tier4PromotionApproved', 'rnSignOffTier4',
+          'promotionApprovedBy', 'promotionApprovedAtIso',
+          'cooldowns', 'recentAttempts', 'subjectProgress', 'subjectUnlockOverrides',
+          'enrolledAtIso', 'updatedAtIso'
+        ])
         && data.userId is string && data.userId.size() <= 128
         && data.currentRank in ['NCA', 'PCA', 'HCA_I', 'HCA_II', 'SCA_I', 'SCA_II']
-        && data.unlockedTiers is list && data.unlockedTiers.size() <= 4
-        && data.passedTiers is list && data.passedTiers.size() <= 4
+        && (!('userType' in data) || data.userType in ['STAFF', 'PUBLIC'])
+        && (!('highestCertifiedLevel' in data) || (data.highestCertifiedLevel is int && data.highestCertifiedLevel >= 0 && data.highestCertifiedLevel <= 4))
+        && (!('paidLevels' in data) || (data.paidLevels is list && data.paidLevels.size() <= 4 && (data.paidLevels.size() == 0 || data.paidLevels[0] is int)))
+        && (!('fullTuitionPaid' in data) || data.fullTuitionPaid is bool)
+        && (!('studyPace' in data) || data.studyPace in ['STANDARD_FOUR_MONTH', 'EXPRESS_TWO_DAY'])
+        && (!('pendingPenaltyNgn' in data) || (data.pendingPenaltyNgn is number && data.pendingPenaltyNgn >= 0))
+        && (!('penaltyType' in data) || data.penaltyType == null || (data.penaltyType is string && data.penaltyType.size() <= 64))
+        && (!('penaltyTierId' in data) || data.penaltyTierId == null || (data.penaltyTierId is string && data.penaltyTierId.size() <= 32))
+        && (!('penaltyReason' in data) || data.penaltyReason == null || (data.penaltyReason is string && data.penaltyReason.size() <= 500))
+        && (!('totalPenaltiesPaidNgn' in data) || (data.totalPenaltiesPaidNgn is number && data.totalPenaltiesPaidNgn >= 0))
+        && (!('prepProgress' in data) || data.prepProgress is map)
+        && (!('certificates' in data) || data.certificates is map)
+        && data.unlockedTiers is list && data.unlockedTiers.size() <= 4 && (data.unlockedTiers.size() == 0 || data.unlockedTiers[0] is string)
+        && data.passedTiers is list && data.passedTiers.size() <= 4 && (data.passedTiers.size() == 0 || data.passedTiers[0] is string)
         && (!('caregiverName' in data) || (data.caregiverName is string && data.caregiverName.size() <= 120))
-        && (!('completedModuleIds' in data) || (data.completedModuleIds is list && data.completedModuleIds.size() <= 40))
-        && (!('earnedBadges' in data) || (data.earnedBadges is list && data.earnedBadges.size() <= 12))
+        && (!('completedModuleIds' in data) || (data.completedModuleIds is list && data.completedModuleIds.size() <= 40 && (data.completedModuleIds.size() == 0 || data.completedModuleIds[0] is string)))
+        && (!('earnedBadges' in data) || (data.earnedBadges is list && data.earnedBadges.size() <= 12 && (data.earnedBadges.size() == 0 || data.earnedBadges[0] is string)))
         && (!('verifiedShiftsCount' in data) || (data.verifiedShiftsCount is int && data.verifiedShiftsCount >= 0))
         && (!('criticalInfractions' in data) || (data.criticalInfractions is int && data.criticalInfractions >= 0))
         && (!('tier3PromotionApproved' in data) || data.tier3PromotionApproved is bool)
@@ -218,7 +242,42 @@ service cloud.firestore {
         && (!('rnSignOffTier4' in data) || data.rnSignOffTier4 is bool)
         && (!('promotionApprovedBy' in data) || data.promotionApprovedBy == null || (data.promotionApprovedBy is string && data.promotionApprovedBy.size() <= 160))
         && (!('promotionApprovedAtIso' in data) || data.promotionApprovedAtIso == null || (data.promotionApprovedAtIso is string && data.promotionApprovedAtIso.size() <= 64))
+        && (!('cooldowns' in data) || data.cooldowns is map)
+        && (!('recentAttempts' in data) || (data.recentAttempts is list && data.recentAttempts.size() <= 20 && (data.recentAttempts.size() == 0 || data.recentAttempts[0] is map)))
+        && (!('subjectProgress' in data) || data.subjectProgress is map)
+        && (!('subjectUnlockOverrides' in data) || data.subjectUnlockOverrides is map)
+        && (!('enrolledAtIso' in data) || (data.enrolledAtIso is string && data.enrolledAtIso.size() <= 64))
         && (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 64));
+    }
+
+    function isValidGeoCheckIn(data) {
+      return data.keys().hasAll([
+          'caregiverId', 'clientId', 'shiftId', 'status',
+          'withinFence', 'distanceMeters', 'radiusMeters',
+          'caregiverLat', 'caregiverLng', 'clientLat', 'clientLng', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'caregiverId', 'caregiverName', 'clientId', 'clientName',
+          'shiftId', 'branchId', 'status', 'withinFence', 'distanceMeters',
+          'radiusMeters', 'accuracyMeters', 'caregiverLat', 'caregiverLng',
+          'clientLat', 'clientLng', 'overrideReason', 'watTimestamp', 'createdAt'
+        ])
+        && data.caregiverId is string && data.caregiverId.size() <= 128
+        && data.clientId is string && data.clientId.size() <= 128
+        && data.shiftId is string && data.shiftId.size() <= 128
+        && data.status in ['INSIDE_GEOFENCE', 'OUTSIDE_GEOFENCE', 'OUTSIDE_EXCEPTION_OVERRIDE', 'GPS_UNAVAILABLE_OVERRIDE']
+        && data.withinFence is bool
+        && data.distanceMeters is number && data.distanceMeters >= 0
+        && data.radiusMeters is number && data.radiusMeters >= 50 && data.radiusMeters <= 500
+        && (!('accuracyMeters' in data) || data.accuracyMeters == null || (data.accuracyMeters is number && data.accuracyMeters >= 0))
+        && data.caregiverLat is number && data.caregiverLng is number
+        && data.clientLat is number && data.clientLng is number
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && (!('caregiverName' in data) || (data.caregiverName is string && data.caregiverName.size() <= 120))
+        && (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 120))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60))
+        && (!('watTimestamp' in data) || (data.watTimestamp is string && data.watTimestamp.size() <= 64))
+        && (!('overrideReason' in data) || (data.overrideReason is string && data.overrideReason.size() <= 500));
     }
 
     // --- Global Catch-all ---
@@ -304,7 +363,13 @@ service cloud.firestore {
           incoming().uid == existing().uid &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'supervisorId', 'branchId', 'dispatchedBy', 'onboardingUpdatedAt', 'onboardingReviewedBy'
-          ]))
+          ])) ||
+        // Coordinator / RN Supervisor: update verified home geo-fence for Client users
+        ((isAdmin() || isRN()) && existing().role == 'CLIENT' &&
+          incoming().role == existing().role &&
+          incoming().uid == existing().uid &&
+          incoming().get('isSuper', false) == existing().get('isSuper', false) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['geoFence']))
       );
 
       allow delete: if isSuperAdmin() && isValidId(userId);
@@ -446,7 +511,7 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() && isValidId(clientId);
       allow update: if isSignedIn() && isValidId(clientId) && (
         isAdmin() ||
-        (isRN() && incoming().diff(existing()).affectedKeys().hasOnly(['routineTasks', 'careNotes', 'updatedAt', 'updatedBy']))
+        (isRN() && incoming().diff(existing()).affectedKeys().hasOnly(['routineTasks', 'careNotes', 'geoFence', 'updatedAt', 'updatedBy']))
       );
     }
 
@@ -642,9 +707,51 @@ service cloud.firestore {
     match /user_certifications/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin() || isRN());
       allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.userId == request.auth.uid);
-      allow create: if isValidId(userId) && isValidUserCertification(incoming()) && incoming().userId == userId && (isSuperAdmin() || isRN());
-      allow update: if isValidId(userId) && isValidUserCertification(incoming()) && incoming().userId == existing().userId && (isSuperAdmin() || isRN());
+      allow create: if isSignedIn() && isValidId(userId) && isValidUserCertification(incoming()) && incoming().userId == userId && (
+        isSuperAdmin() ||
+        isRN() ||
+        (request.auth.uid == userId &&
+         incoming().currentRank == 'NCA' &&
+         incoming().get('highestCertifiedLevel', 0) == 0 &&
+         incoming().passedTiers.size() == 0 &&
+         incoming().get('verifiedShiftsCount', 0) == 0 &&
+         incoming().get('criticalInfractions', 0) == 0 &&
+         incoming().get('tier3PromotionApproved', false) == false &&
+         incoming().get('tier4PromotionApproved', false) == false &&
+         incoming().get('rnSignOffTier4', false) == false &&
+         (!('paidLevels' in incoming()) || incoming().paidLevels.size() == 0) &&
+         incoming().get('fullTuitionPaid', false) == false)
+      );
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserCertification(incoming()) && incoming().userId == existing().userId && (
+        isSuperAdmin() ||
+        isRN() ||
+        (request.auth.uid == userId &&
+         incoming().get('userType', 'PUBLIC') == existing().get('userType', 'PUBLIC') &&
+         incoming().get('verifiedShiftsCount', 0) == existing().get('verifiedShiftsCount', 0) &&
+         incoming().get('criticalInfractions', 0) == existing().get('criticalInfractions', 0) &&
+         incoming().get('tier3PromotionApproved', false) == existing().get('tier3PromotionApproved', false) &&
+         incoming().get('tier4PromotionApproved', false) == existing().get('tier4PromotionApproved', false) &&
+         incoming().get('rnSignOffTier4', false) == existing().get('rnSignOffTier4', false) &&
+         incoming().get('promotionApprovedBy', null) == existing().get('promotionApprovedBy', null) &&
+         incoming().get('promotionApprovedAtIso', null) == existing().get('promotionApprovedAtIso', null) &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'caregiverName', 'currentRank', 'highestCertifiedLevel', 'paidLevels',
+           'fullTuitionPaid', 'studyPace', 'pendingPenaltyNgn', 'penaltyType',
+           'penaltyTierId', 'penaltyReason', 'totalPenaltiesPaidNgn', 'prepProgress',
+           'certificates', 'unlockedTiers', 'passedTiers', 'completedModuleIds',
+           'earnedBadges', 'cooldowns', 'recentAttempts', 'subjectProgress',
+           'enrolledAtIso', 'updatedAtIso'
+         ]))
+      );
       allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /geo_checkins/{checkInId} {
+      allow get: if isSignedIn() && isValidId(checkInId) && (isAdmin() || isRN() || resource.data.caregiverId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.caregiverId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(checkInId) && isValidGeoCheckIn(incoming()) && (isSuperAdmin() || incoming().caregiverId == request.auth.uid);
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(checkInId);
     }
   }
 }

@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { AUTO_USERS, normalizeLoginIdentifier, isValidEmailFormat } from "../../lib/autoUsers";
+import { loadOrCreateCertRecord } from "../../lib/academyClientStore";
 import Logo from "../../components/ui/Logo";
 import MainLayout from "../../components/layout/MainLayout";
 
@@ -182,8 +183,12 @@ export default function LoginPage({
       } catch (fsErr) {
         handleFirestoreError(fsErr, OperationType.CREATE, `users/${user.uid}`);
       }
+      await loadOrCreateCertRecord(user.uid, {
+        name: recoveredName,
+        userType: "PUBLIC",
+      }).catch(() => {});
       const qs = new URLSearchParams({ name: recoveredName, userType: "PUBLIC" });
-      await fetch(`/api/academy/curriculum/${encodeURIComponent(user.uid)}?${qs.toString()}`).catch(() => {});
+      fetch(`/api/academy/curriculum/${encodeURIComponent(user.uid)}?${qs.toString()}`).catch(() => {});
     }
 
     if (profile) {

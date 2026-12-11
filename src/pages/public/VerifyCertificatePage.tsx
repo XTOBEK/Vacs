@@ -19,6 +19,7 @@ import {
   mapMintedAcademyCertToRecord,
   verifyCertificateReference,
 } from "../../lib/certificateEngine";
+import { verifyMintedCertificateWithFallback } from "../../lib/academyClientStore";
 import { RichVacsCertificate } from "../../components/admin/RichVacsCertificate";
 import SiteFooter from "../../components/layout/SiteFooter";
 import { Button } from "../../components/ui/Button";
@@ -53,17 +54,11 @@ export default function VerifyCertificatePage() {
         return;
       }
 
-      const resp = await fetch(
-        `/api/academy/certificates/verify/${encodeURIComponent(query)}`,
-        { cache: "no-store" }
-      );
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data?.found && data?.certificate) {
-          setResult(mapMintedAcademyCertToRecord(data.certificate));
-          setHasSearched(true);
-          return;
-        }
+      const mintedMatch = await verifyMintedCertificateWithFallback(query);
+      if (mintedMatch) {
+        setResult(mapMintedAcademyCertToRecord(mintedMatch));
+        setHasSearched(true);
+        return;
       }
       setResult(null);
       setHasSearched(true);

@@ -7,16 +7,27 @@ import {
   Coffee,
   Globe,
   Lock,
+  MapPin,
+  Navigation,
   Play,
   ShieldAlert,
   ShieldCheck,
   Square,
   UserCheck,
 } from "lucide-react";
-import { addDoc, collection, doc, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, limit, onSnapshot, query, setDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
+import { GeoFenceMapCard } from "./GeoFenceMapCard";
+import {
+  buildDemoInFenceCoords,
+  getGeoAuditDocId,
+  resolveClientGeoFence,
+  validateGeoFenceArrival,
+  type GeoCheckInStatus,
+  type GeoCheckInValidationResult,
+} from "../../lib/geofencing";
 import {
   evaluateShiftTiming,
   formatHmLabel,
@@ -123,6 +134,12 @@ export function ActiveShiftTimerPanel({
     activeShift?.id || null
   );
   const [geoFeedback, setGeoFeedback] = useState<string | null>(null);
+  const [arrivalCheck, setArrivalCheck] = useState<GeoCheckInValidationResult | null>(null);
+  const [verifyingGps, setVerifyingGps] = useState(false);
+  const [showExceptionBox, setShowExceptionBox] = useState(false);
+  const [exceptionMode, setExceptionMode] = useState<"OUTSIDE" | "GPS_BLOCKED">("OUTSIDE");
+  const [exceptionReason, setExceptionReason] = useState("");
+  const [exceptionError, setExceptionError] = useState<string | null>(null);
   const [lockConflictError, setLockConflictError] = useState<string | null>(null);
   const [clockingIn, setClockingIn] = useState(false);
   const [breakReason, setBreakReason] = useState("Short Rest / Hydration");
@@ -144,6 +161,10 @@ export function ActiveShiftTimerPanel({
     setSelectedShiftId(activeShift?.id || null);
     setLockConflictError(null);
     setGeoFeedback(null);
+    setArrivalCheck(null);
+    setShowExceptionBox(false);
+    setExceptionReason("");
+    setExceptionError(null);
   }, [activeShift?.id, user?.uid]);
 
   const displayedShift = useMemo(() => {
@@ -212,6 +233,35 @@ export function ActiveShiftTimerPanel({
     [displayedShift?.serviceTier, assignedClient?.serviceTier]
   );
 
+  const clientGeoFence = useMemo(
+    () => resolveClientGeoFence(assignedClient, displayedShift),
+    [assignedClient, displayedShift]
+  );
+
+  const storedGeoValidation = displayedShift?.checkInGeoValidation || null;
+  const displayCoords = arrivalCheck
+    ? arrivalCheck.caregiverCoords
+    : storedGeoValidation &&
+      typeof storedGeoValidation.caregiverLat === "number" &&
+      typeof storedGeoValidation.caregiverLng === "number"
+    ? { lat: storedGeoValidation.caregiverLat, lng: storedGeoValidation.caregiverLng }
+    : null;
+  const displayDistanceMeters = arrivalCheck
+    ? arrivalCheck.distanceMeters
+    : typeof storedGeoValidation?.distanceMeters === "number"
+    ? storedGeoValidation.distanceMeters
+    : null;
+  const displayWithinFence = arrivalCheck
+    ? arrivalCheck.withinFence
+    : typeof storedGeoValidation?.withinFence === "boolean"
+    ? storedGeoValidation.withinFence
+    : null;
+  const displayAccuracyMeters = arrivalCheck
+    ? arrivalCheck.accuracyMeters
+    : typeof storedGeoValidation?.accuracyMeters === "number"
+    ? storedGeoValidation.accuracyMeters
+    : null;
+
   const persistShiftPatch = async (patch: Record<string, any>) => {
     const updated = { ...(displayedShift || {}), ...patch };
     if (onLocalShiftUpdate) onLocalShiftUpdate(updated);
@@ -225,15 +275,23 @@ export function ActiveShiftTimerPanel({
     }
   };
 
-  const completeClockIn = async (lat: number, lng: number, source: string) => {
+  const completeClockIn = async (
+    lat: number,
+    lng: number,
+    source: string,
+    validation: GeoCheckInValidationResult | null,
+    overrideStatus?: GeoCheckInStatus,
+    overrideReasonText?: string
+  ) => {
     setLockConflictError(null);
+    const shiftId = displayedShift?.id || `SHIFT-${Date.now()}`;
     const lockRes = await acquireClientShiftLockAtomic({
       clientId: targetClientId,
       clientName: clientLabel,
       staffId: currentStaffId,
       staffName: currentStaffName,
       staffRank: currentStaffRank,
-      shiftId: displayedShift?.id || `SHIFT-${Date.now()}`,
+      shiftId,
       serviceTier: displayedShift?.serviceTier || assignedClient?.serviceTier || "TIER_1",
       careSpecialty: displayedShift?.careSpecialty || assignedClient?.careSpecialty || "GENERAL",
     });
@@ -252,6 +310,28 @@ export function ActiveShiftTimerPanel({
     const acquiredLock = lockRes.lock;
     const nowIso = acquiredLock.clockInTimeIso || getWatNowIso();
     const nowWat = acquiredLock.clockInTimeWAT || formatWatTime(nowIso, false);
+    const geoStatus: GeoCheckInStatus =
+      overrideStatus ||
+      (validation?.withinFence ? "INSIDE_GEOFENCE" : "OUTSIDE_EXCEPTION_OVERRIDE");
+    const isExceptionOverride =
+      geoStatus === "OUTSIDE_EXCEPTION_OVERRIDE" ||
+      geoStatus === "GPS_UNAVAILABLE_OVERRIDE";
+
+    const geoRecord = {
+      status: geoStatus,
+      withinFence: validation?.withinFence ?? false,
+      distanceMeters: validation?.distanceMeters ?? 0,
+      radiusMeters: clientGeoFence.radiusMeters,
+      accuracyMeters: validation?.accuracyMeters ?? null,
+      caregiverLat: lat,
+      caregiverLng: lng,
+      clientLat: clientGeoFence.lat,
+      clientLng: clientGeoFence.lng,
+      overrideReason: overrideReasonText?.trim() || null,
+      checkedAtWat: nowWat,
+      checkedAtIso: nowIso,
+      source,
+    };
 
     if (auth.currentUser?.uid && auth.currentUser.uid === currentStaffId) {
       try {
@@ -264,6 +344,10 @@ export function ActiveShiftTimerPanel({
             lat,
             lng,
             source,
+            geoFenceStatus: geoStatus,
+            withinFence: geoRecord.withinFence,
+            distanceMeters: geoRecord.distanceMeters,
+            radiusMeters: geoRecord.radiusMeters,
             timestamp: nowIso,
             watTimestamp: nowWat,
           },
@@ -274,6 +358,58 @@ export function ActiveShiftTimerPanel({
       } catch {
         // allow fallback demo continuation
       }
+
+      try {
+        const auditId = getGeoAuditDocId(shiftId, currentStaffId);
+        await setDoc(doc(db, "geo_checkins", auditId), {
+          caregiverId: currentStaffId,
+          caregiverName: currentStaffName,
+          clientId: targetClientId,
+          clientName: clientLabel,
+          shiftId,
+          branchId: user?.branchId || displayedShift?.branchId || "owerri",
+          status: geoStatus,
+          withinFence: geoRecord.withinFence,
+          distanceMeters: geoRecord.distanceMeters,
+          radiusMeters: geoRecord.radiusMeters,
+          accuracyMeters: geoRecord.accuracyMeters,
+          caregiverLat: lat,
+          caregiverLng: lng,
+          clientLat: clientGeoFence.lat,
+          clientLng: clientGeoFence.lng,
+          overrideReason: geoRecord.overrideReason || "",
+          watTimestamp: nowWat,
+          createdAt: nowIso,
+        });
+      } catch {
+        // non-blocking for demo/offline fallback
+      }
+
+      if (isExceptionOverride) {
+        try {
+          const distanceNote = validation
+            ? `${validation.formattedDistance} away from ${clientLabel}'s home (limit ${clientGeoFence.radiusMeters} m)`
+            : "GPS location unavailable on device";
+          const alertMsg = `${currentStaffName} clocked in with a GPS exception for ${clientLabel} at ${nowWat} (${distanceNote}). Reason: ${overrideReasonText?.trim()}`;
+          await addDoc(collection(db, "notifications"), {
+            type: "GEOFENCE_EXCEPTION_CHECKIN",
+            severity: "HIGH",
+            title: `GPS Check-In Exception: ${clientLabel}`,
+            message: alertMsg,
+            text: alertMsg,
+            caregiverId: currentStaffId,
+            shiftId,
+            clientId: targetClientId,
+            clientName: clientLabel,
+            branchId: user?.branchId || "owerri",
+            read: false,
+            resolved: false,
+            createdAt: nowIso,
+          });
+        } catch {
+          // non-blocking
+        }
+      }
     }
 
     await persistShiftPatch({
@@ -282,12 +418,113 @@ export function ActiveShiftTimerPanel({
       clockedInAtWat: nowWat,
       breakIntervals: displayedShift?.breakIntervals || [],
       discrepancyFlag: false,
+      geoFenceDiscrepancy: isExceptionOverride,
+      geoFenceStatus: geoStatus,
+      checkInLocation: { lat, lng },
+      checkInGeoValidation: geoRecord,
     });
 
     setGeoFeedback(null);
-    setActionNotice(`Clocked in at ${nowWat}. Client lock acquired and VACS timer started.`);
-    setTimeout(() => setActionNotice(null), 5000);
+    setShowExceptionBox(false);
+    setExceptionReason("");
+    setExceptionError(null);
+    setActionNotice(
+      isExceptionOverride
+        ? `Clocked in with supervisor audit alert at ${nowWat}. Your exception note was sent for review.`
+        : `Arrival verified (${validation?.formattedDistance || "inside home zone"}). Clocked in at ${nowWat}.`
+    );
+    setTimeout(() => setActionNotice(null), 6000);
     setClockingIn(false);
+  };
+
+  const handleVerifyArrivalGps = () => {
+    setGeoFeedback(null);
+    setExceptionError(null);
+    if (!navigator.geolocation) {
+      setGeoFeedback(
+        "Your browser cannot share GPS location. Check device permissions or request a supervisor exception check-in."
+      );
+      setExceptionMode("GPS_BLOCKED");
+      setShowExceptionBox(true);
+      return;
+    }
+
+    setVerifyingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const result = validateGeoFenceArrival(
+          { lat: position.coords.latitude, lng: position.coords.longitude },
+          clientGeoFence,
+          position.coords.accuracy
+        );
+        setArrivalCheck(result);
+        setVerifyingGps(false);
+        if (!result.withinFence) {
+          setGeoFeedback(
+            `You are ${result.formattedDistance} away from ${clientLabel}'s home. Normal check-in requires being within ${result.radiusMeters} m.`
+          );
+          setExceptionMode("OUTSIDE");
+          setShowExceptionBox(true);
+        } else {
+          setShowExceptionBox(false);
+          setActionNotice(
+            `GPS confirmed: you are ${result.formattedDistance} from ${clientLabel}'s home (inside the ${result.radiusMeters} m zone).`
+          );
+          setTimeout(() => setActionNotice(null), 5000);
+        }
+      },
+      () => {
+        setVerifyingGps(false);
+        setGeoFeedback(
+          "Location access was blocked on your device. Turn on GPS and try again, or log an exception reason for your supervisor."
+        );
+        setExceptionMode("GPS_BLOCKED");
+        setShowExceptionBox(true);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
+  };
+
+  const handleSimulateInFenceDemo = () => {
+    if (!user?.isDemoPersona) return;
+    const demoCoords = buildDemoInFenceCoords(clientGeoFence);
+    const result = validateGeoFenceArrival(demoCoords, clientGeoFence, 12);
+    setArrivalCheck(result);
+    setGeoFeedback(null);
+    setShowExceptionBox(false);
+    setExceptionError(null);
+    completeClockIn(
+      demoCoords.lat,
+      demoCoords.lng,
+      "DEMO_GEOFENCE_VERIFIED",
+      result,
+      "INSIDE_GEOFENCE"
+    );
+  };
+
+  const handleSubmitGeoException = () => {
+    if (exceptionReason.trim().length < 8) {
+      setExceptionError(
+        "Please write a clear reason (at least 8 characters), such as client taken to clinic or GPS signal issue."
+      );
+      return;
+    }
+    setExceptionError(null);
+    setClockingIn(true);
+    const lat = arrivalCheck?.caregiverCoords.lat ?? clientGeoFence.lat;
+    const lng = arrivalCheck?.caregiverCoords.lng ?? clientGeoFence.lng;
+    const mode: GeoCheckInStatus =
+      exceptionMode === "GPS_BLOCKED" || !arrivalCheck
+        ? "GPS_UNAVAILABLE_OVERRIDE"
+        : "OUTSIDE_EXCEPTION_OVERRIDE";
+    completeClockIn(
+      lat,
+      lng,
+      mode,
+      arrivalCheck,
+      mode,
+      exceptionReason.trim()
+    );
   };
 
   const handleClockIn = () => {
@@ -303,31 +540,53 @@ export function ActiveShiftTimerPanel({
     }
 
     setGeoFeedback(null);
+    setExceptionError(null);
     setLockConflictError(null);
     setClockingIn(true);
     if (!navigator.geolocation) {
       setGeoFeedback(
-        "Browser location is unavailable. Use Dispatch Relay Check-In to anchor your WAT clock-in."
+        "Browser location is unavailable. Turn on GPS on your device or submit an exception check-in for supervisor review."
       );
+      setExceptionMode("GPS_BLOCKED");
+      setShowExceptionBox(true);
       setClockingIn(false);
       return;
     }
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        const validation = validateGeoFenceArrival(
+          { lat: position.coords.latitude, lng: position.coords.longitude },
+          clientGeoFence,
+          position.coords.accuracy
+        );
+        setArrivalCheck(validation);
+        if (!validation.withinFence) {
+          setGeoFeedback(
+            `Clock-in paused: you are ${validation.formattedDistance} away from ${clientLabel}'s home (must be within ${validation.radiusMeters} m). Move closer and tap Check My GPS, or request a supervisor exception below.`
+          );
+          setExceptionMode("OUTSIDE");
+          setShowExceptionBox(true);
+          setClockingIn(false);
+          return;
+        }
         completeClockIn(
           position.coords.latitude,
           position.coords.longitude,
-          "GPS"
+          "GPS_GEOFENCE_VERIFIED",
+          validation,
+          "INSIDE_GEOFENCE"
         );
       },
       () => {
         setGeoFeedback(
-          "Location access was blocked. Enable GPS or tap Dispatch Relay Check-In."
+          "Location access was blocked. Allow GPS in your browser or log an exception check-in reason for your supervisor."
         );
+        setExceptionMode("GPS_BLOCKED");
+        setShowExceptionBox(true);
         setClockingIn(false);
       },
-      { timeout: 5000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
   };
 
@@ -653,16 +912,74 @@ export function ActiveShiftTimerPanel({
       )}
 
       {geoFeedback && !conflictLock && (
-        <div className="p-4 bg-[#FEF3C7] border border-[#FDE68A] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-sm font-medium text-[#92400E] min-w-0">{geoFeedback}</p>
-          <Button
-            size="sm"
-            disabled={Boolean(conflictLock) || isHandoverPendingForMe}
-            onClick={() => completeClockIn(5.4891, 7.0176, "DISPATCH_RELAY")}
-            className="bg-[#92400E] hover:bg-[#78350F] text-white shrink-0"
-          >
-            Dispatch Relay Check-In (WAT)
-          </Button>
+        <div className="p-4 bg-[#FEF3C7] border border-[#FDE68A] rounded-xl space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-sm font-medium text-[#92400E] min-w-0">{geoFeedback}</p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={verifyingGps || Boolean(conflictLock) || isHandoverPendingForMe}
+                onClick={handleVerifyArrivalGps}
+                className="bg-white border-[#F59E0B] text-[#92400E] hover:bg-[#FFFBEB]"
+              >
+                {verifyingGps ? "Checking GPS..." : "Retry GPS Check"}
+              </Button>
+              {user?.isDemoPersona && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={clockingIn || Boolean(conflictLock) || isHandoverPendingForMe}
+                  onClick={handleSimulateInFenceDemo}
+                  className="bg-[#065F46] hover:bg-[#047857] text-white"
+                >
+                  Simulate Inside Home (Demo)
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {showExceptionBox && (
+            <div className="pt-3 border-t border-[#FDE68A] space-y-2.5">
+              <p className="text-xs font-bold text-[#92400E]">
+                Supervisor Exception Check-In (Sent for RN / Branch Review)
+              </p>
+              {exceptionError && (
+                <p className="text-xs font-bold text-[#991B1B]">{exceptionError}</p>
+              )}
+              <textarea
+                rows={2}
+                value={exceptionReason}
+                onChange={(e) => setExceptionReason(e.target.value)}
+                placeholder="Explain why you are checking in outside the client's home area or without GPS (e.g., meeting client at clinic, GPS signal blocked indoors)..."
+                className="w-full p-3 rounded-xl border border-[#FDE68A] bg-white text-xs sm:text-sm text-[#263044] outline-none"
+              />
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setShowExceptionBox(false);
+                    setExceptionError(null);
+                  }}
+                  className="bg-white"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={clockingIn || Boolean(conflictLock) || isHandoverPendingForMe}
+                  onClick={handleSubmitGeoException}
+                  className="bg-[#92400E] hover:bg-[#78350F] text-white"
+                >
+                  Clock In with Supervisor Alert
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -843,6 +1160,43 @@ export function ActiveShiftTimerPanel({
           </div>
         )}
 
+        {/* Home Geo-Fence Arrival Verification Map */}
+        <div className="space-y-2.5 pt-1">
+          <GeoFenceMapCard
+            compact
+            clientName={clientLabel}
+            clientFence={clientGeoFence}
+            caregiverCoords={displayCoords}
+            distanceMeters={displayDistanceMeters}
+            withinFence={displayWithinFence}
+            accuracyMeters={displayAccuracyMeters}
+          />
+          {storedGeoValidation && (
+            <div
+              className={cn(
+                "px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex flex-wrap items-center justify-between gap-2",
+                storedGeoValidation.status === "INSIDE_GEOFENCE"
+                  ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
+                  : "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]"
+              )}
+            >
+              <span className="flex items-center gap-1.5">
+                <MapPin size={14} className="shrink-0" />
+                {storedGeoValidation.status === "INSIDE_GEOFENCE"
+                  ? `Arrival GPS Verified at ${storedGeoValidation.checkedAtWat} (${storedGeoValidation.distanceMeters} m from client home)`
+                  : `Exception Check-In Logged at ${storedGeoValidation.checkedAtWat}${
+                      storedGeoValidation.overrideReason
+                        ? ` · "${storedGeoValidation.overrideReason}"`
+                        : ""
+                    }`}
+              </span>
+              <span className="tabular-nums opacity-90">
+                Zone limit: {storedGeoValidation.radiusMeters} m
+              </span>
+            </div>
+          )}
+        </div>
+
         {/* Shift Action Buttons */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E6EAF0]">
           {shiftStatus === "ONGOING" ? (
@@ -883,7 +1237,7 @@ export function ActiveShiftTimerPanel({
             </>
           ) : (
             <div className="w-full flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs font-medium text-[#667085]">
+              <p className="text-xs font-medium text-[#667085] max-w-md">
                 {conflictLock
                   ? `Blocked: ${conflictLock.activeStaffName} (${conflictLock.activeStaffRank}) is on duty since ${conflictLock.clockInTimeWAT}.`
                   : shiftStatus === "HANDOVER_PENDING"
@@ -892,21 +1246,37 @@ export function ActiveShiftTimerPanel({
                   ? "Sign-out and Shift Handover completed for this visit."
                   : shiftStatus === "INCOMPLETE_DISCREPANCY"
                   ? "This shift closed early without RN/Admin authorization and is flagged for review."
-                  : "Clock in when you arrive at the client's home to start the protected WAT timer."}
+                  : `To clock in, stand within ${clientGeoFence.radiusMeters} m of ${clientLabel}'s home and share your GPS location.`}
               </p>
-              <Button
-                type="button"
-                onClick={handleClockIn}
-                disabled={clockingIn || Boolean(conflictLock) || isHandoverPendingForMe}
-                className="w-full sm:w-auto gap-2"
-              >
-                {conflictLock ? <Lock size={15} /> : <Play size={15} />}
-                {conflictLock
-                  ? "Clock In (Blocked: Occupied)"
-                  : clockingIn
-                  ? "Syncing WAT & GPS..."
-                  : "Clock In (WAT)"}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                {shiftStatus !== "COMPLETED" &&
+                  shiftStatus !== "HANDOVER_PENDING" &&
+                  !conflictLock && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleVerifyArrivalGps}
+                      disabled={verifyingGps || clockingIn || isHandoverPendingForMe}
+                      className="gap-1.5"
+                    >
+                      <Navigation size={14} />
+                      {verifyingGps ? "Checking GPS..." : "Check My GPS"}
+                    </Button>
+                  )}
+                <Button
+                  type="button"
+                  onClick={handleClockIn}
+                  disabled={clockingIn || Boolean(conflictLock) || isHandoverPendingForMe}
+                  className="w-full sm:w-auto gap-2"
+                >
+                  {conflictLock ? <Lock size={15} /> : <Play size={15} />}
+                  {conflictLock
+                    ? "Clock In (Blocked: Occupied)"
+                    : clockingIn
+                    ? "Checking GPS & WAT..."
+                    : "Clock In (WAT)"}
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -1633,8 +2003,28 @@ export function ShiftOversightQueue({
   const { watNowMs } = useNigeriaClock();
   const [overrideReasonMap, setOverrideReasonMap] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [geoAuditLogs, setGeoAuditLogs] = useState<any[]>([]);
   const isCoordinator = reviewerRole === "COORDINATOR";
   const canApproveTiming = reviewerRole === "RN" || reviewerRole === "SUPERADMIN";
+
+  useEffect(() => {
+    if (!auth.currentUser) return;
+    const unsub = onSnapshot(
+      query(collection(db, "geo_checkins"), limit(12)),
+      (snap) => {
+        const rows = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a: any, b: any) =>
+            String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+          );
+        setGeoAuditLogs(rows.slice(0, 8));
+      },
+      () => {
+        // non-blocking if user has limited demo rules
+      }
+    );
+    return () => unsub();
+  }, []);
 
   const reviewerName =
     reviewerUser?.fullName ||
@@ -1652,6 +2042,7 @@ export function ShiftOversightQueue({
           s.status === "ONGOING" ||
           s.status === "INCOMPLETE_DISCREPANCY" ||
           s.discrepancyFlag ||
+          s.geoFenceDiscrepancy ||
           s.overtimeApproval?.status === "PENDING_REVIEW"
       ),
     [shifts]
@@ -1751,12 +2142,12 @@ export function ShiftOversightQueue({
             <h3 className="text-lg font-bold text-[#263044]">
               {isCoordinator
                 ? "Live WAT Shift Monitor & Unlock Requests"
-                : "Live WAT Shift Timers, Discrepancies & Overtime Control"}
+                : "Live WAT Shift Timers, GPS Arrivals & Discrepancies"}
             </h3>
             <p className="text-xs sm:text-sm text-[#667085]">
               {isCoordinator
-                ? "Track active visit timers and send Super Admin unlock requests when needed."
-                : "Enforce anti-shortchange early-exit rules and authorize or cap extra hours beyond scheduled shift windows."}
+                ? "Track active visit timers, arrival GPS checks, and send Super Admin unlock requests."
+                : "Verify caregiver arrival GPS checks, enforce early-exit rules, and review extra hours."}
             </p>
           </div>
         </div>
@@ -1772,13 +2163,15 @@ export function ShiftOversightQueue({
       <div className="p-4 sm:p-6 space-y-3">
         {monitoredShifts.length === 0 ? (
           <div className="p-6 text-center rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#667085]">
-            No active visits, time discrepancies, or pending overtime reviews right now.
+            No active visits, GPS check-in exceptions, or time discrepancies right now.
           </div>
         ) : (
           monitoredShifts.map((s) => {
             const evalResult = evaluateShiftTiming(s, watNowMs);
             const hasDiscrepancy =
               s.status === "INCOMPLETE_DISCREPANCY" || s.discrepancyFlag;
+            const hasGeoException = Boolean(s.geoFenceDiscrepancy);
+            const geoCheck = s.checkInGeoValidation || null;
             const needsOvertimeDecision =
               evalResult.isWindowReached ||
               s.overtimeApproval?.status === "PENDING_REVIEW";
@@ -1790,7 +2183,7 @@ export function ShiftOversightQueue({
                   "p-4 rounded-xl border space-y-3",
                   hasDiscrepancy
                     ? "bg-[#FEF2F2] border-[#FECACA]"
-                    : needsOvertimeDecision
+                    : hasGeoException || needsOvertimeDecision
                     ? "bg-[#FFFBEB] border-[#FDE68A]"
                     : "bg-[#F7F8FA] border-[#E6EAF0]"
                 )}
@@ -1811,27 +2204,50 @@ export function ShiftOversightQueue({
                         : formatHmLabel(s.actualActiveMins || 0)}
                     </p>
                   </div>
-                  <span
-                    className={cn(
-                      "px-2.5 py-1 rounded-lg text-xs font-semibold border",
-                      hasDiscrepancy
-                        ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
-                        : needsOvertimeDecision
-                        ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                        : "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {geoCheck && (
+                      <span
+                        className={cn(
+                          "px-2.5 py-1 rounded-lg text-xs font-semibold border inline-flex items-center gap-1 tabular-nums",
+                          geoCheck.status === "INSIDE_GEOFENCE"
+                            ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                            : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                        )}
+                      >
+                        <MapPin size={12} />
+                        {geoCheck.status === "INSIDE_GEOFENCE"
+                          ? `GPS Verified · ${geoCheck.distanceMeters} m`
+                          : `GPS Exception · ${geoCheck.distanceMeters ?? "?"} m`}
+                      </span>
                     )}
-                  >
-                    {hasDiscrepancy
-                      ? `Early Exit Discrepancy (-${s.shortfallMins || evalResult.shortfallMins}m)`
-                      : needsOvertimeDecision
-                      ? `Window Reached (+${evalResult.overtimeMins}m)`
-                      : "Active On Schedule"}
-                  </span>
+                    <span
+                      className={cn(
+                        "px-2.5 py-1 rounded-lg text-xs font-semibold border",
+                        hasDiscrepancy
+                          ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                          : needsOvertimeDecision
+                          ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                          : "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                      )}
+                    >
+                      {hasDiscrepancy
+                        ? `Early Exit Discrepancy (-${s.shortfallMins || evalResult.shortfallMins}m)`
+                        : needsOvertimeDecision
+                        ? `Window Reached (+${evalResult.overtimeMins}m)`
+                        : "Active On Schedule"}
+                    </span>
+                  </div>
                 </div>
+
+                {geoCheck?.overrideReason && (
+                  <p className="text-xs font-medium text-[#92400E]">
+                    GPS Check-In Exception Reason: &quot;{geoCheck.overrideReason}&quot;
+                  </p>
+                )}
 
                 {s.earlyExitReason && (
                   <p className="text-xs font-medium text-[#991B1B]">
-                    Caregiver Reason: "{s.earlyExitReason}"
+                    Caregiver Reason: &quot;{s.earlyExitReason}&quot;
                   </p>
                 )}
 
@@ -1907,6 +2323,52 @@ export function ShiftOversightQueue({
               </div>
             );
           })
+        )}
+
+        {geoAuditLogs.length > 0 && (
+          <div className="pt-3 border-t border-[#E6EAF0] space-y-2.5">
+            <p className="text-xs font-bold text-[#263044] flex items-center gap-1.5">
+              <MapPin size={14} className="text-[#212E61]" />
+              Recent Caregiver GPS Check-Ins
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {geoAuditLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className={cn(
+                    "p-3 rounded-xl border text-xs space-y-1",
+                    log.withinFence
+                      ? "bg-[#F7F8FA] border-[#E6EAF0]"
+                      : "bg-[#FFFBEB] border-[#FDE68A]"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#263044] truncate">
+                      {log.caregiverName} → {log.clientName}
+                    </span>
+                    <span
+                      className={cn(
+                        "px-2 py-0.5 rounded-md font-semibold border shrink-0 tabular-nums",
+                        log.withinFence
+                          ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                          : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                      )}
+                    >
+                      {log.withinFence ? `Verified (${log.distanceMeters} m)` : `Exception (${log.distanceMeters} m)`}
+                    </span>
+                  </div>
+                  <p className="text-[#667085] tabular-nums">
+                    {log.watTimestamp} · Zone limit: {log.radiusMeters} m
+                  </p>
+                  {log.overrideReason && (
+                    <p className="text-[#92400E] font-medium">
+                      Reason: &quot;{log.overrideReason}&quot;
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
     </section>

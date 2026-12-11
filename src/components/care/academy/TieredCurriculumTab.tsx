@@ -49,6 +49,18 @@ import {
 } from "../../../lib/certificateEngine";
 import { RichVacsCertificate } from "../../admin/RichVacsCertificate";
 import AcademyPerformanceChart from "./AcademyPerformanceChart";
+import {
+  checkClassroomAccessWithFallback,
+  fetchCurriculumWithFallback,
+  initializeTuitionWithFallback,
+  loadCertificationQueueWithFallback,
+  markChapterCompleteWithFallback,
+  promoteLearnerWithFallback,
+  resolveClassroomTarget,
+  submitPracticeCheckWithFallback,
+  submitTierExamWithFallback,
+  verifyTuitionWithFallback,
+} from "../../../lib/academyClientStore";
 
 interface TierStatusResponse {
   tierId: AcademyTierId;
@@ -297,39 +309,37 @@ export default function TieredCurriculumTab({
   const loadCurriculum = useCallback(async () => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams();
-      if (!isReviewer) {
-        qs.set("userType", inferredUserType);
-        if (user?.fullName) qs.set("name", String(user.fullName));
-        if (user?.rank || user?.requestedRank || user?.tier) {
-          qs.set("rank", String(user.rank || user.requestedRank || user.tier));
-        }
-      } else {
-        const fsProfile = firestoreStudentProfiles[activeTargetUserId];
-        if (fsProfile) {
-          qs.set("userType", fsProfile.userType);
-          if (fsProfile.fullName) qs.set("name", fsProfile.fullName);
-          if (fsProfile.rank) qs.set("rank", fsProfile.rank);
-        }
-      }
-      const resp = await fetch(
-        `/api/academy/curriculum/${encodeURIComponent(activeTargetUserId)}?${qs.toString()}`,
-        { cache: "no-store" }
-      );
-      if (resp.ok) {
-        const data = await resp.json();
-        setCertification(data.certification || null);
-        setTiers(data.tiers || []);
-        setCourses(data.courses || []);
-        setQuestionsByTier(data.questionsByTier || {});
-        setStudyLibrary(data.studyLibrary || {});
-        setSubjectStatusesByTier(data.subjectStatusesByTier || {});
-        if (data.examSettings) {
-          setServerExamSettings({
-            pacingMode: data.examSettings.pacingMode,
-            daysPerSubject: data.examSettings.daysPerSubject,
-          });
-        }
+      const hintName = !isReviewer
+        ? user?.fullName
+          ? String(user.fullName)
+          : undefined
+        : firestoreStudentProfiles[activeTargetUserId]?.fullName;
+      const hintRank = !isReviewer
+        ? user?.rank || user?.requestedRank || user?.tier
+          ? String(user.rank || user.requestedRank || user.tier)
+          : undefined
+        : firestoreStudentProfiles[activeTargetUserId]?.rank;
+      const hintUserType = !isReviewer
+        ? inferredUserType
+        : firestoreStudentProfiles[activeTargetUserId]?.userType;
+
+      const data = await fetchCurriculumWithFallback(activeTargetUserId, {
+        name: hintName,
+        rank: hintRank,
+        userType: hintUserType,
+      });
+
+      setCertification(data.certification || null);
+      setTiers(data.tiers || []);
+      setCourses(data.courses || []);
+      setQuestionsByTier(data.questionsByTier || {});
+      setStudyLibrary(data.studyLibrary || {});
+      setSubjectStatusesByTier(data.subjectStatusesByTier || {});
+      if (data.examSettings) {
+        setServerExamSettings({
+          pacingMode: data.examSettings.pacingMode,
+          daysPerSubject: data.examSettings.daysPerSubject,
+        });
       }
     } catch {
       setBanner({
@@ -353,10 +363,8 @@ export default function TieredCurriculumTab({
   const loadQueue = useCallback(async () => {
     if (!isReviewer) return;
     try {
-      const resp = await fetch("/api/academy/certifications", { cache: "no-store" });
-      if (resp.ok) {
-        const data = await resp.json();
-        const recs: CertificationQueueItem[] = data.records || [];
+      const recs: CertificationQueueItem[] = await loadCertificationQueueWithFallback();
+      if (recs.length > 0) {
         setQueueRecords((prev) => {
           const byId = new Map<string, CertificationQueueItem>();
           for (const item of prev) {
@@ -478,25 +486,23 @@ export default function TieredCurriculumTab({
     let cancelled = false;
     (async () => {
       try {
-        const resp = await fetch("/api/academy/tuition/verify", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: activeTargetUserId, reference: ref }),
+        const res = await verifyTuitionWithFallback({
+          userId: activeTargetUserId,
+          reference: ref,
         });
-        const data = await resp.json();
         if (cancelled) return;
-        if (resp.ok) {
+        if (res.ok) {
           setTuitionDeniedNotice(null);
           setBanner({
             type: "success",
-            text: data?.message || "Payment confirmed. Study notes are now unlocked.",
+            text: res.data?.message || "Payment confirmed. Study notes are now unlocked.",
           });
           await loadCurriculum();
           if (onTuitionUpdated) await onTuitionUpdated();
         } else {
           setBanner({
             type: "error",
-            text: data?.message || "Payment could not be verified yet.",
+            text: res.data?.message || "Payment could not be verified yet.",
           });
         }
       } catch {
@@ -514,7 +520,7 @@ export default function TieredCurriculumTab({
     return () => {
       cancelled = true;
     };
-  }, [activeTargetUserId, loadCurriculum]);
+  }, [activeTargetUserId, loadCurriculum, onTuitionUpdated]);
 
   const completedModulesSet = useMemo(
     () => new Set(certification?.completedModuleIds || []),
@@ -604,9 +610,12 @@ export default function TieredCurriculumTab({
         tier: firstUncertified,
         headline: openCourse
           ? `Study Subject ${openSubj?.orderIndex || done + 1} of ${total}: ${openCourse.title}`
-          : `Study Level ${firstUncertified.tierNumber} Library`,
+          : `Level ${firstUncertified.tierNumber} Classroom (${firstUncertified.shortName})`,
         detail: `Take one subject at a time (${done} of ${total} subjects complete). Read the 3 short chapters and pass the quick practice check to advance.`,
-        ctaLabel: done === 0 ? "Start Study Library" : "Continue Study Library",
+        ctaLabel:
+          done === 0
+            ? `Enter Level ${firstUncertified.tierNumber} Classroom`
+            : `Continue Level ${firstUncertified.tierNumber} Classroom`,
       };
     }
 
@@ -615,7 +624,9 @@ export default function TieredCurriculumTab({
       tier: firstUncertified,
       headline: `Ready for Level ${firstUncertified.tierNumber} Exam (${firstUncertified.shortName})`,
       detail: `All ${firstUncertified.totalModuleCount} weekly subjects are complete. Pass mark is ${firstUncertified.passMarkPct}%.`,
-      ctaLabel: examOpenForLearner ? "Take Certification Exam" : "Review Study Library",
+      ctaLabel: examOpenForLearner
+        ? `Take Level ${firstUncertified.tierNumber} Exam`
+        : `Review Level ${firstUncertified.tierNumber} Classroom`,
     };
   }, [tiers, nowTick, examOpenForLearner, subjectStatusesByTier, courses]);
 
@@ -664,16 +675,12 @@ export default function TieredCurriculumTab({
       setCheckingClassroomTierId(tierId);
       setBanner(null);
       try {
-        const qs = new URLSearchParams({
+        const res = await checkClassroomAccessWithFallback(activeTargetUserId, tierId, {
           userType: inferredUserType,
-          ...(user?.fullName ? { name: String(user.fullName) } : {}),
+          name: user?.fullName ? String(user.fullName) : undefined,
         });
-        const resp = await fetch(
-          `/api/academy/classroom/check/${encodeURIComponent(activeTargetUserId)}/${encodeURIComponent(tierId)}?${qs.toString()}`,
-          { cache: "no-store" }
-        );
-        const data = await resp.json();
-        if (!resp.ok) {
+        const data = res.data;
+        if (!res.ok || !data) {
           setBanner({
             type: "error",
             text: data?.message || "Could not verify tuition fee status right now.",
@@ -713,7 +720,7 @@ export default function TieredCurriculumTab({
       } catch {
         setBanner({
           type: "error",
-          text: "Network error checking your school fee status.",
+          text: "Could not check your school fee status right now.",
         });
       } finally {
         setCheckingClassroomTierId(null);
@@ -728,11 +735,15 @@ export default function TieredCurriculumTab({
     ]
   );
 
-  // Run an automatic live classroom fee check when entering /classroom or switching ?tier=
+  // Dynamically resolve which paid classroom level to open (never a static Level 1 link)
   useEffect(() => {
     if (isReviewer || loading || tiers.length === 0) return;
+    const classroomTarget = resolveClassroomTarget(tiers, certification);
     const requestedTier =
       (initialTierId && tiers.find((t) => t.tierId === initialTierId)) ||
+      (classroomTarget.classroomTier
+        ? tiers.find((t) => t.tierId === classroomTarget.classroomTier!.tierId)
+        : null) ||
       tiers.find((t) => !t.passed) ||
       tiers[0];
     if (!requestedTier) return;
@@ -740,17 +751,16 @@ export default function TieredCurriculumTab({
     let active = true;
     (async () => {
       try {
-        const qs = new URLSearchParams({
-          userType: inferredUserType,
-          ...(user?.fullName ? { name: String(user.fullName) } : {}),
-        });
-        const resp = await fetch(
-          `/api/academy/classroom/check/${encodeURIComponent(activeTargetUserId)}/${encodeURIComponent(requestedTier.tierId)}?${qs.toString()}`,
-          { cache: "no-store" }
+        const res = await checkClassroomAccessWithFallback(
+          activeTargetUserId,
+          requestedTier.tierId,
+          {
+            userType: inferredUserType,
+            name: user?.fullName ? String(user.fullName) : undefined,
+          }
         );
-        if (!resp.ok || !active) return;
-        const data = await resp.json();
-        if (!active) return;
+        if (!res.ok || !res.data || !active) return;
+        const data = res.data;
         if (!data.tuitionPaid) {
           setExpandedTierId(null);
           setTuitionDeniedNotice({
@@ -767,7 +777,7 @@ export default function TieredCurriculumTab({
           });
         } else {
           setTuitionDeniedNotice(null);
-          if (initialTierId && data.allowed) {
+          if (data.allowed) {
             openStudyNotesForTier(requestedTier.tierId);
           }
         }
@@ -781,6 +791,7 @@ export default function TieredCurriculumTab({
     };
   }, [
     activeTargetUserId,
+    certification,
     inferredUserType,
     initialTierId,
     isReviewer,
@@ -801,20 +812,17 @@ export default function TieredCurriculumTab({
     setMarkingModuleId(`${courseId}:${chapterId}`);
     setBanner(null);
     try {
-      const resp = await fetch(
-        `/api/academy/chapter-complete/${encodeURIComponent(activeTargetUserId)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ courseId, chapterId }),
-        }
+      const res = await markChapterCompleteWithFallback(
+        activeTargetUserId,
+        courseId,
+        chapterId
       );
-      const data = await resp.json();
-      if (!resp.ok) {
+      const data = res.data;
+      if (!res.ok) {
         setBanner({ type: "error", text: data?.message || "Could not save chapter progress." });
         return;
       }
-      const nextRead = new Set<string>(data.chaptersRead || []);
+      const nextRead = new Set<string>(data?.chaptersRead || []);
       if (chapterId === "c1" && !nextRead.has("c2")) {
         setSelectedChapterId("c2");
       } else if (chapterId === "c2" && !nextRead.has("c3")) {
@@ -829,7 +837,7 @@ export default function TieredCurriculumTab({
       });
       await loadCurriculum();
     } catch {
-      setBanner({ type: "error", text: "Network error saving chapter progress." });
+      setBanner({ type: "error", text: "Could not save chapter progress right now." });
     } finally {
       setMarkingModuleId(null);
     }
@@ -851,16 +859,13 @@ export default function TieredCurriculumTab({
     setSubmittingPractice(true);
     setBanner(null);
     try {
-      const resp = await fetch(
-        `/api/academy/subject-check/${encodeURIComponent(activeTargetUserId)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ courseId, answers: practiceAnswers }),
-        }
+      const res = await submitPracticeCheckWithFallback(
+        activeTargetUserId,
+        courseId,
+        practiceAnswers
       );
-      const data = await resp.json();
-      if (!resp.ok) {
+      const data = res.data;
+      if (!res.ok) {
         setBanner({
           type: "error",
           text: data?.message || "Could not check practice answers right now.",
@@ -889,7 +894,7 @@ export default function TieredCurriculumTab({
         });
       }
     } catch {
-      setBanner({ type: "error", text: "Network error checking practice answers." });
+      setBanner({ type: "error", text: "Could not check practice answers right now." });
     } finally {
       setSubmittingPractice(false);
     }
@@ -899,19 +904,16 @@ export default function TieredCurriculumTab({
     setPayingTierId(tier.tierId);
     setBanner(null);
     try {
-      const resp = await fetch("/api/academy/tuition/initialize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: activeTargetUserId,
-          tierId: tier.tierId,
-          email: user?.email || undefined,
-          learnerName: certification?.caregiverName || user?.fullName || undefined,
-          returnPath: onGoToTuition ? "/portal/student/tuition" : "/dashboard/academy",
-        }),
+      const res = await initializeTuitionWithFallback({
+        userId: activeTargetUserId,
+        tierId: tier.tierId,
+        email: user?.email || undefined,
+        learnerName: certification?.caregiverName || user?.fullName || undefined,
+        userType: inferredUserType,
+        returnPath: onGoToTuition ? "/portal/student/tuition" : "/dashboard/academy",
       });
-      const data = await resp.json();
-      if (!resp.ok) {
+      const data = res.data;
+      if (!res.ok) {
         setBanner({
           type: "error",
           text: data?.message || "Could not start Paystack checkout right now.",
@@ -939,7 +941,7 @@ export default function TieredCurriculumTab({
     } catch {
       setBanner({
         type: "error",
-        text: "Network error starting Paystack checkout.",
+        text: "Could not start Paystack checkout right now.",
       });
     } finally {
       setPayingTierId(null);
@@ -951,17 +953,13 @@ export default function TieredCurriculumTab({
     setVerifyingPayment(true);
     setBanner(null);
     try {
-      const resp = await fetch("/api/academy/tuition/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: activeTargetUserId,
-          reference: pendingCheckout.reference,
-          confirmPreview: true,
-        }),
+      const res = await verifyTuitionWithFallback({
+        userId: activeTargetUserId,
+        reference: pendingCheckout.reference,
+        confirmPreview: true,
       });
-      const data = await resp.json();
-      if (!resp.ok) {
+      const data = res.data;
+      if (!res.ok) {
         setBanner({ type: "error", text: data?.message || "Payment check did not finish." });
         return;
       }
@@ -970,13 +968,13 @@ export default function TieredCurriculumTab({
       setTuitionDeniedNotice(null);
       setBanner({
         type: "success",
-        text: data?.message || "Payment confirmed. Study notes unlocked.",
+        text: data?.message || "Payment confirmed. Classroom unlocked.",
       });
       await loadCurriculum();
       if (onTuitionUpdated) await onTuitionUpdated();
       openStudyNotesForTier(paidTier);
     } catch {
-      setBanner({ type: "error", text: "Network error confirming payment." });
+      setBanner({ type: "error", text: "Could not confirm payment right now." });
     } finally {
       setVerifyingPayment(false);
     }
@@ -1014,23 +1012,15 @@ export default function TieredCurriculumTab({
       setSubmittingExam(true);
       setBanner(null);
       try {
-        const resp = await fetch(
-          `/api/academy/tier-exam/submit/${encodeURIComponent(activeTargetUserId)}`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(reviewerRoleHeader ? { "x-vacs-role": reviewerRoleHeader } : {}),
-            },
-            body: JSON.stringify({
-              tierId: examTierId,
-              answers: examAnswers,
-              timedOut,
-            }),
-          }
+        const res = await submitTierExamWithFallback(
+          activeTargetUserId,
+          examTierId,
+          examAnswers,
+          timedOut,
+          reviewerRoleHeader
         );
-        const data = await resp.json();
-        if (!resp.ok) {
+        const data = res.data;
+        if (!res.ok) {
           setBanner({
             type: "error",
             text: data?.message || "Could not grade exam right now.",
@@ -1054,7 +1044,7 @@ export default function TieredCurriculumTab({
         await loadCurriculum();
         await loadQueue();
       } catch {
-        setBanner({ type: "error", text: "Network error submitting exam." });
+        setBanner({ type: "error", text: "Could not submit exam right now." });
       } finally {
         setSubmittingExam(false);
       }
@@ -1103,24 +1093,17 @@ export default function TieredCurriculumTab({
     setBusyActionUserId(targetUserId);
     setBanner(null);
     try {
-      const resp = await fetch("/api/academy/certifications/promote", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-vacs-role": reviewerRoleHeader,
-        },
-        body: JSON.stringify({
-          userId: targetUserId,
-          action,
-          reviewerRole: reviewerRoleHeader,
-          reviewerName: user?.fullName || reviewerRoleHeader,
-          verifiedShiftsCount: shiftDrafts[targetUserId],
-          criticalInfractions: infractionDrafts[targetUserId],
-          ...extra,
-        }),
+      const res = await promoteLearnerWithFallback(reviewerRoleHeader, {
+        userId: targetUserId,
+        action,
+        reviewerRole: reviewerRoleHeader,
+        reviewerName: user?.fullName || reviewerRoleHeader,
+        verifiedShiftsCount: shiftDrafts[targetUserId],
+        criticalInfractions: infractionDrafts[targetUserId],
+        ...extra,
       });
-      const data = await resp.json();
-      if (!resp.ok) {
+      const data = res.data;
+      if (!res.ok) {
         setBanner({ type: "error", text: data?.message || "Could not update learner record." });
         return;
       }
@@ -1128,7 +1111,7 @@ export default function TieredCurriculumTab({
       await loadQueue();
       await loadCurriculum();
     } catch {
-      setBanner({ type: "error", text: "Network error updating learner record." });
+      setBanner({ type: "error", text: "Could not update learner record right now." });
     } finally {
       setBusyActionUserId(null);
     }
@@ -1697,15 +1680,17 @@ export default function TieredCurriculumTab({
             </div>
           </div>
 
-      {/* Live Classroom Fee Check Switcher (Learners) */}
+      {/* Dynamic Fee-Status Classroom Switcher (Learners) */}
       {!isReviewer && tiers.length > 0 && (
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-bold text-[#212E61]">
-              Select a Classroom to Check Fees &amp; Enter
+              Your Classrooms by Fee Status
             </p>
             <p className="text-xs text-[#667085]">
-              Each classroom checks your tuition fee status before opening lessons.
+              {tiers.some((t) => t.tuitionPaid && t.prerequisiteMet)
+                ? "Enter any level whose school fee is paid, or pay the next level fee to unlock it."
+                : "Pay Level 1 school fees (or Full Tuition) to enter your first classroom."}
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5 shrink-0">
@@ -1713,24 +1698,33 @@ export default function TieredCurriculumTab({
               const isChecking = checkingClassroomTierId === tier.tierId;
               const isActiveOpen = expandedTierId === tier.tierId;
               const isDeniedThis = tuitionDeniedNotice?.tierId === tier.tierId;
+              const canEnterThis = tier.tuitionPaid && tier.prerequisiteMet;
               return (
                 <button
                   key={tier.tierId}
                   type="button"
                   disabled={Boolean(checkingClassroomTierId)}
-                  onClick={() => verifyAndOpenClassroom(tier.tierId)}
+                  onClick={() => {
+                    if (canEnterThis) {
+                      verifyAndOpenClassroom(tier.tierId);
+                    } else if (tier.state === "PAYWALL" && onGoToTuition) {
+                      onGoToTuition(tier.tierId);
+                    } else {
+                      verifyAndOpenClassroom(tier.tierId);
+                    }
+                  }}
                   className={cn(
                     "inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap tabular-nums",
                     isActiveOpen
                       ? "bg-[#212E61] text-white border-[#212E61]"
                       : isDeniedThis
                       ? "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]"
-                      : tier.tuitionPaid
+                      : canEnterThis
                       ? "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF] hover:border-[#212E61]"
-                      : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0] hover:border-[#212E61]"
+                      : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0] hover:border-[#86602B]"
                   )}
                 >
-                  {tier.tuitionPaid ? (
+                  {canEnterThis ? (
                     <Unlock size={13} className={isActiveOpen ? "text-[#CEA663]" : "text-[#065F46]"} />
                   ) : (
                     <Lock size={13} className={isDeniedThis ? "text-[#991B1B]" : "text-[#86602B]"} />
@@ -1738,7 +1732,11 @@ export default function TieredCurriculumTab({
                   <span>
                     {isChecking
                       ? "Checking..."
-                      : `Level ${tier.tierNumber} · ${tier.shortName}`}
+                      : canEnterThis
+                      ? `Enter L${tier.tierNumber} · ${tier.shortName}`
+                      : tier.state === "PAYWALL"
+                      ? `L${tier.tierNumber} · Pay Fee`
+                      : `L${tier.tierNumber} · Locked`}
                   </span>
                 </button>
               );
@@ -2195,65 +2193,47 @@ export default function TieredCurriculumTab({
                           }
                           className="h-11 px-4 rounded-xl text-xs font-bold whitespace-nowrap"
                         >
-                          {isExpanded ? "Hide Notes" : "Review Notes"}
+                          {isExpanded
+                            ? "Hide Classroom"
+                            : `Review Level ${tier.tierNumber} Classroom`}
                         </Button>
                       </>
                     )}
 
                     {tier.state === "LOCKED" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={checkingClassroomTierId === tier.tierId}
-                        onClick={() => verifyAndOpenClassroom(tier.tierId)}
-                        className="h-11 px-4 rounded-xl text-xs font-semibold text-[#475569] gap-1.5 whitespace-nowrap"
+                      <span
+                        className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#F1F5F9] border border-[#E2E8F0] text-xs font-semibold text-[#64748B] whitespace-nowrap"
                       >
                         <Lock size={14} />
                         <span>
-                          {checkingClassroomTierId === tier.tierId
-                            ? "Checking Fee..."
-                            : `Enter Level ${tier.tierNumber} Class`}
+                          {tier.tuitionPaid
+                            ? `Pass Level ${tier.tierNumber - 1} First`
+                            : `Locked · Pass Level ${tier.tierNumber - 1}`}
                         </span>
-                      </Button>
+                      </span>
                     )}
 
                     {tier.state === "PAYWALL" && (
-                      <>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={checkingClassroomTierId === tier.tierId}
-                          onClick={() => verifyAndOpenClassroom(tier.tierId)}
-                          className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap"
-                        >
-                          <Lock size={14} />
-                          <span>
-                            {checkingClassroomTierId === tier.tierId
-                              ? "Checking Fee..."
-                              : "Enter Classroom"}
-                          </span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="gold"
-                          disabled={payingTierId === tier.tierId}
-                          onClick={() =>
-                            onGoToTuition
-                              ? onGoToTuition(tier.tierId)
-                              : handleStartPaystackCheckout(tier)
-                          }
-                          className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap"
-                        >
-                          <CreditCard size={15} />
-                          <span>
-                            {payingTierId === tier.tierId
-                              ? "Starting..."
-                              : onGoToTuition
-                              ? `Go to School Fees (${formatNaira(tier.tuitionRequiredNgn)})`
-                              : `Pay ${formatNaira(tier.tuitionRequiredNgn)} via Paystack`}
-                          </span>
-                        </Button>
-                      </>
+                      <Button
+                        type="button"
+                        variant="gold"
+                        disabled={payingTierId === tier.tierId}
+                        onClick={() =>
+                          onGoToTuition
+                            ? onGoToTuition(tier.tierId)
+                            : handleStartPaystackCheckout(tier)
+                        }
+                        className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap"
+                      >
+                        <CreditCard size={15} />
+                        <span>
+                          {payingTierId === tier.tierId
+                            ? "Starting..."
+                            : onGoToTuition
+                            ? `Pay ${formatNaira(tier.tuitionRequiredNgn)} to Enter Class`
+                            : `Pay ${formatNaira(tier.tuitionRequiredNgn)} via Paystack`}
+                        </span>
+                      </Button>
                     )}
 
                     {(tier.state === "PREP_ONLY" || tier.state === "EXAM_READY") && (
@@ -2274,8 +2254,8 @@ export default function TieredCurriculumTab({
                             {checkingClassroomTierId === tier.tierId
                               ? "Checking Fee..."
                               : isExpanded
-                              ? "Hide Study Library"
-                              : `Study Library (${tier.completedModuleCount}/${tier.totalModuleCount})`}
+                              ? `Hide Level ${tier.tierNumber} Classroom`
+                              : `Enter Level ${tier.tierNumber} Classroom (${tier.completedModuleCount}/${tier.totalModuleCount})`}
                           </span>
                         </Button>
 

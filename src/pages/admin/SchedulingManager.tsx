@@ -1,23 +1,26 @@
 import React, { useState, useEffect } from "react";
-import { db, handleFirestoreError, OperationType } from "../../lib/firebase";
+import { auth, db } from "../../lib/firebase";
 import { 
   collection, 
   onSnapshot, 
   addDoc, 
   doc,
   updateDoc,
-  query, 
-  where, 
-  getDocs,
-  Timestamp 
 } from "firebase/firestore";
 import { Button } from "../../components/ui/Button";
-import { Calendar, Clock, User, ShieldAlert, CheckCircle2, ChevronRight, Plus } from "lucide-react";
+import { Calendar, Clock, MapPin, Navigation } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { GeoFenceMapCard } from "../../components/care/GeoFenceMapCard";
+import {
+  clampGeoFenceRadius,
+  resolveClientGeoFence,
+  type GeoCoordinates,
+} from "../../lib/geofencing";
 import {
   formatWatDate,
   formatWatScheduleSlot,
   formatWatTime,
+  getWatNowIso,
 } from "../../lib/nigeriaTime";
 import {
   SERVICE_TIERS,
@@ -52,6 +55,14 @@ export default function SchedulingManager() {
   const [shiftDate, setShiftDate] = useState("");
   const [startTime, setStartTime] = useState("08:00");
   const [endTime, setEndTime] = useState("18:00");
+
+  // Client Home Geo-Fence Pinning State
+  const [pinClientId, setPinClientId] = useState("");
+  const [pinCoords, setPinCoords] = useState<GeoCoordinates>({ lat: 5.4926, lng: 7.0342 });
+  const [pinRadiusMeters, setPinRadiusMeters] = useState<number>(150);
+  const [pinAddressLabel, setPinAddressLabel] = useState("");
+  const [savingPin, setSavingPin] = useState(false);
+  const [pinNotice, setPinNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const derivedShift = deriveShiftFromTier(serviceTier, tierVariant);
 
@@ -120,6 +131,97 @@ export default function SchedulingManager() {
     };
   }, []);
 
+  useEffect(() => {
+    const activeId = pinClientId || selectedClient || clients[0]?.id || "";
+    if (!activeId) return;
+    if (!pinClientId) setPinClientId(activeId);
+    const targetClient = clients.find((c) => c.id === activeId);
+    if (!targetClient) return;
+    const resolved = resolveClientGeoFence(targetClient);
+    setPinCoords({ lat: resolved.lat, lng: resolved.lng });
+    setPinRadiusMeters(resolved.radiusMeters);
+    setPinAddressLabel(resolved.addressLabel);
+  }, [pinClientId, selectedClient, clients]);
+
+  const handleUseSupervisorGps = () => {
+    setPinNotice(null);
+    if (!navigator.geolocation) {
+      setPinNotice({ type: "error", text: "Location sharing is not supported in this browser." });
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setPinCoords({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        });
+        setPinNotice({
+          type: "success",
+          text: "Home pin moved to your current GPS spot. Tap Save Home Check-In Area to confirm.",
+        });
+      },
+      () => {
+        setPinNotice({
+          type: "error",
+          text: "Could not read your GPS spot. Tap directly on the map instead.",
+        });
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
+  };
+
+  const handleSaveClientGeoFence = async () => {
+    if (!pinClientId) {
+      setPinNotice({ type: "error", text: "Choose a client before saving their home pin." });
+      return;
+    }
+    setSavingPin(true);
+    setPinNotice(null);
+    const nowIso = getWatNowIso();
+    const payload = {
+      lat: Number(pinCoords.lat),
+      lng: Number(pinCoords.lng),
+      radiusMeters: clampGeoFenceRadius(pinRadiusMeters),
+      addressLabel: pinAddressLabel.trim() || "Verified Client Home",
+      updatedAtIso: nowIso,
+      updatedAtWat: formatWatTime(nowIso, false),
+      updatedBy: auth.currentUser?.email || "Supervisor",
+    };
+
+    try {
+      let updatedAny = false;
+      try {
+        await updateDoc(doc(db, "clients", pinClientId), {
+          geoFence: payload,
+          updatedAt: new Date().toISOString(),
+        });
+        updatedAny = true;
+      } catch {
+        // client doc may live in users/{uid} instead of clients/{id}
+      }
+
+      if (!updatedAny) {
+        await updateDoc(doc(db, "users", pinClientId), {
+          geoFence: payload,
+        });
+      }
+
+      const targetName =
+        clients.find((c) => c.id === pinClientId)?.fullName || "Client";
+      setPinNotice({
+        type: "success",
+        text: `Saved ${targetName}'s home check-in area (${payload.radiusMeters} m radius). Caregivers must check in within this zone.`,
+      });
+    } catch (err: any) {
+      setPinNotice({
+        type: "error",
+        text: err?.message || "Could not save home check-in location.",
+      });
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
   const handleCreateShift = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
@@ -174,6 +276,11 @@ export default function SchedulingManager() {
         throw new Error("This caregiver already has another visit scheduled for this time.");
       }
 
+      const resolvedFence = resolveClientGeoFence(clObj, {
+        branchId: cgObj?.branchId || clObj?.branchId || "owerri",
+        location: clObj?.address || "",
+      });
+
       const scheduledDurationMins = Math.round((endDT.getTime() - startDT.getTime()) / 60000);
       const shiftData = {
         caregiverId: selectedCaregiver,
@@ -181,6 +288,8 @@ export default function SchedulingManager() {
         caregiverRank: getRankDefinition(cgRank).shortLabel,
         clientId: selectedClient,
         clientName: clObj?.fullName || clObj?.full_name || "Client",
+        location: clObj?.address || resolvedFence.addressLabel,
+        geoFence: resolvedFence,
         branchId: cgObj?.branchId || clObj?.branchId || "owerri",
         serviceTier,
         careSpecialty,
@@ -541,6 +650,21 @@ export default function SchedulingManager() {
                                   </span>
                                 </>
                               )}
+                              {shift.checkInGeoValidation && (
+                                <span
+                                  className={cn(
+                                    "px-2.5 py-0.5 rounded-md text-[11px] font-semibold border inline-flex items-center gap-1 tabular-nums",
+                                    shift.checkInGeoValidation.status === "INSIDE_GEOFENCE"
+                                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                                      : "bg-amber-50 border-amber-200 text-amber-800"
+                                  )}
+                                >
+                                  <MapPin size={11} />
+                                  {shift.checkInGeoValidation.status === "INSIDE_GEOFENCE"
+                                    ? `GPS Verified (${shift.checkInGeoValidation.distanceMeters} m)`
+                                    : `GPS Exception (${shift.checkInGeoValidation.distanceMeters ?? "?"} m)`}
+                                </span>
+                              )}
                             </div>
                          </div>
                       </div>
@@ -572,6 +696,151 @@ export default function SchedulingManager() {
             </div>
          </div>
       </div>
+
+      {/* Client Home GPS Check-In Area Pinning */}
+      <section className="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="space-y-1">
+            <h4 className="text-lg font-bold text-[#263044] flex items-center gap-2">
+              <MapPin size={18} className="text-[#212E61]" />
+              Client Home GPS Check-In Area
+            </h4>
+            <p className="text-xs sm:text-sm text-[#667085]">
+              Set the exact home pin and allowed check-in distance for each client. Caregivers must be inside this zone to clock in normally.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleUseSupervisorGps}
+            className="gap-1.5 shrink-0"
+          >
+            <Navigation size={14} />
+            Use My Current GPS
+          </Button>
+        </div>
+
+        <div className="grid lg:grid-cols-5 gap-6 items-start">
+          <div className="lg:col-span-2 space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600">Select Client Home</label>
+              <select
+                value={pinClientId}
+                onChange={(e) => setPinClientId(e.target.value)}
+                className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-[#CEA663]"
+              >
+                {clients.length === 0 && <option value="">No clients loaded yet</option>}
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fullName || c.full_name || c.clientName || c.id}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600">Home Street / Estate Note</label>
+              <input
+                type="text"
+                value={pinAddressLabel}
+                onChange={(e) => setPinAddressLabel(e.target.value)}
+                placeholder="e.g., Plot 18 Ikenegbu Layout, Owerri"
+                className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-[#CEA663]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600">Latitude</label>
+                <input
+                  type="number"
+                  step="0.00001"
+                  value={pinCoords.lat}
+                  onChange={(e) =>
+                    setPinCoords((prev) => ({
+                      ...prev,
+                      lat: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm font-mono text-slate-900 outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600">Longitude</label>
+                <input
+                  type="number"
+                  step="0.00001"
+                  value={pinCoords.lng}
+                  onChange={(e) =>
+                    setPinCoords((prev) => ({
+                      ...prev,
+                      lng: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3 text-sm font-mono text-slate-900 outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600">
+                Allowed Check-In Distance
+              </label>
+              <select
+                value={pinRadiusMeters}
+                onChange={(e) => setPinRadiusMeters(Number(e.target.value))}
+                className="w-full h-11 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm font-semibold text-slate-900 outline-none"
+              >
+                <option value={100}>100 meters (Tight house perimeter)</option>
+                <option value={150}>150 meters (Standard estate compound)</option>
+                <option value={250}>250 meters (Large family compound)</option>
+                <option value={500}>500 meters (Rural / gated estate gate)</option>
+              </select>
+            </div>
+
+            {pinNotice && (
+              <div
+                className={cn(
+                  "p-3 rounded-xl text-xs font-semibold border",
+                  pinNotice.type === "success"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-rose-50 text-rose-700 border-rose-200"
+                )}
+              >
+                {pinNotice.text}
+              </div>
+            )}
+
+            <Button
+              type="button"
+              disabled={savingPin || !pinClientId}
+              onClick={handleSaveClientGeoFence}
+              className="w-full bg-[#212E61] hover:bg-[#1A2550] text-white"
+            >
+              {savingPin ? "Saving Home Area..." : "Save Home Check-In Area"}
+            </Button>
+          </div>
+
+          <div className="lg:col-span-3">
+            <GeoFenceMapCard
+              clientName={
+                clients.find((c) => c.id === pinClientId)?.fullName ||
+                "Selected Client Home"
+              }
+              clientFence={{
+                lat: pinCoords.lat,
+                lng: pinCoords.lng,
+                radiusMeters: pinRadiusMeters,
+                addressLabel: pinAddressLabel || "Client Home",
+                source: "CLIENT_VERIFIED",
+              }}
+              editableHomePin
+              onHomePinChange={(coords) => setPinCoords(coords)}
+            />
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

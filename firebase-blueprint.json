@@ -47,9 +47,14 @@
           "properties": {
             "lat": { "type": "number" },
             "lng": { "type": "number" },
-            "timestamp": { "type": "string" }
+            "timestamp": { "type": "string" },
+            "geoFenceStatus": { "type": "string" },
+            "withinFence": { "type": "boolean" },
+            "distanceMeters": { "type": "number" },
+            "radiusMeters": { "type": "number" }
           }
-        }
+        },
+        "geoFence": { "type": "object" }
       },
       "required": ["uid", "fullName", "email", "role"]
     },
@@ -88,7 +93,11 @@
             "lat": { "type": "number" },
             "lng": { "type": "number" }
           }
-        }
+        },
+        "geoFence": { "type": "object" },
+        "geoFenceDiscrepancy": { "type": "boolean" },
+        "geoFenceStatus": { "type": "string" },
+        "checkInGeoValidation": { "type": "object" }
       },
       "required": ["caregiverId", "clientId", "status"]
     },
@@ -261,7 +270,8 @@
         "status": { "type": "string" },
         "health": { "type": "number" },
         "branchId": { "type": "string" },
-        "assignedCaregiverId": { "type": "string" }
+        "assignedCaregiverId": { "type": "string" },
+        "geoFence": { "type": "object" }
       }
     },
     "Asset": {
@@ -548,12 +558,24 @@
     },
     "UserCertification": {
       "title": "Caregiver Academy Rank Certification & Locks",
-      "description": "Tracks unlocked tiers, passed exams, 48-hour cooldowns, shift thresholds, and RN/Super Admin promotion approvals.",
+      "description": "Tracks paid tuition levels, unlocked tiers, study pace, passed exams, cooldowns, certificates, shift thresholds, and RN/Super Admin promotion approvals.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128 },
         "caregiverName": { "type": "string", "maxLength": 120 },
+        "userType": { "type": "string", "enum": ["STAFF", "PUBLIC"] },
         "currentRank": { "type": "string", "enum": ["NCA", "PCA", "HCA_I", "HCA_II", "SCA_I", "SCA_II"] },
+        "highestCertifiedLevel": { "type": "number" },
+        "paidLevels": { "type": "array", "items": { "type": "number" } },
+        "fullTuitionPaid": { "type": "boolean" },
+        "studyPace": { "type": "string", "enum": ["STANDARD_FOUR_MONTH", "EXPRESS_TWO_DAY"] },
+        "pendingPenaltyNgn": { "type": "number" },
+        "penaltyType": { "type": "string", "maxLength": 64 },
+        "penaltyTierId": { "type": "string", "maxLength": 32 },
+        "penaltyReason": { "type": "string", "maxLength": 500 },
+        "totalPenaltiesPaidNgn": { "type": "number" },
+        "prepProgress": { "type": "object" },
+        "certificates": { "type": "object" },
         "unlockedTiers": { "type": "array", "items": { "type": "string" } },
         "passedTiers": { "type": "array", "items": { "type": "string" } },
         "completedModuleIds": { "type": "array", "items": { "type": "string" } },
@@ -567,9 +589,38 @@
         "promotionApprovedAtIso": { "type": "string", "maxLength": 64 },
         "cooldowns": { "type": "object" },
         "recentAttempts": { "type": "array", "items": { "type": "object" } },
+        "subjectProgress": { "type": "object" },
+        "subjectUnlockOverrides": { "type": "object" },
+        "enrolledAtIso": { "type": "string", "maxLength": 64 },
         "updatedAtIso": { "type": "string", "maxLength": 64 }
       },
       "required": ["userId", "currentRank", "unlockedTiers", "passedTiers"]
+    },
+    "GeoCheckIn": {
+      "title": "GPS Geo-Fence Check-In Audit Record",
+      "description": "Immutable arrival GPS check-in and exception override audit record for caregiver visits.",
+      "type": "object",
+      "properties": {
+        "caregiverId": { "type": "string", "maxLength": 128 },
+        "caregiverName": { "type": "string", "maxLength": 120 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "shiftId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["INSIDE_GEOFENCE", "OUTSIDE_GEOFENCE", "OUTSIDE_EXCEPTION_OVERRIDE", "GPS_UNAVAILABLE_OVERRIDE"] },
+        "withinFence": { "type": "boolean" },
+        "distanceMeters": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "caregiverLat": { "type": "number" },
+        "caregiverLng": { "type": "number" },
+        "clientLat": { "type": "number" },
+        "clientLng": { "type": "number" },
+        "overrideReason": { "type": "string", "maxLength": 500 },
+        "watTimestamp": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caregiverId", "clientId", "shiftId", "status", "withinFence", "distanceMeters", "radiusMeters", "caregiverLat", "caregiverLng", "clientLat", "clientLng", "createdAt"]
     }
   },
   "firestore": {
@@ -672,6 +723,10 @@
     "/user_certifications/{userId}": {
       "schema": "UserCertification",
       "description": "Per-caregiver rank gating, passed tiers, 48h cooldowns, and promotion approvals"
+    },
+    "/geo_checkins/{checkInId}": {
+      "schema": "GeoCheckIn",
+      "description": "Append-only caregiver arrival GPS geo-fence verification and exception audit records"
     }
   }
 }

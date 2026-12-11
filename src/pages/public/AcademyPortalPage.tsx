@@ -32,6 +32,7 @@ import {
   TIERED_ACADEMY_COURSES,
   type AcademyTierId,
 } from "../../lib/academyTieredCurriculum";
+import { loadOrCreateCertRecord } from "../../lib/academyClientStore";
 import {
   COURSE_PROGRAM_SUMMARY,
   STUDY_LIBRARY_UNITS,
@@ -208,12 +209,16 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
         handleFirestoreError(fsErr, OperationType.CREATE, `users/${cred.user.uid}`);
       }
 
-      // Initialize Academy student record in SQLite immediately
+      // Initialize Academy student record in Firestore + local store immediately
+      await loadOrCreateCertRecord(cred.user.uid, {
+        name: cleanName,
+        userType: "PUBLIC",
+      }).catch(() => {});
       const qs = new URLSearchParams({
         name: cleanName,
         userType: "PUBLIC",
       });
-      await fetch(`/api/academy/curriculum/${encodeURIComponent(cred.user.uid)}?${qs.toString()}`).catch(() => {});
+      fetch(`/api/academy/curriculum/${encodeURIComponent(cred.user.uid)}?${qs.toString()}`).catch(() => {});
       navigate("/portal/student", { replace: true });
     } catch (err: any) {
       if (err?.code === "auth/email-already-in-use") {
@@ -253,8 +258,12 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
       } catch (fsErr) {
         handleFirestoreError(fsErr, OperationType.CREATE, `users/${activeAuthUser.uid}`);
       }
+      await loadOrCreateCertRecord(activeAuthUser.uid, {
+        name: resolvedName,
+        userType: "PUBLIC",
+      }).catch(() => {});
       const qs = new URLSearchParams({ name: resolvedName, userType: "PUBLIC" });
-      await fetch(`/api/academy/curriculum/${encodeURIComponent(activeAuthUser.uid)}?${qs.toString()}`).catch(() => {});
+      fetch(`/api/academy/curriculum/${encodeURIComponent(activeAuthUser.uid)}?${qs.toString()}`).catch(() => {});
       navigate("/portal/student", { replace: true });
     } catch (err: any) {
       setError(err?.message || "Could not finish your student profile.");
