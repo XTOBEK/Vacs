@@ -2080,6 +2080,7 @@ function StudentTuitionView({
               <span className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#065F46] border border-[#10B981]/40 text-xs font-bold text-white whitespace-nowrap">
                 <CheckCircle2 size={15} /> Full Tuition Paid ({formatNaira(FULL_PROGRAM_TUITION_NGN)})
               </span>
+            ) : (
               <div className="flex flex-wrap items-center gap-2.5">
                 <Button
                   type="button"
