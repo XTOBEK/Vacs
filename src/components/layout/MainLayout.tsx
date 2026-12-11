@@ -215,16 +215,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               About
             </Link>
 
-            <Link
-              to="/services"
-              className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors ${
-                isRouteActive("/services")
-                  ? "text-[#212E61] border-[#CEA663]"
-                  : "text-[#667085] border-transparent hover:text-[#212E61]"
-              }`}
-            >
-              Services
-            </Link>
+
 
             <Link
               to="/verify-certificate"
@@ -469,7 +460,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   {[
                     { name: "Home", path: "/", Icon: Home },
                     { name: "About", path: "/about", Icon: UserCheck },
-                    { name: "Services", path: "/services", Icon: Building2 },
                     { name: "Verify Certificate", path: "/verify-certificate", Icon: ShieldCheck },
                   ].map(({ name, path, Icon }) => {
                     const active = isRouteActive(path);

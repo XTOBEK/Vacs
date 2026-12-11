@@ -12,6 +12,7 @@ import {
   ExternalLink,
   GraduationCap,
   LayoutDashboard,
+  Building2,
   Lock,
   MapPin,
   PhoneCall,
@@ -21,6 +22,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import ManualBankPaymentCard from "../../components/common/ManualBankPaymentCard";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
@@ -1783,6 +1785,12 @@ function StudentTuitionView({
   );
   const [pendingCheckout, setPendingCheckout] =
     useState<PendingPaystackCheckout | null>(null);
+  const [manualBankCheckout, setManualBankCheckout] = useState<{
+    reference: string;
+    tierId: AcademyTierId | "FULL_PROGRAM" | "PENALTY";
+    tierTitle: string;
+    amountNgn: number;
+  } | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [banner, setBanner] = useState<{
     type: "success" | "error";
@@ -1801,6 +1809,45 @@ function StudentTuitionView({
   );
 
   const pendingPenaltyNgn = Math.max(0, Number(certification?.pendingPenaltyNgn || 0));
+
+  const handleOpenManualBankTransfer = async (target: {
+    tierId: AcademyTierId | "FULL_PROGRAM" | "PENALTY";
+    fallbackTitle: string;
+    fallbackAmount: number;
+    paymentType: "LEVEL" | "FULL_PROGRAM" | "PENALTY";
+  }) => {
+    setBanner(null);
+    try {
+      const res = await initializeTuitionWithFallback({
+        userId: effectiveUserId,
+        tierId: target.tierId,
+        paymentType: target.paymentType,
+        studyPace: selectedPace,
+        email: user?.email || undefined,
+        learnerName: user?.fullName || undefined,
+        userType: "PUBLIC",
+        returnPath: "/portal/student/tuition",
+      });
+      const data = res.data;
+      const ref =
+        data?.reference ||
+        `VACS-ACA-${target.tierId}-${(user?.fullName || "STUDENT").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      setManualBankCheckout({
+        reference: ref,
+        tierId: target.tierId,
+        tierTitle: data?.tierTitle || target.fallbackTitle,
+        amountNgn: Number(data?.amountNgn || target.fallbackAmount),
+      });
+    } catch {
+      const ref = `VACS-ACA-${target.tierId}-${(user?.fullName || "STUDENT").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      setManualBankCheckout({
+        reference: ref,
+        tierId: target.tierId,
+        tierTitle: target.fallbackTitle,
+        amountNgn: target.fallbackAmount,
+      });
+    }
+  };
 
   const startPaystackRequest = async (payload: {
     key: string;
@@ -2033,30 +2080,47 @@ function StudentTuitionView({
               <span className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl bg-[#065F46] border border-[#10B981]/40 text-xs font-bold text-white whitespace-nowrap">
                 <CheckCircle2 size={15} /> Full Tuition Paid ({formatNaira(FULL_PROGRAM_TUITION_NGN)})
               </span>
-            ) : (
-              <Button
-                type="button"
-                variant="gold"
-                disabled={payingKey === "FULL_PROGRAM"}
-                onClick={() =>
-                  startPaystackRequest({
-                    key: "FULL_PROGRAM",
-                    tierId: "FULL_PROGRAM",
-                    paymentType: "FULL_PROGRAM",
-                    studyPace: selectedPace,
-                    fallbackTitle:
-                      selectedPace === "EXPRESS_TWO_DAY"
-                        ? "Full Tuition (Express 2-Day Pace)"
-                        : "Full 4-Level School Tuition",
-                    fallbackAmount: fullSummary.remainingBalanceNgn,
-                  })
-                }
-                className="h-11 px-6 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap"
-              >
-                {payingKey === "FULL_PROGRAM"
-                  ? "Starting Paystack..."
-                  : `Pay Full Tuition (${formatNaira(fullSummary.remainingBalanceNgn)})`}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="gold"
+                  disabled={payingKey === "FULL_PROGRAM"}
+                  onClick={() =>
+                    startPaystackRequest({
+                      key: "FULL_PROGRAM",
+                      tierId: "FULL_PROGRAM",
+                      paymentType: "FULL_PROGRAM",
+                      studyPace: selectedPace,
+                      fallbackTitle:
+                        selectedPace === "EXPRESS_TWO_DAY"
+                          ? "Full Tuition (Express 2-Day Pace)"
+                          : "Full 4-Level School Tuition",
+                      fallbackAmount: fullSummary.remainingBalanceNgn,
+                    })
+                  }
+                  className="h-11 px-5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap"
+                >
+                  {payingKey === "FULL_PROGRAM"
+                    ? "Starting Paystack..."
+                    : `Pay Online (${formatNaira(fullSummary.remainingBalanceNgn)})`}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    handleOpenManualBankTransfer({
+                      tierId: "FULL_PROGRAM",
+                      paymentType: "FULL_PROGRAM",
+                      fallbackTitle: "Full 4-Level School Tuition",
+                      fallbackAmount: fullSummary.remainingBalanceNgn,
+                    })
+                  }
+                  className="h-11 px-4 rounded-xl text-xs font-bold text-white border-white/40 hover:bg-white/10 flex items-center gap-1.5"
+                >
+                  <Building2 size={14} />
+                  <span>Bank Transfer (UBA)</span>
+                </Button>
+              </div>
             )}
           </div>
         </div>
@@ -2197,26 +2261,44 @@ function StudentTuitionView({
                     Fee Paid · Finish L{tier.tierNumber - 1}
                   </span>
                 ) : canPayNow ? (
-                  <Button
-                    type="button"
-                    variant="gold"
-                    disabled={payingKey === tier.tierId}
-                    onClick={() =>
-                      startPaystackRequest({
-                        key: tier.tierId,
-                        tierId: tier.tierId,
-                        paymentType: "LEVEL",
-                        studyPace: selectedPace,
-                        fallbackTitle: tier.title,
-                        fallbackAmount: tier.tuitionRequiredNgn || tier.publicTuitionNgn,
-                      })
-                    }
-                    className="h-10 px-5 rounded-xl text-xs font-bold"
-                  >
-                    {payingKey === tier.tierId
-                      ? "Starting Paystack..."
-                      : `Pay ${formatNaira(tier.tuitionRequiredNgn)}`}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="gold"
+                      disabled={payingKey === tier.tierId}
+                      onClick={() =>
+                        startPaystackRequest({
+                          key: tier.tierId,
+                          tierId: tier.tierId,
+                          paymentType: "LEVEL",
+                          studyPace: selectedPace,
+                          fallbackTitle: tier.title,
+                          fallbackAmount: tier.tuitionRequiredNgn || tier.publicTuitionNgn,
+                        })
+                      }
+                      className="h-10 px-4 rounded-xl text-xs font-bold"
+                    >
+                      {payingKey === tier.tierId
+                        ? "Starting Paystack..."
+                        : `Pay Online (${formatNaira(tier.tuitionRequiredNgn)})`}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        handleOpenManualBankTransfer({
+                          tierId: tier.tierId,
+                          paymentType: "LEVEL",
+                          fallbackTitle: tier.title,
+                          fallbackAmount: tier.tuitionRequiredNgn || tier.publicTuitionNgn,
+                        })
+                      }
+                      className="h-10 px-3.5 rounded-xl text-xs font-bold border-[#CBD5E1] text-[#212E61] hover:bg-[#F8FAFC] flex items-center gap-1.5"
+                    >
+                      <Building2 size={13} />
+                      <span>Bank Transfer</span>
+                    </Button>
+                  </div>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-bold text-[#667085]">
                     <Lock size={14} />
@@ -2316,6 +2398,60 @@ function StudentTuitionView({
                 {verifyingPayment ? "Confirming..." : "Confirm Payment"}
               </Button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const pc = pendingCheckout;
+                setPendingCheckout(null);
+                setManualBankCheckout({
+                  reference: pc.reference,
+                  tierId: pc.tierId,
+                  tierTitle: pc.tierTitle,
+                  amountNgn: pc.amountNgn,
+                });
+              }}
+              className="w-full text-center text-xs font-bold text-[#86602B] hover:underline cursor-pointer pt-1"
+            >
+              Prefer direct bank transfer? View UBA Account details &amp; upload proof
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Manual Bank Payment Modal */}
+      {manualBankCheckout && (
+        <div className="fixed inset-0 z-50 bg-[#212E61]/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="max-w-xl w-full my-6 relative">
+            <div className="flex justify-end mb-2">
+              <button
+                type="button"
+                onClick={() => setManualBankCheckout(null)}
+                className="w-8 h-8 rounded-full bg-white text-[#212E61] flex items-center justify-center shadow-md hover:bg-slate-100 cursor-pointer"
+                aria-label="Close transfer modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <ManualBankPaymentCard
+              reference={manualBankCheckout.reference}
+              amountNgn={manualBankCheckout.amountNgn}
+              title={manualBankCheckout.tierTitle}
+              payerName={user?.fullName || ""}
+              payerPhone={user?.phone || ""}
+              payerEmail={user?.email || ""}
+              targetType="TUITION"
+              targetId={manualBankCheckout.tierId}
+              payerId={effectiveUserId}
+              onProofSubmitted={async () => {
+                setManualBankCheckout(null);
+                setBanner({
+                  type: "success",
+                  text: "Proof of payment received! Our accounts desk will verify your payment and unlock your curriculum shortly.",
+                });
+                await onRefresh();
+              }}
+            />
           </div>
         </div>
       )}

@@ -598,7 +598,828 @@ async function startServer() {
 
   seedDemoActiveLockIfNeeded(false);
 
-  app.use(express.json());
+  app.use(
+    express.json({
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf;
+      },
+    })
+  );
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS webhook_events (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      reference TEXT,
+      status TEXT NOT NULL,
+      payload_json TEXT,
+      received_at_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS manual_payment_proofs (
+      id TEXT PRIMARY KEY,
+      reference TEXT NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT,
+      payer_id TEXT,
+      payer_name TEXT NOT NULL,
+      payer_phone TEXT,
+      payer_email TEXT,
+      amount_ngn REAL NOT NULL,
+      sender_bank_name TEXT,
+      sender_account_name TEXT,
+      proof_image_data TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING_REVIEW',
+      verified_by TEXT,
+      verified_at_iso TEXT,
+      rejection_reason TEXT,
+      created_at_iso TEXT NOT NULL
+    );
+  `);
+
+  const verifyWebhookSignature = (
+    rawBuf: Buffer,
+    paystackSig: string,
+    customSig: string
+  ): { verified: boolean; configured: boolean; provider: string } => {
+    const paystackSecret = String(process.env.PAYSTACK_SECRET_KEY || "").trim();
+    const customSecret = String(process.env.WEBHOOK_SECRET || "").trim();
+    const configured = Boolean(paystackSecret || customSecret);
+
+    const safeHexEq = (aHex: string, bHex: string) => {
+      const cleanA = aHex.trim().toLowerCase();
+      const cleanB = bHex.trim().toLowerCase().replace(/^sha256=/, "");
+      if (!cleanA || !cleanB || cleanA.length !== cleanB.length) return false;
+      const bufA = Buffer.from(cleanA, "utf8");
+      const bufB = Buffer.from(cleanB, "utf8");
+      return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+    };
+
+    if (paystackSecret && paystackSig) {
+      const expected = crypto.createHmac("sha512", paystackSecret).update(rawBuf).digest("hex");
+      if (safeHexEq(expected, paystackSig)) {
+        return { verified: true, configured, provider: "PAYSTACK" };
+      }
+    }
+
+    if (customSecret && customSig) {
+      const expected = crypto.createHmac("sha256", customSecret).update(rawBuf).digest("hex");
+      if (safeHexEq(expected, customSig)) {
+        return { verified: true, configured, provider: "CUSTOM_HMAC" };
+      }
+    }
+
+    return { verified: false, configured, provider: "UNKNOWN" };
+  };
+
+  const applyTuitionPaymentToCertAndSync = async (
+    userId: string,
+    tuitionRow: any,
+    nowIso: string
+  ) => {
+    const cert = getOrCreateCertRecord(userId);
+    const rowPaymentType = String(tuitionRow.payment_type || "LEVEL").toUpperCase();
+    const rowTierId = String(tuitionRow.tier_id || "");
+
+    if (rowPaymentType === "FULL_PROGRAM" || rowTierId === "FULL_PROGRAM") {
+      cert.paidLevels = [1, 2, 3, 4];
+      cert.fullTuitionPaid = true;
+      if (!cert.unlockedTiers.includes("TIER_1")) cert.unlockedTiers.push("TIER_1");
+      if (tuitionRow.study_pace === "EXPRESS_TWO_DAY" || tuitionRow.study_pace === "STANDARD_FOUR_MONTH") {
+        cert.studyPace = tuitionRow.study_pace;
+      }
+    } else if (rowPaymentType === "PENALTY" || rowTierId === "PENALTY") {
+      const paidAmt = Math.max(0, Number(tuitionRow.amount_ngn || cert.pendingPenaltyNgn || 0));
+      cert.totalPenaltiesPaidNgn = Number(cert.totalPenaltiesPaidNgn || 0) + paidAmt;
+      if (cert.penaltyTierId && cert.cooldowns?.[cert.penaltyTierId]) {
+        delete cert.cooldowns[cert.penaltyTierId];
+      }
+      if (cert.penaltyType === "EXPRESS_LATE_WINDOW" && cert.subjectProgress) {
+        for (const key of Object.keys(cert.subjectProgress)) {
+          const prog = cert.subjectProgress[key];
+          if (prog && !prog.completedAtIso && prog.startedAtIso) {
+            prog.startedAtIso = nowIso;
+          }
+        }
+      }
+      cert.pendingPenaltyNgn = 0;
+      cert.penaltyType = null;
+      cert.penaltyTierId = null;
+      cert.penaltyReason = null;
+    } else {
+      const levelNumber = Number(tuitionRow.level_number) as AcademyTierNumber;
+      const tierId = rowTierId as AcademyTierId;
+      if ([1, 2, 3, 4].includes(levelNumber) && !cert.paidLevels.includes(levelNumber)) {
+        cert.paidLevels.push(levelNumber);
+      }
+      if (tierId && !cert.unlockedTiers.includes(tierId)) {
+        cert.unlockedTiers.push(tierId);
+      }
+      if (tuitionRow.study_pace === "EXPRESS_TWO_DAY" || tuitionRow.study_pace === "STANDARD_FOUR_MONTH") {
+        cert.studyPace = tuitionRow.study_pace;
+      }
+    }
+
+    saveCertRecord(cert);
+
+    // Best-effort Firestore sync if Admin credentials permit
+    try {
+      await adminDb.collection("user_certifications").doc(userId).set(
+        {
+          userId: cert.userId,
+          paidLevels: cert.paidLevels,
+          fullTuitionPaid: Boolean(cert.fullTuitionPaid),
+          studyPace: cert.studyPace || "STANDARD_FOUR_MONTH",
+          unlockedTiers: cert.unlockedTiers,
+          pendingPenaltyNgn: cert.pendingPenaltyNgn || 0,
+          totalPenaltiesPaidNgn: cert.totalPenaltiesPaidNgn || 0,
+          subjectProgress: cert.subjectProgress || {},
+          updatedAtIso: nowIso,
+        },
+        { merge: true }
+      );
+    } catch {
+      // Non-fatal on environments without Firestore Admin IAM
+    }
+
+    return cert;
+  };
+
+  app.get(["/webhook", "/api/webhook"], (_req, res) => {
+    const configured = Boolean(
+      String(process.env.PAYSTACK_SECRET_KEY || "").trim() ||
+        String(process.env.WEBHOOK_SECRET || "").trim()
+    );
+    res.json({
+      ok: true,
+      endpoint: "/webhook",
+      acceptedMethods: ["POST"],
+      signatureHeaders: ["x-paystack-signature", "x-webhook-signature"],
+      configured,
+    });
+  });
+
+  app.post(["/webhook", "/api/webhook"], async (req: any, res) => {
+    const rawBuf: Buffer = Buffer.isBuffer(req.rawBody)
+      ? req.rawBody
+      : Buffer.from(JSON.stringify(req.body || {}), "utf8");
+    const paystackSig = String(req.headers["x-paystack-signature"] || "").trim();
+    const customSig = String(
+      req.headers["x-webhook-signature"] || req.headers["x-hub-signature-256"] || ""
+    ).trim();
+
+    const sigCheck = verifyWebhookSignature(rawBuf, paystackSig, customSig);
+    if (!sigCheck.configured) {
+      return res.status(503).json({
+        error: "WEBHOOK_NOT_CONFIGURED",
+        message: "Configure PAYSTACK_SECRET_KEY or WEBHOOK_SECRET on the server to verify webhooks.",
+      });
+    }
+    if (!sigCheck.verified) {
+      return res.status(401).json({
+        error: "INVALID_SIGNATURE",
+        message: "Webhook signature verification failed.",
+      });
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const event = String(body.event || body.type || "unknown").trim().slice(0, 80);
+    const data = body.data && typeof body.data === "object" ? body.data : {};
+    const reference = String(data.reference || body.reference || "").trim().slice(0, 128);
+    const eventKey = `${sigCheck.provider}:${event}:${reference || crypto.createHash("sha256").update(rawBuf).digest("hex").slice(0, 16)}`;
+    const nowIso = new Date().toISOString();
+
+    const existingEvent = db
+      .prepare("SELECT id, status FROM webhook_events WHERE id = ?")
+      .get(eventKey) as any;
+    if (existingEvent) {
+      return res.json({
+        received: true,
+        duplicate: true,
+        provider: sigCheck.provider,
+        event,
+        reference: reference || null,
+      });
+    }
+
+    let actionSummary = "LOGGED";
+
+    if (event === "charge.success" && reference) {
+      const amountKobo = Number(data.amount || 0);
+      const tuitionRow = db
+        .prepare("SELECT * FROM academy_tuition_payments WHERE reference = ?")
+        .get(reference) as any;
+
+      if (
+        tuitionRow &&
+        amountKobo > 0 &&
+        amountKobo >= Number(tuitionRow.amount_ngn || 0) * 100
+      ) {
+        if (tuitionRow.status !== "PAID") {
+          db.prepare(
+            "UPDATE academy_tuition_payments SET status = 'PAID', verified_at_iso = ? WHERE reference = ?"
+          ).run(nowIso, reference);
+        }
+
+        const userId = String(tuitionRow.user_id || data?.metadata?.userId || "").trim();
+        if (userId) {
+          await applyTuitionPaymentToCertAndSync(userId, tuitionRow, nowIso);
+          actionSummary = `TUITION_UNLOCKED:${userId}`;
+        }
+      } else if (amountKobo > 0) {
+        const invoiceRef = String(data?.metadata?.invoiceId || reference).trim();
+        const invoiceRow = db
+          .prepare("SELECT id, amount, status FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?")
+          .get(invoiceRef, invoiceRef, reference) as any;
+        if (
+          invoiceRow &&
+          invoiceRow.status !== "PAID" &&
+          amountKobo >= Number(invoiceRow.amount || 0) * 100
+        ) {
+          db.prepare(
+            "UPDATE invoices SET status = 'PAID', paid_at = ?, paid_by = 'Paystack Webhook', payment_reference = ? WHERE id = ?"
+          ).run(nowIso, reference, invoiceRow.id);
+          actionSummary = `INVOICE_PAID:${invoiceRow.id}`;
+        }
+      }
+    }
+
+    db.prepare(`
+      INSERT INTO webhook_events (id, provider, event_type, reference, status, payload_json, received_at_iso)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      eventKey,
+      sigCheck.provider,
+      event,
+      reference || null,
+      actionSummary,
+      JSON.stringify({
+        event,
+        reference: reference || null,
+        amount: data?.amount ?? null,
+        currency: data?.currency ?? null,
+        status: data?.status ?? null,
+        action: actionSummary,
+      }),
+      nowIso
+    );
+
+    res.json({
+      received: true,
+      provider: sigCheck.provider,
+      event,
+      reference: reference || null,
+      action: actionSummary,
+    });
+  });
+
+  app.get(["/approvedtransfer", "/api/approvedtransfer"], (_req, res) => {
+    const configured = Boolean(
+      String(process.env.PAYSTACK_SECRET_KEY || "").trim() ||
+        String(process.env.WEBHOOK_SECRET || "").trim()
+    );
+    res.json({
+      ok: true,
+      endpoint: "/approvedtransfer",
+      acceptedMethods: ["POST"],
+      signatureHeaders: ["x-paystack-signature", "x-webhook-signature"],
+      configured,
+    });
+  });
+
+  app.post(["/approvedtransfer", "/api/approvedtransfer"], (req: any, res) => {
+    const rawBuf: Buffer = Buffer.isBuffer(req.rawBody)
+      ? req.rawBody
+      : Buffer.from(JSON.stringify(req.body || {}), "utf8");
+    const paystackSig = String(req.headers["x-paystack-signature"] || "").trim();
+    const customSig = String(
+      req.headers["x-webhook-signature"] || req.headers["x-hub-signature-256"] || ""
+    ).trim();
+
+    const sigCheck = verifyWebhookSignature(rawBuf, paystackSig, customSig);
+    if (!sigCheck.configured) {
+      return res.status(503).json({
+        approved: false,
+        error: "TRANSFER_APPROVAL_NOT_CONFIGURED",
+        message: "Configure PAYSTACK_SECRET_KEY or WEBHOOK_SECRET on the server to verify transfer approvals.",
+      });
+    }
+    if (!sigCheck.verified) {
+      return res.status(401).json({
+        approved: false,
+        error: "INVALID_SIGNATURE",
+        message: "Transfer approval signature verification failed.",
+      });
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const transfer = body.data && typeof body.data === "object" ? body.data : body;
+    const reference = String(transfer.reference || body.reference || "").trim().slice(0, 128);
+    const transferCode = String(transfer.transfer_code || body.transfer_code || "").trim().slice(0, 128);
+    const amountKobo = Number(transfer.amount ?? body.amount ?? 0);
+    const currency = String(transfer.currency || body.currency || "NGN").trim().toUpperCase().slice(0, 8);
+    const nowIso = new Date().toISOString();
+
+    if (!reference && !transferCode) {
+      return res.status(400).json({
+        approved: false,
+        error: "MISSING_TRANSFER_REFERENCE",
+        message: "Transfer reference or transfer_code is required.",
+      });
+    }
+    if (!Number.isFinite(amountKobo) || amountKobo <= 0) {
+      return res.status(400).json({
+        approved: false,
+        error: "INVALID_TRANSFER_AMOUNT",
+        message: "Transfer amount must be a positive integer in kobo.",
+      });
+    }
+    if (currency && currency !== "NGN") {
+      return res.status(403).json({
+        approved: false,
+        error: "UNSUPPORTED_CURRENCY",
+        message: "Only NGN payouts are authorized for transfer approval.",
+      });
+    }
+
+    const maxCapKobo = Number(process.env.PAYSTACK_MAX_TRANSFER_KOBO || 0);
+    if (Number.isFinite(maxCapKobo) && maxCapKobo > 0 && amountKobo > maxCapKobo) {
+      return res.status(403).json({
+        approved: false,
+        error: "TRANSFER_LIMIT_EXCEEDED",
+        message: "Transfer amount exceeds maximum configured payout limit.",
+      });
+    }
+
+    const lookupRef = reference || transferCode;
+    const payoutRow = db
+      .prepare("SELECT id, amount, status, reference FROM payouts WHERE reference = ? OR id = ?")
+      .get(lookupRef, lookupRef) as any;
+
+    let authorizedAmountNgn = 0;
+    let matchedSource: "PAYOUT" | "PAYROLL_BATCH" | null = null;
+
+    if (
+      payoutRow &&
+      ["PENDING", "APPROVED", "PROCESSING"].includes(String(payoutRow.status || "").toUpperCase())
+    ) {
+      authorizedAmountNgn = Number(payoutRow.amount || 0);
+      matchedSource = "PAYOUT";
+    } else {
+      const batchRows = db
+        .prepare(
+          "SELECT verification_status, payload_json FROM payroll_shifts WHERE payout_batch_id = ?"
+        )
+        .all(lookupRef) as any[];
+      const eligibleShifts = batchRows.filter((r) =>
+        ["APPROVED", "PROCESSING"].includes(String(r.verification_status || "").toUpperCase())
+      );
+      if (eligibleShifts.length > 0) {
+        for (const r of eligibleShifts) {
+          try {
+            const parsed = JSON.parse(r.payload_json);
+            const shiftNet = Number(parsed?.netPayNGN ?? parsed?.basePayNGN ?? 0);
+            if (Number.isFinite(shiftNet) && shiftNet > 0) {
+              authorizedAmountNgn += shiftNet;
+            }
+          } catch {
+            // skip corrupt entry
+          }
+        }
+        matchedSource = "PAYROLL_BATCH";
+      }
+    }
+
+    const eventKey = `${sigCheck.provider}:transfer.approval:${lookupRef}`;
+    const authorized =
+      Boolean(matchedSource) &&
+      authorizedAmountNgn > 0 &&
+      amountKobo <= Math.round(authorizedAmountNgn * 100);
+
+    if (!authorized) {
+      db.prepare(`
+        INSERT OR REPLACE INTO webhook_events (id, provider, event_type, reference, status, payload_json, received_at_iso)
+        VALUES (?, ?, 'transfer.approval', ?, 'REJECTED', ?, ?)
+      `).run(
+        eventKey,
+        sigCheck.provider,
+        lookupRef,
+        JSON.stringify({
+          reference: reference || null,
+          transferCode: transferCode || null,
+          amountKobo,
+          currency,
+          reason: "NO_AUTHORIZED_PAYOUT_MATCH",
+        }),
+        nowIso
+      );
+
+      return res.status(403).json({
+        approved: false,
+        error: "TRANSFER_NOT_AUTHORIZED",
+        message: "No matching authorized payout exists or transfer amount exceeds approved payout.",
+      });
+    }
+
+    if (matchedSource === "PAYOUT" && payoutRow?.id) {
+      db.prepare("UPDATE payouts SET status = 'PROCESSING' WHERE id = ? AND status IN ('PENDING', 'APPROVED')").run(
+        payoutRow.id
+      );
+    }
+
+    db.prepare(`
+      INSERT OR REPLACE INTO webhook_events (id, provider, event_type, reference, status, payload_json, received_at_iso)
+      VALUES (?, ?, 'transfer.approval', ?, 'APPROVED', ?, ?)
+    `).run(
+      eventKey,
+      sigCheck.provider,
+      lookupRef,
+      JSON.stringify({
+        reference: reference || null,
+        transferCode: transferCode || null,
+        amountKobo,
+        currency,
+        matchedSource,
+      }),
+      nowIso
+    );
+
+    return res.json({
+      approved: true,
+      status: "approved",
+      provider: sigCheck.provider,
+      reference: reference || null,
+      transferCode: transferCode || null,
+      amountKobo,
+      currency,
+      verifiedAtIso: nowIso,
+    });
+  });
+
+  app.all(["/callback", "/api/callback"], async (req: any, res) => {
+    const method = String(req.method || "GET").toUpperCase();
+    if (method !== "GET" && method !== "POST") {
+      res.setHeader("Allow", "GET, POST");
+      return res.status(405).json({
+        ok: false,
+        error: "METHOD_NOT_ALLOWED",
+        message: "Only GET and POST requests are supported on /callback.",
+      });
+    }
+
+    const sanitizeCallbackRef = (raw: unknown) =>
+      String(raw || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9._\-]/g, "")
+        .slice(0, 128);
+
+    const sanitizeSafeReturnPath = (raw: unknown, fallback: string) => {
+      const candidate = String(raw || "").trim();
+      if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//") || candidate.includes("://")) {
+        return fallback;
+      }
+      const pathOnly = candidate.split("?")[0].split("#")[0];
+      if (/^\/(portal|dashboard)(\/[a-zA-Z0-9_-]+)*$/.test(pathOnly)) {
+        return pathOnly;
+      }
+      return pathOnly === "/" ? "/" : fallback;
+    };
+
+    const query = req.query || {};
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const reference = sanitizeCallbackRef(
+      query.reference || query.trxref || query.paystack_ref || body.reference || body.trxref
+    );
+    const nowIso = new Date().toISOString();
+
+    const tuitionRow = reference
+      ? (db
+          .prepare("SELECT * FROM academy_tuition_payments WHERE reference = ?")
+          .get(reference) as any)
+      : null;
+
+    let defaultReturn = "/portal/student/tuition";
+    if (tuitionRow?.user_id) {
+      const certPreview = getOrCreateCertRecord(String(tuitionRow.user_id));
+      defaultReturn = certPreview.userType === "PUBLIC" ? "/portal/student/tuition" : "/dashboard/academy";
+    }
+
+    let verified = false;
+    let verificationStatus = reference ? "PENDING_CLIENT_CHECK" : "NO_REFERENCE";
+    let gatewayMessage: string | null = null;
+    let gatewayMode: "TEST" | "LIVE" | null = null;
+    let amountNgn: number | null = tuitionRow ? Number(tuitionRow.amount_ngn || 0) : null;
+    let metadataReturnPath: unknown = query.returnPath || body.returnPath;
+    let metadataTierId = sanitizeCallbackRef(query.tierId || body.tierId || tuitionRow?.tier_id);
+
+    const paystackSecret = String(process.env.PAYSTACK_SECRET_KEY || "").trim();
+    if (reference && paystackSecret) {
+      try {
+        const psResp = await fetch(
+          `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${paystackSecret}`,
+            },
+          }
+        );
+        const psData = (await psResp.json().catch(() => ({}))) as any;
+        const psStatus = String(psData?.data?.status || "").toLowerCase();
+        const psDomain = String(psData?.data?.domain || "").toLowerCase();
+        if (psDomain === "test") gatewayMode = "TEST";
+        else if (psDomain === "live") gatewayMode = "LIVE";
+
+        gatewayMessage = psData?.data?.gateway_response || psData?.message || null;
+        if (psData?.data?.metadata && typeof psData.data.metadata === "object") {
+          if (!metadataReturnPath && psData.data.metadata.returnPath) {
+            metadataReturnPath = psData.data.metadata.returnPath;
+          }
+          if (!metadataTierId && psData.data.metadata.tierId) {
+            metadataTierId = sanitizeCallbackRef(psData.data.metadata.tierId);
+          }
+        }
+
+        if (psResp.ok && psData?.status && psStatus === "success") {
+          const amountKobo = Number(psData?.data?.amount || 0);
+          verified = true;
+          verificationStatus = "SUCCESS";
+          amountNgn = amountKobo / 100;
+
+          if (
+            tuitionRow &&
+            amountKobo > 0 &&
+            amountKobo >= Number(tuitionRow.amount_ngn || 0) * 100
+          ) {
+            if (tuitionRow.status !== "PAID") {
+              db.prepare(
+                "UPDATE academy_tuition_payments SET status = 'PAID', verified_at_iso = ? WHERE reference = ?"
+              ).run(nowIso, reference);
+            }
+            const userId = String(tuitionRow.user_id || psData?.data?.metadata?.userId || "").trim();
+            if (userId) {
+              await applyTuitionPaymentToCertAndSync(userId, tuitionRow, nowIso);
+            }
+          } else if (amountKobo > 0) {
+            const invoiceRef = String(psData?.data?.metadata?.invoiceId || reference).trim();
+            const invoiceRow = db
+              .prepare(
+                "SELECT id, amount, status FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?"
+              )
+              .get(invoiceRef, invoiceRef, reference) as any;
+            if (
+              invoiceRow &&
+              invoiceRow.status !== "PAID" &&
+              amountKobo >= Number(invoiceRow.amount || 0) * 100
+            ) {
+              db.prepare(
+                "UPDATE invoices SET status = 'PAID', paid_at = ?, paid_by = 'Paystack Callback', payment_reference = ? WHERE id = ?"
+              ).run(nowIso, reference, invoiceRow.id);
+              if (!metadataReturnPath) metadataReturnPath = "/dashboard/billing";
+            }
+          }
+        } else {
+          verificationStatus = psStatus ? psStatus.toUpperCase() : "UNCONFIRMED";
+        }
+      } catch {
+        verificationStatus = "GATEWAY_UNREACHABLE";
+      }
+    } else if (tuitionRow?.status === "PAID") {
+      verified = true;
+      verificationStatus = "SUCCESS";
+    }
+
+    const safeReturnPath = sanitizeSafeReturnPath(metadataReturnPath, defaultReturn);
+    const params = new URLSearchParams();
+    if (reference) params.set("paystack_ref", reference);
+    if (metadataTierId) params.set("tierId", metadataTierId);
+    if (verificationStatus) params.set("callback_status", verificationStatus);
+    const redirectUrl = params.toString() ? `${safeReturnPath}?${params.toString()}` : safeReturnPath;
+
+    const acceptHeader = String(req.headers?.accept || "").toLowerCase();
+    const wantsJson =
+      method === "POST" ||
+      String(query.format || "").toLowerCase() === "json" ||
+      !reference ||
+      (acceptHeader.includes("application/json") && !acceptHeader.includes("text/html"));
+
+    if (wantsJson) {
+      return res.json({
+        ok: true,
+        endpoint: "/callback",
+        reference: reference || null,
+        verified,
+        status: verificationStatus,
+        gatewayMode,
+        amountNgn,
+        message: gatewayMessage,
+        redirectUrl,
+      });
+    }
+
+    return res.redirect(302, redirectUrl);
+  });
+
+  // =========================================================================
+  // MANUAL BANK PAYMENTS & PROOF OF PAYMENT SUBMISSION (UBA OFFICIAL CORPORATE)
+  // =========================================================================
+  app.get("/api/payments/proof-of-payment", (req, res) => {
+    const reference = String(req.query?.reference || "").trim();
+    const payerId = String(req.query?.payerId || "").trim();
+    const status = String(req.query?.status || "").trim().toUpperCase();
+
+    let query = "SELECT * FROM manual_payment_proofs";
+    const params: any[] = [];
+    const clauses: string[] = [];
+
+    if (reference) {
+      clauses.push("reference = ?");
+      params.push(reference);
+    }
+    if (payerId) {
+      clauses.push("payer_id = ?");
+      params.push(payerId);
+    }
+    if (status) {
+      clauses.push("status = ?");
+      params.push(status);
+    }
+
+    if (clauses.length > 0) {
+      query += ` WHERE ${clauses.join(" AND ")}`;
+    }
+    query += " ORDER BY created_at_iso DESC LIMIT 100";
+
+    const rows = db.prepare(query).all(...params);
+    res.json({ proofs: rows });
+  });
+
+  app.post("/api/payments/proof-of-payment", async (req, res) => {
+    const body = req.body || {};
+    const reference = String(body.reference || "").trim().slice(0, 128);
+    const amountNgn = Number(body.amountNgn || body.amount || 0);
+    const payerName = String(body.payerName || body.name || "Student / Client").trim().slice(0, 150);
+
+    if (!reference || !Number.isFinite(amountNgn) || amountNgn <= 0) {
+      return res.status(400).json({
+        error: "INVALID_SUBMISSION",
+        message: "Payment reference and a positive amount are required.",
+      });
+    }
+
+    const id = `PROOF-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+    const targetType = String(body.targetType || (reference.includes("INV") ? "INVOICE" : "TUITION")).toUpperCase();
+    const targetId = String(body.targetId || "").trim();
+    const payerId = String(body.payerId || body.userId || "").trim();
+    const payerPhone = String(body.payerPhone || body.phone || "").trim();
+    const payerEmail = String(body.payerEmail || body.email || "").trim();
+    const senderBankName = String(body.senderBankName || body.bankName || "Direct Bank Transfer").trim();
+    const senderAccountName = String(body.senderAccountName || body.accountName || payerName).trim();
+    const proofImageData = String(body.proofImageData || body.proofImageUrl || "").trim();
+    const notes = String(body.notes || "").trim();
+    const nowIso = new Date().toISOString();
+
+    db.prepare(`
+      INSERT INTO manual_payment_proofs (
+        id, reference, target_type, target_id, payer_id, payer_name,
+        payer_phone, payer_email, amount_ngn, sender_bank_name,
+        sender_account_name, proof_image_data, notes, status, created_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_REVIEW', ?)
+    `).run(
+      id,
+      reference,
+      targetType,
+      targetId,
+      payerId,
+      payerName,
+      payerPhone,
+      payerEmail,
+      amountNgn,
+      senderBankName,
+      senderAccountName,
+      proofImageData,
+      notes,
+      nowIso
+    );
+
+    // Best-effort Firestore sync for real-time coordinator alerts
+    try {
+      await adminDb.collection("manual_payment_proofs").doc(id).set({
+        id,
+        reference,
+        targetType,
+        targetId,
+        payerId,
+        payerName,
+        payerPhone,
+        payerEmail,
+        amountNgn,
+        senderBankName,
+        senderAccountName,
+        status: "PENDING_REVIEW",
+        notes,
+        createdAtIso: nowIso,
+      });
+
+      await adminDb.collection("notifications").add({
+        type: "PROOF_OF_PAYMENT_SUBMITTED",
+        severity: "MEDIUM",
+        title: `Manual Transfer Proof for ${reference}`,
+        message: `${payerName} submitted ₦${amountNgn.toLocaleString()} proof of payment for ${reference} (${targetType}).`,
+        reference,
+        proofId: id,
+        read: false,
+        createdAt: nowIso,
+      });
+    } catch {
+      // offline fallback
+    }
+
+    res.status(201).json({
+      success: true,
+      id,
+      reference,
+      status: "PENDING_REVIEW",
+      message: "Proof of payment submitted successfully. Your payment is being verified.",
+    });
+  });
+
+  app.post("/api/payments/proof-of-payment/:id/verify", async (req, res) => {
+    const roleHeader = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").toUpperCase();
+    if (roleHeader !== "SUPERADMIN" && roleHeader !== "ADMIN") {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only Coordinators or Super Admin can approve manual bank payment proofs.",
+      });
+    }
+
+    const proofId = String(req.params.id || "").trim();
+    const proof = db.prepare("SELECT * FROM manual_payment_proofs WHERE id = ?").get(proofId) as any;
+    if (!proof) {
+      return res.status(404).json({ error: "Proof of payment record not found." });
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorName = String(req.body?.actorName || roleHeader);
+
+    // Apply settlement
+    if (proof.target_type === "TUITION") {
+      let tuitionRow = db.prepare("SELECT * FROM academy_tuition_payments WHERE reference = ?").get(proof.reference) as any;
+      if (!tuitionRow && proof.payer_id) {
+        db.prepare(`
+          INSERT INTO academy_tuition_payments (
+            reference, user_id, tier_id, level_number, amount_ngn, status, provider, payment_type, created_at_iso
+          ) VALUES (?, ?, ?, 1, ?, 'PAID', 'MANUAL_BANK_TRANSFER', 'LEVEL', ?)
+        `).run(proof.reference, proof.payer_id, proof.target_id || "TIER_1", proof.amount_ngn, nowIso);
+        tuitionRow = db.prepare("SELECT * FROM academy_tuition_payments WHERE reference = ?").get(proof.reference) as any;
+      } else if (tuitionRow) {
+        db.prepare("UPDATE academy_tuition_payments SET status = 'PAID', verified_at_iso = ? WHERE reference = ?").run(nowIso, proof.reference);
+      }
+
+      if (proof.payer_id && tuitionRow) {
+        await applyTuitionPaymentToCertAndSync(proof.payer_id, tuitionRow, nowIso);
+      }
+    } else if (proof.target_type === "INVOICE") {
+      const invRef = proof.target_id || proof.reference;
+      db.prepare(`
+        UPDATE invoices
+        SET status = 'PAID', paid_at = ?, paid_by = ?, payment_reference = ?
+        WHERE id = ? OR invoice_number = ? OR payment_reference = ?
+      `).run(nowIso, `Bank Transfer (${proof.sender_bank_name || 'UBA'})`, proof.reference, invRef, invRef, invRef);
+    }
+
+    db.prepare(`
+      UPDATE manual_payment_proofs
+      SET status = 'VERIFIED', verified_by = ?, verified_at_iso = ?
+      WHERE id = ?
+    `).run(actorName, nowIso, proofId);
+
+    try {
+      await adminDb.collection("manual_payment_proofs").doc(proofId).update({
+        status: "VERIFIED",
+        verifiedBy: actorName,
+        verifiedAtIso: nowIso,
+      });
+    } catch {}
+
+    res.json({
+      success: true,
+      message: "Proof verified and access unlocked successfully.",
+      proof: { ...proof, status: "VERIFIED", verified_by: actorName, verified_at_iso: nowIso },
+    });
+  });
+
+  app.post("/api/payments/proof-of-payment/:id/reject", async (req, res) => {
+    const roleHeader = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").toUpperCase();
+    if (roleHeader !== "SUPERADMIN" && roleHeader !== "ADMIN") {
+      return res.status(403).json({ error: "FORBIDDEN" });
+    }
+    const proofId = String(req.params.id || "").trim();
+    const reason = String(req.body?.reason || "Could not match bank transfer with credit alert.").trim();
+    db.prepare("UPDATE manual_payment_proofs SET status = 'REJECTED', rejection_reason = ? WHERE id = ?").run(reason, proofId);
+    res.json({ success: true, message: "Proof marked rejected." });
+  });
 
   // API Routes
   app.get("/api/health", (req, res) => {
@@ -2137,9 +2958,9 @@ async function startServer() {
   // OFFICIAL INVOICING, DEBT PROTECTION, PAYOUTS & AGREEMENTS (2026 NIGERIA)
   // =========================================================================
   const DEFAULT_FINANCE_SETTINGS = {
-    remittanceBankName: "To Be Provided on Official Invoice",
-    remittanceAccountName: "Visiting Angels Caregivers Solutions",
-    remittanceAccountNumber: "Pending Confirmation",
+    remittanceBankName: "United Bank for Africa (UBA)",
+    remittanceAccountName: "VISITING ANGELS CAREGIVER SOLUTIONS",
+    remittanceAccountNumber: "1032081414",
     settlementWhatsappPhone: "+234 806 214 6613",
     agencyAddress: "Owerri, Imo State, Nigeria",
     agencyWebsite: "visitingangels.com.ng",
@@ -2419,6 +3240,129 @@ async function startServer() {
 
     const saved = db.prepare("SELECT * FROM invoices WHERE id = ?").get(id);
     res.status(201).json({ success: true, invoice: mapInvoiceRow(saved) });
+  });
+
+  app.post("/api/invoices/initialize", async (req, res) => {
+    const body = req.body || {};
+    const invoiceId = String(body.invoiceId || body.id || "").trim();
+    const email = String(body.email || "client@visitingangels.com.ng").trim();
+    if (!invoiceId) {
+      return res.status(400).json({ error: "invoiceId is required." });
+    }
+
+    const invoiceRow = db
+      .prepare("SELECT * FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?")
+      .get(invoiceId, invoiceId, invoiceId) as any;
+    if (!invoiceRow) {
+      return res.status(404).json({ error: "Invoice not found." });
+    }
+
+    if (invoiceRow.status === "PAID") {
+      return res.json({ success: true, alreadyPaid: true, message: "This invoice is already paid." });
+    }
+
+    const amountNgn = Number(invoiceRow.amount || invoiceRow.original_amount || 0);
+    if (!Number.isFinite(amountNgn) || amountNgn <= 0) {
+      return res.status(400).json({ error: "Invoice has an invalid or zero amount." });
+    }
+
+    const clientSlug = String(invoiceRow.client_name || "CLIENT")
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 10) || "CLIENT";
+    const invSeq = String(invoiceRow.invoice_number || invoiceId).replace(/[^0-9]/g, "").slice(-4) || "001";
+    const randomSuffix = crypto.randomBytes(2).toString("hex").toUpperCase();
+    const cleanExisting = invoiceRow.payment_reference && !invoiceRow.payment_reference.includes(" ")
+      ? String(invoiceRow.payment_reference).replace(/[^a-zA-Z0-9_\-]/g, "")
+      : null;
+    const reference = cleanExisting || `VACS-INV-${invSeq}-${clientSlug}-${randomSuffix}`;
+    const nowIso = new Date().toISOString();
+    const secretKey = process.env.PAYSTACK_SECRET_KEY;
+
+    if (secretKey) {
+      try {
+        const origin = req.headers.origin || process.env.APP_URL || "https://visitingangels.com.ng";
+        const requestedReturn =
+          typeof body.returnPath === "string" &&
+          body.returnPath.startsWith("/") &&
+          !body.returnPath.startsWith("//")
+            ? body.returnPath.split("?")[0].split("#")[0]
+            : "/portal/client";
+        const callbackUrl = `${origin}/callback?returnPath=${encodeURIComponent(
+          requestedReturn
+        )}&invoiceId=${encodeURIComponent(invoiceRow.id)}`;
+
+        const psResp = await fetch("https://api.paystack.co/transaction/initialize", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${secretKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email,
+            amount: amountNgn * 100,
+            currency: "NGN",
+            channels: ["card", "bank", "ussd", "bank_transfer", "mobile_money"],
+            reference,
+            callback_url: callbackUrl,
+            metadata: {
+              invoiceId: invoiceRow.id,
+              invoiceNumber: invoiceRow.invoice_number,
+              clientName: invoiceRow.client_name,
+            },
+          }),
+        });
+        const psData = (await psResp.json()) as any;
+        if (!psResp.ok || !psData?.status || !psData?.data?.authorization_url) {
+          return res.status(502).json({
+            error: "PAYSTACK_INIT_FAILED",
+            message: psData?.message || "Could not start Paystack invoice payment session.",
+          });
+        }
+
+        db.prepare(
+          "UPDATE invoices SET payment_reference = ? WHERE id = ?"
+        ).run(reference, invoiceRow.id);
+
+        return res.json({
+          success: true,
+          mode: "PAYSTACK_LIVE",
+          reference,
+          authorizationUrl: psData.data.authorization_url,
+          amountNgn,
+          invoiceId: invoiceRow.id,
+          invoiceNumber: invoiceRow.invoice_number,
+          manualPaymentDetails: {
+            bankName: "United Bank for Africa (UBA)",
+            accountName: "VISITING ANGELS CAREGIVER SOLUTIONS",
+            accountNumber: "1032081414",
+            reference,
+            amountNgn,
+          },
+        });
+      } catch (err: any) {
+        return res.status(502).json({
+          error: "PAYSTACK_NETWORK_ERROR",
+          message: err?.message || "Failed to reach Paystack gateway.",
+        });
+      }
+    }
+
+    // Preview / Sandbox mode when secret key is not configured
+    db.prepare(
+      "UPDATE invoices SET payment_reference = ? WHERE id = ?"
+    ).run(reference, invoiceRow.id);
+
+    return res.json({
+      success: true,
+      mode: "PREVIEW_CHECKOUT",
+      reference,
+      amountNgn,
+      invoiceId: invoiceRow.id,
+      invoiceNumber: invoiceRow.invoice_number,
+      message: "Sandbox preview checkout reference generated.",
+    });
   });
 
   app.patch("/api/invoices/:id", (req, res) => {
@@ -4366,10 +5310,14 @@ async function startServer() {
         : paymentType === "PENALTY"
         ? "PEN"
         : tierIdForRecord.replace(/[^A-Z0-9]/g, "");
-    const reference = `VACS-ACA-${codePrefix}-${Date.now()}-${crypto
-      .randomBytes(3)
-      .toString("hex")
-      .toUpperCase()}`;
+
+    const nameSlug = String(req.body?.learnerName || cert.caregiverName || userId || "STUDENT")
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 10) || "STUDENT";
+    const randomSuffix = crypto.randomBytes(2).toString("hex").toUpperCase();
+    const reference = `VACS-ACA-${codePrefix}-${nameSlug}-${randomSuffix}`;
     const nowIso = new Date().toISOString();
     const secretKey = process.env.PAYSTACK_SECRET_KEY;
 
@@ -4378,11 +5326,13 @@ async function startServer() {
         const origin = req.headers.origin || process.env.APP_URL || "https://visitingangels.com.ng";
         const defaultReturn = cert.userType === "PUBLIC" ? "/portal/student/tuition" : "/dashboard/academy";
         const requestedReturn =
-          typeof req.body?.returnPath === "string" && req.body.returnPath.startsWith("/")
-            ? req.body.returnPath
+          typeof req.body?.returnPath === "string" &&
+          req.body.returnPath.startsWith("/") &&
+          !req.body.returnPath.startsWith("//")
+            ? req.body.returnPath.split("?")[0].split("#")[0]
             : defaultReturn;
-        const callbackUrl = `${origin}${requestedReturn}?paystack_ref=${encodeURIComponent(
-          reference
+        const callbackUrl = `${origin}/callback?returnPath=${encodeURIComponent(
+          requestedReturn
         )}&tierId=${encodeURIComponent(tierIdForRecord)}`;
         const psResp = await fetch("https://api.paystack.co/transaction/initialize", {
           method: "POST",
@@ -4394,6 +5344,7 @@ async function startServer() {
             email,
             amount: amountNgn * 100,
             currency: "NGN",
+            channels: ["card", "bank", "ussd", "bank_transfer", "mobile_money"],
             reference,
             callback_url: callbackUrl,
             metadata: {
@@ -4439,6 +5390,13 @@ async function startServer() {
           levelNumber: levelNumberForRecord,
           tierTitle: titleForCheckout,
           studyPace: paceToApply,
+          manualPaymentDetails: {
+            bankName: "United Bank for Africa (UBA)",
+            accountName: "VISITING ANGELS CAREGIVER SOLUTIONS",
+            accountNumber: "1032081414",
+            reference,
+            amountNgn,
+          },
         });
       } catch (err: any) {
         return res.status(502).json({
@@ -4494,57 +5452,11 @@ async function startServer() {
       });
     }
 
-    const cert = getOrCreateCertRecord(userId);
     const rowPaymentType = String(row.payment_type || "LEVEL").toUpperCase();
     const rowTierId = String(row.tier_id || "");
 
-    const applyConfirmedPaymentToCert = () => {
-      const nowIso = new Date().toISOString();
-      if (rowPaymentType === "FULL_PROGRAM" || rowTierId === "FULL_PROGRAM") {
-        cert.paidLevels = [1, 2, 3, 4];
-        cert.fullTuitionPaid = true;
-        if (!cert.unlockedTiers.includes("TIER_1")) cert.unlockedTiers.push("TIER_1");
-        if (row.study_pace === "EXPRESS_TWO_DAY" || row.study_pace === "STANDARD_FOUR_MONTH") {
-          cert.studyPace = row.study_pace;
-        }
-      } else if (rowPaymentType === "PENALTY" || rowTierId === "PENALTY") {
-        const paidAmt = Math.max(0, Number(row.amount_ngn || cert.pendingPenaltyNgn || 0));
-        cert.totalPenaltiesPaidNgn = Number(cert.totalPenaltiesPaidNgn || 0) + paidAmt;
-        const penTierId = cert.penaltyTierId;
-        if (penTierId && cert.cooldowns?.[penTierId]) {
-          delete cert.cooldowns[penTierId];
-        }
-        // Reset active Express subject timer so student gets a fresh 2-day window
-        if (cert.penaltyType === "EXPRESS_LATE_WINDOW" && cert.subjectProgress) {
-          for (const key of Object.keys(cert.subjectProgress)) {
-            const prog = cert.subjectProgress[key];
-            if (prog && !prog.completedAtIso && prog.startedAtIso) {
-              prog.startedAtIso = nowIso;
-            }
-          }
-        }
-        cert.pendingPenaltyNgn = 0;
-        cert.penaltyType = null;
-        cert.penaltyTierId = null;
-        cert.penaltyReason = null;
-      } else {
-        const levelNumber = Number(row.level_number) as AcademyTierNumber;
-        const tierId = row.tier_id as AcademyTierId;
-        if ([1, 2, 3, 4].includes(levelNumber) && !cert.paidLevels.includes(levelNumber)) {
-          cert.paidLevels.push(levelNumber);
-        }
-        if (tierId && !cert.unlockedTiers.includes(tierId)) {
-          cert.unlockedTiers.push(tierId);
-        }
-        if (row.study_pace === "EXPRESS_TWO_DAY" || row.study_pace === "STANDARD_FOUR_MONTH") {
-          cert.studyPace = row.study_pace;
-        }
-      }
-      saveCertRecord(cert);
-    };
-
     if (row.status === "PAID") {
-      applyConfirmedPaymentToCert();
+      const cert = await applyTuitionPaymentToCertAndSync(userId, row, new Date().toISOString());
       return res.json({ success: true, alreadyVerified: true, certification: cert });
     }
 
@@ -4583,7 +5495,7 @@ async function startServer() {
       "UPDATE academy_tuition_payments SET status = 'PAID', verified_at_iso = ? WHERE reference = ?"
     ).run(verifiedAtIso, reference);
 
-    applyConfirmedPaymentToCert();
+    const cert = await applyTuitionPaymentToCertAndSync(userId, row, verifiedAtIso);
 
     const successMsg =
       rowPaymentType === "FULL_PROGRAM" || rowTierId === "FULL_PROGRAM"

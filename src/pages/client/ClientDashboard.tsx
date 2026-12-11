@@ -22,7 +22,9 @@ import {
   ArrowDownLeft,
   Lock,
   CheckCircle2,
+  Building2,
 } from "lucide-react";
+import ManualBankPaymentCard from "../../components/common/ManualBankPaymentCard";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
@@ -405,6 +407,12 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
   const [loading, setLoading] = useState(false);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [selectedReceipt, setSelectedReceipt] = useState<any>(null);
+  const [manualInvoicePayment, setManualInvoicePayment] = useState<{
+    reference: string;
+    invoiceId: string;
+    amountNgn: number;
+    title: string;
+  } | null>(null);
   const [billingMessage, setBillingMessage] = useState<string | null>(null);
 
   useEffect(() => {

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Building2,
   Clock,
   CreditCard,
   ExternalLink,
@@ -19,6 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import ManualBankPaymentCard from "../../common/ManualBankPaymentCard";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../../../lib/firebase";
 import { Button } from "../../ui/Button";
@@ -236,6 +238,12 @@ export default function TieredCurriculumTab({
   // Paystack Tuition state
   const [payingTierId, setPayingTierId] = useState<AcademyTierId | null>(null);
   const [pendingCheckout, setPendingCheckout] = useState<PendingPaystackCheckout | null>(null);
+  const [manualBankCheckout, setManualBankCheckout] = useState<{
+    reference: string;
+    tierId: string;
+    tierTitle: string;
+    amountNgn: number;
+  } | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
 
   // Proctored Exam Modal state
@@ -2816,6 +2824,60 @@ export default function TieredCurriculumTab({
                   : `Pay ${formatNaira(pendingCheckout.amountNgn)}`}
               </Button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const pc = pendingCheckout;
+                setPendingCheckout(null);
+                setManualBankCheckout({
+                  reference: pc.reference,
+                  tierId: pc.tierId,
+                  tierTitle: pc.tierTitle,
+                  amountNgn: pc.amountNgn,
+                });
+              }}
+              className="w-full text-center text-xs font-bold text-[#86602B] hover:underline cursor-pointer pt-1"
+            >
+              Prefer direct bank transfer? View UBA Account details &amp; upload proof
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Direct Bank Transfer Modal */}
+      {manualBankCheckout && (
+        <div className="fixed inset-0 z-50 bg-[#212E61]/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="max-w-xl w-full my-6 relative">
+            <div className="flex justify-end mb-2">
+              <button
+                type="button"
+                onClick={() => setManualBankCheckout(null)}
+                className="w-8 h-8 rounded-full bg-white text-[#212E61] flex items-center justify-center shadow-md hover:bg-slate-100 cursor-pointer"
+                aria-label="Close transfer modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <ManualBankPaymentCard
+              reference={manualBankCheckout.reference}
+              amountNgn={manualBankCheckout.amountNgn}
+              title={manualBankCheckout.tierTitle}
+              payerName={certification?.caregiverName || user?.fullName || ""}
+              payerPhone={user?.phone || ""}
+              payerEmail={user?.email || ""}
+              targetType="TUITION"
+              targetId={manualBankCheckout.tierId}
+              payerId={activeTargetUserId}
+              onProofSubmitted={async () => {
+                setManualBankCheckout(null);
+                setBanner({
+                  type: "success",
+                  text: "Proof of payment received! Our accounts desk will verify your payment and unlock your curriculum shortly.",
+                });
+                await loadCurriculum();
+              }}
+            />
           </div>
         </div>
       )}
