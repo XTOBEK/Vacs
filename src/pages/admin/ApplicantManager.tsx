@@ -334,12 +334,6 @@ export const ApplicantManager = ({
     }
   }, [clientPendingCount, careersPendingCount, queueParam]);
 
-  useEffect(() => {
-    if (!queueParam && clientPendingCount === 0 && careersPendingCount > 0) {
-      setActiveQueue("CAREERS");
-    }
-  }, [clientPendingCount, careersPendingCount, queueParam]);
-
   /* -------------------------------------------------------------------------
      CLIENT CARE ENROLLMENT HANDLERS
      ------------------------------------------------------------------------- */
@@ -1147,6 +1141,51 @@ export const ApplicantManager = ({
             </p>
           </div>
         </div>
+
+        {/* Queue Switch Alert Banners */}
+        {activeQueue === "CLIENTS" && careersPendingCount > 0 && (
+          <div className="p-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-[#92400E]">
+              <Briefcase size={16} className="shrink-0" />
+              <span>
+                <strong>{careersPendingCount} Caregiver &amp; Staff {careersPendingCount === 1 ? "applicant is" : "applicants are"} waiting for review</strong> in the Careers Applicants queue.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveQueue("CAREERS");
+                setExpandedId(null);
+                setFeedback(null);
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-[#212E61] text-white font-bold hover:bg-[#1A2550] shrink-0 cursor-pointer"
+            >
+              Review Staff Applicants ({careersPendingCount}) &rarr;
+            </button>
+          </div>
+        )}
+
+        {activeQueue === "CAREERS" && clientPendingCount > 0 && (
+          <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-[#212E61]">
+              <HeartHandshake size={16} className="shrink-0" />
+              <span>
+                <strong>{clientPendingCount} Client Care {clientPendingCount === 1 ? "enrollment is" : "enrollments are"} waiting for intake screening</strong>.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveQueue("CLIENTS");
+                setExpandedId(null);
+                setFeedback(null);
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-[#212E61] text-white font-bold hover:bg-[#1A2550] shrink-0 cursor-pointer"
+            >
+              Review Client Requests ({clientPendingCount}) &rarr;
+            </button>
+          </div>
+        )}
 
         {/* Dual Queue Switcher + Status Filter */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

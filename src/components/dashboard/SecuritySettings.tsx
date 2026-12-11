@@ -14,10 +14,14 @@ import {
   RefreshCw,
   Download,
   Eye,
-  EyeOff
+  EyeOff,
+  Clock,
 } from "lucide-react";
+import { getAutoLogoutMinutes, setAutoLogoutMinutes } from "../common/AutoLogoutManager";
 
 export default function SecuritySettings({ currentUserProfile, onProfileUpdate }: { currentUserProfile: any; onProfileUpdate?: () => void }) {
+  const [logoutMinutes, setLogoutMinutes] = useState<number>(getAutoLogoutMinutes);
+  const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(!!currentUserProfile?.twoFactorEnabled);
@@ -437,6 +441,76 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
           )}
         </div>
       )}
+
+      {/* Auto-Logout / Session Inactivity Timeout Card */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-7 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#EEF6F6] text-[#212E61] flex items-center justify-center shrink-0">
+              <Clock size={20} />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-[#212E61]">
+                Automatic Sign-Out (Inactivity Timeout)
+              </h3>
+              <p className="text-xs text-[#667085] mt-0.5">
+                Automatically signs out your account if no keyboard or mouse activity is detected.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-xs font-bold w-fit">
+            <ShieldCheck size={13} /> {logoutMinutes} Minutes Active
+          </span>
+        </div>
+
+        <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+          Choose how long to wait before VACS signs you out. When 60 seconds remain, a warning countdown will prompt you to stay signed in or sign out.
+        </p>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+          {[
+            { minutes: 15, label: "15 Minutes", subtext: "Recommended" },
+            { minutes: 30, label: "30 Minutes", subtext: "Standard" },
+            { minutes: 60, label: "60 Minutes", subtext: "Extended" },
+            { minutes: 120, label: "2 Hours", subtext: "Maximum" },
+          ].map((opt) => {
+            const isSelected = logoutMinutes === opt.minutes;
+            return (
+              <button
+                key={opt.minutes}
+                type="button"
+                onClick={() => {
+                  setLogoutMinutes(opt.minutes);
+                  setAutoLogoutMinutes(opt.minutes);
+                  setSavedFeedback(`Auto sign-out timeout updated to ${opt.minutes} minutes.`);
+                  setTimeout(() => setSavedFeedback(null), 4000);
+                }}
+                className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                  isSelected
+                    ? "bg-[#212E61] text-white border-[#212E61] shadow-sm"
+                    : "bg-[#F7F8FA] text-[#212E61] border-[#E6EAF0] hover:border-[#CEA663]"
+                }`}
+              >
+                <p className="text-xs sm:text-sm font-bold">{opt.label}</p>
+                <p
+                  className={`text-[10px] mt-0.5 font-medium ${
+                    isSelected ? "text-[#CEA663]" : "text-[#667085]"
+                  }`}
+                >
+                  {opt.subtext}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {savedFeedback && (
+          <div className="p-3 bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl text-xs font-semibold text-[#065F46] flex items-center gap-2 animate-in fade-in">
+            <Check size={14} className="shrink-0" />
+            <span>{savedFeedback}</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

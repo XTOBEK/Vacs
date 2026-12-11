@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
-import { ArrowLeft, ShieldAlert, Eye, EyeOff, Lock, Check, Copy } from "lucide-react";
+import { ArrowLeft, ShieldAlert, Eye, EyeOff, Lock, Check, Copy, Clock } from "lucide-react";
 import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
 import {
   signInWithEmailAndPassword,
@@ -82,6 +82,7 @@ export default function LoginPage({
   const [resetLoading, setResetLoading] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const allowedRolesList = Array.isArray(allowedRole)
     ? allowedRole
@@ -367,6 +368,15 @@ export default function LoginPage({
                   {copiedLink ? <Check size={13} className="text-[#065F46]" /> : <Copy size={13} />}
                   <span>{copiedLink ? "Copied" : "Copy"}</span>
                 </button>
+              </div>
+            )}
+
+            {searchParams.get("reason") === "inactivity" && (
+              <div className="bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold p-4 rounded-xl flex items-start gap-2.5">
+                <Clock size={18} className="shrink-0 mt-0.5 text-[#92400E]" />
+                <span className="leading-relaxed">
+                  You were automatically signed out due to inactivity to protect your account. Please sign in again.
+                </span>
               </div>
             )}
 

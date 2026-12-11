@@ -48,6 +48,7 @@ import {
   mapMintedAcademyCertToRecord,
 } from "../../../lib/certificateEngine";
 import { RichVacsCertificate } from "../../admin/RichVacsCertificate";
+import AcademyPerformanceChart from "./AcademyPerformanceChart";
 
 interface TierStatusResponse {
   tierId: AcademyTierId;
@@ -2030,6 +2031,15 @@ export default function TieredCurriculumTab({
         </div>
       )}
 
+      {/* Classroom Progress & Completion Chart */}
+      {!examTierId && tiers.length > 0 && (
+        <AcademyPerformanceChart
+          tiers={tiers}
+          certification={certification}
+          subjectStatusesByTier={subjectStatusesByTier}
+        />
+      )}
+
       {/* 3. Vertical Progressive Track (4 Level Cards) */}
       {tiers.length === 0 ? (
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-8 text-center space-y-3">
@@ -3066,8 +3076,8 @@ export default function TieredCurriculumTab({
 
       {/* Full Rich Certificate Modal */}
       {previewCertRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 overflow-y-auto">
-          <div className="max-w-5xl w-full my-8">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/80 backdrop-blur-md p-2.5 sm:p-4 overflow-y-auto">
+          <div className="max-w-5xl w-full my-2 sm:my-8">
             <RichVacsCertificate
               certificate={previewCertRecord}
               showWorkflowStamps={true}

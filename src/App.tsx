@@ -33,6 +33,7 @@ import StudentDashboard from "./pages/student/StudentDashboard";
 import LegalPage from "./pages/public/LegalPage";
 import VerifyCertificatePage from "./pages/public/VerifyCertificatePage";
 import AcademyPortalPage from "./pages/public/AcademyPortalPage";
+import AutoLogoutManager from "./components/common/AutoLogoutManager";
 
 import { AUTO_USERS } from "./lib/autoUsers";
 import { VacsDataProvider } from "./context/VacsDataContext";
@@ -471,6 +472,7 @@ export default function App() {
   return (
     <VacsDataProvider user={user}>
       <BrowserRouter>
+        <AutoLogoutManager user={user} onLogout={handleLogout} />
         <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/about" element={<AboutPage />} />

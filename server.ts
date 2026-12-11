@@ -3433,6 +3433,25 @@ async function startServer() {
     new Date().toISOString()
   );
 
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS academy_practical_bookings (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      student_name TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      session_title TEXT NOT NULL,
+      hub TEXT NOT NULL,
+      preferred_date TEXT NOT NULL,
+      time_window TEXT NOT NULL,
+      phone TEXT,
+      notes TEXT,
+      status TEXT DEFAULT 'SCHEDULED',
+      checked_in_by TEXT,
+      checked_in_at_iso TEXT,
+      created_at_iso TEXT NOT NULL
+    )
+  `).run();
+
   const getExamSettings = () => {
     const row = db
       .prepare("SELECT * FROM academy_exam_settings WHERE id = 'global'")
@@ -5782,6 +5801,80 @@ As Nurse Eunice in Owerri, provide a warm 2-3 sentence coaching explanation remi
         error: "GEMINI_REMEDIATION_FAILED",
         message: err?.message || "Could not fetch Nurse Eunice coaching tip.",
       });
+    }
+  });
+
+  // =========================================================================
+  // ACADEMY PRACTICAL SHIFT BOOKINGS & HUB CHECK-IN
+  // =========================================================================
+  app.get("/api/academy/practical-shifts", (req, res) => {
+    try {
+      const userId = typeof req.query?.userId === "string" ? req.query.userId.trim() : null;
+      const rows = userId
+        ? db.prepare("SELECT * FROM academy_practical_bookings WHERE user_id = ? ORDER BY created_at_iso DESC").all(userId)
+        : db.prepare("SELECT * FROM academy_practical_bookings ORDER BY created_at_iso DESC").all();
+      res.json({ bookings: rows });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Failed to fetch bookings" });
+    }
+  });
+
+  app.post("/api/academy/practical-shifts/book", (req, res) => {
+    try {
+      const body = req.body || {};
+      const userId = String(body.userId || "").trim().slice(0, 128);
+      const studentName = String(body.studentName || "").trim().slice(0, 120);
+      const sessionId = String(body.sessionId || "").trim().slice(0, 64);
+      const sessionTitle = String(body.sessionTitle || "").trim().slice(0, 160);
+      const hub = String(body.hub || "New Owerri Training Center").trim().slice(0, 120);
+      const preferredDate = String(body.preferredDate || "").trim().slice(0, 40);
+      const timeWindow = String(body.timeWindow || "").trim().slice(0, 80);
+      const phone = String(body.phone || "").trim().slice(0, 40);
+      const notes = String(body.notes || "").trim().slice(0, 500);
+
+      if (!userId || !studentName || !sessionId || !preferredDate) {
+        return res.status(400).json({ error: "userId, studentName, sessionId, and preferredDate are required." });
+      }
+
+      const id = `PRAC-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      const nowIso = new Date().toISOString();
+
+      db.prepare(`
+        INSERT INTO academy_practical_bookings (
+          id, user_id, student_name, session_id, session_title, hub,
+          preferred_date, time_window, phone, notes, status, created_at_iso
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SCHEDULED', ?)
+      `).run(id, userId, studentName, sessionId, sessionTitle, hub, preferredDate, timeWindow, phone, notes, nowIso);
+
+      const created = db.prepare("SELECT * FROM academy_practical_bookings WHERE id = ?").get(id);
+      res.json({ success: true, booking: created });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Failed to book practical shift" });
+    }
+  });
+
+  app.post("/api/academy/practical-shifts/:id/status", (req, res) => {
+    try {
+      const bookingId = String(req.params.id || "").trim();
+      const body = req.body || {};
+      const status = String(body.status || "SCHEDULED").toUpperCase();
+      const checkedInBy = String(body.checkedInBy || "Coordinator").trim().slice(0, 100);
+      const nowIso = new Date().toISOString();
+
+      if (!["SCHEDULED", "ATTENDED", "CANCELLED"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status" });
+      }
+
+      db.prepare(`
+        UPDATE academy_practical_bookings
+        SET status = ?, checked_in_by = ?, checked_in_at_iso = ?
+        WHERE id = ?
+      `).run(status, status === "ATTENDED" ? checkedInBy : null, status === "ATTENDED" ? nowIso : null, bookingId);
+
+      const updated = db.prepare("SELECT * FROM academy_practical_bookings WHERE id = ?").get(bookingId);
+      res.json({ success: true, booking: updated });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Failed to update booking status" });
     }
   });
 

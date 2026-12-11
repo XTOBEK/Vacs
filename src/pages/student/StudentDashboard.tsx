@@ -513,7 +513,9 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
           path="shifts"
           element={
             <StudentPracticalShiftsView
+              effectiveUserId={effectiveUserId}
               studentName={studentName}
+              studentPhone={user?.phone || ""}
               tiers={tiers}
               examSettings={examSettings}
               trackAGatesDone={trackAGatesDone}
@@ -1302,14 +1304,18 @@ function StudentSimulationsWorkspace({
 }
 
 function StudentPracticalShiftsView({
+  effectiveUserId,
   studentName,
+  studentPhone = "",
   tiers,
   examSettings,
   trackAGatesDone,
   onOpenSkillsLab,
   onOpenClassroom,
 }: {
+  effectiveUserId: string;
   studentName: string;
+  studentPhone?: string;
   tiers: TierSummaryStatus[];
   examSettings: {
     examOpen: boolean;
@@ -1322,36 +1328,163 @@ function StudentPracticalShiftsView({
   onOpenSkillsLab: () => void;
   onOpenClassroom: () => void;
 }) {
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+  const [bookingSession, setBookingSession] = useState<any | null>(null);
+  const [bookingDate, setBookingDate] = useState<string>("");
+  const [bookingPhone, setBookingPhone] = useState<string>(studentPhone);
+  const [bookingNotes, setBookingNotes] = useState<string>("");
+  const [submittingBooking, setSubmittingBooking] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
   const unlockedTier =
     tiers.find((t) => t.unlocked && !t.passed) ||
     tiers.find((t) => !t.passed) ||
     tiers[0];
 
+  const loadBookings = useCallback(async () => {
+    if (!effectiveUserId) return;
+    try {
+      setLoadingBookings(true);
+      const res = await fetch(`/api/academy/practical-shifts?userId=${encodeURIComponent(effectiveUserId)}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBookings(Array.isArray(data.bookings) ? data.bookings : []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingBookings(false);
+    }
+  }, [effectiveUserId]);
+
+  useEffect(() => {
+    loadBookings();
+  }, [loadBookings]);
+
+  // Generate the next 3 available training dates (Mondays, Wednesdays, Fridays)
+  const availableUpcomingDates = useMemo(() => {
+    const dates: { dateStr: string; label: string }[] = [];
+    const now = new Date();
+    let current = new Date(now);
+    current.setDate(current.getDate() + 1); // Start from tomorrow
+
+    while (dates.length < 6) {
+      const day = current.getDay(); // 0 = Sun, 1 = Mon, 2 = Tue, 3 = Wed, 4 = Thu, 5 = Fri, 6 = Sat
+      if (day === 1 || day === 3 || day === 5) {
+        const yyyy = current.getFullYear();
+        const mm = String(current.getMonth() + 1).padStart(2, "0");
+        const dd = String(current.getDate()).padStart(2, "0");
+        const dateStr = `${yyyy}-${mm}-${dd}`;
+        const dayName = day === 1 ? "Monday" : day === 3 ? "Wednesday" : "Friday";
+        const label = `${dayName}, ${current.toLocaleDateString("en-NG", { month: "short", day: "numeric", year: "numeric" })}`;
+        dates.push({ dateStr, label });
+      }
+      current.setDate(current.getDate() + 1);
+    }
+    return dates;
+  }, []);
+
   const practicalSessions = [
     {
       id: "prac-1",
       title: "Morning Bedside Safety & Handwashing Practical",
-      hub: "New Owerri Training Center",
-      window: "Mondays & Wednesdays · 08:00 AM - 02:00 PM WAT",
-      status: trackAGatesDone >= 2 ? "Ready to Book" : "Finish Gate 1 & 2 in Skills Lab First",
+      hub: "New Owerri Training Center (Plot 14, Commercial Layout)",
+      window: "08:00 AM - 02:00 PM WAT",
+      isEligible: trackAGatesDone >= 2,
+      requirementText: "Complete Gate 1 & 2 in Skills Lab first",
     },
     {
       id: "prac-2",
       title: "Simulated Home Visit & SBAR Escalation Check",
-      hub: "Works Layout Hub",
-      window: "Fridays · 02:00 PM - 06:00 PM WAT",
-      status: trackAGatesDone === 4 ? "Cleared for Practical" : "Complete Track A (4 Gates)",
+      hub: "Works Layout Hub (VACS Simulation Suite)",
+      window: "02:00 PM - 06:00 PM WAT",
+      isEligible: trackAGatesDone === 4,
+      requirementText: "Complete all 4 Track A Gates first",
     },
     {
       id: "prac-3",
       title: "Timed Proctored Certification Window",
       hub: "Online E-Academy Portal",
       window: `${examSettings.durationMinutes} minutes · ${
-        examSettings.examOpen ? "Open Now" : "Closed for Study"
+        examSettings.examOpen ? "Exam Open" : "Closed for Study"
       }`,
-      status: unlockedTier?.state === "EXAM_READY" ? "Exam Ready" : "Complete Weekly Subjects",
+      isEligible: unlockedTier?.state === "EXAM_READY",
+      requirementText: "Pass weekly subjects to unlock final exam",
+      isOnlineExam: true,
     },
   ];
+
+  const handleOpenBookingModal = (session: any) => {
+    setBookingSession(session);
+    setBookingDate(availableUpcomingDates[0]?.dateStr || "");
+    setBookingPhone(studentPhone);
+    setBookingNotes("");
+  };
+
+  const handleConfirmBooking = async () => {
+    if (!bookingSession || !bookingDate || !effectiveUserId) return;
+    setSubmittingBooking(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/academy/practical-shifts/book", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: effectiveUserId,
+          studentName,
+          sessionId: bookingSession.id,
+          sessionTitle: bookingSession.title,
+          hub: bookingSession.hub,
+          preferredDate: bookingDate,
+          timeWindow: bookingSession.window,
+          phone: bookingPhone.trim(),
+          notes: bookingNotes.trim(),
+        }),
+      });
+
+      if (res.ok) {
+        await loadBookings();
+        setFeedback(
+          `Your practical training session has been booked for ${bookingDate} at ${bookingSession.hub}. Please arrive with clean scrubs and your student ID.`
+        );
+        setBookingSession(null);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setFeedback(err?.error || "Could not complete booking right now.");
+      }
+    } catch {
+      setFeedback("Network error. Please try booking again.");
+    } finally {
+      setSubmittingBooking(false);
+    }
+  };
+
+  const handleCancelBooking = async (bookingId: string) => {
+    if (!confirm("Are you sure you want to cancel this practical shift booking?")) return;
+    setCancellingId(bookingId);
+    try {
+      const res = await fetch(`/api/academy/practical-shifts/${encodeURIComponent(bookingId)}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "CANCELLED" }),
+      });
+      if (res.ok) {
+        await loadBookings();
+        setFeedback("Your practical session booking has been cancelled.");
+      }
+    } catch {
+      // ignore
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  const scheduledBookingsCount = bookings.filter((b) => b.status === "SCHEDULED").length;
+  const attendedBookingsCount = bookings.filter((b) => b.status === "ATTENDED").length;
 
   return (
     <div className="space-y-6 font-sans">
@@ -1360,9 +1493,23 @@ function StudentPracticalShiftsView({
           Practical Shifts &amp; Training Schedule
         </h2>
         <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
-          Check your Owerri training center sessions, study pace, and exam opening status.
+          Book hands-on practical training shifts at VACS hubs in Owerri and check your clinical readiness.
         </p>
       </div>
+
+      {feedback && (
+        <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-xs sm:text-sm font-semibold flex items-start gap-2.5 animate-in fade-in">
+          <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
+          <span className="flex-1 leading-relaxed">{feedback}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-[#065F46] hover:opacity-70 text-xs font-bold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-1">
@@ -1382,44 +1529,112 @@ function StudentPracticalShiftsView({
         </div>
 
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-1">
-          <p className="text-xs font-semibold text-[#667085]">Practical Skills Readiness</p>
+          <p className="text-xs font-semibold text-[#667085]">Practical Shift Status</p>
           <p className="text-base font-bold text-[#212E61] tabular-nums">
-            {trackAGatesDone} / 4 Track A Procedures Done
+            {scheduledBookingsCount} Booked &middot; {attendedBookingsCount} Completed
           </p>
           <p className="text-xs text-[#667085]">
-            Complete all 4 gates in Skills Lab before Owerri Hub sign-off.
+            {trackAGatesDone} / 4 Track A Skills Lab Procedures Passed
           </p>
         </div>
       </div>
 
+      {/* Practical Shift Sessions List */}
       <div className="bg-white border border-[#E6EAF0] rounded-2xl divide-y divide-[#E6EAF0]">
-        {practicalSessions.map((session) => (
-          <div
-            key={session.id}
-            className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
-          >
-            <div className="space-y-1">
-              <p className="text-base font-bold text-[#212E61]">{session.title}</p>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#667085]">
-                <span className="inline-flex items-center gap-1">
-                  <MapPin size={13} className="text-[#86602B]" />
-                  {session.hub}
-                </span>
-                <span aria-hidden="true">&middot;</span>
-                <span className="inline-flex items-center gap-1 tabular-nums">
-                  <Clock size={13} className="text-[#212E61]" />
-                  {session.window}
-                </span>
+        {practicalSessions.map((session) => {
+          const activeBooking = bookings.find(
+            (b) => b.session_id === session.id && b.status === "SCHEDULED"
+          );
+          const completedBooking = bookings.find(
+            (b) => b.session_id === session.id && b.status === "ATTENDED"
+          );
+
+          return (
+            <div
+              key={session.id}
+              className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+            >
+              <div className="space-y-1 min-w-0">
+                <p className="text-base font-bold text-[#212E61]">{session.title}</p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#667085]">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin size={13} className="text-[#86602B]" />
+                    {session.hub}
+                  </span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <Clock size={13} className="text-[#212E61]" />
+                    {session.window}
+                  </span>
+                </div>
+
+                {activeBooking && (
+                  <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-semibold text-[#065F46]">
+                    <CheckCircle2 size={14} />
+                    <span>
+                      Confirmed for {activeBooking.preferred_date} &middot; Awaiting Hub Check-In
+                    </span>
+                  </div>
+                )}
+
+                {completedBooking && (
+                  <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EEF6F6] border border-[#A3C7CF] text-xs font-semibold text-[#212E61]">
+                    <CheckCircle2 size={14} className="text-[#065F46]" />
+                    <span>
+                      Completed &amp; Signed Off at Hub on {completedBooking.preferred_date}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5 shrink-0">
+                {activeBooking ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={cancellingId === activeBooking.id}
+                    onClick={() => handleCancelBooking(activeBooking.id)}
+                    className="h-10 px-4 rounded-xl text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] border-[#FECACA]"
+                  >
+                    {cancellingId === activeBooking.id ? "Cancelling..." : "Cancel Booking"}
+                  </Button>
+                ) : session.isOnlineExam ? (
+                  <Button
+                    type="button"
+                    variant={session.isEligible ? "gold" : "outline"}
+                    onClick={onOpenClassroom}
+                    className="h-10 px-4 rounded-xl text-xs font-bold"
+                  >
+                    {session.isEligible ? "Take Exam" : "Open Classroom"}
+                  </Button>
+                ) : session.isEligible ? (
+                  <Button
+                    type="button"
+                    variant="gold"
+                    onClick={() => handleOpenBookingModal(session)}
+                    className="h-10 px-5 rounded-xl text-xs font-bold shadow-sm"
+                  >
+                    Book Practical Session
+                  </Button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-[#667085] bg-[#F7F8FA] border border-[#E6EAF0] px-3 py-1.5 rounded-xl">
+                      {session.requirementText}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={onOpenSkillsLab}
+                      className="h-9 px-3 rounded-xl text-xs font-bold"
+                    >
+                      Skills Lab
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
-
-            <div className="flex items-center gap-3 shrink-0">
-              <span className="text-xs font-bold text-[#212E61] bg-[#F7F8FA] border border-[#E6EAF0] px-3 py-1.5 rounded-xl">
-                {session.status}
-              </span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="flex flex-wrap gap-3">
@@ -1439,6 +1654,112 @@ function StudentPracticalShiftsView({
           Open 4-Level Classroom
         </Button>
       </div>
+
+      {/* Booking Modal */}
+      {bookingSession && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-[#212E61]/60 backdrop-blur-xs flex items-center justify-center p-4 font-sans"
+        >
+          <div className="bg-white rounded-2xl border border-[#E6EAF0] max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                  Schedule Training Shift
+                </p>
+                <h3 className="text-lg font-bold text-[#212E61] mt-0.5">
+                  {bookingSession.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBookingSession(null)}
+                className="w-9 h-9 rounded-lg border border-[#E6EAF0] flex items-center justify-center text-[#667085] hover:text-[#212E61] cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-1.5 text-xs text-[#475569]">
+              <p className="flex items-center gap-1.5 font-bold text-[#212E61]">
+                <MapPin size={14} className="text-[#86602B]" />
+                {bookingSession.hub}
+              </p>
+              <p className="flex items-center gap-1.5">
+                <Clock size={14} className="text-[#212E61]" />
+                Shift Time: {bookingSession.window}
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-[#212E61] mb-1.5">
+                  Select Training Date *
+                </label>
+                <select
+                  value={bookingDate}
+                  onChange={(e) => setBookingDate(e.target.value)}
+                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs sm:text-sm font-semibold text-[#212E61] outline-none focus:border-[#212E61]"
+                >
+                  {availableUpcomingDates.map((d) => (
+                    <option key={d.dateStr} value={d.dateStr}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#212E61] mb-1.5">
+                  Contact Phone Number *
+                </label>
+                <input
+                  type="tel"
+                  value={bookingPhone}
+                  onChange={(e) => setBookingPhone(e.target.value)}
+                  placeholder="e.g. 08061203977"
+                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs sm:text-sm font-semibold text-[#212E61] outline-none focus:border-[#212E61]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#212E61] mb-1.5">
+                  Special Notes or Transportation Request (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={bookingNotes}
+                  onChange={(e) => setBookingNotes(e.target.value)}
+                  placeholder="e.g. Taking bus from Egbu Road, arriving by 07:45 AM"
+                  className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs sm:text-sm font-medium text-[#212E61] outline-none focus:border-[#212E61]"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setBookingSession(null)}
+                className="flex-1 h-11 rounded-xl text-xs font-bold"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="gold"
+                disabled={submittingBooking || !bookingDate}
+                onClick={handleConfirmBooking}
+                className="flex-1 h-11 rounded-xl text-xs font-bold"
+              >
+                {submittingBooking ? "Booking..." : "Confirm Booking"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2180,8 +2501,8 @@ function StudentCertificatesView({
       )}
 
       {previewCert && (
-        <div className="fixed inset-0 z-50 bg-[#212E61]/60 backdrop-blur-xs overflow-y-auto p-4 sm:p-6">
-          <div className="max-w-4xl mx-auto">
+        <div className="fixed inset-0 z-50 bg-[#212E61]/70 backdrop-blur-xs overflow-y-auto p-2.5 sm:p-6 flex items-start sm:items-center justify-center">
+          <div className="max-w-5xl w-full my-2 sm:my-4">
             <RichVacsCertificate
               certificate={previewCert}
               onClose={() => setPreviewCert(null)}

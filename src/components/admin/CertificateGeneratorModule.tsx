@@ -471,8 +471,8 @@ export const CertificateGeneratorModule: React.FC<CertificateGeneratorModuleProp
 
       {/* Certificate Preview Modal using RichVacsCertificate */}
       {previewCert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 overflow-y-auto">
-          <div className="max-w-5xl w-full my-8">
+        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/80 backdrop-blur-md p-2.5 sm:p-4 overflow-y-auto">
+          <div className="max-w-5xl w-full my-2 sm:my-8">
             <RichVacsCertificate
               certificate={previewCert}
               showWorkflowStamps={true}

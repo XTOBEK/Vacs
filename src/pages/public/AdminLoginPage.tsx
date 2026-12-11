@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
-import { ShieldAlert, ArrowLeft, Activity, Eye, EyeOff } from "lucide-react";
+import { ShieldAlert, ArrowLeft, Activity, Eye, EyeOff, Clock } from "lucide-react";
 import { auth, db } from "../../lib/firebase";
 import {
   signInWithEmailAndPassword,
@@ -25,6 +25,7 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
   const [resetSent, setResetSent] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const handlePasswordReset = async () => {
     const cleanEmail = normalizeLoginIdentifier(email);
@@ -181,6 +182,15 @@ export default function AdminLoginPage({ isSuper = false }: AdminLoginPageProps)
           </div>
 
           <div className="p-6 sm:p-8 space-y-5">
+            {searchParams.get("reason") === "inactivity" && (
+              <div className="bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold p-3.5 rounded-xl flex items-start gap-2.5">
+                <Clock size={16} className="shrink-0 mt-0.5 text-[#92400E]" />
+                <span className="leading-relaxed">
+                  You were automatically signed out due to inactivity to protect this device. Please sign in again.
+                </span>
+              </div>
+            )}
+
             {error && (
               <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold p-3.5 rounded-xl flex items-start gap-2.5">
                 <ShieldAlert size={16} className="shrink-0 mt-0.5" />

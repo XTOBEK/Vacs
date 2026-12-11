@@ -74,10 +74,24 @@ export default function SchoolAdminShiftsTab({
   ]);
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const [realBookings, setRealBookings] = useState<any[]>([]);
+
+  const loadRealBookings = () => {
+    fetch("/api/academy/practical-shifts", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.bookings)) {
+          setRealBookings(data.bookings);
+        }
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    loadRealBookings();
+
     fetch("/api/academy/certifications", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -179,7 +193,47 @@ export default function SchoolAdminShiftsTab({
     [mergedStudents]
   );
 
-  const handleVerifyAttendance = (shiftId: string) => {
+  const combinedShiftRoster = useMemo(() => {
+    const list: any[] = [];
+    for (const b of realBookings) {
+      if (b.status === "CANCELLED") continue;
+      list.push({
+        id: b.id,
+        studentName: b.student_name,
+        levelLabel: b.session_id === "prac-1" ? "Level 1 Practical" : "Level 2 Practical",
+        shiftType: b.session_title,
+        timeWindow: `${b.preferred_date} · ${b.time_window}`,
+        location: b.hub,
+        status: b.status === "ATTENDED" ? "COMPLETED" : "SCHEDULED",
+        attendanceVerified: b.status === "ATTENDED",
+        isRealBooking: true,
+      });
+    }
+    for (const s of shiftRoster) {
+      if (!list.some((item) => item.id === s.id)) {
+        list.push(s);
+      }
+    }
+    return list;
+  }, [realBookings, shiftRoster]);
+
+  const handleVerifyAttendance = async (shiftId: string) => {
+    const target = combinedShiftRoster.find((s) => s.id === shiftId);
+    if (target?.isRealBooking) {
+      try {
+        await fetch(`/api/academy/practical-shifts/${encodeURIComponent(shiftId)}/status`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: "ATTENDED",
+            checkedInBy: user?.fullName || user?.displayName || user?.email || "School Supervisor",
+          }),
+        });
+        loadRealBookings();
+      } catch {
+        // ignore
+      }
+    }
     setShiftRoster((prev) =>
       prev.map((s) =>
         s.id === shiftId ? { ...s, attendanceVerified: true, status: "ON_DUTY" } : s
@@ -336,12 +390,12 @@ export default function SchoolAdminShiftsTab({
               </h4>
             </div>
             <span className="text-xs font-semibold text-[#667085] tabular-nums">
-              {shiftRoster.length} Active Shifts
+              {combinedShiftRoster.length} Active Shifts
             </span>
           </div>
 
           <div className="space-y-3">
-            {shiftRoster.map((shift) => (
+            {combinedShiftRoster.map((shift) => (
               <div
                 key={shift.id}
                 className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
