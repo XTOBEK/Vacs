@@ -33,7 +33,7 @@ const PORTALS: PortalCardInfo[] = [
   {
     id: "caregiver",
     title: "Caregiver Portal",
-    subtitle: "4 Ranks: HCA I, HCA II, SCA I & SCA II",
+    subtitle: "4 Ranks: PCA, HCA, SCA I & SCA II",
     routePath: "/login/caregiver",
     dashboardPath: "/portal/caregiver",
     roleScope: "Locked to Caregivers only (/portal/caregiver).",
@@ -65,6 +65,18 @@ const PORTALS: PortalCardInfo[] = [
       "Schedule caregiver shifts, manage local client requests, and coordinate 7-day caregiver rotations.",
     accentClass: "bg-[#F7F0E4] text-[#86602B] border-[#CEA663]/50",
     icon: Building2,
+  },
+  {
+    id: "hr",
+    title: "HR & Compliance Portal",
+    subtitle: "Staff Eligibility, Rest Gaps & Split Shifts",
+    routePath: "/login/hr",
+    dashboardPath: "/admin/hr",
+    roleScope: "Locked to HR Managers (/admin/hr).",
+    permissionsSummary:
+      "Verify guarantors and KYC eligibility, block back-to-back fatigue shifts, pair relief caregivers, and audit routine safety.",
+    accentClass: "bg-[#EEF6F6] text-[#0F4C5C] border-[#A3C7CF]/60",
+    icon: UserCheck,
   },
   {
     id: "superadmin",
@@ -127,7 +139,7 @@ export default function PortalDirectoryPage() {
               Staff Login (Auto-Routes by Role)
             </h2>
             <p className="text-sm text-[#E6EAF0]/90 max-w-2xl">
-              Sign in once with your VACS email or username. We route you directly to your Caregiver, RN, Coordinator, or Super Admin workspace.
+              Sign in once with your VACS email or username. We route you directly to your Caregiver, RN, HR, Coordinator, or Super Admin workspace.
             </p>
           </div>
           <Link to="/staff-login" className="shrink-0">

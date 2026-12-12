@@ -8,8 +8,9 @@ import React, { useState, useEffect } from "react";
 import { auth, db, handleFirestoreError, OperationType } from "./lib/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { ShieldAlert, Lock, ArrowRight } from "lucide-react";
+import { ShieldAlert, Lock, ArrowRight, Gift, LayoutDashboard } from "lucide-react";
 import { Button } from "./components/ui/Button";
+import DashboardLayout from "./components/layout/DashboardLayout";
 import LandingPage from "./pages/public/LandingPage";
 import LoginPage from "./pages/public/LoginPage";
 import RegistrationPage from "./pages/public/RegistrationPage";
@@ -23,10 +24,14 @@ import ApplicationForm from "./pages/public/ApplicationForm";
 import PlanIntroPage from "./pages/public/PlanIntroPage";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import SuperAdminDashboard from "./pages/superadmin/SuperAdminDashboard";
+import SuperAdminReferralsPage from "./pages/superadmin/SuperAdminReferralsPage";
+import ReferralsDashboardPanel from "./pages/shared/ReferralsDashboardView";
+import ReferralRedirectPage from "./pages/public/ReferralRedirectPage";
 import AdminLoginPage from "./pages/public/AdminLoginPage";
 import PortalDirectoryPage from "./pages/public/PortalDirectoryPage";
 import NotFound from "./pages/public/NotFound";
 import RNDashboard from "./pages/rn/RNDashboard";
+import HRDashboard from "./pages/hr/HRDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
 import StudentDashboard from "./pages/student/StudentDashboard";
@@ -36,6 +41,7 @@ import AcademyPortalPage from "./pages/public/AcademyPortalPage";
 import AutoLogoutManager from "./components/common/AutoLogoutManager";
 
 import { AUTO_USERS } from "./lib/autoUsers";
+import { getStoredReferralAttribution } from "./lib/referralEngine";
 import { VacsDataProvider } from "./context/VacsDataContext";
 
 function getHomePathForUser(user: any): string {
@@ -45,6 +51,7 @@ function getHomePathForUser(user: any): string {
     user?.isSuper === true;
   if (isUserSuper) return "/admin/superadmin";
   if (user.role === "ADMIN") return "/admin/coordinator";
+  if (user.role === "HR") return "/admin/hr";
   if (user.role === "RN") return "/admin/rm";
   if (user.role === "CLIENT") return "/portal/client";
   if (user.role === "ACADEMY_STUDENT") return "/portal/student";
@@ -57,6 +64,7 @@ function getRoleDisplayName(user: any): string {
     user?.isSuper === true;
   if (isUserSuper) return "Super Admin";
   if (user?.role === "ADMIN") return "Branch Coordinator";
+  if (user?.role === "HR") return "HR & Compliance Manager";
   if (user?.role === "RN") return "Registered Nurse Supervisor (RN)";
   if (user?.role === "CLIENT") return "Client / Family";
   if (user?.role === "ACADEMY_STUDENT") return "Public Academy Student";
@@ -133,6 +141,7 @@ function ProtectedRoute({
 
   if (!auth.currentUser) {
     if (role === "ADMIN") return <Navigate to={isSuperReq ? "/login/superadmin" : "/login/coordinator"} replace />;
+    if (role === "HR") return <Navigate to="/login/hr" replace />;
     if (role === "RN") return <Navigate to="/login/rn-supervisor" replace />;
     if (role === "CLIENT") return <Navigate to="/client-login" replace />;
     if (role === "ACADEMY_STUDENT") return <Navigate to="/login/student" replace />;
@@ -156,15 +165,17 @@ function ProtectedRoute({
 
   if (isUserSuper || !user || user.role !== role) {
     const requiredLabel =
-      role === "RN"
-        ? "Registered Nurse Supervisor (RN)"
-        : role === "CLIENT"
-          ? "Client / Family"
-          : role === "ACADEMY_STUDENT"
-            ? "E-Academy Student"
-            : role === "ADMIN"
-              ? "Branch Coordinator"
-              : "Caregiver";
+      role === "HR"
+        ? "HR & Compliance Manager"
+        : role === "RN"
+          ? "Registered Nurse Supervisor (RN)"
+          : role === "CLIENT"
+            ? "Client / Family"
+            : role === "ACADEMY_STUDENT"
+              ? "E-Academy Student"
+              : role === "ADMIN"
+                ? "Branch Coordinator"
+                : "Caregiver";
     return <AccessRestrictedView user={user} requiredLabel={requiredLabel} />;
   }
 
@@ -222,6 +233,78 @@ function AdminGateRoute({
   return <>{children}</>;
 }
 
+function SharedReferralsRoute({
+  user,
+  onLogout,
+}: {
+  user: any;
+  onLogout: () => Promise<void> | void;
+}) {
+  if (auth.currentUser && (!user || user.uid !== auth.currentUser.uid)) {
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#212E61] text-white">
+        <div className="w-12 h-12 border-4 border-[#CEA663] border-t-transparent rounded-full animate-spin mb-4" />
+        <p className="text-xs font-semibold tracking-wider text-white/80">Opening Referrals...</p>
+      </div>
+    );
+  }
+
+  if (!auth.currentUser || !user) {
+    return <Navigate to="/portals" replace />;
+  }
+
+  const isUserSuper =
+    user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
+    user?.isSuper === true;
+  const roleUpper = String(user?.role || "").toUpperCase();
+  const isAllowed =
+    roleUpper === "CLIENT" ||
+    roleUpper === "CAREGIVER" ||
+    roleUpper === "ACADEMY_STUDENT";
+
+  if (!isAllowed) {
+    if (isUserSuper) {
+      return <Navigate to="/superadmin/referrals" replace />;
+    }
+    return (
+      <AccessRestrictedView
+        user={user}
+        requiredLabel="Client, Caregiver, or Academy Student"
+      />
+    );
+  }
+
+  const homePath = getHomePathForUser(user);
+  const menuItems = [
+    { path: homePath, label: "My Portal Home", mobileLabel: "Home", icon: LayoutDashboard },
+    { path: "/dashboard/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift },
+  ];
+
+  return (
+    <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
+      <ReferralsDashboardPanel user={user} />
+    </DashboardLayout>
+  );
+}
+
+function StandaloneSuperAdminReferralsShell({
+  user,
+  onLogout,
+}: {
+  user: any;
+  onLogout: () => Promise<void> | void;
+}) {
+  const menuItems = [
+    { path: "/admin/superadmin", label: "Super Admin Home", mobileLabel: "Home", icon: LayoutDashboard },
+    { path: "/superadmin/referrals", label: "Referrals & Payouts", mobileLabel: "Referrals", icon: Gift },
+  ];
+  return (
+    <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
+      <SuperAdminReferralsPage user={user} />
+    </DashboardLayout>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -256,6 +339,26 @@ export default function App() {
     window.addEventListener("storage", checkImpersonation);
     return () => window.removeEventListener("storage", checkImpersonation);
   }, [user]);
+
+  useEffect(() => {
+    if (!user || user.needsProfile || !user.uid) return;
+    const storedRef = getStoredReferralAttribution()?.handle || undefined;
+    fetch("/api/referrals/ensure-profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: user.uid,
+        email: user.email,
+        role: user.role,
+        userType: user.userType,
+        fullName: user.fullName || user.full_name || user.displayName,
+        phone: user.phone || user.phoneNumber,
+        address: user.address,
+        bankInfo: user.bankInfo,
+        referredByHandle: user.referred_by_handle || storedRef,
+      }),
+    }).catch(() => {});
+  }, [user?.uid, user?.needsProfile, user?.role, user?.email, user?.fullName]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -507,7 +610,14 @@ export default function App() {
         <Route path="/careers" element={<CareersPage />} />
         <Route path="/careers/apply" element={<ApplicationForm />} />
         <Route path="/apply" element={<ApplicationForm />} />
+        <Route path="/r/:handle" element={<ReferralRedirectPage />} />
         <Route path="/enroll" element={<RegistrationPage />} />
+        <Route path="/book" element={<RegistrationPage />} />
+        <Route path="/register" element={<RegistrationPage />} />
+        <Route
+          path="/academy"
+          element={<AcademyPortalPage user={user} onLogout={handleLogout} />}
+        />
         <Route path="/privacy" element={<LegalPage mode="privacy" />} />
         <Route path="/terms" element={<LegalPage mode="terms" />} />
         <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
@@ -522,6 +632,7 @@ export default function App() {
         />
         <Route path="/login/caregiver" element={<LoginPage allowedRole={["CAREGIVER"]} portalSlug="caregiver" currentUser={user} />} />
         <Route path="/login/rn-supervisor" element={<LoginPage allowedRole={["RN"]} portalSlug="rn-supervisor" currentUser={user} />} />
+        <Route path="/login/hr" element={<LoginPage allowedRole={["HR"]} portalSlug="hr" currentUser={user} />} />
         <Route path="/login/student" element={<LoginPage allowedRole={["ACADEMY_STUDENT"]} portalSlug="student" currentUser={user} />} />
         <Route
           path="/login/coordinator"
@@ -550,7 +661,7 @@ export default function App() {
         />
         <Route path="/staff-interface" element={<Navigate to="/staff-portal" replace />} />
         <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} portalSlug="client" currentUser={user} />} />
-        <Route path="/register/caregiver" element={<Navigate to="/careers/apply?role=HCA" replace />} />
+        <Route path="/register/caregiver" element={<Navigate to="/careers/apply?role=PCA" replace />} />
         <Route path="/register/rn" element={<Navigate to="/careers/apply?role=RN" replace />} />
         <Route path="/register/client" element={<Navigate to="/enroll" replace />} />
         <Route path="/register/:role" element={<RegistrationPage />} />
@@ -586,6 +697,16 @@ export default function App() {
           }
         />
 
+        {/* HR & Compliance Manager Routes (/admin/hr/*) */}
+        <Route
+          path="/admin/hr/*"
+          element={
+            <ProtectedRoute user={user} role="HR">
+              <HRDashboard user={user} onLogout={handleLogout} />
+            </ProtectedRoute>
+          }
+        />
+
         {/* Registered Nurse Supervisor Routes (/admin/rm/* primary + legacy /admin/rn/* redirect) */}
         <Route
           path="/admin/rm/*"
@@ -597,6 +718,8 @@ export default function App() {
         />
         <Route path="/admin/rn/*" element={<Navigate to="/admin/rm" replace />} />
         <Route path="/admin/rn" element={<Navigate to="/admin/rm" replace />} />
+        <Route path="/hr/*" element={<Navigate to="/admin/hr" replace />} />
+        <Route path="/hr" element={<Navigate to="/admin/hr" replace />} />
 
         {/* Caregiver Routes (/portal/caregiver/* canonical + /admin/caregiver/* alias) */}
         <Route
@@ -616,6 +739,16 @@ export default function App() {
           }
         />
 
+        {/* Super Admin Direct Referral Control Center (placed BEFORE /superadmin/* wildcard) */}
+        <Route
+          path="/superadmin/referrals"
+          element={
+            <AdminGateRoute user={user} isSuperReq={true}>
+              <StandaloneSuperAdminReferralsShell user={user} onLogout={handleLogout} />
+            </AdminGateRoute>
+          }
+        />
+
         {/* Legacy Staff Route Redirects */}
         <Route path="/superadmin/*" element={<Navigate to="/admin/superadmin" replace />} />
         <Route path="/superadmin" element={<Navigate to="/admin/superadmin" replace />} />
@@ -631,6 +764,12 @@ export default function App() {
         <Route
           path="/academy-login"
           element={<AcademyPortalPage user={user} onLogout={handleLogout} />}
+        />
+
+        {/* Shared Authenticated Referrals View (Client, Caregiver, Public Student) */}
+        <Route
+          path="/dashboard/referrals"
+          element={<SharedReferralsRoute user={user} onLogout={handleLogout} />}
         />
 
         <Route path="/caregiver/*" element={<Navigate to="/portal/caregiver" replace />} />
@@ -689,7 +828,7 @@ export default function App() {
              path="*"
              element={
                <Navigate
-                 to={user.role === "CLIENT" ? "/enroll" : `/careers/apply?role=${user.role || "HCA"}`}
+                 to={user.role === "CLIENT" ? "/enroll" : `/careers/apply?role=${user.role || "PCA"}`}
                  replace
                />
              }

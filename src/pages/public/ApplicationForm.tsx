@@ -36,15 +36,15 @@ const DISPATCH_BRANCHES = [
 
 const RANK_OPTIONS = [
   {
-    value: "HCA_I",
-    label: "Home Care Assistant I (HCA I)",
+    value: "PCA",
+    label: "Personal Care Assistant (PCA)",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
   },
   {
-    value: "HCA_II",
-    label: "Home Care Assistant II (HCA II) - Call-In Eligible",
+    value: "HCA",
+    label: "Home Care Assistant (HCA) - Call-In Eligible",
     role: "CAREGIVER",
     portalPath: "/login/caregiver",
     portalName: "Caregiver Portal",
@@ -71,6 +71,13 @@ const RANK_OPTIONS = [
     portalName: "RN Supervisor Portal",
   },
   {
+    value: "HR",
+    label: "HR & Compliance Manager",
+    role: "HR",
+    portalPath: "/login/hr",
+    portalName: "HR & Compliance Portal",
+  },
+  {
     value: "COORDINATOR",
     label: "Branch Coordinator (Scheduling & Hub Operations)",
     role: "ADMIN",
@@ -81,14 +88,15 @@ const RANK_OPTIONS = [
 
 function normalizeRankParam(raw: string): string {
   const up = raw.toUpperCase().replace(/[\s-]+/g, "_");
-  if (up === "PCA" || up === "HCA") return "HCA_I";
+  if (up === "HCA_II" || up === "HCA2" || up === "HCA") return "HCA";
+  if (up === "HCA_I" || up === "HCA1" || up === "PCA") return "PCA";
   if (up === "SCA") return "SCA_I";
-  return RANK_OPTIONS.some((r) => r.value === up) ? up : "HCA_I";
+  return RANK_OPTIONS.some((r) => r.value === up) ? up : "PCA";
 }
 
 export default function ApplicationForm() {
   const [searchParams] = useSearchParams();
-  const initialParam = (searchParams.get("role") || "HCA_I").toUpperCase();
+  const initialParam = (searchParams.get("role") || "PCA").toUpperCase();
   const matchedRank = normalizeRankParam(initialParam);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -444,16 +452,25 @@ export default function ApplicationForm() {
               </div>
             </div>
 
-            <div className="bg-[#E0F2FE]/50 border border-[#BAE6FD] rounded-xl p-4 text-xs sm:text-sm text-[#212E61] font-medium leading-relaxed">
+            <div className="bg-[#E0F2FE]/50 border border-[#BAE6FD] rounded-xl p-4 text-xs sm:text-sm text-[#212E61] font-medium leading-relaxed space-y-2">
               {submittedRecord.existingAccount ? (
-                <span>
+                <p>
                   We found an existing VACS login for <span className="font-bold">{submittedRecord.email}</span>. Your staff application is under review by Super Admin and Nurse Supervisor. Once approved, you can sign in directly with your password.
-                </span>
+                </p>
               ) : (
-                <span>
+                <p>
                   Your portal login is ready for <span className="font-bold">{submittedRecord.email}</span>. After approval, sign in through your staff portal link below.
-                </span>
+                </p>
               )}
+              <div className="pt-2 border-t border-blue-200 text-xs font-semibold">
+                <p className="text-[#212E61]">Sign-In &amp; Portal Credentials Reference:</p>
+                <p className="font-mono text-blue-900 mt-1">
+                  Email / Username: <span className="font-bold">{submittedRecord.email}</span> (or <span className="font-bold">hr@vacs.test</span> for HR Portal)
+                </p>
+                <p className="font-mono text-blue-900">
+                  Password: <span className="font-bold">Your created password (or demo password)</span>
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-3 pt-2">

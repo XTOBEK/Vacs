@@ -46,7 +46,7 @@ import ProfileKycModule from "../../components/care/ProfileKycModule";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
 import RNPayrollReviewView from "../../components/rn/RNPayrollReviewView";
 import { formatCaregiverRank } from "../../lib/autoUsers";
-import { computeKycCompletion, DEFAULT_ACADEMY_COURSES } from "../../lib/vacsTypes";
+import { computeKycCompletion, DEFAULT_ACADEMY_COURSES, getRankDefinition } from "../../lib/vacsTypes";
 import {
   ShiftHandoverPanel,
   ShiftOversightQueue,
@@ -495,18 +495,18 @@ function RNOverview({ rnUser }: { rnUser: any }) {
 
   const workforceCounts = useMemo(() => {
     const counts = {
-      "HCA I": 0,
-      "HCA II": 0,
+      PCA: 0,
+      HCA: 0,
       "SCA I": 0,
       "SCA II": 0,
       RN: rnStaff.length || 1,
     };
     caregivers.forEach((u) => {
-      const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
-      if (rawRank === "HCA II") counts["HCA II"] += 1;
-      else if (rawRank === "SCA I") counts["SCA I"] += 1;
-      else if (rawRank === "SCA II") counts["SCA II"] += 1;
-      else counts["HCA I"] += 1;
+      const shortRank = getRankDefinition(u.rank || "PCA").shortLabel;
+      if (shortRank === "HCA") counts.HCA += 1;
+      else if (shortRank === "SCA I") counts["SCA I"] += 1;
+      else if (shortRank === "SCA II") counts["SCA II"] += 1;
+      else counts.PCA += 1;
     });
     return Object.entries(counts).map(([label, count]) => ({ label, count }));
   }, [caregivers, rnStaff.length]);
@@ -524,7 +524,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       return {
         id: u.id,
         name: u.fullName || u.full_name || u.email || "Care Staff",
-        roleOrRank: u.role === "RN" ? "RN Supervisor" : String(u.rank || "HCA I").replace(/_/g, " "),
+        roleOrRank: u.role === "RN" ? "RN Supervisor" : getRankDefinition(u.rank || "PCA").shortLabel,
         branchLabel: u.branchId ? `${String(u.branchId).toUpperCase()} Hub` : undefined,
         status,
         href: `/admin/rm/staff?id=${u.id}`,
@@ -888,7 +888,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
 
         {/* Right Column: Caregiver Onboarding, Fleet & Watchlist */}
         <div className="space-y-6 min-w-0">
-          {/* SCA / HCA Caregiver Directory & Quick Onboarding */}
+          {/* PCA / HCA / SCA Caregiver Directory & Quick Onboarding */}
           <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-xs font-semibold text-[#667085] uppercase tracking-wider flex items-center gap-2">
@@ -1092,7 +1092,7 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
-          SCA / HCA Onboarding &amp; Client Care Routines
+          Caregiver Onboarding &amp; Client Care Routines
         </h2>
         <p className="text-sm font-medium text-[#667085] mt-1">
           Verify caregiver guarantors &amp; Care Kit status, and customize each client&apos;s daily care activities.
@@ -1109,7 +1109,7 @@ function OnboardingAndRoutines({ rnUser }: { rnUser: any }) {
       <div className="bg-white rounded-2xl border border-[#E6EAF0] overflow-hidden">
         <div className="p-4 sm:p-6 border-b border-[#E6EAF0]">
           <h3 className="text-lg font-bold text-[#263044]">
-            SCA / HCA Onboarding &amp; Guarantor Verification
+            Caregiver Onboarding &amp; Guarantor Verification
           </h3>
         </div>
         <div className="overflow-x-auto">
@@ -1434,7 +1434,7 @@ function StaffPerformance({ rnUser }: { rnUser: any }) {
             Caregiver Directory &amp; Standing
           </h3>
           <p className="text-sm font-medium text-[#667085] mt-1">
-            Inspect compliance scores and update SCA/HCA onboarding or guarantors.
+            Inspect compliance scores and update PCA / HCA / SCA onboarding or guarantors.
           </p>
         </div>
         <Button

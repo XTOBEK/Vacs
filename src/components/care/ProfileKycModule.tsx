@@ -190,7 +190,7 @@ export default function ProfileKycModule({
     setPhone(targetProfile.phone || "");
     setAddress(targetProfile.address || "");
     setStateLga(targetProfile.stateLga || NIGERIAN_STATES_LGA[0]);
-    setRank(targetProfile.rank || "Senior Care Assistant (SCA)");
+    setRank(formatCaregiverRank(targetProfile.rank || "PCA"));
     setDispatchedBy(
       targetProfile.dispatchedBy || "VACS Central Dispatch, Owerri / RN Chidinma Eze"
     );
@@ -611,7 +611,7 @@ export default function ProfileKycModule({
               <p className="text-xs text-[#667085] mt-0.5">
                 {isCoordinatorView
                   ? "Select any caregiver to check verification status."
-                  : "Select any SCA or HCA to inspect or verify records."}
+                  : "Select any PCA, HCA, or SCA to inspect or verify records."}
               </p>
             </div>
 
@@ -815,8 +815,10 @@ export default function ProfileKycModule({
                     onChange={(e) => setRank(e.target.value)}
                     className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   >
-                    <option value="Senior Care Assistant (SCA)">Senior Care Assistant (SCA)</option>
+                    <option value="Personal Care Assistant (PCA)">Personal Care Assistant (PCA)</option>
                     <option value="Home Care Assistant (HCA)">Home Care Assistant (HCA)</option>
+                    <option value="Senior Care Assistant I (SCA I)">Senior Care Assistant I (SCA I)</option>
+                    <option value="Senior Care Assistant II (SCA II)">Senior Care Assistant II (SCA II)</option>
                   </select>
                 </div>
                 <div className="md:col-span-2">

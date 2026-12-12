@@ -91,7 +91,8 @@ export default function DashboardLayout({
   const isStaffOps =
     isSuper ||
     displayUser?.role === "ADMIN" ||
-    displayUser?.role === "RN";
+    displayUser?.role === "RN" ||
+    displayUser?.role === "HR";
 
   const [pendingStaffList, setPendingStaffList] = useState<any[]>([]);
 
@@ -275,12 +276,16 @@ export default function DashboardLayout({
     ? "Administrator"
     : displayUser.role === "ADMIN"
     ? "Coordinator"
+    : displayUser.role === "HR"
+    ? "HR Lead"
     : fullNameText.split(" ")[0] || "Team Member";
 
   const shortBadgeLabel = isSuper
     ? "Admin"
     : displayUser.role === "ADMIN"
     ? "Coordinator"
+    : displayUser.role === "HR"
+    ? "HR"
     : displayUser.role === "RN"
     ? "RN"
     : displayUser.role === "ACADEMY_STUDENT"
@@ -744,7 +749,11 @@ export default function DashboardLayout({
                       {pendingStaffList.map((app: any) => (
                         <Link
                           key={app.id}
-                          to={`/admin/superadmin/enrollments?queue=careers&appId=${app.id}`}
+                          to={
+                            displayUser?.role === "HR"
+                              ? "/admin/hr/applicants"
+                              : `/admin/superadmin/enrollments?queue=careers&appId=${app.id}`
+                          }
                           onClick={() => setIsNotifOpen(false)}
                           className="block p-3.5 bg-[#FEF3C7]/40 hover:bg-[#FEF3C7]/70 rounded-xl border border-[#FDE68A] transition-colors"
                         >

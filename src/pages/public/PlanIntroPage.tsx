@@ -39,16 +39,16 @@ export default function PlanIntroPage() {
                 01
               </div>
               <div>
-                <h2 className="text-xl font-bold text-[#212E61]">Tier 1: Companionship &amp; Errands</h2>
-                <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦100,000 per month base rate</p>
+                <h2 className="text-xl font-bold text-[#212E61]">Tier 1: Companionship &amp; Errands (~6 Hrs/Day)</h2>
+                <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦100,000 per month · Live-Out PCA</p>
               </div>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Great for active older adults who enjoy friendly visits, light chores, and errands.
+                Warm companionship, light household support, and daily check-ins for ~6 hours a day (~120–156 hrs/month).
               </p>
               <ul className="space-y-2 text-xs font-medium text-[#263044] pt-2 border-t border-[#E6EAF0]">
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Daily check-ins and friendly company</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Helpful medication reminders</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Light home tidying and errands</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> ~6-hour daily live-out care window (PCA)</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Friendly companionship &amp; Mind Jog activities</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Meal reheating, hydration checks &amp; daily care log</li>
               </ul>
             </div>
 
@@ -57,16 +57,16 @@ export default function PlanIntroPage() {
                 02
               </div>
               <div>
-                <h2 className="text-xl font-bold text-[#212E61]">Tier 2: Assisted Daily Living</h2>
-                <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦140,000 per month base rate</p>
+                <h2 className="text-xl font-bold text-[#212E61]">Tier 2: Assisted Daily Living &amp; Mobility (~8 Hrs/Day)</h2>
+                <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦140,000 per month · Live-Out HCA (Most Popular)</p>
               </div>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Daily help with bathing, dressing, moving safely around home, and fresh meals.
+                Longer ~8-hour daytime support (~176–208 hrs/mo) adding guided daily exercise, safe transfers, and wellness tracking.
               </p>
               <ul className="space-y-2 text-xs font-medium text-[#263044] pt-2 border-t border-[#E6EAF0]">
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Bathing and personal grooming</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Safe standing and walking support</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Daily cooking and meal help</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Guided physical exercise &amp; safe indoor mobility</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Personal hygiene, dressing &amp; meal preparation</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Daily Temp, BP, HR &amp; SpO2 wellness logging</li>
               </ul>
             </div>
 
@@ -75,16 +75,16 @@ export default function PlanIntroPage() {
                 03
               </div>
               <div>
-                <h2 className="text-xl font-bold text-[#212E61]">Tier 3: Extended Daily Living Support</h2>
-                <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦185,000 per month base rate</p>
+                <h2 className="text-xl font-bold text-[#212E61]">Tier 3: Intensive Care &amp; Outside Support (~12 Hrs/Day)</h2>
+                <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦185,000 per month · Primary + Relief (SCA I+)</p>
               </div>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Longer 12-hour daytime or evening hours for loved ones needing steady personal care and routine checks.
+                Extended ~12-hour day or night coverage (~264–312 hrs/mo) with accompanied outside errands/work and Primary + Relief pairing.
               </p>
               <ul className="space-y-2 text-xs font-medium text-[#263044] pt-2 border-t border-[#E6EAF0]">
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Extended daytime or night support hours</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Daily temperature and blood pressure notes</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Regular RN Quality Check-In Summary</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Accompanied outside errands &amp; light outside work support</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Fixed Primary Caregiver with Designated Relief coverage</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Digital shift handover &amp; RN Supervisor log sign-off</li>
               </ul>
             </div>
 
@@ -93,16 +93,16 @@ export default function PlanIntroPage() {
                 04
               </div>
               <div>
-                <h2 className="text-xl font-bold text-[#212E61]">Tier 4: Continuous 24/7 Live-In</h2>
-                <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦240,000 per month base rate</p>
+                <h2 className="text-xl font-bold text-[#212E61]">Tier 4: Continuous 24/7 Live-In &amp; Mobility (24 Hrs)</h2>
+                <p className="text-xs font-semibold text-[#86602B] mt-1 tabular-nums">₦240,000 per month · Day-7 Rotation (SCA I / II)</p>
               </div>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Round-the-clock live-in help. Caregivers rotate every 7 days to stay fresh and alert.
+                Full 24-hour live-in care with frequent daily assisted mobility, outside errands, and mandatory Day-7 caregiver rotation.
               </p>
               <ul className="space-y-2 text-xs font-medium text-[#263044] pt-2 border-t border-[#E6EAF0]">
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Full day and night home support</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Scheduled 7-day caregiver rotation</li>
-                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Morning, evening, and overnight care</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Primary + Day-7 rotation relief with zero burnout gaps</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Frequent daily assisted mobility &amp; exercise sessions</li>
+                <li className="flex items-center gap-2"><CheckCircle2 size={14} className="text-[#86602B]" /> Priority escalation to Personal Nurse &amp; Preferred Hospital</li>
               </ul>
             </div>
           </div>

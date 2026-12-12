@@ -242,7 +242,7 @@ export default function PayrollLedgerModule({
             Shift-Based Multi-Client Payroll Formula (1 to 3 Clients per Caregiver)
           </p>
           <span className="text-xs font-semibold text-[#0F4C5C] tabular-nums">
-            HCA I 1.00x · HCA II 1.15x · SCA I 1.30x · SCA II 1.45x
+            PCA 1.00x · HCA 1.15x · SCA I 1.30x · SCA II 1.45x
           </span>
         </div>
         <p className="text-xs sm:text-sm text-[#1E293B] leading-relaxed">
@@ -497,12 +497,34 @@ export default function PayrollLedgerModule({
                                         Pending RN
                                       </span>
                                     )}
+                                    {sh.shiftAssignmentRole === "PRIMARY" && (
+                                      <span className="px-2 py-0.5 rounded-md bg-white border border-[#E2E8F0] text-xs font-semibold text-[#1E293B]">
+                                        Primary Continuity
+                                      </span>
+                                    )}
+                                    {sh.shiftAssignmentRole === "RELIEF" && (
+                                      <span className="px-2 py-0.5 rounded-md bg-[#EEF6F6] border border-[#A3C7CF] text-xs font-semibold text-[#0F4C5C]">
+                                        Designated Relief
+                                      </span>
+                                    )}
+                                    {sh.restGapFlagged && !sh.hrRestGapOverridden && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF3C7] border border-[#FDE68A] text-xs font-semibold text-[#92400E]">
+                                        <ShieldAlert size={12} /> HR Rest-Gap Alert (&lt;8h)
+                                      </span>
+                                    )}
                                   </div>
 
                                   <p className="text-xs font-mono text-[#475569] tabular-nums">
                                     {sh.shiftDate} · {sh.clockIn12hWAT} to {sh.clockOut12hWAT} ·{" "}
                                     {sh.scheduledHours}h window
                                   </p>
+
+                                  {sh.restGapFlagged && !sh.hrRestGapOverridden && sh.restGapNote && (
+                                    <p className="text-xs font-semibold text-[#92400E] flex items-center gap-1.5">
+                                      <AlertTriangle size={13} className="shrink-0" />
+                                      <span>{sh.restGapNote}</span>
+                                    </p>
+                                  )}
 
                                   {sh.concurrencyBlocked && !sh.concurrencyOverridden && (
                                     <p className="text-xs font-semibold text-[#991B1B] flex items-center gap-1.5">

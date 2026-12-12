@@ -66,7 +66,8 @@ import {
 } from "../../components/care/ShiftTimerAndHandover";
 import CameraProofModal from "../../components/care/CameraProofModal";
 import CaregiverEarningsView from "../../components/care/CaregiverEarningsView";
-import { Wallet } from "lucide-react";
+import ReferralsDashboardPanel, { ReferAndEarnWidget } from "../shared/ReferralsDashboardView";
+import { Gift, Wallet } from "lucide-react";
 
 export default function CaregiverDashboard({ user: initialUser, onLogout }: any) {
   const location = useLocation();
@@ -405,6 +406,13 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
       keywords: "earnings pay money shifts wages",
     },
     {
+      path: `${basePath}/referrals`,
+      label: "Refer & Earn",
+      mobileLabel: "Refer",
+      icon: Gift,
+      keywords: "referrals refer earn commission link share cash",
+    },
+    {
       path: `${basePath}/academy`,
       label: "Training & Exams",
       mobileLabel: "Training",
@@ -531,6 +539,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
           }
         />
         <Route path="earnings" element={<CaregiverEarningsView user={effectiveCaregiver} basePath={basePath} />} />
+        <Route path="referrals" element={<ReferralsDashboardPanel user={effectiveCaregiver} />} />
         <Route
           path="active-patient"
           element={
@@ -1577,27 +1586,25 @@ function CaregiverHome({
           </div>
 
           <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="p-1.5 bg-white rounded-lg border border-[#E6EAF0] shrink-0">
-                <QRCodeSVG
-                  value={`${window.location.origin}/careers/apply?ref=VACS-${fullName.split(" ")[0].toUpperCase()}-2026`}
-                  size={48}
-                  level="M"
-                />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#475569]">
-                  Caregiver Referral Code
-                </p>
-                <p className="font-mono font-bold text-sm text-[#263044] mt-0.5 truncate">
-                  VACS-{fullName.split(" ")[0].toUpperCase()}-2026
-                </p>
-              </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#475569]">
+                Earn Cash Referring Families &amp; Students
+              </p>
+              <p className="text-xs font-medium text-[#667085] mt-0.5">
+                Share your personal VACS link from Refer &amp; Earn below.
+              </p>
             </div>
-            <CopyButton text={`VACS-${fullName.split(" ")[0].toUpperCase()}-2026`} />
+            <Link to={`${basePath}/referrals`}>
+              <Button type="button" size="sm" variant="outline" className="rounded-xl text-xs font-semibold">
+                Open Referrals
+              </Button>
+            </Link>
           </div>
         </div>
       </div>
+
+      {/* Live Refer & Earn Widget */}
+      <ReferAndEarnWidget user={user} referralsPath={`${basePath}/referrals`} />
     </div>
   );
 }

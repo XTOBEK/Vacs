@@ -485,7 +485,7 @@ export const DEFAULT_ROUTINE_TEMPLATES: RoutineTemplate[] = [
   {
     id: "tpl-essential-morning",
     title: "Essential Morning Home Support",
-    careLevel: "Essential Care (HCA)",
+    careLevel: "Essential Care (PCA / HCA)",
     tasks: [
       "Warm morning greeting & hydration check",
       "Personal hygiene & clean dressing assist",
@@ -570,7 +570,7 @@ export function computeKycCompletion(profile: any): {
 // 2026 NIGERIA SERVICE TIERS, RANKS, TIER 5 EPISODIC LIVE-IN & RATE CARD
 // ============================================================================
 
-export type CaregiverRankCode = "PCA" | "HCA_I" | "HCA_II" | "SCA_I" | "SCA_II";
+export type CaregiverRankCode = "PCA" | "HCA" | "SCA_I" | "SCA_II";
 export type ServiceTierId = "TIER_1" | "TIER_2" | "TIER_3" | "TIER_4" | "TIER_5";
 export type ServiceTierState = "Scheduled Routine" | "Standby" | "Active Call-In Respite";
 export type DerivedShiftType =
@@ -702,6 +702,11 @@ export interface CaregiverRankDefinition {
   summary: string;
 }
 
+export interface ServiceTierFeatureItem {
+  text: string;
+  included: boolean;
+}
+
 export interface ServiceTierDefinition {
   id: ServiceTierId;
   code: string;
@@ -709,13 +714,21 @@ export interface ServiceTierDefinition {
   shortName: string;
   tagline: string;
   scheduleLabel: string;
+  dailyHoursLabel?: string;
+  monthlyHoursLabel?: string;
+  badgeHeader?: string;
+  cardSummary?: string;
+  antiOverlapNote?: string;
   minRank: CaregiverRankCode;
   baseMonthlyNgn: number;
   caregiverMonthlyPayNgn?: number;
   rnOversightAllocationNgn?: number;
+  grossProfitNgn?: number;
+  grossMarginPct?: number;
   popular?: boolean;
   isEpisodic?: boolean;
   highlights: string[];
+  featureStack?: ServiceTierFeatureItem[];
 }
 
 export interface RateCardConfig {
@@ -785,28 +798,19 @@ export interface RateCardConfig {
   };
 }
 
-export const LEGACY_PCA_RANK: CaregiverRankDefinition = {
-  code: "PCA",
-  shortLabel: "PCA",
-  label: "Personal Care Assistant (PCA - Legacy)",
-  multiplier: 0.9,
-  tier5SurgeEligible: false,
-  summary: "Legacy entry companion rank mapped to Foundation daily living support.",
-};
-
 export const CAREGIVER_RANKS: CaregiverRankDefinition[] = [
   {
-    code: "HCA_I",
-    shortLabel: "HCA I",
-    label: "Home Care Assistant I (HCA I)",
+    code: "PCA",
+    shortLabel: "PCA",
+    label: "Personal Care Assistant (PCA)",
     multiplier: 1.0,
     tier5SurgeEligible: false,
     summary: "Foundation VACS Academy rank for companionship, light housekeeping, errands, approved meal tray service, and daily check-ins.",
   },
   {
-    code: "HCA_II",
-    shortLabel: "HCA II",
-    label: "Home Care Assistant II (HCA II)",
+    code: "HCA",
+    shortLabel: "HCA",
+    label: "Home Care Assistant (HCA)",
     multiplier: 1.15,
     tier5SurgeEligible: true,
     summary: "Intermediate VACS Academy rank certified for bathing/grooming, safe mobility transfers, wellness logs, and Tier 5 Call-In respite.",
@@ -843,9 +847,8 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     targetGrossMarginMaxPct: 38.1,
   },
   rankMultipliers: {
-    PCA: 0.9,
-    HCA_I: 1.0,
-    HCA_II: 1.15,
+    PCA: 1.0,
+    HCA: 1.15,
     SCA_I: 1.3,
     SCA_II: 1.45,
   },
@@ -857,8 +860,8 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
       baseMonthlyNgn: 100000,
       caregiverMonthlyPayNgn: 65000,
       rnOversightAllocationNgn: 5000,
-      scheduleLabel: "Live-Out Daily Companionship & Errands",
-      minRank: "HCA_I",
+      scheduleLabel: "6-Hour Daily Live-Out Companionship & Errands",
+      minRank: "PCA",
       popular: false,
     },
     TIER_2: {
@@ -869,28 +872,28 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
       caregiverMonthlyPayNgn: 90000,
       rnOversightAllocationNgn: 8000,
       scheduleLabel: "8-Hour Daytime Live-Out Support",
-      minRank: "HCA_II",
+      minRank: "HCA",
       popular: true,
     },
     TIER_3: {
       id: "TIER_3",
-      name: "Tier 3: Extended Daily Living Support (12-Hr)",
+      name: "Tier 3: Intensive Non-Medical Care & Outings (12-Hr)",
       shortName: "Tier 3: Extended Care",
       baseMonthlyNgn: 185000,
       caregiverMonthlyPayNgn: 120000,
       rnOversightAllocationNgn: 10000,
-      scheduleLabel: "12-Hour Day or Extended Non-Medical Coverage",
+      scheduleLabel: "12-Hour Extended Shift (Primary + Relief Pool)",
       minRank: "SCA_I",
       popular: false,
     },
     TIER_4: {
       id: "TIER_4",
-      name: "Tier 4: Continuous 24/7 Live-In Support (Monthly)",
+      name: "Tier 4: Continuous 24/7 Live-In & Mobility Support",
       shortName: "Tier 4: Live-In 24/7",
       baseMonthlyNgn: 240000,
       caregiverMonthlyPayNgn: 155000,
       rnOversightAllocationNgn: 12000,
-      scheduleLabel: "Full Monthly 24-Hour Live-In Care",
+      scheduleLabel: "Full Monthly 24-Hour Live-In Care (7-Day Rotation)",
       minRank: "SCA_I",
       popular: false,
     },
@@ -902,7 +905,7 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
       caregiverMonthlyPayNgn: 0,
       rnOversightAllocationNgn: 0,
       scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Support",
-      minRank: "HCA_II",
+      minRank: "HCA",
       popular: false,
     },
   },
@@ -949,84 +952,143 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
   {
     id: "TIER_1",
     code: "Tier 1",
-    name: "Tier 1: Companionship & Errands (Live-Out)",
-    shortName: "Companionship & Errands",
-    tagline: "Warm companionship, light housekeeping, errands, and daily household check-ins for independent older adults.",
-    scheduleLabel: "Live-Out Daily Visits (HCA I)",
-    minRank: "HCA_I",
+    name: "Companionship & Gentle Support",
+    shortName: "Companionship & Gentle Support",
+    tagline: "Warm companionship, light household support, and daily check-ins for ~6 hours a day.",
+    cardSummary: "Warm companionship, light household support, and daily check-ins for ~6 hours a day.",
+    badgeHeader: "Companionship · ~6 Hrs Daily",
+    scheduleLabel: "6 hrs / day (Live-Out, 5–6 days/wk; ~120–156 hrs/mo)",
+    dailyHoursLabel: "6 hrs / day",
+    monthlyHoursLabel: "~120–156 hrs / mo",
+    antiOverlapNote: "Entry baseline (~6 hrs); capped at ₦100k so Tier 2 starts clearly higher with no overlap.",
+    minRank: "PCA",
     baseMonthlyNgn: 100000,
     caregiverMonthlyPayNgn: 65000,
     rnOversightAllocationNgn: 5000,
+    grossProfitNgn: 30000,
+    grossMarginPct: 30.0,
     highlights: [
-      "Friendly companionship & Mind Jog activities",
-      "Approved meal reheating, tray service & hydration checks",
-      "Medication reminders (non-administering)",
+      "~6-hour daily live-out care window (PCA)",
+      "Friendly companionship, conversation & Mind Jog activities",
+      "Meal reheating, hydration checks & basic daily care log",
       "RN Supervisor quality check & Care Log review",
+    ],
+    featureStack: [
+      { text: "~6-hour daily live-out care window (PCA)", included: true },
+      { text: "Friendly companionship & conversation", included: true },
+      { text: "Meal reheating, hydration checks & daily care log", included: true },
+      { text: "RN Supervisor quality oversight & review", included: true },
     ],
   },
   {
     id: "TIER_2",
     code: "Tier 2",
-    name: "Tier 2: Assisted Daily Living & Mobility (Live-Out)",
+    name: "Assisted Daily Living & Mobility",
     shortName: "Assisted Daily Living",
-    tagline: "Hands-on daytime non-medical support for bathing, grooming, safe home transfers, guided walks, and wellness logs.",
-    scheduleLabel: "8-Hour Daytime Live-Out Support (HCA II)",
-    minRank: "HCA_II",
+    tagline: "Longer daytime support (~8 hours) adding guided physical exercise, transfers, and wellness tracking.",
+    cardSummary: "Longer daytime support (~8 hours) adding guided physical exercise, transfers, and wellness tracking.",
+    badgeHeader: "Assisted Living · ~8 Hrs Daily",
+    scheduleLabel: "8 hrs / day (Live-Out daytime; ~176–208 hrs/mo + guided daily movement)",
+    dailyHoursLabel: "8 hrs / day",
+    monthlyHoursLabel: "~176–208 hrs / mo",
+    antiOverlapNote: "Starts ₦40k above Tier 1; adds guided physical/mobility routines & wellness logging.",
+    minRank: "HCA",
     baseMonthlyNgn: 140000,
     caregiverMonthlyPayNgn: 90000,
     rnOversightAllocationNgn: 8000,
+    grossProfitNgn: 42000,
+    grossMarginPct: 30.0,
     popular: true,
     highlights: [
-      "Safe transfer, standing & indoor walking assistance",
-      "Personal hygiene, bathing & grooming support",
-      "Daily Temp, BP, Heart Rate & SpO2 wellness logging",
-      "RN Supervisor review of out-of-range safety entries",
+      "~8-hour daytime live-out support (HCA)",
+      "Guided daily physical exercise, standing & safe indoor mobility",
+      "Personal hygiene, dressing support & meal preparation/reheating",
+      "Daily wellness logging (Temp, BP, HR, SpO2) with RN review",
+    ],
+    featureStack: [
+      { text: "All Tier 1 companionship & daily check-in support", included: true },
+      { text: "~8-hour daytime live-out support (HCA)", included: true },
+      { text: "Guided daily physical exercise & safe indoor mobility", included: true },
+      { text: "Personal hygiene, dressing support & meal prep", included: true },
+      { text: "Daily wellness logging (Temp, BP, HR, SpO2)", included: true },
     ],
   },
   {
     id: "TIER_3",
     code: "Tier 3",
-    name: "Tier 3: Extended Daily Living Support (12-Hr)",
-    shortName: "Extended Daily Living",
-    tagline: "Extended 12-hour day or night non-medical presence for clients who benefit from steady household assistance.",
-    scheduleLabel: "12-Hour Extended Shift (Senior Care Assistant)",
+    name: "Intensive Care & Support",
+    shortName: "Intensive Care & Support",
+    tagline: "Extended ~12-hour coverage with accompanied outside work/errands and structured primary + relief staffing.",
+    cardSummary: "Extended ~12-hour coverage with accompanied outside work/errands and structured primary + relief staffing.",
+    badgeHeader: "Intensive Care · ~12 Hrs + Outside Support",
+    scheduleLabel: "12 hrs / day (Extended shift; ~264–312 hrs/mo + outside errands/work)",
+    dailyHoursLabel: "12 hrs / day",
+    monthlyHoursLabel: "~264–312 hrs / mo",
+    antiOverlapNote: "Starts ₦45k above Tier 2; adds accompanied outside work/errands & fixed/relief option.",
     minRank: "SCA_I",
     baseMonthlyNgn: 185000,
     caregiverMonthlyPayNgn: 120000,
     rnOversightAllocationNgn: 10000,
+    grossProfitNgn: 55000,
+    grossMarginPct: 29.7,
     highlights: [
-      "Dedicated Senior Care Assistant (SCA I or II)",
-      "12-hour continuous non-medical safety companionship",
-      "Meal prep support & tray service of approved meals",
-      "Mandatory digital Shift Handover & RN quality check",
+      "~12-hour extended day or night coverage (SCA I+)",
+      "Accompanied outside errands, appointments & light outside work support",
+      "Fixed primary caregiver continuity with scheduled relief coverage",
+      "Digital shift handover & RN Supervisor log sign-off",
+    ],
+    featureStack: [
+      { text: "All Tier 1 & Tier 2 assisted living & mobility support", included: true },
+      { text: "~12-hour extended day or night coverage (SCA I+)", included: true },
+      { text: "Accompanied outside errands, appointments & outside work help", included: true },
+      { text: "Fixed primary caregiver continuity with scheduled relief", included: true },
+      { text: "Digital shift handover & RN Supervisor log sign-off", included: true },
     ],
   },
   {
     id: "TIER_4",
     code: "Tier 4",
-    name: "Tier 4: Continuous 24/7 Live-In Support (Monthly)",
-    shortName: "Continuous 24/7 Live-In",
-    tagline: "Continuous round-the-clock non-medical live-in home care with scheduled 7-day caregiver rotation.",
-    scheduleLabel: "24-Hour Live-In Care (SCA / HCA II)",
+    name: "Continuous Live-In Care",
+    shortName: "Continuous Live-In Care",
+    tagline: "Full 24-hour live-in care with frequent assisted mobility/exercise routines, outside errands, and 7-day rotation.",
+    cardSummary: "Full 24-hour live-in care with frequent assisted mobility/exercise routines, outside errands, and 7-day rotation.",
+    badgeHeader: "24/7 Live-In · Rotation Mastery",
+    scheduleLabel: "24 hrs / day (Live-In monthly; 7-day rotation + frequent mobility/exercise)",
+    dailyHoursLabel: "24 hrs / day",
+    monthlyHoursLabel: "Live-In monthly (7-day rotation)",
+    antiOverlapNote: "Starts ₦55k above Tier 3; highest hours, frequent daily movement support & 7-day rotation.",
     minRank: "SCA_I",
     baseMonthlyNgn: 240000,
     caregiverMonthlyPayNgn: 155000,
     rnOversightAllocationNgn: 12000,
+    grossProfitNgn: 73000,
+    grossMarginPct: 30.4,
     highlights: [
-      "24/7 live-in presence with mandatory Day-7 caregiver rotation",
-      "Full ADL support: bathing, grooming, meals, mobility, housekeeping",
-      "Direct escalation path to family, Personal Nurse & Preferred Hospital",
-      "Private resting space + household meals or ₦2,500/day feeding",
+      "24-hour continuous live-in care with Day-7 caregiver rotation",
+      "Frequent daily assisted mobility & physical exercise sessions",
+      "Dedicated primary caregiver + rotation relief with zero burnout gaps",
+      "Priority escalation to family, Personal Nurse & preferred hospital",
+    ],
+    featureStack: [
+      { text: "All Tier 1, 2 & 3 extended care & outing support", included: true },
+      { text: "24-hour continuous live-in care with Day-7 rotation", included: true },
+      { text: "Frequent daily assisted mobility & exercise sessions", included: true },
+      { text: "Primary + rotation relief pairing with zero burnout gaps", included: true },
+      { text: "Priority escalation to family, Personal Nurse & hospital", included: true },
     ],
   },
   {
     id: "TIER_5",
     code: "Tier 5",
-    name: "Tier 5: Call-In Standby & Urgent Home Respite",
-    shortName: "Call-In Home Respite",
+    name: "Standby & Urgent Respite",
+    shortName: "Standby & Urgent Respite",
     tagline: "Built for solo-living clients who stay independent normally but want rapid 24-hour non-medical respite or daily living backup.",
+    cardSummary: "On-call standby readiness with 2 to 4 hour rapid live-in backup at clear daily or block rates.",
+    badgeHeader: "Standby Retainer + Rapid Respite",
     scheduleLabel: "₦25,000/mo Standby + 2 to 4 Hr Rapid Dispatch",
-    minRank: "HCA_II",
+    dailyHoursLabel: "On-Call + 24 Hr Surge",
+    monthlyHoursLabel: "Standby + 3 / 7 / 14 Day Blocks",
+    minRank: "HCA",
     baseMonthlyNgn: 25000,
     caregiverMonthlyPayNgn: 0,
     rnOversightAllocationNgn: 0,
@@ -1034,8 +1096,8 @@ export const SERVICE_TIERS: ServiceTierDefinition[] = [
     highlights: [
       "Low monthly Standby Retainer keeps file & key protocol active",
       "2 to 4 hour live-in non-medical respite dispatch upon call-in",
-      "Qualified HCA II, SCA I, or SCA II with 7-day rotation rule",
-      "Pre-agreed escalation to Personal Nurse, Dietician & Preferred Hospital",
+      "Qualified HCA, SCA I, or SCA II with 7-day rotation rule",
+      "Pre-agged escalation to Personal Nurse, Dietician & Preferred Hospital",
     ],
   },
 ];
@@ -1068,15 +1130,15 @@ export function deriveShiftFromTier(
     return {
       tierId: "TIER_1",
       tierLabel: "Tier 1: Companionship",
-      tierShortLabel: "Tier 1 · Companionship",
+      tierShortLabel: "Tier 1 · Companionship (6 Hrs)",
       tierState: "Scheduled Routine",
       derivedShiftType: isAfternoon ? "Daytime Shift" : "Morning Shift",
-      windowLabelWat: isAfternoon ? "12:00 PM - 04:00 PM WAT" : "08:00 AM - 12:00 PM WAT",
+      windowLabelWat: isAfternoon ? "12:00 PM - 06:00 PM WAT" : "08:00 AM - 02:00 PM WAT",
       startTime: isAfternoon ? "12:00" : "08:00",
-      endTime: isAfternoon ? "16:00" : "12:00",
+      endTime: isAfternoon ? "18:00" : "14:00",
       defaultStartTime24: isAfternoon ? "12:00" : "08:00",
-      defaultEndTime24: isAfternoon ? "16:00" : "12:00",
-      scheduledDurationMins: 240,
+      defaultEndTime24: isAfternoon ? "18:00" : "14:00",
+      scheduledDurationMins: 360,
       handoverRequired: false,
     };
   }
@@ -1161,19 +1223,60 @@ export function formatNaira(amount: number): string {
 
 export function getRankDefinition(rankCode?: string): CaregiverRankDefinition {
   const norm = String(rankCode || "").toUpperCase().replace(/[\s-]+/g, "_");
-  if (norm.includes("PCA") || norm.includes("PERSONAL_CARE")) {
-    return LEGACY_PCA_RANK;
+  if (norm.includes("SCA_II") || norm === "SCA2" || norm.includes("SENIOR_CARE_ASSISTANT_II")) {
+    return CAREGIVER_RANKS[3];
   }
-  return (
-    CAREGIVER_RANKS.find((r) => r.code === norm) ||
-    (norm.includes("SCA_II")
-      ? CAREGIVER_RANKS[3]
-      : norm.includes("SCA")
-        ? CAREGIVER_RANKS[2]
-        : norm.includes("HCA_II")
-          ? CAREGIVER_RANKS[1]
-          : CAREGIVER_RANKS[0])
-  );
+  if (norm.includes("SCA_I") || norm === "SCA1" || norm.includes("SCA") || norm.includes("SENIOR_CARE")) {
+    return CAREGIVER_RANKS[2];
+  }
+  if (norm.includes("HCA_II") || norm === "HCA2" || norm.includes("HOME_CARE_ASSISTANT_II")) {
+    return CAREGIVER_RANKS[1];
+  }
+  if (
+    norm.includes("HCA_I") ||
+    norm === "HCA1" ||
+    norm.includes("HOME_CARE_ASSISTANT_I") ||
+    norm.includes("PCA") ||
+    norm.includes("PERSONAL_CARE")
+  ) {
+    return CAREGIVER_RANKS[0];
+  }
+  if (norm.includes("HCA") || norm.includes("HOME_CARE")) {
+    return CAREGIVER_RANKS[1];
+  }
+  return CAREGIVER_RANKS[0];
+}
+
+export function normalizeRateCardConfig(raw?: Partial<RateCardConfig> | null): RateCardConfig {
+  const src: any = raw && typeof raw === "object" ? raw : {};
+  const srcMult = src.rankMultipliers || {};
+  const normalizedMultipliers: Record<CaregiverRankCode, number> = {
+    PCA: Number(srcMult.PCA ?? srcMult.HCA_I ?? DEFAULT_RATE_CARD.rankMultipliers.PCA),
+    HCA: Number(srcMult.HCA ?? srcMult.HCA_II ?? DEFAULT_RATE_CARD.rankMultipliers.HCA),
+    SCA_I: Number(srcMult.SCA_I ?? DEFAULT_RATE_CARD.rankMultipliers.SCA_I),
+    SCA_II: Number(srcMult.SCA_II ?? DEFAULT_RATE_CARD.rankMultipliers.SCA_II),
+  };
+  const srcTiers: any = src.tiers || {};
+  const normalizedTiers = { ...DEFAULT_RATE_CARD.tiers };
+  (["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] as ServiceTierId[]).forEach((tid) => {
+    const incoming = srcTiers[tid];
+    if (incoming && typeof incoming === "object") {
+      normalizedTiers[tid] = {
+        ...DEFAULT_RATE_CARD.tiers[tid],
+        ...incoming,
+        minRank: getRankDefinition(incoming.minRank || DEFAULT_RATE_CARD.tiers[tid].minRank).code,
+      };
+    }
+  });
+  return {
+    ...DEFAULT_RATE_CARD,
+    ...src,
+    rankMultipliers: normalizedMultipliers,
+    tiers: normalizedTiers,
+    tier5: { ...DEFAULT_RATE_CARD.tier5, ...(src.tier5 || {}) },
+    subsistence: { ...DEFAULT_RATE_CARD.subsistence, ...(src.subsistence || {}) },
+    billingPolicy: { ...DEFAULT_RATE_CARD.billingPolicy, ...(src.billingPolicy || {}) },
+  };
 }
 
 export function isRankEligibleForTier5Surge(rankCode?: string): boolean {
@@ -1246,9 +1349,10 @@ export function calcCareQuote(params: {
   subsistenceOption?: SubsistenceOption;
   rateCard?: RateCardConfig;
 }) {
-  const rateCard = params.rateCard || DEFAULT_RATE_CARD;
+  const rateCard = normalizeRateCardConfig(params.rateCard);
   const tierId = params.tierId || "TIER_2";
   const subsistence = params.subsistenceOption || "HOUSEHOLD_MEALS";
+  const normalizedRankCode = getRankDefinition(params.rankCode).code;
 
   if (tierId === "TIER_5") {
     const t5 = calcTier5EpisodeQuote(
@@ -1256,9 +1360,9 @@ export function calcCareQuote(params: {
       subsistence,
       rateCard
     );
-    const effectiveRank: CaregiverRankCode = isRankEligibleForTier5Surge(params.rankCode)
-      ? params.rankCode
-      : "HCA_II";
+    const effectiveRank: CaregiverRankCode = isRankEligibleForTier5Surge(normalizedRankCode)
+      ? normalizedRankCode
+      : "HCA";
     return {
       tierId,
       rankCode: effectiveRank,
@@ -1282,9 +1386,9 @@ export function calcCareQuote(params: {
   const tierCfg = rateCard.tiers[tierId] || rateCard.tiers.TIER_2;
   const defaultTierCfg = DEFAULT_RATE_CARD.tiers[tierId] || DEFAULT_RATE_CARD.tiers.TIER_2;
   const minRankMult = rateCard.rankMultipliers[tierCfg.minRank] ?? 1.0;
-  const selectedRankMult = rateCard.rankMultipliers[params.rankCode] ?? minRankMult;
+  const selectedRankMult = rateCard.rankMultipliers[normalizedRankCode] ?? minRankMult;
   const relativeScale =
-    params.rankCode === tierCfg.minRank || minRankMult <= 0
+    normalizedRankCode === tierCfg.minRank || minRankMult <= 0
       ? 1.0
       : Math.max(0.85, selectedRankMult / minRankMult);
 
@@ -1308,7 +1412,7 @@ export function calcCareQuote(params: {
 
   return {
     tierId,
-    rankCode: params.rankCode,
+    rankCode: normalizedRankCode,
     rankMultiplier: selectedRankMult,
     baseClientNgn,
     feedingAllowanceNgn,
@@ -1328,6 +1432,84 @@ export function isPreActivationChecklistComplete(
 ): boolean {
   if (!checklist) return false;
   return PRE_ACTIVATION_CHECKLIST_ITEMS.every((item) => Boolean(checklist[item.key]));
+}
+
+// ============================================================================
+// HR ELIGIBILITY GATE & FATIGUE GUARD CONSTANTS (V2)
+// ============================================================================
+
+export const MIN_SHIFT_REST_GAP_HOURS = 8;
+
+export interface HrEligibilityResult {
+  eligible: boolean;
+  fixedClientEligible: boolean;
+  kycVerified: boolean;
+  guarantorsVerified: boolean;
+  cleanAttendance: boolean;
+  activeStatus: boolean;
+  blockers: string[];
+  rankCode: CaregiverRankCode;
+  rankShortLabel: string;
+  rankMultiplier: number;
+}
+
+export function evaluateStaffHrEligibility(user: any): HrEligibilityResult {
+  const rankDef = getRankDefinition(user?.requestedRank || user?.rank || user?.tier || "PCA");
+  const verificationStatus = String(user?.verificationStatus || "PENDING").toUpperCase();
+  const guarantorStatus = String(user?.guarantorStatus || "PENDING").toUpperCase();
+  const statusLower = String(user?.status || "active").toLowerCase();
+  const strikes = Number(user?.compliance_strikes || 0);
+
+  const kycVerified =
+    verificationStatus === "VERIFIED" ||
+    Boolean(
+      user?.idVerified &&
+        user?.kyc?.ninStatus === "VERIFIED" &&
+        user?.kyc?.bvnStatus === "VERIFIED"
+    );
+
+  const guarantorsVerified =
+    guarantorStatus === "VERIFIED" ||
+    user?.guarantorVerified === true ||
+    (Array.isArray(user?.guarantors) &&
+      user.guarantors.length >= 2 &&
+      user.guarantors.every((g: any) => Boolean(g?.idVerified)));
+
+  const cleanAttendance = strikes === 0 && !user?.attendanceHold;
+  const activeStatus =
+    statusLower !== "suspended" &&
+    statusLower !== "permanently_terminated" &&
+    statusLower !== "locked_pending_review" &&
+    statusLower !== "pending_review";
+
+  const fixedClientOverride = user?.hrFixedClientEligible;
+
+  const blockers: string[] = [];
+  if (!kycVerified) blockers.push("KYC not verified");
+  if (!guarantorsVerified) blockers.push("2 guarantors not verified");
+  if (!cleanAttendance) blockers.push(`${strikes} compliance / attendance flag(s)`);
+  if (!activeStatus) blockers.push(`Account status: ${user?.status || "Restricted"}`);
+  if (fixedClientOverride === false) blockers.push("Restricted by HR from fixed-client continuity");
+
+  const eligible =
+    kycVerified &&
+    guarantorsVerified &&
+    cleanAttendance &&
+    activeStatus &&
+    fixedClientOverride !== false;
+
+  return {
+    eligible,
+    fixedClientEligible: eligible,
+    kycVerified,
+    guarantorsVerified,
+    cleanAttendance,
+    activeStatus,
+    blockers,
+    rankCode: rankDef.code,
+    rankShortLabel: rankDef.shortLabel,
+    rankMultiplier: rankDef.multiplier,
+  };
 }
 
 

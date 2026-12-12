@@ -1892,7 +1892,7 @@ export function ShiftHandoverPanel({
             className="w-4 h-4 mt-0.5 accent-[#212E61]"
           />
           <span className="text-xs font-semibold text-[#263044]">
-            Day-7 Caregiver Rotation Handover (Mandatory 7-day live-in relief swap for incoming HCA II / SCA caregiver)
+            Day-7 Caregiver Rotation Handover (Mandatory 7-day live-in relief swap for incoming HCA / SCA caregiver)
           </span>
         </label>
 

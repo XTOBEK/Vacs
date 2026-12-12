@@ -46,8 +46,10 @@ import {
   ClipboardList,
   Users,
   Clock,
+  Gift,
 } from "lucide-react";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
+import SuperAdminReferralsPage from "./SuperAdminReferralsPage";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
@@ -74,6 +76,8 @@ import {
   CaregiverRankCode,
   calcTier5EpisodeQuote,
   formatNaira,
+  getRankDefinition,
+  normalizeRateCardConfig,
 } from "../../lib/vacsTypes";
 import { formatWatDateTime } from "../../lib/nigeriaTime";
 import {
@@ -131,6 +135,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     { path: "/admin/superadmin/students", label: "Academy Students", mobileLabel: "Students", icon: GraduationCap, section: "Care Team", keywords: "students academy scholars school enrolled public learners" },
     { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Care Team", keywords: "certificates id badge awards" },
     { path: "/admin/superadmin/finances", label: "Payments & Bills", mobileLabel: "Bills", icon: CreditCard, section: "Money & Bills", keywords: "finance billing invoices payments payroll revenue" },
+    { path: "/admin/superadmin/referrals", label: "Referrals & Payouts", mobileLabel: "Referrals", icon: Gift, section: "Money & Bills", keywords: "referrals affiliate payouts commission fraud handle" },
     { path: "/admin/superadmin/calculator", label: "Price Quote", mobileLabel: "Quote", icon: Calculator, section: "Money & Bills", keywords: "quote estimate bill calculator pricing care plan" },
     { path: "/admin/superadmin/academy", label: "Training & Exams", mobileLabel: "Training", icon: GraduationCap, section: "System Settings", keywords: "academy training courses lessons exams timer open close certifications" },
     { path: "/admin/superadmin/cms", label: "Edit Website & Lessons", mobileLabel: "Edit Site", icon: BookOpen, section: "System Settings", keywords: "cms website content courses routines sops rate card edit" },
@@ -162,6 +167,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
         <Route path="finances" element={<FinancialManager isSuper={true} adminEmail={user?.email || ""} branchId="global" />} />
+        <Route path="referrals" element={<SuperAdminReferralsPage user={user} />} />
         <Route path="certificates" element={<CertificateGeneratorModule viewerRole="SUPERADMIN" currentUserName={user?.email || "Super Admin"} />} />
         <Route path="students" element={<AcademyModule user={user} initialTab="school-admin" />} />
         <Route path="academy" element={<AcademyModule user={user} initialTab="tiered" />} />
@@ -285,7 +291,7 @@ const AUDIT_SWITCHER_PERSONAS = [
   {
     id: "caregiver_b",
     name: "Chinedu Eze",
-    roleLabel: "Caregiver B (HCA II)",
+    roleLabel: "Caregiver B (HCA)",
     roleMatch: "CAREGIVER",
     emailHint: "chinedu",
     portalRoute: "/portal/caregiver",
@@ -656,8 +662,8 @@ function SuperAdminOverview({ user }: { user: any }) {
 
   const workforceCounts = useMemo(() => {
     const counts = {
-      "HCA I": 0,
-      "HCA II": 0,
+      PCA: 0,
+      HCA: 0,
       "SCA I": 0,
       "SCA II": 0,
       RN: 0,
@@ -669,11 +675,11 @@ function SuperAdminOverview({ user }: { user: any }) {
         return;
       }
       if (role !== "CAREGIVER") return;
-      const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
-      if (rawRank === "HCA II") counts["HCA II"] += 1;
-      else if (rawRank === "SCA I") counts["SCA I"] += 1;
-      else if (rawRank === "SCA II") counts["SCA II"] += 1;
-      else counts["HCA I"] += 1;
+      const shortRank = getRankDefinition(u.rank || "PCA").shortLabel;
+      if (shortRank === "HCA") counts.HCA += 1;
+      else if (shortRank === "SCA I") counts["SCA I"] += 1;
+      else if (shortRank === "SCA II") counts["SCA II"] += 1;
+      else counts.PCA += 1;
     });
     return Object.entries(counts).map(([label, count]) => ({ label, count }));
   }, [allDirectoryUsers]);
@@ -694,7 +700,7 @@ function SuperAdminOverview({ user }: { user: any }) {
         return {
           id: u.id,
           name: u.fullName || u.full_name || u.email || "Care Staff",
-          roleOrRank: u.role === "RN" ? "RN Supervisor" : String(u.rank || "HCA I").replace(/_/g, " "),
+          roleOrRank: u.role === "RN" ? "RN Supervisor" : getRankDefinition(u.rank || "PCA").shortLabel,
           branchLabel: u.branchId ? `${String(u.branchId).toUpperCase()} Hub` : undefined,
           status,
           href: `/admin/superadmin/staff?id=${u.id}`,
@@ -1587,7 +1593,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
                             "px-2.5 py-1 text-xs font-semibold rounded-md border",
                             displayRole === "SUPER_ADMIN"
                               ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
-                              : displayRole === "ADMIN" || displayRole === "RN"
+                              : displayRole === "ADMIN" || displayRole === "RN" || displayRole === "HR"
                               ? "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]"
                               : "bg-[#F7F8FA] text-[#667085] border-[#E6EAF0]"
                           )}
@@ -1652,8 +1658,9 @@ function AccessControlManager({ user: superAdminUser }: any) {
                   >
                     <option value="SUPER_ADMIN">Super Admin</option>
                     <option value="ADMIN">Branch Coordinator (Admin)</option>
+                    <option value="HR">HR &amp; Compliance Manager</option>
                     <option value="RN">RN Supervisor</option>
-                    <option value="CAREGIVER">Caregiver (HCA / SCA)</option>
+                    <option value="CAREGIVER">Caregiver (PCA / HCA / SCA)</option>
                     <option value="ACADEMY_STUDENT">E-Academy Student</option>
                     <option value="CLIENT">Client / Family Sponsor</option>
                     <option value="PATIENT">Client / Family Member</option>
@@ -1946,15 +1953,7 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
       }
 
       if (data.rate_card?.tiers) {
-        setRateCardForm((prev) => ({
-          ...prev,
-          ...data.rate_card,
-          tiers: { ...prev.tiers, ...data.rate_card.tiers },
-          rankMultipliers: { ...prev.rankMultipliers, ...data.rate_card.rankMultipliers },
-          tier5: { ...prev.tier5, ...data.rate_card.tier5 },
-          subsistence: { ...prev.subsistence, ...data.rate_card.subsistence },
-          billingPolicy: { ...prev.billingPolicy, ...data.rate_card.billingPolicy },
-        }));
+        setRateCardForm(normalizeRateCardConfig(data.rate_card));
       }
 
       setLoading(false);
@@ -2019,7 +2018,7 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
     setCmsFeedback(null);
     try {
       const t5 = rateCardForm.tier5;
-      const normalized: RateCardConfig = {
+      const normalized: RateCardConfig = normalizeRateCardConfig({
         ...rateCardForm,
         updatedAt: new Date().toISOString(),
         updatedBy: user?.email || "superadmin@vacs.test",
@@ -2053,7 +2052,7 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
             Number(t5.fullEpisodeClientNgn) - Number(t5.fullEpisodeCaregiverPayoutNgn)
           ),
         },
-      };
+      });
 
       const res = await fetch("/api/rate-card", {
         method: "POST",
@@ -2281,7 +2280,7 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
 
               <div className="p-5 rounded-2xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
                 <h4 className="text-sm font-bold text-[#212E61]">
-                  Caregiver Rank Rate Multipliers (HCA I to SCA II)
+                  Caregiver Rank Rate Multipliers (PCA to SCA II)
                 </h4>
                 <div className="space-y-3">
                   {CAREGIVER_RANKS.map((r) => (

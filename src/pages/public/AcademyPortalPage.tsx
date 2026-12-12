@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
+  Gift,
   GraduationCap,
   LogOut,
   Phone,
@@ -18,6 +19,11 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
+import {
+  getStoredReferralAttribution,
+  normalizeReferralHandle,
+  setStoredReferralAttribution,
+} from "../../lib/referralEngine";
 import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -63,6 +69,7 @@ function getStaffPortalHome(user: any): string | null {
 
 export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageProps) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [authMode, setAuthMode] = useState<"register" | "login">("register");
   const [selectedProspectusTierId, setSelectedProspectusTierId] =
     useState<AcademyTierId>("TIER_1");
@@ -71,11 +78,67 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const [emailInput, setEmailInput] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [referralCode, setReferralCode] = useState<string>(() => {
+    const fromUrl = normalizeReferralHandle(searchParams.get("ref") || "");
+    if (fromUrl) return fromUrl;
+    return getStoredReferralAttribution()?.handle || "";
+  });
+  const [referralStatus, setReferralStatus] = useState<{
+    state: "idle" | "checking" | "valid" | "invalid";
+    handle?: string;
+    message?: string;
+  }>({ state: "idle" });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
+
+  useEffect(() => {
+    const fromUrl = normalizeReferralHandle(searchParams.get("ref") || "");
+    if (fromUrl) {
+      setStoredReferralAttribution(fromUrl);
+      setReferralCode(fromUrl);
+      setAuthMode("register");
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const clean = normalizeReferralHandle(referralCode);
+    if (!clean) {
+      setReferralStatus({ state: "idle" });
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setReferralStatus({ state: "checking" });
+      try {
+        const res = await fetch(`/api/referrals/resolve/${encodeURIComponent(clean)}`);
+        const data = await res.json().catch(() => null);
+        if (!active) return;
+        if (res.ok && data?.found) {
+          setStoredReferralAttribution(data.handle || clean);
+          setReferralStatus({
+            state: "valid",
+            handle: data.handle || clean,
+            message: `Referred by @${data.handle || clean} — Your 5% tuition discount is ready.`,
+          });
+        } else {
+          setReferralStatus({
+            state: "invalid",
+            message: "We could not find that referral username. Check it or leave blank.",
+          });
+        }
+      } catch {
+        if (!active) return;
+        setReferralStatus({ state: "idle" });
+      }
+    }, 320);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [referralCode]);
 
   const isAuthenticated = Boolean(user && !user.needsProfile);
   const isStaff =
@@ -190,6 +253,11 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
       await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
 
+      const activeRefHandle =
+        referralStatus.state === "valid"
+          ? referralStatus.handle
+          : normalizeReferralHandle(referralCode) || undefined;
+
       const profile: Record<string, any> = {
         uid: cred.user.uid,
         fullName: cleanName,
@@ -202,12 +270,29 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
       if (cleanPhone) {
         profile.phone = cleanPhone;
       }
+      if (activeRefHandle) {
+        profile.referred_by_handle = activeRefHandle;
+      }
 
       try {
         await setDoc(doc(db, "users", cred.user.uid), profile);
       } catch (fsErr) {
         handleFirestoreError(fsErr, OperationType.CREATE, `users/${cred.user.uid}`);
       }
+
+      fetch("/api/referrals/ensure-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uid: cred.user.uid,
+          email: cleanEmail,
+          role: "ACADEMY_STUDENT",
+          userType: "PUBLIC",
+          fullName: cleanName,
+          phone: cleanPhone || undefined,
+          referredByHandle: activeRefHandle,
+        }),
+      }).catch(() => {});
 
       // Initialize Academy student record in Firestore + local store immediately
       await loadOrCreateCertRecord(cred.user.uid, {
@@ -244,6 +329,11 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
         "Academy Student"
       ).slice(0, 100);
       const resolvedEmail = (activeAuthUser.email || emailInput.trim()).toLowerCase();
+      const activeRefHandle =
+        referralStatus.state === "valid"
+          ? referralStatus.handle
+          : normalizeReferralHandle(referralCode) || undefined;
+
       const profile: Record<string, any> = {
         uid: activeAuthUser.uid,
         fullName: resolvedName,
@@ -253,11 +343,26 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
         status: "ACTIVE",
         createdAt: new Date().toISOString(),
       };
+      if (activeRefHandle) {
+        profile.referred_by_handle = activeRefHandle;
+      }
       try {
         await setDoc(doc(db, "users", activeAuthUser.uid), profile);
       } catch (fsErr) {
         handleFirestoreError(fsErr, OperationType.CREATE, `users/${activeAuthUser.uid}`);
       }
+      fetch("/api/referrals/ensure-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uid: activeAuthUser.uid,
+          email: resolvedEmail,
+          role: "ACADEMY_STUDENT",
+          userType: "PUBLIC",
+          fullName: resolvedName,
+          referredByHandle: activeRefHandle,
+        }),
+      }).catch(() => {});
       await loadOrCreateCertRecord(activeAuthUser.uid, {
         name: resolvedName,
         userType: "PUBLIC",
@@ -1009,6 +1114,44 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       className="w-full h-12 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
                     />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="academy-referral-code"
+                        className="text-xs font-semibold text-[#667085] flex items-center gap-1.5"
+                      >
+                        <Gift size={13} className="text-[#86602B]" />
+                        <span>Referral Code / Username (Optional)</span>
+                      </label>
+                      {referralStatus.state === "valid" && (
+                        <span className="text-xs font-bold text-[#065F46]">
+                          5% Tuition Discount Active
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      id="academy-referral-code"
+                      type="text"
+                      placeholder="e.g. adaeze or vacs-cg-4821"
+                      value={referralCode}
+                      onChange={(e) => setReferralCode(e.target.value)}
+                      className="w-full h-11 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
+                    />
+                    {referralStatus.state === "checking" && (
+                      <p className="text-xs text-[#667085] mt-1">Checking referral username...</p>
+                    )}
+                    {referralStatus.state === "valid" && (
+                      <p className="text-xs font-semibold text-[#065F46] mt-1">
+                        {referralStatus.message}
+                      </p>
+                    )}
+                    {referralStatus.state === "invalid" && (
+                      <p className="text-xs font-semibold text-[#B45309] mt-1">
+                        {referralStatus.message}
+                      </p>
+                    )}
                   </div>
 
                   <Button

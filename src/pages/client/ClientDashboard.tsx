@@ -23,8 +23,10 @@ import {
   Lock,
   CheckCircle2,
   Building2,
+  Gift,
 } from "lucide-react";
 import ManualBankPaymentCard from "../../components/common/ManualBankPaymentCard";
+import ReferralsDashboardPanel, { ReferAndEarnWidget } from "../shared/ReferralsDashboardView";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
@@ -458,6 +460,79 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
     }
   };
 
+  const loadClientInvoices = async () => {
+    const uid = auth.currentUser?.uid || client?.uid;
+    if (!uid) return;
+    try {
+      const res = await fetch("/api/invoices");
+      if (res.ok) {
+        const data = await res.json();
+        const mine = (data.invoices || []).filter(
+          (inv: any) =>
+            inv.clientId === uid ||
+            inv.clientRecordId === uid ||
+            (client?.fullName &&
+              String(inv.clientName || "").toLowerCase() ===
+                String(client.fullName).toLowerCase())
+        );
+        if (mine.length > 0) {
+          setInvoices((prev) => {
+            const map = new Map<string, any>();
+            for (const item of prev) map.set(item.id, item);
+            for (const item of mine) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+            return Array.from(map.values());
+          });
+        }
+      }
+    } catch {
+      // ignore offline
+    }
+  };
+
+  useEffect(() => {
+    loadClientInvoices();
+  }, [client?.uid, client?.fullName]);
+
+  const handleStartManualInvoicePayment = async (inv: any) => {
+    const amt = Number(inv.amount || 0);
+    if (amt <= 0) return;
+    const title = inv.servicePackage || inv.items || `Invoice ${inv.invoiceNumber || inv.id}`;
+    let reference = String(inv.paymentReference || "").trim();
+    if (!reference) {
+      try {
+        const res = await fetch("/api/invoices/initialize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            invoiceId: inv.id,
+            email: client?.email || auth.currentUser?.email || "client@visitingangels.com.ng",
+            returnPath: "/portal/client/billing",
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data?.reference) {
+          reference = data.reference;
+        }
+      } catch {
+        // fallback below
+      }
+    }
+    if (!reference) {
+      const slug = String(client?.fullName || inv.clientName || "CLIENT")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "")
+        .slice(0, 10) || "CLIENT";
+      const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+      reference = `VACS-INV-${String(inv.invoiceNumber || inv.id).replace(/[^0-9]/g, "").slice(-4) || "001"}-${slug}-${suffix}`;
+    }
+    setManualInvoicePayment({
+      reference,
+      invoiceId: inv.id,
+      amountNgn: amt,
+      title,
+    });
+  };
+
   const handlePayFromWallet = async (inv: any) => {
     const amt = Number(inv.amount || 0);
     if (amt <= 0) return;
@@ -553,6 +628,40 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
             >
               Close
             </Button>
+          </div>
+        </div>
+      )}
+
+      {manualInvoicePayment && (
+        <div className="fixed inset-0 z-[115] bg-[#212E61]/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="max-w-xl w-full my-8 relative">
+            <button
+              type="button"
+              onClick={() => setManualInvoicePayment(null)}
+              className="absolute -top-3 -right-3 z-10 w-10 h-10 rounded-full bg-white text-[#212E61] shadow-md border border-[#E6EAF0] flex items-center justify-center hover:bg-[#F7F8FA] cursor-pointer"
+              aria-label="Close bank transfer card"
+            >
+              <X size={18} />
+            </button>
+            <ManualBankPaymentCard
+              reference={manualInvoicePayment.reference}
+              amountNgn={manualInvoicePayment.amountNgn}
+              title={manualInvoicePayment.title}
+              payerName={client?.fullName || ""}
+              payerPhone={client?.phone || ""}
+              payerEmail={client?.email || auth.currentUser?.email || ""}
+              targetType="INVOICE"
+              targetId={manualInvoicePayment.invoiceId}
+              payerId={client?.uid || auth.currentUser?.uid || ""}
+              onProofSubmitted={() => {
+                setManualInvoicePayment(null);
+                setBillingMessage(
+                  `Proof sent for reference ${manualInvoicePayment.reference}. Our team is checking your transfer.`
+                );
+                loadClientInvoices();
+                setTimeout(() => setBillingMessage(null), 6000);
+              }}
+            />
           </div>
         </div>
       )}
@@ -737,13 +846,18 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
                 invoices.map((inv) => (
                   <InvoiceRow
                     key={inv.id}
-                    id={inv.id}
+                    id={inv.invoiceNumber || inv.id}
                     period={inv.period || inv.dueDate || "Current Cycle"}
                     amount={Number(inv.amount || 0).toLocaleString()}
                     status={inv.status || "PENDING"}
                     onView={() => setSelectedReceipt(inv)}
+                    onManualPay={
+                      inv.status !== "PAID" && inv.status !== "VOIDED"
+                        ? () => handleStartManualInvoicePayment(inv)
+                        : undefined
+                    }
                     onPay={
-                      inv.status !== "PAID"
+                      inv.status !== "PAID" && inv.status !== "VOIDED"
                         ? () => handlePayFromWallet(inv)
                         : undefined
                     }
@@ -758,7 +872,7 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
   );
 }
 
-function InvoiceRow({ id, period, amount, status, onView, onPay }: any) {
+function InvoiceRow({ id, period, amount, status, onView, onPay, onManualPay }: any) {
   return (
     <tr className="hover:bg-[#F7F8FA] transition-colors">
       <td className="px-6 py-4 text-sm font-bold text-[#212E61]">{id}</td>
@@ -778,24 +892,37 @@ function InvoiceRow({ id, period, amount, status, onView, onPay }: any) {
           {status === "PAID" ? "Paid" : status === "PENDING" ? "Pending" : status}
         </span>
       </td>
-      <td className="px-6 py-4 text-right space-x-2 whitespace-nowrap">
-        {onPay && (
+      <td className="px-6 py-4 text-right whitespace-nowrap">
+        <div className="inline-flex items-center justify-end gap-2">
+          {onManualPay && (
+            <Button
+              onClick={onManualPay}
+              size="sm"
+              className="h-9 px-3.5 rounded-lg text-xs font-semibold bg-[#212E61] hover:bg-[#1A2550] text-white gap-1.5"
+            >
+              <Building2 size={14} />
+              <span>Bank Transfer</span>
+            </Button>
+          )}
+          {onPay && (
+            <Button
+              onClick={onPay}
+              variant="outline"
+              size="sm"
+              className="h-9 px-3.5 rounded-lg text-xs font-semibold"
+            >
+              Pay via Wallet
+            </Button>
+          )}
           <Button
-            onClick={onPay}
+            onClick={onView}
+            variant="outline"
             size="sm"
             className="h-9 px-3.5 rounded-lg text-xs font-semibold"
           >
-            Pay via Wallet
+            Receipt
           </Button>
-        )}
-        <Button
-          onClick={onView}
-          variant="outline"
-          size="sm"
-          className="h-9 px-3.5 rounded-lg text-xs font-semibold"
-        >
-          Receipt
-        </Button>
+        </div>
       </td>
     </tr>
   );
@@ -1200,6 +1327,9 @@ function ClientOverview({ client, wallet, basePath }: any) {
           </div>
         </div>
       </div>
+
+      {/* Refer & Earn Program Widget */}
+      <ReferAndEarnWidget user={client} referralsPath={`${basePath}/referrals`} />
     </div>
   );
 }
@@ -1247,6 +1377,7 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
     { path: `${basePath}/logs`, label: "Nurse Check-In Summary", icon: History },
     { path: `${basePath}/schedule`, label: "Shift Schedule", icon: Calendar },
     { path: `${basePath}/billing`, label: "Billing & Payments", icon: Wallet },
+    { path: `${basePath}/referrals`, label: "Refer & Earn", icon: Gift },
     { path: `${basePath}/support`, label: "Help & Support", icon: MessageSquare },
     { path: `${basePath}/downloads`, label: "Mobile App", icon: Download },
     { path: `${basePath}/security`, label: "Security Desk", icon: ShieldCheck },
@@ -1265,6 +1396,7 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
           path="billing"
           element={<ClientBilling wallet={wallet} client={user} />}
         />
+        <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
         <Route path="schedule" element={<ClientSchedule />} />
         <Route path="support" element={<ClientSupport client={user} />} />
         <Route

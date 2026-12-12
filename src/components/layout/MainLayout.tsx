@@ -136,6 +136,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
     { name: "All Portals Directory", path: "/portals" },
     { name: "Caregiver Login", path: "/login/caregiver" },
     { name: "RN Supervisor Login", path: "/login/rn-supervisor" },
+    { name: "HR Manager Login", path: "/login/hr" },
     { name: "Coordinator Portal", path: "/login/coordinator" },
     { name: "Super Admin Login", path: "/login/superadmin" },
   ];
@@ -644,18 +645,18 @@ export default function MainLayout({ children }: MainLayoutProps) {
                     <div className="relative z-10 h-full p-4 flex flex-col justify-between">
                       <div>
                         <p className="text-lg font-extrabold text-[#212E61] leading-tight">
-                          Compassionate Care.
+                          Dependable Home Care.
                         </p>
-                        <p className="text-lg font-extrabold text-[#86602B] leading-tight">
-                          A Better Tomorrow.
+                        <p className="text-sm font-bold text-[#86602B] leading-tight mt-0.5">
+                          Owerri &amp; Across Nigeria
                         </p>
                       </div>
                       <Link
-                        to="/services"
+                        to="/enroll"
                         onClick={() => setMobileMenuOpen(false)}
                         className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold text-sm shadow-md flex items-center justify-center gap-2 hover:brightness-95 transition-colors duration-150"
                       >
-                        <span>Explore Our Services</span>
+                        <span>Request Care Assessment</span>
                         <ArrowRight size={16} />
                       </Link>
                     </div>

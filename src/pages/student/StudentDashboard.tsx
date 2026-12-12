@@ -10,6 +10,7 @@ import {
   Clock,
   CreditCard,
   ExternalLink,
+  Gift,
   GraduationCap,
   LayoutDashboard,
   Building2,
@@ -23,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import ManualBankPaymentCard from "../../components/common/ManualBankPaymentCard";
+import ReferralsDashboardPanel, { ReferAndEarnWidget } from "../shared/ReferralsDashboardView";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
@@ -115,6 +117,9 @@ interface PendingPaystackCheckout {
   tierNumber: number;
   tierTitle: string;
   amountNgn: number;
+  originalAmountNgn?: number;
+  referralDiscountNgn?: number;
+  referredByHandle?: string | null;
 }
 
 function createDefaultProgress(userId: string): CaregiverAcademyProgress {
@@ -395,6 +400,14 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
       keywords: "certificates verified id download print",
     },
     {
+      path: `${basePath}/referrals`,
+      label: "Refer & Earn",
+      mobileLabel: "Refer",
+      icon: Gift,
+      section: "Account",
+      keywords: "refer earn affiliate link cash discount",
+    },
+    {
       path: `${basePath}/profile`,
       label: "Profile & Security",
       mobileLabel: "Account",
@@ -411,6 +424,7 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
           index
           element={
             <StudentOverviewView
+              user={user}
               studentName={studentName}
               loading={loading}
               certification={certification}
@@ -424,6 +438,7 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
               earnedCertificates={earnedCertificates}
               classroomTarget={classroomTarget}
               nowTick={nowTick}
+              basePath={basePath}
               onNavigate={(sub) => navigate(`${basePath}${sub}`)}
             />
           }
@@ -557,6 +572,11 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
         />
 
         <Route
+          path="referrals"
+          element={<ReferralsDashboardPanel user={user} />}
+        />
+
+        <Route
           path="profile"
           element={
             <StudentProfileSecurityView
@@ -572,6 +592,7 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
 }
 
 function StudentOverviewView({
+  user,
   studentName,
   loading,
   certification,
@@ -585,8 +606,10 @@ function StudentOverviewView({
   earnedCertificates,
   classroomTarget,
   nowTick,
+  basePath,
   onNavigate,
 }: {
+  user: any;
   studentName: string;
   loading: boolean;
   certification: UserCertificationRecord | null;
@@ -606,6 +629,7 @@ function StudentOverviewView({
   earnedCertificates: MintedAcademyCertificate[];
   classroomTarget: ClassroomTargetResolution;
   nowTick: number;
+  basePath: string;
   onNavigate: (subPath: string) => void;
 }) {
   const totalSubjects = courses.length || 17;
@@ -1203,6 +1227,9 @@ function StudentOverviewView({
           </div>
         </div>
       </div>
+
+      {/* Refer & Earn Program Widget */}
+      <ReferAndEarnWidget user={user} referralsPath={`${basePath}/referrals`} />
     </div>
   );
 }
@@ -1894,6 +1921,9 @@ function StudentTuitionView({
           tierNumber: Number(data.levelNumber || 0),
           tierTitle: data.tierTitle || payload.fallbackTitle,
           amountNgn: Number(data.amountNgn || payload.fallbackAmount),
+          originalAmountNgn: data.originalAmountNgn ? Number(data.originalAmountNgn) : undefined,
+          referralDiscountNgn: data.referralDiscountNgn ? Number(data.referralDiscountNgn) : undefined,
+          referredByHandle: data.referredByHandle || null,
         });
       }
     } catch {
@@ -2374,7 +2404,22 @@ function StudentTuitionView({
                   {pendingCheckout.reference}
                 </span>
               </div>
-              <div className="flex justify-between text-sm font-bold text-[#212E61]">
+              {Number(pendingCheckout.referralDiscountNgn || 0) > 0 && (
+                <>
+                  <div className="flex justify-between text-xs text-[#667085]">
+                    <span>Original Tuition</span>
+                    <span>{formatNaira(Number(pendingCheckout.originalAmountNgn || pendingCheckout.amountNgn))}</span>
+                  </div>
+                  <div className="flex justify-between text-xs font-semibold text-[#065F46]">
+                    <span>
+                      5% Referral Discount
+                      {pendingCheckout.referredByHandle ? ` (@${pendingCheckout.referredByHandle})` : ""}
+                    </span>
+                    <span>-{formatNaira(Number(pendingCheckout.referralDiscountNgn || 0))}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex justify-between text-sm font-bold text-[#212E61] pt-1 border-t border-[#E6EAF0]">
                 <span>Total Amount</span>
                 <span>{formatNaira(pendingCheckout.amountNgn)}</span>
               </div>

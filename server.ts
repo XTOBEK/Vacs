@@ -43,6 +43,7 @@ import {
   sanitizeStudyLibraryForClient,
 } from "./src/lib/academyStudyLibrary";
 import { COORDINATOR_COMPETENCY_QUESTIONS } from "./src/lib/coordinatorOperationsGuide";
+import { getRankDefinition, normalizeRateCardConfig } from "./src/lib/vacsTypes";
 
 dotenv.config();
 
@@ -93,7 +94,7 @@ async function startServer() {
       full_name TEXT,
       phone TEXT,
       address TEXT,
-      tier TEXT, -- 'HCA_I', 'HCA_II', 'SCA'
+      tier TEXT, -- 'PCA', 'HCA', 'SCA_I', 'SCA_II'
       status TEXT, -- 'PENDING', 'ACTIVE', 'INACTIVE'
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -243,14 +244,6 @@ async function startServer() {
       condition TEXT,
       status TEXT -- 'AVAILABLE', 'ASSIGNED', 'DAMAGED'
     );
-     
-    CREATE TABLE IF NOT EXISTS referrals (
-       id TEXT PRIMARY KEY,
-       referrer_id TEXT,
-       code TEXT UNIQUE,
-       leads_count INTEGER DEFAULT 0,
-       commissions_total REAL DEFAULT 0
-    );
 
     CREATE TABLE IF NOT EXISTS training_modules (
       id TEXT PRIMARY KEY,
@@ -389,7 +382,7 @@ async function startServer() {
 
   const enrollmentMigrations = [
     "ALTER TABLE client_enrollments ADD COLUMN service_tier TEXT DEFAULT 'TIER_2'",
-    "ALTER TABLE client_enrollments ADD COLUMN preferred_rank TEXT DEFAULT 'HCA_II'",
+    "ALTER TABLE client_enrollments ADD COLUMN preferred_rank TEXT DEFAULT 'HCA'",
     "ALTER TABLE client_enrollments ADD COLUMN pre_activation_status TEXT DEFAULT 'PENDING_PRE_ACTIVATION'",
     "ALTER TABLE client_enrollments ADD COLUMN subsistence_option TEXT DEFAULT 'HOUSEHOLD_MEALS'",
     "ALTER TABLE client_enrollments ADD COLUMN episode_block TEXT DEFAULT 'STANDBY_ONLY'",
@@ -405,6 +398,22 @@ async function startServer() {
     } catch {
       // column already exists
     }
+  }
+
+  // Idempotent migration: HCA I -> PCA, HCA II -> HCA across persisted SQLite rows
+  try {
+    db.exec(`
+      UPDATE client_enrollments SET preferred_rank = 'PCA' WHERE preferred_rank IN ('HCA_I', 'HCA1', 'HCA I');
+      UPDATE client_enrollments SET preferred_rank = 'HCA' WHERE preferred_rank IN ('HCA_II', 'HCA2', 'HCA II');
+      UPDATE applications SET requested_rank = 'PCA' WHERE requested_rank IN ('HCA_I', 'HCA1', 'HCA I');
+      UPDATE applications SET requested_rank = 'HCA' WHERE requested_rank IN ('HCA_II', 'HCA2', 'HCA II');
+      UPDATE users SET tier = 'PCA' WHERE tier IN ('HCA_I', 'HCA1', 'HCA I');
+      UPDATE users SET tier = 'HCA' WHERE tier IN ('HCA_II', 'HCA2', 'HCA II');
+      UPDATE payroll_shifts SET rank_label = 'PCA', rank_code = 'PCA' WHERE rank_code IN ('HCA_I', 'HCA1') OR rank_label = 'HCA I';
+      UPDATE payroll_shifts SET rank_label = 'HCA', rank_code = 'HCA' WHERE rank_code IN ('HCA_II', 'HCA2') OR rank_label = 'HCA II';
+    `);
+  } catch {
+    // tables may not exist yet on fresh init
   }
 
   const invoiceMigrations = [
@@ -637,6 +646,91 @@ async function startServer() {
       rejection_reason TEXT,
       created_at_iso TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS user_referrals_profile (
+      uid TEXT PRIMARY KEY,
+      email TEXT,
+      role TEXT NOT NULL DEFAULT 'CAREGIVER',
+      user_type TEXT NOT NULL DEFAULT 'PUBLIC',
+      full_name TEXT,
+      phone TEXT,
+      address TEXT,
+      bank_name TEXT,
+      account_number TEXT,
+      account_name TEXT,
+      referral_handle TEXT UNIQUE NOT NULL,
+      previous_handles_json TEXT NOT NULL DEFAULT '[]',
+      handle_customized INTEGER NOT NULL DEFAULT 0,
+      referred_by_uid TEXT,
+      referred_by_handle TEXT,
+      reward_mode TEXT NOT NULL DEFAULT 'CASH',
+      referral_wallet_balance_ngn REAL NOT NULL DEFAULT 0,
+      referral_invoice_credit_balance_ngn REAL NOT NULL DEFAULT 0,
+      total_clicks INTEGER NOT NULL DEFAULT 0,
+      first_purchase_discount_used INTEGER NOT NULL DEFAULT 0,
+      created_at_iso TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    );
+  `);
+
+  const existingRefCols = db.prepare("PRAGMA table_info(referrals)").all() as Array<{ name: string }>;
+  if (existingRefCols.length > 0 && !existingRefCols.some((c) => c.name === "referrer_uid")) {
+    db.exec("DROP TABLE referrals;");
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS referrals (
+      id TEXT PRIMARY KEY,
+      referrer_uid TEXT NOT NULL,
+      referrer_handle TEXT NOT NULL,
+      referee_uid TEXT NOT NULL,
+      referee_name TEXT,
+      referee_masked_name TEXT,
+      referee_email TEXT,
+      referee_phone TEXT,
+      referee_address TEXT,
+      handle_used TEXT NOT NULL,
+      program_type TEXT NOT NULL,
+      service_tier TEXT,
+      reward_mode TEXT NOT NULL DEFAULT 'CASH',
+      cycles_paid INTEGER NOT NULL DEFAULT 0,
+      max_cycles INTEGER NOT NULL DEFAULT 1,
+      total_earned_ngn REAL NOT NULL DEFAULT 0,
+      last_invoice_amount_ngn REAL NOT NULL DEFAULT 0,
+      discount_applied_ngn REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT',
+      fraud_flag_reason TEXT,
+      settled_refs_json TEXT NOT NULL DEFAULT '[]',
+      created_at_iso TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS referral_payouts (
+      id TEXT PRIMARY KEY,
+      user_uid TEXT NOT NULL,
+      user_name TEXT,
+      user_email TEXT,
+      amount_ngn REAL NOT NULL,
+      bank_name TEXT NOT NULL,
+      account_number TEXT NOT NULL,
+      account_name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'REQUESTED',
+      admin_note TEXT,
+      bank_reference TEXT,
+      processed_by_uid TEXT,
+      processed_at_iso TEXT,
+      created_at_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS referral_audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_uid TEXT,
+      actor_role TEXT,
+      action TEXT NOT NULL,
+      target_id TEXT,
+      details TEXT NOT NULL,
+      created_at_iso TEXT NOT NULL
+    );
   `);
 
   const verifyWebhookSignature = (
@@ -724,6 +818,19 @@ async function startServer() {
 
     saveCertRecord(cert);
 
+    // Settle Academy Referral Reward if applicable (strictly public paid students only)
+    try {
+      await settleAcademyReferralReward(
+        userId,
+        Number(tuitionRow.amount_ngn || 0),
+        String(tuitionRow.reference || ""),
+        nowIso,
+        cert.userType
+      );
+    } catch {
+      // Non-fatal
+    }
+
     // Best-effort Firestore sync if Admin credentials permit
     try {
       await adminDb.collection("user_certifications").doc(userId).set(
@@ -745,6 +852,604 @@ async function startServer() {
     }
 
     return cert;
+  };
+
+  // =========================================================================
+  // VACS REFERRAL & AFFILIATE ENGINE HELPERS
+  // =========================================================================
+  const REFERRAL_RESERVED_HANDLES = new Set([
+    "admin",
+    "superadmin",
+    "coordinator",
+    "nurse",
+    "rn",
+    "vacs",
+    "academy",
+    "login",
+    "register",
+    "book",
+    "care",
+    "support",
+    "billing",
+  ]);
+  const REFERRAL_HANDLE_REGEX = /^[a-z0-9-]{3,20}$/;
+  const HOME_CARE_COMMISSION_RATES: Record<string, number> = {
+    TIER_1: 0.05,
+    TIER_2: 0.05,
+    TIER_3: 0.07,
+    TIER_4: 0.07,
+    TIER_5: 0.1,
+  };
+  const CLIENT_INVOICE_CREDITS_NGN: Record<string, number> = {
+    TIER_1: 5000,
+    TIER_2: 8000,
+    TIER_3: 12000,
+    TIER_4: 15000,
+    TIER_5: 25000,
+  };
+
+  const normHandle = (raw: string) =>
+    String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^@+/, "");
+
+  const normPhoneDigits = (raw: string) => {
+    const digits = String(raw || "").replace(/\D/g, "");
+    return digits.length > 10 ? digits.slice(-10) : digits;
+  };
+
+  const normText = (raw: string) =>
+    String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ");
+
+  const maskNamePrivacy = (fullName: string) => {
+    const clean = String(fullName || "").trim();
+    if (!clean) return "VACS Member";
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 12);
+    return `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`;
+  };
+
+  const writeReferralAuditLog = (
+    actorUid: string,
+    actorRole: string,
+    action: string,
+    targetId: string,
+    details: string
+  ) => {
+    const id = `REFAUD-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+    db.prepare(`
+      INSERT INTO referral_audit_logs (id, actor_uid, actor_role, action, target_id, details, created_at_iso)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, actorUid, actorRole, action, targetId, details, new Date().toISOString());
+  };
+
+  const isHandleTaken = (candidate: string, excludeUid?: string): boolean => {
+    const clean = normHandle(candidate);
+    if (!clean) return true;
+    const direct = db
+      .prepare("SELECT uid FROM user_referrals_profile WHERE lower(referral_handle) = ?")
+      .get(clean) as any;
+    if (direct && direct.uid !== excludeUid) return true;
+
+    const allProfiles = db
+      .prepare("SELECT uid, previous_handles_json FROM user_referrals_profile")
+      .all() as any[];
+    for (const p of allProfiles) {
+      if (p.uid === excludeUid) continue;
+      try {
+        const prev = JSON.parse(p.previous_handles_json || "[]");
+        if (Array.isArray(prev) && prev.some((h) => normHandle(h) === clean)) {
+          return true;
+        }
+      } catch {
+        // ignore parse error
+      }
+    }
+    return false;
+  };
+
+  const lookupProfileByHandle = (rawHandle: string): any | null => {
+    const clean = normHandle(rawHandle);
+    if (!clean) return null;
+    const direct = db
+      .prepare("SELECT * FROM user_referrals_profile WHERE lower(referral_handle) = ?")
+      .get(clean) as any;
+    if (direct) return direct;
+
+    const allProfiles = db.prepare("SELECT * FROM user_referrals_profile").all() as any[];
+    for (const p of allProfiles) {
+      try {
+        const prev = JSON.parse(p.previous_handles_json || "[]");
+        if (Array.isArray(prev) && prev.some((h) => normHandle(h) === clean)) {
+          return p;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return null;
+  };
+
+  const generateUniqueFallbackHandle = (role: string): string => {
+    const r = String(role || "").toUpperCase();
+    const roleTag =
+      r === "CLIENT"
+        ? "cl"
+        : r === "ACADEMY_STUDENT"
+          ? "st"
+          : r === "RN"
+            ? "rn"
+            : r === "ADMIN"
+              ? "ad"
+              : "cg";
+    for (let i = 0; i < 40; i++) {
+      const digits = String(Math.floor(1000 + Math.random() * 9000));
+      const candidate = `vacs-${roleTag}-${digits}`;
+      if (!isHandleTaken(candidate)) return candidate;
+    }
+    return `vacs-${roleTag}-${crypto.randomBytes(2).toString("hex")}`;
+  };
+
+  const ensureReferralProfile = (params: {
+    uid: string;
+    email?: string;
+    role?: string;
+    userType?: string;
+    fullName?: string;
+    phone?: string;
+    address?: string;
+    bankName?: string;
+    accountNumber?: string;
+    accountName?: string;
+  }) => {
+    const uid = String(params.uid || "").trim().slice(0, 128);
+    if (!uid) return null;
+    const nowIso = new Date().toISOString();
+    const existing = db
+      .prepare("SELECT * FROM user_referrals_profile WHERE uid = ?")
+      .get(uid) as any;
+
+    if (existing) {
+      const nextEmail = params.email ? normText(params.email) : existing.email;
+      const nextRole = params.role ? String(params.role).toUpperCase() : existing.role;
+      const nextUserType = params.userType ? String(params.userType).toUpperCase() : existing.user_type;
+      const nextName = params.fullName ? String(params.fullName).trim() : existing.full_name;
+      const nextPhone = params.phone ? String(params.phone).trim() : existing.phone;
+      const nextAddress = params.address ? String(params.address).trim() : existing.address;
+      const nextBankName = params.bankName ? String(params.bankName).trim() : existing.bank_name;
+      const nextAcctNum = params.accountNumber ? String(params.accountNumber).trim() : existing.account_number;
+      const nextAcctName = params.accountName ? String(params.accountName).trim() : existing.account_name;
+
+      db.prepare(`
+        UPDATE user_referrals_profile
+        SET email = ?, role = ?, user_type = ?, full_name = ?, phone = ?, address = ?,
+            bank_name = ?, account_number = ?, account_name = ?, updated_at_iso = ?
+        WHERE uid = ?
+      `).run(
+        nextEmail,
+        nextRole,
+        nextUserType,
+        nextName,
+        nextPhone,
+        nextAddress,
+        nextBankName,
+        nextAcctNum,
+        nextAcctName,
+        nowIso,
+        uid
+      );
+      return db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid) as any;
+    }
+
+    const role = String(params.role || "CAREGIVER").toUpperCase();
+    const userType =
+      params.userType
+        ? String(params.userType).toUpperCase()
+        : ["CAREGIVER", "RN", "ADMIN"].includes(role)
+          ? "STAFF"
+          : "PUBLIC";
+    const handle = generateUniqueFallbackHandle(role);
+
+    db.prepare(`
+      INSERT INTO user_referrals_profile (
+        uid, email, role, user_type, full_name, phone, address,
+        bank_name, account_number, account_name, referral_handle,
+        previous_handles_json, handle_customized, reward_mode,
+        referral_wallet_balance_ngn, referral_invoice_credit_balance_ngn,
+        total_clicks, first_purchase_discount_used, created_at_iso, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, 'CASH', 0, 0, 0, 0, ?, ?)
+    `).run(
+      uid,
+      normText(params.email || ""),
+      role,
+      userType,
+      String(params.fullName || "").trim(),
+      String(params.phone || "").trim(),
+      String(params.address || "").trim(),
+      String(params.bankName || "").trim(),
+      String(params.accountNumber || "").trim(),
+      String(params.accountName || "").trim(),
+      handle,
+      nowIso,
+      nowIso
+    );
+
+    return db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid) as any;
+  };
+
+  const checkSelfReferralFraud = (
+    referrerProfile: any,
+    referee: {
+      uid?: string;
+      email?: string;
+      phone?: string;
+      address?: string;
+      accountNumber?: string;
+      accountName?: string;
+    }
+  ): { blocked: boolean; reason?: string } => {
+    if (!referrerProfile) return { blocked: false };
+    const refUid = String(referee.uid || "").trim();
+    if (refUid && referrerProfile.uid === refUid) {
+      return { blocked: true, reason: "Self-referral blocked: matching user account ID." };
+    }
+    const rEmail = normText(referrerProfile.email || "");
+    const eEmail = normText(referee.email || "");
+    if (rEmail && eEmail && rEmail === eEmail) {
+      return { blocked: true, reason: "Self-referral blocked: matching email address." };
+    }
+    const rPhone = normPhoneDigits(referrerProfile.phone || "");
+    const ePhone = normPhoneDigits(referee.phone || "");
+    if (rPhone.length >= 7 && ePhone.length >= 7 && rPhone === ePhone) {
+      return { blocked: true, reason: "Self-referral blocked: matching phone number." };
+    }
+    const rAddr = normText(referrerProfile.address || "");
+    const eAddr = normText(referee.address || "");
+    if (rAddr.length >= 8 && eAddr.length >= 8 && rAddr === eAddr) {
+      return { blocked: true, reason: "Self-referral blocked: matching home address." };
+    }
+    const rAcct = normText(referrerProfile.account_number || "").replace(/\D/g, "");
+    const eAcct = normText(referee.accountNumber || "").replace(/\D/g, "");
+    if (rAcct.length >= 8 && eAcct.length >= 8 && rAcct === eAcct) {
+      return { blocked: true, reason: "Self-referral blocked: matching bank account number." };
+    }
+    const rAcctName = normText(referrerProfile.account_name || "");
+    const eAcctName = normText(referee.accountName || "");
+    if (rAcctName.length >= 5 && eAcctName.length >= 5 && rAcctName === eAcctName) {
+      return { blocked: true, reason: "Self-referral blocked: matching bank account name." };
+    }
+    return { blocked: false };
+  };
+
+  const createOrAttributeReferral = (params: {
+    handleUsed: string;
+    refereeUid: string;
+    refereeName?: string;
+    refereeEmail?: string;
+    refereePhone?: string;
+    refereeAddress?: string;
+    programType: "ACADEMY" | "HOME_CARE";
+    serviceTier?: string | null;
+    discountAppliedNgn?: number;
+  }): { ok: boolean; error?: string; referral?: any } => {
+    const cleanHandle = normHandle(params.handleUsed);
+    if (!cleanHandle) return { ok: false, error: "Referral code is empty." };
+    const referrer = lookupProfileByHandle(cleanHandle);
+    if (!referrer) return { ok: false, error: "Referral username was not found." };
+
+    const fraud = checkSelfReferralFraud(referrer, {
+      uid: params.refereeUid,
+      email: params.refereeEmail,
+      phone: params.refereePhone,
+      address: params.refereeAddress,
+    });
+    if (fraud.blocked) {
+      writeReferralAuditLog(
+        params.refereeUid || "anonymous",
+        "SYSTEM_ANTIFRAUD",
+        "SELF_REFERRAL_BLOCKED",
+        referrer.uid,
+        `${fraud.reason} (Handle attempted: @${cleanHandle})`
+      );
+      return { ok: false, error: fraud.reason };
+    }
+
+    const nowIso = new Date().toISOString();
+    const existing = db
+      .prepare(
+        "SELECT * FROM referrals WHERE referee_uid = ? AND program_type = ? AND status != 'VOIDED' ORDER BY created_at_iso DESC LIMIT 1"
+      )
+      .get(params.refereeUid, params.programType) as any;
+
+    if (existing) {
+      return { ok: true, referral: existing };
+    }
+
+    const rewardMode =
+      referrer.role === "CLIENT" && referrer.reward_mode === "INVOICE_CREDIT"
+        ? "INVOICE_CREDIT"
+        : "CASH";
+    const maxCycles = params.programType === "HOME_CARE" ? 3 : 1;
+    const id = `REF-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+    const maskedName = maskNamePrivacy(params.refereeName || "VACS Member");
+
+    db.prepare(`
+      INSERT INTO referrals (
+        id, referrer_uid, referrer_handle, referee_uid, referee_name, referee_masked_name,
+        referee_email, referee_phone, referee_address, handle_used, program_type,
+        service_tier, reward_mode, cycles_paid, max_cycles, total_earned_ngn,
+        last_invoice_amount_ngn, discount_applied_ngn, status, settled_refs_json,
+        created_at_iso, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, ?, 'PENDING_PAYMENT', '[]', ?, ?)
+    `).run(
+      id,
+      referrer.uid,
+      referrer.referral_handle,
+      params.refereeUid,
+      String(params.refereeName || "").trim(),
+      maskedName,
+      normText(params.refereeEmail || ""),
+      String(params.refereePhone || "").trim(),
+      String(params.refereeAddress || "").trim(),
+      cleanHandle,
+      params.programType,
+      params.serviceTier || null,
+      rewardMode,
+      maxCycles,
+      Math.max(0, Number(params.discountAppliedNgn || 0)),
+      nowIso,
+      nowIso
+    );
+
+    // Link referred_by on referee profile if they have one
+    const refereeProfile = db
+      .prepare("SELECT uid, referred_by_uid FROM user_referrals_profile WHERE uid = ?")
+      .get(params.refereeUid) as any;
+    if (refereeProfile && !refereeProfile.referred_by_uid) {
+      db.prepare(
+        "UPDATE user_referrals_profile SET referred_by_uid = ?, referred_by_handle = ?, updated_at_iso = ? WHERE uid = ?"
+      ).run(referrer.uid, cleanHandle, nowIso, params.refereeUid);
+    }
+
+    writeReferralAuditLog(
+      params.refereeUid,
+      "ATTRIBUTION",
+      "REFERRAL_ATTRIBUTED",
+      id,
+      `${maskedName} attributed to @${referrer.referral_handle} for ${params.programType} (${params.serviceTier || "GENERAL"})`
+    );
+
+    const created = db.prepare("SELECT * FROM referrals WHERE id = ?").get(id);
+    return { ok: true, referral: created };
+  };
+
+  const settleAcademyReferralReward = async (
+    userId: string,
+    tuitionPaidNgn: number,
+    paymentRef: string,
+    nowIso: string,
+    userTypeHint?: string
+  ) => {
+    if (!userId || tuitionPaidNgn <= 0) return;
+    if (String(userTypeHint || "").toUpperCase() === "STAFF") return;
+
+    const refereeProfile = db
+      .prepare("SELECT * FROM user_referrals_profile WHERE uid = ?")
+      .get(userId) as any;
+    if (refereeProfile && String(refereeProfile.user_type || "").toUpperCase() === "STAFF") {
+      return;
+    }
+
+    let refRow = db
+      .prepare(
+        "SELECT * FROM referrals WHERE referee_uid = ? AND program_type = 'ACADEMY' AND status != 'VOIDED' ORDER BY created_at_iso DESC LIMIT 1"
+      )
+      .get(userId) as any;
+
+    if (!refRow && refereeProfile?.referred_by_handle) {
+      const attr = createOrAttributeReferral({
+        handleUsed: refereeProfile.referred_by_handle,
+        refereeUid: userId,
+        refereeName: refereeProfile.full_name,
+        refereeEmail: refereeProfile.email,
+        refereePhone: refereeProfile.phone,
+        refereeAddress: refereeProfile.address,
+        programType: "ACADEMY",
+      });
+      refRow = attr.referral;
+    }
+
+    if (!refRow || refRow.cycles_paid >= 1 || refRow.status === "COMPLETED") return;
+
+    const settledRefs: string[] = (() => {
+      try {
+        return JSON.parse(refRow.settled_refs_json || "[]");
+      } catch {
+        return [];
+      }
+    })();
+    if (paymentRef && settledRefs.includes(paymentRef)) return;
+
+    const rewardNgn = Math.round(tuitionPaidNgn * 0.1);
+    if (rewardNgn <= 0) return;
+
+    settledRefs.push(paymentRef || `ACA-${Date.now()}`);
+    db.prepare(`
+      UPDATE referrals
+      SET cycles_paid = 1,
+          total_earned_ngn = total_earned_ngn + ?,
+          last_invoice_amount_ngn = ?,
+          status = 'COMPLETED',
+          settled_refs_json = ?,
+          updated_at_iso = ?
+      WHERE id = ?
+    `).run(rewardNgn, tuitionPaidNgn, JSON.stringify(settledRefs), nowIso, refRow.id);
+
+    db.prepare(`
+      UPDATE user_referrals_profile
+      SET referral_wallet_balance_ngn = referral_wallet_balance_ngn + ?,
+          updated_at_iso = ?
+      WHERE uid = ?
+    `).run(rewardNgn, nowIso, refRow.referrer_uid);
+
+    if (refereeProfile) {
+      db.prepare(
+        "UPDATE user_referrals_profile SET first_purchase_discount_used = 1, updated_at_iso = ? WHERE uid = ?"
+      ).run(nowIso, userId);
+    }
+
+    writeReferralAuditLog(
+      "SYSTEM",
+      "SETTLEMENT",
+      "ACADEMY_REFERRAL_CREDITED",
+      refRow.id,
+      `Credited ₦${rewardNgn.toLocaleString()} (10% of ₦${tuitionPaidNgn.toLocaleString()}) to @${refRow.referrer_handle} for ${paymentRef}`
+    );
+  };
+
+  const extractTierFromInvoice = (invoiceRow: any): string => {
+    const pkg = String(invoiceRow?.service_package || "").toUpperCase();
+    for (const tid of ["TIER_5", "TIER_4", "TIER_3", "TIER_2", "TIER_1"]) {
+      if (pkg.includes(tid) || pkg.includes(tid.replace("_", " "))) return tid;
+    }
+    return "TIER_2";
+  };
+
+  const settleHomeCareInvoiceReferralReward = async (invoiceRow: any, nowIso: string) => {
+    if (!invoiceRow) return;
+    const invoiceAmount = Number(invoiceRow.amount || 0);
+    if (invoiceAmount <= 0) return;
+
+    const candidateUids = [
+      String(invoiceRow.client_id || "").trim(),
+      String(invoiceRow.client_record_id || "").trim(),
+    ].filter(Boolean);
+    if (candidateUids.length === 0) return;
+
+    let refRow: any = null;
+    for (const cid of candidateUids) {
+      refRow = db
+        .prepare(
+          "SELECT * FROM referrals WHERE referee_uid = ? AND program_type = 'HOME_CARE' AND status != 'VOIDED' ORDER BY created_at_iso DESC LIMIT 1"
+        )
+        .get(cid);
+      if (refRow) break;
+    }
+
+    if (!refRow) {
+      // Also check client profile referred_by_handle if enrolled earlier
+      for (const cid of candidateUids) {
+        const prof = db
+          .prepare("SELECT * FROM user_referrals_profile WHERE uid = ?")
+          .get(cid) as any;
+        if (prof?.referred_by_handle) {
+          const attr = createOrAttributeReferral({
+            handleUsed: prof.referred_by_handle,
+            refereeUid: cid,
+            refereeName: prof.full_name || invoiceRow.client_name,
+            refereeEmail: prof.email,
+            refereePhone: prof.phone || invoiceRow.client_phone,
+            refereeAddress: prof.address || invoiceRow.service_location,
+            programType: "HOME_CARE",
+            serviceTier: extractTierFromInvoice(invoiceRow),
+          });
+          refRow = attr.referral;
+          if (refRow) break;
+        }
+      }
+    }
+
+    if (!refRow) return;
+    if (Number(refRow.cycles_paid || 0) >= Number(refRow.max_cycles || 3)) return;
+
+    const settledRefs: string[] = (() => {
+      try {
+        return JSON.parse(refRow.settled_refs_json || "[]");
+      } catch {
+        return [];
+      }
+    })();
+    if (settledRefs.includes(invoiceRow.id)) return;
+
+    const referrer = db
+      .prepare("SELECT * FROM user_referrals_profile WHERE uid = ?")
+      .get(refRow.referrer_uid) as any;
+    if (!referrer) return;
+
+    const tierId = refRow.service_tier || extractTierFromInvoice(invoiceRow);
+    const effectiveMode =
+      referrer.role === "CLIENT" && (refRow.reward_mode === "INVOICE_CREDIT" || referrer.reward_mode === "INVOICE_CREDIT")
+        ? "INVOICE_CREDIT"
+        : "CASH";
+
+    const rewardNgn =
+      effectiveMode === "INVOICE_CREDIT"
+        ? CLIENT_INVOICE_CREDITS_NGN[tierId] || 5000
+        : Math.round(invoiceAmount * (HOME_CARE_COMMISSION_RATES[tierId] || 0.05));
+
+    if (rewardNgn <= 0) return;
+
+    const nextCycles = Number(refRow.cycles_paid || 0) + 1;
+    const maxCycles = Number(refRow.max_cycles || 3);
+    const nextStatus = nextCycles >= maxCycles ? "COMPLETED" : "ACTIVE";
+    settledRefs.push(invoiceRow.id);
+
+    db.prepare(`
+      UPDATE referrals
+      SET service_tier = ?,
+          reward_mode = ?,
+          cycles_paid = ?,
+          total_earned_ngn = total_earned_ngn + ?,
+          last_invoice_amount_ngn = ?,
+          status = ?,
+          settled_refs_json = ?,
+          updated_at_iso = ?
+      WHERE id = ?
+    `).run(
+      tierId,
+      effectiveMode,
+      nextCycles,
+      rewardNgn,
+      invoiceAmount,
+      nextStatus,
+      JSON.stringify(settledRefs),
+      nowIso,
+      refRow.id
+    );
+
+    if (effectiveMode === "INVOICE_CREDIT") {
+      db.prepare(`
+        UPDATE user_referrals_profile
+        SET referral_invoice_credit_balance_ngn = referral_invoice_credit_balance_ngn + ?,
+            updated_at_iso = ?
+        WHERE uid = ?
+      `).run(rewardNgn, nowIso, referrer.uid);
+    } else {
+      db.prepare(`
+        UPDATE user_referrals_profile
+        SET referral_wallet_balance_ngn = referral_wallet_balance_ngn + ?,
+            updated_at_iso = ?
+        WHERE uid = ?
+      `).run(rewardNgn, nowIso, referrer.uid);
+    }
+
+    for (const cid of candidateUids) {
+      db.prepare(
+        "UPDATE user_referrals_profile SET first_purchase_discount_used = 1, updated_at_iso = ? WHERE uid = ?"
+      ).run(nowIso, cid);
+    }
+
+    writeReferralAuditLog(
+      "SYSTEM",
+      "SETTLEMENT",
+      "HOMECARE_REFERRAL_CREDITED",
+      refRow.id,
+      `Cycle ${nextCycles}/${maxCycles}: Credited ₦${rewardNgn.toLocaleString()} (${effectiveMode}, ${tierId}) to @${referrer.referral_handle} on invoice ${invoiceRow.invoice_number || invoiceRow.id}`
+    );
   };
 
   app.get(["/webhook", "/api/webhook"], (_req, res) => {
@@ -831,7 +1536,7 @@ async function startServer() {
       } else if (amountKobo > 0) {
         const invoiceRef = String(data?.metadata?.invoiceId || reference).trim();
         const invoiceRow = db
-          .prepare("SELECT id, amount, status FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?")
+          .prepare("SELECT id, invoice_number, client_id, client_record_id, client_name, client_phone, service_location, service_package, amount, status FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?")
           .get(invoiceRef, invoiceRef, reference) as any;
         if (
           invoiceRow &&
@@ -841,6 +1546,7 @@ async function startServer() {
           db.prepare(
             "UPDATE invoices SET status = 'PAID', paid_at = ?, paid_by = 'Paystack Webhook', payment_reference = ? WHERE id = ?"
           ).run(nowIso, reference, invoiceRow.id);
+          await settleHomeCareInvoiceReferralReward(invoiceRow, nowIso);
           actionSummary = `INVOICE_PAID:${invoiceRow.id}`;
         }
       }
@@ -1165,7 +1871,7 @@ async function startServer() {
             const invoiceRef = String(psData?.data?.metadata?.invoiceId || reference).trim();
             const invoiceRow = db
               .prepare(
-                "SELECT id, amount, status FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?"
+                "SELECT id, invoice_number, client_id, client_record_id, client_name, client_phone, service_location, service_package, amount, status FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?"
               )
               .get(invoiceRef, invoiceRef, reference) as any;
             if (
@@ -1176,6 +1882,7 @@ async function startServer() {
               db.prepare(
                 "UPDATE invoices SET status = 'PAID', paid_at = ?, paid_by = 'Paystack Callback', payment_reference = ? WHERE id = ?"
               ).run(nowIso, reference, invoiceRow.id);
+              await settleHomeCareInvoiceReferralReward(invoiceRow, nowIso);
               if (!metadataReturnPath) metadataReturnPath = "/dashboard/billing";
             }
           }
@@ -1387,6 +2094,12 @@ async function startServer() {
         SET status = 'PAID', paid_at = ?, paid_by = ?, payment_reference = ?
         WHERE id = ? OR invoice_number = ? OR payment_reference = ?
       `).run(nowIso, `Bank Transfer (${proof.sender_bank_name || 'UBA'})`, proof.reference, invRef, invRef, invRef);
+      const paidInv = db
+        .prepare("SELECT * FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?")
+        .get(invRef, invRef, proof.reference) as any;
+      if (paidInv) {
+        await settleHomeCareInvoiceReferralReward(paidInv, nowIso);
+      }
     }
 
     db.prepare(`
@@ -1476,7 +2189,7 @@ async function startServer() {
     const nowIso = new Date(nowMs).toISOString();
     const nowWat = formatServerWatTime(nowMs, false);
     const cleanClientName = String(clientName || "Assigned Client");
-    const cleanStaffRank = String(staffRank || "Home Care Assistant (HCA)");
+    const cleanStaffRank = String(staffRank || "Personal Care Assistant (PCA)");
 
     // Enforce Academy Rank & Shift-Eligibility Mapping before clock-in
     const certRow = db
@@ -1659,7 +2372,7 @@ async function startServer() {
           String(clientName || "Assigned Client"),
           String(staffId),
           String(staffName || "Caregiver"),
-          String(staffRank || "Home Care Assistant (HCA)"),
+          String(staffRank || "Personal Care Assistant (PCA)"),
           String(shiftId || `SHIFT-${Date.now()}`),
           nowIso,
           nowWat,
@@ -2004,7 +2717,7 @@ async function startServer() {
       email,
       phone,
       String(sanitized.stateLga || ""),
-      String(sanitized.requestedRank || "HCA"),
+      String(sanitized.requestedRank || "PCA"),
       String(sanitized.role || "CAREGIVER"),
       String(sanitized.dispatchedBy || "VACS Central Dispatch: Owerri"),
       String(sanitized.branchId || "owerri").toLowerCase(),
@@ -2049,7 +2762,7 @@ async function startServer() {
       if (targetRole === "ADMIN" || targetRank === "COORDINATOR") {
         return res.status(403).json({
           error: "FORBIDDEN",
-          message: "RN Supervisors review caregiver (SCA/HCA) applications only.",
+          message: "RN Supervisors review caregiver (PCA/HCA/SCA) applications only.",
         });
       }
     }
@@ -2166,7 +2879,7 @@ async function startServer() {
       requestedActivities: Array.isArray(activities) ? activities : [],
       homeNotes: row.home_notes || "",
       serviceTier: row.service_tier || extra.serviceTier || "TIER_2",
-      preferredRank: row.preferred_rank || extra.preferredRank || "HCA_II",
+      preferredRank: getRankDefinition(row.preferred_rank || extra.preferredRank || "HCA").code,
       preActivationStatus:
         row.pre_activation_status || extra.preActivationStatus || "PENDING_PRE_ACTIVATION",
       preActivationChecklist: resolvedChecklist,
@@ -2228,16 +2941,20 @@ async function startServer() {
       ? String(body.serviceTier).toUpperCase()
       : "TIER_2";
 
-    const validRanks = ["PCA", "HCA_I", "HCA_II", "SCA_I", "SCA_II"];
-    const preferredRank = validRanks.includes(String(body.preferredRank || "").toUpperCase())
-      ? String(body.preferredRank).toUpperCase()
+    const validRanks = ["PCA", "HCA", "SCA_I", "SCA_II"];
+    const rawPreferredRank = String(body.preferredRank || "").trim();
+    const mappedPreferredRank = rawPreferredRank
+      ? getRankDefinition(rawPreferredRank).code
+      : "";
+    const preferredRank = validRanks.includes(mappedPreferredRank)
+      ? mappedPreferredRank
       : serviceTier === "TIER_5"
-        ? "HCA_II"
-        : "HCA_I";
+        ? "HCA"
+        : "PCA";
 
-    if (serviceTier === "TIER_5" && (preferredRank === "HCA_I" || preferredRank === "PCA")) {
+    if (serviceTier === "TIER_5" && preferredRank === "PCA") {
       return res.status(400).json({
-        error: "Tier 5 Active 24-Hour Live-In Respite requires qualified HCA II, SCA I, or SCA II caregivers (HCA I is not eligible).",
+        error: "Tier 5 Active 24-Hour Live-In Respite requires qualified HCA, SCA I, or SCA II caregivers (PCA is not eligible).",
       });
     }
 
@@ -2390,6 +3107,18 @@ async function startServer() {
     );
 
     const saved = db.prepare("SELECT * FROM client_enrollments WHERE id = ?").get(id);
+    if (body.referralHandle) {
+      createOrAttributeReferral({
+        handleUsed: String(body.referralHandle),
+        refereeUid: id,
+        refereeName: clientName,
+        refereeEmail: sanitizedPayload.whatsappOrEmail.includes("@") ? sanitizedPayload.whatsappOrEmail : "",
+        refereePhone: phone,
+        refereeAddress: address,
+        programType: "HOME_CARE",
+        serviceTier,
+      });
+    }
     res.status(201).json({ success: true, enrollment: mapClientEnrollmentRow(saved) });
   });
 
@@ -2566,8 +3295,8 @@ async function startServer() {
         : String(existing.service_tier || "TIER_2");
     const nextPreferredRank =
       actorRole === "SUPERADMIN" && body.preferredRank !== undefined
-        ? String(body.preferredRank)
-        : String(existing.preferred_rank || "HCA_II");
+        ? getRankDefinition(String(body.preferredRank)).code
+        : getRankDefinition(String(existing.preferred_rank || "HCA")).code;
     const nextEstimatedQuote =
       actorRole === "SUPERADMIN" && (body.estimatedQuoteNGN !== undefined || body.estimatedQuoteNgn !== undefined)
         ? Number(body.estimatedQuoteNGN ?? body.estimatedQuoteNgn)
@@ -3157,8 +3886,34 @@ async function startServer() {
               ? "Due within 24 hours of invoice issuance"
               : "100% Prepaid prior to monthly care activation";
 
+    const clientIdStr = String(body.clientId || id);
+    const clientRecIdStr = String(body.clientRecordId || body.clientId || id);
+    const clientRefRow = db
+      .prepare(
+        "SELECT * FROM referrals WHERE (referee_uid = ? OR referee_uid = ?) AND program_type = 'HOME_CARE' AND status != 'VOIDED' AND cycles_paid = 0 ORDER BY created_at_iso DESC LIMIT 1"
+      )
+      .get(clientIdStr, clientRecIdStr) as any;
+    const rawLineItems = Array.isArray(body.lineItems) ? [...body.lineItems] : [];
+    let finalAmountNum = amountNum;
+    if (clientRefRow && Number(clientRefRow.discount_applied_ngn || 0) === 0 && !body.skipReferralDiscount) {
+      const month1Discount = Math.round(amountNum * 0.05);
+      if (month1Discount > 0) {
+        finalAmountNum = Math.max(0, amountNum - month1Discount);
+        rawLineItems.push({
+          itemNo: rawLineItems.length + 1,
+          description: `Referral Welcome Discount (5% Month 1 via @${clientRefRow.referrer_handle})`,
+          detail: "Applied automatically from referral attribution",
+          quantityLabel: "Month 1",
+          unitRateNgn: -month1Discount,
+          amountNgn: -month1Discount,
+        });
+        db.prepare("UPDATE referrals SET discount_applied_ngn = ?, updated_at_iso = ? WHERE id = ?")
+          .run(month1Discount, nowIso, clientRefRow.id);
+      }
+    }
+
     const dueDate = String(body.dueDate || "").trim() || defaultDueTiming;
-    const lineItems = Array.isArray(body.lineItems) ? body.lineItems : [];
+    const lineItems = rawLineItems;
     const itemsSummary = String(body.items || body.itemsSummary || "Non-Medical Home Care Retainer & Services").trim();
     const writtenCredit = actorRole === "SUPERADMIN" && Boolean(body.writtenCreditException);
     const branchId = String(body.branchId || "owerri").trim().toLowerCase();
@@ -3208,7 +3963,7 @@ async function startServer() {
       payload.serviceLocation,
       payload.servicePackage,
       billingCategory,
-      amountNum,
+      finalAmountNum,
       amountNum,
       0,
       amountNum,
@@ -3365,7 +4120,7 @@ async function startServer() {
     });
   });
 
-  app.patch("/api/invoices/:id", (req, res) => {
+  app.patch("/api/invoices/:id", async (req, res) => {
     const id = String(req.params.id || "").trim();
     const existing = db.prepare("SELECT * FROM invoices WHERE id = ?").get(id) as any;
     if (!existing) {
@@ -3490,6 +4245,10 @@ async function startServer() {
         body.paymentReference ? String(body.paymentReference) : null,
         id
       );
+      const paidInvRow = db.prepare("SELECT * FROM invoices WHERE id = ?").get(id) as any;
+      if (paidInvRow) {
+        await settleHomeCareInvoiceReferralReward(paidInvRow, nowIso);
+      }
     } else if (action === "FLAG_VOID") {
       db.prepare("UPDATE invoices SET void_requested = 1, void_reason = ? WHERE id = ?")
         .run(String(body.voidReason || "Flagged for void review"), id);
@@ -3628,8 +4387,8 @@ async function startServer() {
           String(s.id),
           String(s.caregiverId),
           String(s.caregiverName || "Assigned Caregiver"),
-          String(s.rank || "HCA I"),
-          String(s.rankCode || "HCA_I"),
+          getRankDefinition(String(s.rankCode || s.rank || "PCA")).shortLabel,
+          getRankDefinition(String(s.rankCode || s.rank || "PCA")).code,
           String(s.branchId || "owerri").toLowerCase(),
           String(s.clientId || "VAC-CL"),
           String(s.clientName || "Client"),
@@ -3650,10 +4409,10 @@ async function startServer() {
   app.patch("/api/payroll/shifts/:id", (req, res) => {
     const body = req.body || {};
     const actorRole = String(req.headers["x-vacs-role"] || body.actorRole || "").trim().toUpperCase();
-    if (!["SUPERADMIN", "ADMIN", "RN"].includes(actorRole)) {
+    if (!["SUPERADMIN", "ADMIN", "RN", "HR"].includes(actorRole)) {
       return res.status(403).json({
         error: "FORBIDDEN",
-        message: "Only RN Supervisors, Branch Coordinators, or Super Admin can review payroll shifts.",
+        message: "Only RN Supervisors, HR Managers, Branch Coordinators, or Super Admin can review payroll shifts.",
       });
     }
     const id = String(req.params.id || "").trim();
@@ -3669,8 +4428,8 @@ async function startServer() {
     }
 
     const patch = body.patch && typeof body.patch === "object" ? body.patch : {};
-    if (actorRole === "RN") {
-      // RN can only verify care/handover, early-exit care review, and overtime care need (no rate/deduction/PAID overrides)
+    if (actorRole === "RN" || actorRole === "HR") {
+      // RN and HR can verify care/compliance, fatigue rest-gap holds, or split roles (no rate/deduction/PAID overrides)
       const forbiddenKeys = [
         "basePayNGN",
         "rankMultiplier",
@@ -3685,14 +4444,14 @@ async function startServer() {
         if (k in patch && patch[k] !== existing[k]) {
           return res.status(403).json({
             error: "FORBIDDEN",
-            message: "RN Supervisors cannot modify rates, deductions, or final cash disbursement.",
+            message: `${actorRole} cannot modify rates, deductions, or final cash disbursement.`,
           });
         }
       }
       if (patch.verificationStatus === "APPROVED" || patch.verificationStatus === "PAID") {
         return res.status(403).json({
           error: "FORBIDDEN",
-          message: "RN Supervisors record care verification; Coordinators or Super Admin approve payouts.",
+          message: "Coordinators or Super Admin approve final payouts.",
         });
       }
     }
@@ -3959,7 +4718,7 @@ async function startServer() {
       targetGrossMarginMinPct: 30.0,
       targetGrossMarginMaxPct: 38.1,
     },
-    rankMultipliers: { HCA_I: 1.0, HCA_II: 1.15, SCA_I: 1.3, SCA_II: 1.45 },
+    rankMultipliers: { PCA: 1.0, HCA: 1.15, SCA_I: 1.3, SCA_II: 1.45 },
     tiers: {
       TIER_1: {
         id: "TIER_1",
@@ -3969,7 +4728,7 @@ async function startServer() {
         caregiverMonthlyPayNgn: 65000,
         rnOversightAllocationNgn: 5000,
         scheduleLabel: "Live-Out Daily Companionship & Errands",
-        minRank: "HCA_I",
+        minRank: "PCA",
         popular: false,
       },
       TIER_2: {
@@ -3980,7 +4739,7 @@ async function startServer() {
         caregiverMonthlyPayNgn: 90000,
         rnOversightAllocationNgn: 8000,
         scheduleLabel: "8-Hour Daytime Live-Out Support",
-        minRank: "HCA_II",
+        minRank: "HCA",
         popular: true,
       },
       TIER_3: {
@@ -4013,7 +4772,7 @@ async function startServer() {
         caregiverMonthlyPayNgn: 0,
         rnOversightAllocationNgn: 0,
         scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Care",
-        minRank: "HCA_II",
+        minRank: "HCA",
         popular: false,
       },
     },
@@ -4065,7 +4824,7 @@ async function startServer() {
     }
     try {
       const parsed = JSON.parse(row.value);
-      res.json({ rateCard: parsed || SERVER_DEFAULT_RATE_CARD });
+      res.json({ rateCard: parsed ? normalizeRateCardConfig(parsed) : SERVER_DEFAULT_RATE_CARD });
     } catch {
       res.json({ rateCard: SERVER_DEFAULT_RATE_CARD });
     }
@@ -4088,12 +4847,12 @@ async function startServer() {
         message: "Valid rateCard payload with tiers is required.",
       });
     }
-    const updatedCard = {
+    const updatedCard = normalizeRateCardConfig({
       ...SERVER_DEFAULT_RATE_CARD,
       ...candidate,
       updatedAt: new Date().toISOString(),
       updatedBy: String(req.body?.updatedBy || "Super Admin"),
-    };
+    });
     db.prepare("INSERT OR REPLACE INTO cms_content (key, value) VALUES (?, ?)")
       .run("rate_card", JSON.stringify(updatedCard));
     res.json({ success: true, rateCard: updatedCard });
@@ -4171,20 +4930,6 @@ async function startServer() {
       ('client-1', 'client@vacs.test', 'Mastersafe@2027', 'CLIENT', 'Care Client', 'ACTIVE')
     `).run();
   }
-
-  // Referrals
-  app.get("/api/referrals/:referrerId", (req, res) => {
-    const referrals = db.prepare("SELECT * FROM referrals WHERE referrer_id = ?").get(req.params.referrerId);
-    res.json(referrals || { leads_count: 0, commissions_total: 0, code: "N/A" });
-  });
-
-  app.post("/api/referrals/create", (req, res) => {
-    const { referrer_id, code } = req.body;
-    const id = `ref-${Date.now()}`;
-    db.prepare("INSERT INTO referrals (id, referrer_id, code) VALUES (?, ?, ?)")
-      .run(id, referrer_id, code);
-    res.json({ success: true, id });
-  });
 
   db.prepare(`
     CREATE TABLE IF NOT EXISTS newsletter_subscribers (
@@ -4585,7 +5330,7 @@ async function startServer() {
       "caregiver-b-chinedu",
       "Chinedu Eze",
       "STAFF",
-      "HCA_II",
+      "HCA",
       1,
       JSON.stringify([1]),
       JSON.stringify({ TIER_1: t1ModuleIds }),
@@ -4641,6 +5386,8 @@ async function startServer() {
     legacySeedNormalize.run(JSON.stringify([1, 2]), JSON.stringify(["TIER_1", "TIER_2"]), "caregiver-a-amaka");
     legacySeedNormalize.run(JSON.stringify([1]), JSON.stringify(["TIER_1"]), "caregiver-b-chinedu");
     legacySeedNormalize.run(JSON.stringify([]), JSON.stringify([]), "owerri-trainee-default");
+    db.prepare(`UPDATE user_certifications SET current_rank = 'HCA' WHERE current_rank IN ('HCA_II', 'HCA2')`).run();
+    db.prepare(`UPDATE user_certifications SET current_rank = 'PCA' WHERE current_rank IN ('HCA_I', 'HCA1')`).run();
 
     // Ensure seeded sample certificates are also indexed in academy_certificates
     const insertPublicCert = db.prepare(`
@@ -4787,7 +5534,7 @@ async function startServer() {
     let highestLevel: 0 | 1 | 2 | 3 | 4 = 0;
 
     if (userType === "STAFF") {
-      if (normRank === "HCA_II") {
+      if (normRank === "HCA") {
         passed.push("TIER_1");
         unlocked.push("TIER_1");
         initialPaidLevels.push(1);
@@ -5304,6 +6051,44 @@ async function startServer() {
       titleForCheckout = tierDef.title;
     }
 
+    // Apply 5% first-time referral discount for referred public students (not for staff or penalties)
+    let originalAmountNgn = amountNgn;
+    let referralDiscountNgn = 0;
+    let appliedRefHandle: string | null = null;
+    if (cert.userType !== "STAFF" && paymentType !== "PENALTY" && amountNgn > 0) {
+      const incomingRef = normHandle(String(req.body?.referralHandle || ""));
+      if (incomingRef) {
+        createOrAttributeReferral({
+          handleUsed: incomingRef,
+          refereeUid: userId,
+          refereeName: req.body?.learnerName || cert.caregiverName,
+          refereeEmail: email,
+          programType: "ACADEMY",
+        });
+      }
+      const refProf = db
+        .prepare("SELECT * FROM user_referrals_profile WHERE uid = ?")
+        .get(userId) as any;
+      const pendingRef = db
+        .prepare(
+          "SELECT * FROM referrals WHERE referee_uid = ? AND program_type = 'ACADEMY' AND status != 'VOIDED' ORDER BY created_at_iso DESC LIMIT 1"
+        )
+        .get(userId) as any;
+      if (
+        pendingRef &&
+        (!refProf || Number(refProf.first_purchase_discount_used || 0) === 0) &&
+        Number(pendingRef.cycles_paid || 0) === 0
+      ) {
+        referralDiscountNgn = Math.round(amountNgn * 0.05);
+        amountNgn = Math.max(0, amountNgn - referralDiscountNgn);
+        appliedRefHandle = pendingRef.referrer_handle;
+        db.prepare("UPDATE referrals SET discount_applied_ngn = ? WHERE id = ?").run(
+          referralDiscountNgn,
+          pendingRef.id
+        );
+      }
+    }
+
     const codePrefix =
       paymentType === "FULL_PROGRAM"
         ? "FULL"
@@ -5397,6 +6182,9 @@ async function startServer() {
             reference,
             amountNgn,
           },
+          originalAmountNgn,
+          referralDiscountNgn,
+          referredByHandle: appliedRefHandle,
         });
       } catch (err: any) {
         return res.status(502).json({
@@ -5427,6 +6215,9 @@ async function startServer() {
       mode: "PREVIEW_CHECKOUT",
       reference,
       amountNgn,
+      originalAmountNgn,
+      referralDiscountNgn,
+      referredByHandle: appliedRefHandle,
       tierId: tierIdForRecord,
       paymentType,
       levelNumber: levelNumberForRecord,
@@ -5966,7 +6757,7 @@ async function startServer() {
         if (cert.currentRank === "NCA") cert.currentRank = "PCA";
       } else if (tierId === "TIER_2") {
         if (!cert.unlockedTiers.includes("TIER_3")) cert.unlockedTiers.push("TIER_3");
-        if (["NCA", "PCA", "HCA_I"].includes(cert.currentRank)) cert.currentRank = "HCA_II";
+        if (["NCA", "PCA"].includes(cert.currentRank)) cert.currentRank = "HCA";
       } else if (tierId === "TIER_3") {
         if (!cert.unlockedTiers.includes("TIER_4")) cert.unlockedTiers.push("TIER_4");
         if (cert.currentRank !== "SCA_II") cert.currentRank = "SCA_I";
@@ -6788,6 +7579,776 @@ As Nurse Eunice in Owerri, provide a warm 2-3 sentence coaching explanation remi
     } catch (err: any) {
       res.status(500).json({ error: err?.message || "Failed to update booking status" });
     }
+  });
+
+  // =========================================================================
+  // VACS REFERRAL & AFFILIATE SYSTEM API ROUTES
+  // =========================================================================
+  app.post("/api/referrals/ensure-profile", (req, res) => {
+    const body = req.body || {};
+    const uid = String(body.uid || "").trim();
+    if (!uid) {
+      return res.status(400).json({ error: "uid is required." });
+    }
+    const profile = ensureReferralProfile({
+      uid,
+      email: body.email,
+      role: body.role,
+      userType: body.userType,
+      fullName: body.fullName,
+      phone: body.phone,
+      address: body.address,
+      bankName: body.bankName,
+      accountNumber: body.accountNumber,
+      accountName: body.accountName,
+    });
+
+    if (body.referredByHandle && profile && !profile.referred_by_uid) {
+      const programType =
+        String(body.programType || "").toUpperCase() === "HOME_CARE" ||
+        String(body.role || "").toUpperCase() === "CLIENT"
+          ? "HOME_CARE"
+          : "ACADEMY";
+      createOrAttributeReferral({
+        handleUsed: String(body.referredByHandle),
+        refereeUid: uid,
+        refereeName: body.fullName || profile.full_name,
+        refereeEmail: body.email || profile.email,
+        refereePhone: body.phone || profile.phone,
+        refereeAddress: body.address || profile.address,
+        programType,
+        serviceTier: body.serviceTier || null,
+      });
+    }
+
+    const refreshed = db
+      .prepare("SELECT * FROM user_referrals_profile WHERE uid = ?")
+      .get(uid) as any;
+    res.json({ success: true, profile: refreshed });
+  });
+
+  app.get("/api/referrals/resolve/:handle", (req, res) => {
+    const raw = String(req.params.handle || "").trim();
+    const clean = normHandle(raw);
+    const trackClick = String(req.query?.track || "") === "1";
+
+    if (!clean || !REFERRAL_HANDLE_REGEX.test(clean) || REFERRAL_RESERVED_HANDLES.has(clean)) {
+      const msg = "This referral code is not valid.";
+      return res.status(404).json({
+        valid: false,
+        handle: clean,
+        error: msg,
+        message: msg,
+      });
+    }
+
+    const profile = lookupProfileByHandle(clean);
+    if (!profile) {
+      const msg = "No active partner matches that referral username.";
+      return res.status(404).json({
+        valid: false,
+        handle: clean,
+        error: msg,
+        message: msg,
+      });
+    }
+
+    if (trackClick) {
+      db.prepare(
+        "UPDATE user_referrals_profile SET total_clicks = total_clicks + 1, updated_at_iso = ? WHERE uid = ?"
+      ).run(new Date().toISOString(), profile.uid);
+    }
+
+    const firstName = String(profile.full_name || "VACS Partner").trim().split(/\s+/)[0] || "VACS Partner";
+    const isAlias = clean !== profile.referral_handle;
+    res.json({
+      valid: true,
+      handle: profile.referral_handle,
+      matchedHandle: clean,
+      matchedAlias: isAlias ? clean : null,
+      isAlias,
+      referrerUid: profile.uid,
+      referrerFirstName: firstName,
+      referrerDisplayName: firstName,
+      referrerRole: profile.role,
+      discountPct: 5,
+      message: `Referred by @${profile.referral_handle} — Your 5% First-Month / Tuition Discount is active!`,
+    });
+  });
+
+  app.get("/api/referrals/check-handle/:handle", (req, res) => {
+    const clean = normHandle(String(req.params.handle || ""));
+    const currentUid = String(req.query?.uid || "").trim();
+
+    if (!REFERRAL_HANDLE_REGEX.test(clean)) {
+      const msg = "Use 3 to 20 lowercase letters, numbers, or hyphens only.";
+      return res.json({
+        available: false,
+        handle: clean,
+        error: msg,
+        reason: msg,
+      });
+    }
+    if (clean.startsWith("-") || clean.endsWith("-")) {
+      const msg = "Username cannot start or end with a hyphen.";
+      return res.json({
+        available: false,
+        handle: clean,
+        error: msg,
+        reason: msg,
+      });
+    }
+    if (REFERRAL_RESERVED_HANDLES.has(clean)) {
+      const msg = `"${clean}" is a reserved system name.`;
+      return res.json({
+        available: false,
+        handle: clean,
+        error: msg,
+        reason: msg,
+      });
+    }
+    if (isHandleTaken(clean, currentUid || undefined)) {
+      const msg = "This referral username is already taken.";
+      return res.json({
+        available: false,
+        handle: clean,
+        error: msg,
+        reason: msg,
+      });
+    }
+    return res.json({
+      available: true,
+      handle: clean,
+      reason: `@${clean} is available!`,
+    });
+  });
+
+  app.post("/api/referrals/customize-handle", (req, res) => {
+    const body = req.body || {};
+    const uid = String(body.uid || "").trim();
+    const newHandle = normHandle(String(body.newHandle || body.handle || ""));
+    const actorRole = String(req.headers["x-vacs-role"] || body.actorRole || "USER").toUpperCase();
+
+    if (!uid || !newHandle) {
+      return res.status(400).json({ error: "User ID and new username are required." });
+    }
+
+    if (!REFERRAL_HANDLE_REGEX.test(newHandle) || newHandle.startsWith("-") || newHandle.endsWith("-")) {
+      const msg = "Use 3 to 20 lowercase letters, numbers, or hyphens only.";
+      return res.status(400).json({
+        error: msg,
+        code: "INVALID_HANDLE",
+        message: msg,
+      });
+    }
+    if (REFERRAL_RESERVED_HANDLES.has(newHandle)) {
+      const msg = `"${newHandle}" is reserved by VACS and cannot be used.`;
+      return res.status(400).json({
+        error: msg,
+        code: "RESERVED_HANDLE",
+        message: msg,
+      });
+    }
+
+    const profile = ensureReferralProfile({
+      uid,
+      email: body.email,
+      role: body.role,
+      fullName: body.fullName,
+    });
+    if (!profile) {
+      return res.status(404).json({ error: "User referral profile not found." });
+    }
+
+    if (profile.referral_handle === newHandle) {
+      return res.json({
+        success: true,
+        handle: newHandle,
+        profile,
+        message: "That is already your active username.",
+      });
+    }
+
+    if (Number(profile.handle_customized || 0) === 1 && actorRole !== "SUPERADMIN") {
+      const msg = "You have already customized your username once. Contact Super Admin for another change.";
+      return res.status(403).json({
+        error: msg,
+        code: "HANDLE_ALREADY_CUSTOMIZED",
+        message: msg,
+      });
+    }
+
+    if (isHandleTaken(newHandle, uid)) {
+      const msg = `@${newHandle} is already taken. Please try another username.`;
+      return res.status(409).json({
+        error: msg,
+        code: "HANDLE_TAKEN",
+        message: msg,
+      });
+    }
+
+    const prevHandles: string[] = (() => {
+      try {
+        return JSON.parse(profile.previous_handles_json || "[]");
+      } catch {
+        return [];
+      }
+    })();
+    if (profile.referral_handle && !prevHandles.includes(profile.referral_handle)) {
+      prevHandles.push(profile.referral_handle);
+    }
+
+    const nowIso = new Date().toISOString();
+    db.prepare(`
+      UPDATE user_referrals_profile
+      SET referral_handle = ?,
+          previous_handles_json = ?,
+          handle_customized = 1,
+          updated_at_iso = ?
+      WHERE uid = ?
+    `).run(newHandle, JSON.stringify(prevHandles), nowIso, uid);
+
+    writeReferralAuditLog(
+      uid,
+      actorRole,
+      "HANDLE_CUSTOMIZED",
+      uid,
+      `Changed referral username from @${profile.referral_handle} to @${newHandle} (previous handle preserved as alias).`
+    );
+
+    const updated = db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid);
+    res.json({
+      success: true,
+      handle: newHandle,
+      previousHandles: prevHandles,
+      profile: updated,
+      message: `Your referral username is now @${newHandle}. Your old link still works too.`,
+    });
+  });
+
+  app.post("/api/referrals/reward-mode", (req, res) => {
+    const body = req.body || {};
+    const uid = String(body.uid || "").trim();
+    const rewardMode = String(body.rewardMode || "CASH").toUpperCase() === "INVOICE_CREDIT"
+      ? "INVOICE_CREDIT"
+      : "CASH";
+    const profile = db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid) as any;
+    if (!profile) {
+      return res.status(404).json({ error: "Referral profile not found." });
+    }
+    if (rewardMode === "INVOICE_CREDIT" && String(profile.role || "").toUpperCase() !== "CLIENT") {
+      const msg = "Invoice credit mode is only available for Client accounts.";
+      return res.status(403).json({
+        error: msg,
+        code: "CLIENT_ONLY",
+        message: msg,
+      });
+    }
+    db.prepare("UPDATE user_referrals_profile SET reward_mode = ?, updated_at_iso = ? WHERE uid = ?")
+      .run(rewardMode, new Date().toISOString(), uid);
+    writeReferralAuditLog(
+      uid,
+      profile.role,
+      "REWARD_MODE_CHANGED",
+      uid,
+      `Updated reward payout preference to ${rewardMode}.`
+    );
+    const updated = db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid);
+    res.json({ success: true, rewardMode, profile: updated });
+  });
+
+  app.post("/api/referrals/attribute", (req, res) => {
+    const body = req.body || {};
+    const handleUsed = String(body.handle || body.referralHandle || "").trim();
+    const refereeUid = String(body.refereeUid || body.uid || "").trim();
+    const programType = String(body.programType || "ACADEMY").toUpperCase() === "HOME_CARE"
+      ? "HOME_CARE"
+      : "ACADEMY";
+
+    if (!handleUsed || !refereeUid) {
+      return res.status(400).json({ error: "handle and refereeUid are required." });
+    }
+
+    const result = createOrAttributeReferral({
+      handleUsed,
+      refereeUid,
+      refereeName: body.refereeName,
+      refereeEmail: body.refereeEmail,
+      refereePhone: body.refereePhone,
+      refereeAddress: body.refereeAddress,
+      programType,
+      serviceTier: body.serviceTier || null,
+    });
+
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error, message: result.error });
+    }
+    res.json({ success: true, referral: result.referral });
+  });
+
+  app.get("/api/referrals/dashboard/:uid", (req, res) => {
+    const uid = String(req.params.uid || "").trim();
+    if (!uid) return res.status(400).json({ error: "uid is required." });
+
+    const hintRole = typeof req.query.role === "string" ? req.query.role : undefined;
+    const hintEmail = typeof req.query.email === "string" ? req.query.email : undefined;
+    const hintName = typeof req.query.name === "string" ? req.query.name : undefined;
+    const hintUserType = typeof req.query.userType === "string" ? req.query.userType : undefined;
+
+    const profile = ensureReferralProfile({
+      uid,
+      email: hintEmail,
+      role: hintRole,
+      userType: hintUserType,
+      fullName: hintName,
+    });
+
+    const referralsRaw = db
+      .prepare("SELECT * FROM referrals WHERE referrer_uid = ? ORDER BY created_at_iso DESC")
+      .all(uid) as any[];
+
+    const payoutsRaw = db
+      .prepare("SELECT * FROM referral_payouts WHERE user_uid = ? ORDER BY created_at_iso DESC")
+      .all(uid) as any[];
+
+    const pendingCount = referralsRaw.filter((r) => r.status === "PENDING_PAYMENT").length;
+    const activeCount = referralsRaw.filter((r) => r.status === "ACTIVE").length;
+    const completedCount = referralsRaw.filter((r) => r.status === "COMPLETED").length;
+    const totalEarnedNgn = referralsRaw.reduce((acc, r) => acc + Number(r.total_earned_ngn || 0), 0);
+
+    const maskedHistory = referralsRaw.map((r) => {
+      const masked = r.referee_masked_name || maskNamePrivacy(r.referee_name || "");
+      return {
+        id: r.id,
+        refereeNameMasked: masked,
+        refereeMaskedName: masked,
+        handleUsed: r.handle_used,
+        programType: r.program_type,
+        serviceTier: r.service_tier,
+        rewardMode: r.reward_mode,
+        cyclesPaid: Number(r.cycles_paid || 0),
+        maxCycles: Number(r.max_cycles || 1),
+        totalEarnedNgn: Number(r.total_earned_ngn || 0),
+        discountAppliedNgn: Number(r.discount_applied_ngn || 0),
+        status: r.status,
+        createdAtIso: r.created_at_iso,
+      };
+    });
+
+    const payouts = payoutsRaw.map((p) => ({
+      id: p.id,
+      userUid: p.user_uid,
+      amountNgn: Number(p.amount_ngn || 0),
+      bankName: p.bank_name,
+      accountNumber: p.account_number,
+      accountName: p.account_name,
+      status: p.status,
+      bankReference: p.bank_reference || undefined,
+      adminNote: p.admin_note || undefined,
+      requestedAtIso: p.created_at_iso,
+      processedAtIso: p.processed_at_iso || undefined,
+    }));
+
+    const previousHandles = (() => {
+      try {
+        return JSON.parse(profile.previous_handles_json || "[]");
+      } catch {
+        return [];
+      }
+    })();
+
+    const statsPayload = {
+      totalClicks: Number(profile.total_clicks || 0),
+      pendingCount,
+      activeCount,
+      completedCount,
+      pendingReferrals: pendingCount,
+      activeReferrals: activeCount,
+      completedReferrals: completedCount,
+      totalEarnedNgn,
+      availableBalanceNgn: Number(profile.referral_wallet_balance_ngn || 0),
+      invoiceCreditBalanceNgn: Number(profile.referral_invoice_credit_balance_ngn || 0),
+    };
+
+    res.json({
+      profile: {
+        uid: profile.uid,
+        email: profile.email,
+        role: profile.role,
+        userType: profile.user_type,
+        fullName: profile.full_name || "VACS Member",
+        referralHandle: profile.referral_handle,
+        referral_handle: profile.referral_handle,
+        previousHandles,
+        handleCustomized: Number(profile.handle_customized || 0) === 1,
+        totalClicks: Number(profile.total_clicks || 0),
+        walletBalanceNgn: Number(profile.referral_wallet_balance_ngn || 0),
+        invoiceCreditBalanceNgn: Number(profile.referral_invoice_credit_balance_ngn || 0),
+        preferredRewardMode: profile.reward_mode === "INVOICE_CREDIT" ? "INVOICE_CREDIT" : "CASH",
+        bankName: profile.bank_name || "",
+        bankAccountNumber: profile.account_number || "",
+        bankAccountName: profile.account_name || "",
+      },
+      stats: statsPayload,
+      kpis: statsPayload,
+      referrals: maskedHistory,
+      payouts,
+    });
+  });
+
+  app.post("/api/referrals/payout-request", (req, res) => {
+    const body = req.body || {};
+    const uid = String(body.uid || "").trim();
+    const amountNgn = Math.round(Number(body.amountNgn || 0));
+    const bankName = String(body.bankName || "").trim();
+    const accountNumber = String(body.accountNumber || "").replace(/\D/g, "").slice(0, 14);
+    const accountName = String(body.accountName || "").trim();
+
+    if (!uid || !bankName || accountNumber.length < 10 || !accountName) {
+      const msg = "Bank name, 10-digit account number, and account name are required.";
+      return res.status(400).json({
+        error: msg,
+        code: "INVALID_PAYOUT_DETAILS",
+        message: msg,
+      });
+    }
+
+    const profile = db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid) as any;
+    if (!profile) {
+      return res.status(404).json({ error: "Referral profile not found." });
+    }
+
+    const balance = Number(profile.referral_wallet_balance_ngn || 0);
+    if (amountNgn < 5000) {
+      const msg = "Minimum cash withdrawal is ₦5,000.";
+      return res.status(400).json({
+        error: msg,
+        code: "BELOW_MINIMUM_PAYOUT",
+        message: msg,
+      });
+    }
+    if (amountNgn > balance) {
+      const msg = "Withdrawal amount cannot exceed your available Naira balance.";
+      return res.status(400).json({
+        error: msg,
+        code: "INSUFFICIENT_BALANCE",
+        message: msg,
+      });
+    }
+
+    // Check bank-account self-referral abuse across pending/active referrals
+    const referralsForUser = db
+      .prepare("SELECT referee_uid, referee_name FROM referrals WHERE referrer_uid = ? AND status != 'VOIDED'")
+      .all(uid) as any[];
+    for (const refItem of referralsForUser) {
+      const refProf = db
+        .prepare("SELECT full_name, account_number, account_name FROM user_referrals_profile WHERE uid = ?")
+        .get(refItem.referee_uid) as any;
+      if (refProf) {
+        const refAcct = String(refProf.account_number || "").replace(/\D/g, "");
+        const refAcctName = normText(refProf.account_name || refProf.full_name || "");
+        if ((refAcct && refAcct === accountNumber) || (refAcctName && refAcctName === normText(accountName))) {
+          writeReferralAuditLog(
+            uid,
+            profile.role,
+            "PAYOUT_BANK_FLAGGED",
+            uid,
+            `Payout bank (${bankName} / ${accountNumber}) matched a referred account (${refItem.referee_uid}).`
+          );
+          const msg = "This bank account matches one of your referred accounts and cannot be used.";
+          return res.status(403).json({
+            error: msg,
+            code: "FRAUD_BANK_MATCH",
+            message: msg,
+          });
+        }
+      }
+    }
+
+    const payoutId = `RPAY-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+    const nowIso = new Date().toISOString();
+
+    db.prepare(`
+      UPDATE user_referrals_profile
+      SET referral_wallet_balance_ngn = referral_wallet_balance_ngn - ?,
+          bank_name = ?,
+          account_number = ?,
+          account_name = ?,
+          updated_at_iso = ?
+      WHERE uid = ?
+    `).run(amountNgn, bankName, accountNumber, accountName, nowIso, uid);
+
+    db.prepare(`
+      INSERT INTO referral_payouts (
+        id, user_uid, user_name, user_email, amount_ngn,
+        bank_name, account_number, account_name, status, created_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'REQUESTED', ?)
+    `).run(
+      payoutId,
+      uid,
+      profile.full_name || accountName,
+      profile.email || "",
+      amountNgn,
+      bankName,
+      accountNumber,
+      accountName,
+      nowIso
+    );
+
+    writeReferralAuditLog(
+      uid,
+      profile.role,
+      "PAYOUT_REQUESTED",
+      payoutId,
+      `Requested ₦${amountNgn.toLocaleString()} withdrawal to ${bankName} (${accountNumber}).`
+    );
+
+    res.status(201).json({
+      success: true,
+      payoutId,
+      message: "Payout request sent! Super Admin will review and process your transfer.",
+    });
+  });
+
+  // =========================================================================
+  // SUPER ADMIN REFERRAL CONTROL CENTER ROUTES (STRICTLY SUPERADMIN ONLY)
+  // =========================================================================
+  const requireSuperAdminHeader = (req: any, res: any): boolean => {
+    const roleHeader = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").trim().toUpperCase();
+    if (roleHeader !== "SUPERADMIN") {
+      res.status(403).json({
+        error: "Only Super Admin can access referral payouts and attribution verification.",
+        code: "FORBIDDEN_SUPERADMIN_ONLY",
+      });
+      return false;
+    }
+    return true;
+  };
+
+  app.get("/api/superadmin/referrals/overview", (req, res) => {
+    if (!requireSuperAdminHeader(req, res)) return;
+
+    const profilesRaw = db
+      .prepare("SELECT uid, full_name, email, role, referral_handle, previous_handles_json, handle_customized, referral_wallet_balance_ngn, referral_invoice_credit_balance_ngn, total_clicks FROM user_referrals_profile ORDER BY updated_at_iso DESC LIMIT 200")
+      .all() as any[];
+
+    const profileMap = new Map<string, any>();
+    for (const p of profilesRaw) {
+      profileMap.set(p.uid, p);
+    }
+
+    const referralsRaw = db
+      .prepare("SELECT * FROM referrals ORDER BY created_at_iso DESC LIMIT 200")
+      .all() as any[];
+    const referrals = referralsRaw.map((r) => {
+      const refProf = profileMap.get(r.referrer_uid);
+      return {
+        ...r,
+        referrer_name: refProf?.full_name || r.referrer_uid,
+        referrer_role: refProf?.role || "MEMBER",
+      };
+    });
+
+    const payoutsRaw = db
+      .prepare("SELECT * FROM referral_payouts ORDER BY created_at_iso DESC LIMIT 200")
+      .all() as any[];
+    const payouts = payoutsRaw.map((p) => {
+      const uProf = profileMap.get(p.user_uid);
+      return {
+        ...p,
+        user_handle: uProf?.referral_handle || "member",
+        user_role: uProf?.role || "MEMBER",
+      };
+    });
+
+    const auditLogsRaw = db
+      .prepare("SELECT * FROM referral_audit_logs ORDER BY created_at_iso DESC LIMIT 200")
+      .all() as any[];
+    const auditLogs = auditLogsRaw.map((l) => ({
+      ...l,
+      target_uid: l.target_id,
+      detail: l.details,
+    }));
+
+    const profiles = profilesRaw.map((p) => ({
+      uid: p.uid,
+      fullName: p.full_name || p.uid,
+      email: p.email || "",
+      role: p.role,
+      referralHandle: p.referral_handle,
+      previousHandles: (() => {
+        try {
+          return JSON.parse(p.previous_handles_json || "[]");
+        } catch {
+          return [];
+        }
+      })(),
+      handleCustomized: Number(p.handle_customized || 0) === 1,
+      walletBalanceNgn: Number(p.referral_wallet_balance_ngn || 0),
+      invoiceCreditBalanceNgn: Number(p.referral_invoice_credit_balance_ngn || 0),
+      totalClicks: Number(p.total_clicks || 0),
+    }));
+
+    res.json({
+      referrals,
+      payouts,
+      auditLogs,
+      profiles,
+      summary: {
+        pendingAttributionCount: referrals.filter((r) => r.status === "PENDING_PAYMENT").length,
+        activeEarningCount: referrals.filter((r) => r.status === "ACTIVE").length,
+        pendingPayoutCount: payouts.filter((p) => p.status === "REQUESTED" || p.status === "APPROVED").length,
+        totalPaidOutNgn: payouts
+          .filter((p) => p.status === "PAID")
+          .reduce((acc, p) => acc + Number(p.amount_ngn || 0), 0),
+      },
+    });
+  });
+
+  app.post("/api/superadmin/referrals/:id/action", async (req, res) => {
+    if (!requireSuperAdminHeader(req, res)) return;
+    const id = String(req.params.id || "").trim();
+    const action = String(req.body?.action || "").toUpperCase();
+    const actorUid = String(req.body?.actorUid || req.body?.adminUid || "SUPERADMIN").trim();
+    const note = String(req.body?.note || req.body?.reason || "").trim();
+    const nowIso = new Date().toISOString();
+
+    const refRow = db.prepare("SELECT * FROM referrals WHERE id = ?").get(id) as any;
+    if (!refRow) return res.status(404).json({ error: "Referral record not found." });
+
+    if (action === "VOID") {
+      db.prepare(
+        "UPDATE referrals SET status = 'VOIDED', fraud_flag_reason = ?, updated_at_iso = ? WHERE id = ?"
+      ).run(note || "Voided by Super Admin", nowIso, id);
+      writeReferralAuditLog(
+        actorUid,
+        "SUPERADMIN",
+        "REFERRAL_VOIDED",
+        id,
+        `Super Admin voided referral ${id}. Reason: ${note || "Policy/Fraud review"}`
+      );
+      return res.json({ success: true, message: "Referral voided." });
+    }
+
+    if (action === "CONFIRM_PAYMENT") {
+      if (refRow.status === "VOIDED") {
+        return res.status(400).json({ error: "Cannot confirm a voided referral." });
+      }
+      const manualAmt = Number(req.body?.amountNgn || req.body?.tuitionOrInvoiceAmountNgn || 0);
+      if (refRow.program_type === "ACADEMY") {
+        const payAmt = manualAmt > 0 ? manualAmt : 30000;
+        await settleAcademyReferralReward(refRow.referee_uid, payAmt, `SA-VERIFY-${Date.now()}`, nowIso);
+      } else {
+        const tierRateFallback = refRow.service_tier || "TIER_2";
+        const defaultAmounts: Record<string, number> = {
+          TIER_1: 120000,
+          TIER_2: 150000,
+          TIER_3: 200000,
+          TIER_4: 260000,
+          TIER_5: 140000,
+        };
+        const fakeInv = {
+          id: `SA-INV-${Date.now()}`,
+          invoice_number: `SA-CONF-${Date.now().toString().slice(-4)}`,
+          client_id: refRow.referee_uid,
+          client_record_id: refRow.referee_uid,
+          client_name: refRow.referee_name,
+          client_phone: refRow.referee_phone,
+          service_location: refRow.referee_address,
+          service_package: tierRateFallback,
+          amount: manualAmt > 0 ? manualAmt : defaultAmounts[tierRateFallback] || 150000,
+        };
+        await settleHomeCareInvoiceReferralReward(fakeInv, nowIso);
+      }
+      writeReferralAuditLog(
+        actorUid,
+        "SUPERADMIN",
+        "REFERRAL_PAYMENT_VERIFIED",
+        id,
+        `Super Admin confirmed cleared payment on referral ${id}. ${note}`
+      );
+      return res.json({ success: true, message: "Payment confirmed and referral reward credited." });
+    }
+
+    res.status(400).json({ error: "Unknown action. Use CONFIRM_PAYMENT or VOID." });
+  });
+
+  app.post("/api/superadmin/referral-payouts/:id/action", (req, res) => {
+    if (!requireSuperAdminHeader(req, res)) return;
+    const id = String(req.params.id || "").trim();
+    const action = String(req.body?.action || "").toUpperCase();
+    const actorUid = String(req.body?.actorUid || req.body?.adminUid || "SUPERADMIN").trim();
+    const bankReference = String(req.body?.bankReference || "").trim();
+    const adminNote = String(req.body?.adminNote || "").trim();
+    const nowIso = new Date().toISOString();
+
+    const payout = db.prepare("SELECT * FROM referral_payouts WHERE id = ?").get(id) as any;
+    if (!payout) return res.status(404).json({ error: "Payout request not found." });
+
+    if (action === "APPROVE") {
+      db.prepare(`
+        UPDATE referral_payouts
+        SET status = 'APPROVED', admin_note = ?, processed_by_uid = ?, processed_at_iso = ?
+        WHERE id = ?
+      `).run(adminNote || "Approved for transfer", actorUid, nowIso, id);
+      writeReferralAuditLog(
+        actorUid,
+        "SUPERADMIN",
+        "PAYOUT_APPROVED",
+        id,
+        `Approved ₦${Number(payout.amount_ngn).toLocaleString()} payout for ${payout.user_name || payout.user_uid}.`
+      );
+      return res.json({ success: true, message: "Payout approved." });
+    }
+
+    if (action === "MARK_PAID") {
+      if (!bankReference) {
+        const msg = "Please enter a bank transfer reference before marking as Paid.";
+        return res.status(400).json({
+          error: msg,
+          code: "BANK_REF_REQUIRED",
+          message: msg,
+        });
+      }
+      db.prepare(`
+        UPDATE referral_payouts
+        SET status = 'PAID', bank_reference = ?, admin_note = ?, processed_by_uid = ?, processed_at_iso = ?
+        WHERE id = ?
+      `).run(bankReference, adminNote || "Bank transfer completed", actorUid, nowIso, id);
+      writeReferralAuditLog(
+        actorUid,
+        "SUPERADMIN",
+        "PAYOUT_MARKED_PAID",
+        id,
+        `Marked ₦${Number(payout.amount_ngn).toLocaleString()} paid to ${payout.bank_name} (${payout.account_number}). Bank Ref: ${bankReference}`
+      );
+      return res.json({ success: true, message: "Payout marked as paid." });
+    }
+
+    if (action === "REJECT") {
+      if (payout.status !== "REJECTED" && payout.status !== "PAID") {
+        db.prepare(`
+          UPDATE user_referrals_profile
+          SET referral_wallet_balance_ngn = referral_wallet_balance_ngn + ?, updated_at_iso = ?
+          WHERE uid = ?
+        `).run(Number(payout.amount_ngn || 0), nowIso, payout.user_uid);
+      }
+      db.prepare(`
+        UPDATE referral_payouts
+        SET status = 'REJECTED', admin_note = ?, processed_by_uid = ?, processed_at_iso = ?
+        WHERE id = ?
+      `).run(adminNote || "Voided / Rejected by Super Admin", actorUid, nowIso, id);
+      writeReferralAuditLog(
+        actorUid,
+        "SUPERADMIN",
+        "PAYOUT_REJECTED",
+        id,
+        `Rejected payout ${id} and refunded ₦${Number(payout.amount_ngn).toLocaleString()} back to wallet. Note: ${adminNote}`
+      );
+      return res.json({ success: true, message: "Payout rejected and balance returned." });
+    }
+
+    res.status(400).json({ error: "Unknown payout action. Use APPROVE, MARK_PAID, or REJECT." });
   });
 
   // Vite middleware for development

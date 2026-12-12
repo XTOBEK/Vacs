@@ -8,7 +8,7 @@ interface DigitalRecordBookProps {
 }
 
 export const DigitalRecordBook: React.FC<DigitalRecordBookProps> = ({ user, clientName }) => {
-  const isHCA = user.role === 'HCA';
+  const isHCA = ['PCA', 'HCA', 'CAREGIVER'].includes(String(user?.role || '').toUpperCase());
 
   const supervisedFeatures = [
     { name: 'Supervision Tools', id: 'supervision' },

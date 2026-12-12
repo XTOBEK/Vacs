@@ -32,23 +32,44 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'RN';
     }
 
+    function isHR() {
+      return isSignedIn() && (
+        request.auth.token.email == "hr@vacs.test" ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'HR')
+      );
+    }
+
     // Schema validation helpers
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'fullName', 'email', 'role'])
-        && data.uid is string && data.uid.size() <= 128 && (data.uid == request.auth.uid || isAdmin() || isRN())
+        && data.uid is string && data.uid.size() <= 128 && (data.uid == request.auth.uid || isAdmin() || isRN() || isHR())
         && data.fullName is string && data.fullName.size() <= 100
         && data.email is string && data.email.size() <= 200 && data.email.matches('^[^@]+@[^@]+\\.[^@]+$')
-        && data.role in ['ADMIN', 'RN', 'CAREGIVER', 'CLIENT', 'ACADEMY_STUDENT']
+        && data.role in ['ADMIN', 'HR', 'RN', 'CAREGIVER', 'CLIENT', 'ACADEMY_STUDENT']
         && (!('userType' in data) || data.userType in ['STAFF', 'PUBLIC'])
         && (!('verificationStatus' in data) || data.verificationStatus in ['DRAFT', 'PENDING', 'VERIFIED', 'REJECTED', 'BLOCKED', 'TERMINATED'])
         && (!('rank' in data) || (data.rank is string && data.rank.size() <= 80))
         && (!('dispatchedBy' in data) || (data.dispatchedBy is string && data.dispatchedBy.size() <= 120))
         && (!('availabilityState' in data) || (data.availabilityState is string && data.availabilityState.size() <= 60))
         && (!('guarantorStatus' in data) || (data.guarantorStatus is string && data.guarantorStatus.size() <= 40))
+        && (!('guarantorVerified' in data) || data.guarantorVerified is bool)
+        && (!('hrFixedClientEligible' in data) || data.hrFixedClientEligible is bool)
+        && (!('attendanceHold' in data) || data.attendanceHold is bool)
+        && (!('hrComplianceNote' in data) || data.hrComplianceNote == null || (data.hrComplianceNote is string && data.hrComplianceNote.size() <= 1000))
+        && (!('hrReviewedBy' in data) || data.hrReviewedBy == null || (data.hrReviewedBy is string && data.hrReviewedBy.size() <= 160))
+        && (!('hrReviewedAt' in data) || data.hrReviewedAt == null || (data.hrReviewedAt is string && data.hrReviewedAt.size() <= 64))
+        && (!('updatedAt' in data) || data.updatedAt == null || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('stateLga' in data) || (data.stateLga is string && data.stateLga.size() <= 120))
         && (!('passportFileName' in data) || data.passportFileName == null || (data.passportFileName is string && data.passportFileName.size() <= 120))
         && (!('passportPhotoUrl' in data) || data.passportPhotoUrl == null || (data.passportPhotoUrl is string && data.passportPhotoUrl.size() <= 200000))
-        && (!('guarantors' in data) || (data.guarantors is list && data.guarantors.size() <= 4));
+        && (!('guarantors' in data) || (data.guarantors is list && data.guarantors.size() <= 4))
+        && (!('referral_handle' in data) || (data.referral_handle is string && data.referral_handle.size() >= 3 && data.referral_handle.size() <= 20 && data.referral_handle.matches('^[a-z0-9-]{3,20}$')))
+        && (!('previous_handles' in data) || (data.previous_handles is list && data.previous_handles.size() <= 10))
+        && (!('handle_customized' in data) || data.handle_customized is bool)
+        && (!('referred_by_uid' in data) || data.referred_by_uid == null || (data.referred_by_uid is string && data.referred_by_uid.size() <= 128))
+        && (!('referred_by_handle' in data) || data.referred_by_handle == null || (data.referred_by_handle is string && data.referred_by_handle.size() <= 20))
+        && (!('referral_wallet_balance_ngn' in data) || (data.referral_wallet_balance_ngn is number && data.referral_wallet_balance_ngn >= 0));
     }
 
     function isValidCareLog(data) {
@@ -101,6 +122,9 @@ service cloud.firestore {
         && (!('kycStatus' in data) || data.kycStatus in ['PENDING', 'VERIFIED', 'REJECTED'])
         && (!('rnQualificationStatus' in data) || data.rnQualificationStatus in ['RECOMMENDED', 'NEEDS_FOLLOWUP', 'NOT_QUALIFIED'])
         && (!('rnQualificationNote' in data) || data.rnQualificationNote == null || (data.rnQualificationNote is string && data.rnQualificationNote.size() <= 1000))
+        && (!('hrComplianceNote' in data) || data.hrComplianceNote == null || (data.hrComplianceNote is string && data.hrComplianceNote.size() <= 1000))
+        && (!('reviewedBy' in data) || data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 200))
+        && (!('reviewedAt' in data) || data.reviewedAt == null || (data.reviewedAt is string && data.reviewedAt.size() <= 64))
         && (!('guarantors' in data) || (data.guarantors is list && data.guarantors.size() <= 4));
     }
 
@@ -115,7 +139,7 @@ service cloud.firestore {
         && data.status in ['PENDING', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'NEEDS_INFO']
         && (!('assessmentStatus' in data) || data.assessmentStatus in ['PENDING_CARE_ASSESSMENT', 'ASSESSMENT_PENDING_RN_REVIEW', 'READY_FOR_CARE', 'HOME_VISIT_NEEDED', 'SPECIAL_SUPPORT_NEEDED'])
         && (!('serviceTier' in data) || data.serviceTier in ['TIER_1', 'TIER_2', 'TIER_3', 'TIER_4', 'TIER_5'])
-        && (!('preferredRank' in data) || data.preferredRank in ['PCA', 'HCA_I', 'HCA_II', 'SCA_I', 'SCA_II'])
+        && (!('preferredRank' in data) || data.preferredRank in ['PCA', 'HCA', 'HCA_I', 'HCA_II', 'SCA_I', 'SCA_II'])
         && (!('preActivationStatus' in data) || data.preActivationStatus in ['PENDING_PRE_ACTIVATION', 'READY_FOR_STANDBY', 'ACTIVE_SURGE'])
         && (!('subsistenceOption' in data) || data.subsistenceOption in ['HOUSEHOLD_MEALS', 'FEEDING_ALLOWANCE'])
         && (!('episodeBlock' in data) || data.episodeBlock in ['STANDBY_ONLY', 'SURGE_3_DAY', 'SURGE_7_DAY', 'SURGE_14_DAY'])
@@ -135,7 +159,8 @@ service cloud.firestore {
         && (!('homeNotes' in data) || data.homeNotes == null || (data.homeNotes is string && data.homeNotes.size() <= 2000))
         && (!('rnAssessmentNote' in data) || data.rnAssessmentNote == null || (data.rnAssessmentNote is string && data.rnAssessmentNote.size() <= 1000))
         && (!('preActivationChecklist' in data) || data.preActivationChecklist is map)
-        && (!('requestedActivities' in data) || (data.requestedActivities is list && data.requestedActivities.size() <= 12));
+        && (!('requestedActivities' in data) || (data.requestedActivities is list && data.requestedActivities.size() <= 12))
+        && (!('referralHandle' in data) || data.referralHandle == null || (data.referralHandle is string && data.referralHandle.size() <= 20));
     }
 
     function isValidInvoice(data) {
@@ -174,7 +199,14 @@ service cloud.firestore {
         && (!('deductionNGN' in data) || (data.deductionNGN is number && data.deductionNGN >= 0))
         && (!('shiftPayoutNGN' in data) || (data.shiftPayoutNGN is number && data.shiftPayoutNGN >= 0))
         && (!('rnReviewNote' in data) || (data.rnReviewNote is string && data.rnReviewNote.size() <= 1000))
-        && (!('payoutBatchId' in data) || (data.payoutBatchId is string && data.payoutBatchId.size() <= 128));
+        && (!('payoutBatchId' in data) || (data.payoutBatchId is string && data.payoutBatchId.size() <= 128))
+        && (!('shiftAssignmentRole' in data) || data.shiftAssignmentRole in ['PRIMARY', 'RELIEF', 'SINGLE'])
+        && (!('pairedCaregiverId' in data) || data.pairedCaregiverId == null || (data.pairedCaregiverId is string && data.pairedCaregiverId.size() <= 128))
+        && (!('pairedCaregiverName' in data) || data.pairedCaregiverName == null || (data.pairedCaregiverName is string && data.pairedCaregiverName.size() <= 120))
+        && (!('restGapFlagged' in data) || data.restGapFlagged is bool)
+        && (!('restGapHours' in data) || data.restGapHours == null || data.restGapHours is number)
+        && (!('restGapNote' in data) || data.restGapNote == null || (data.restGapNote is string && data.restGapNote.size() <= 500))
+        && (!('hrRestGapOverridden' in data) || data.hrRestGapOverridden is bool);
     }
 
     function isValidAcademyCourseTiered(data) {
@@ -217,7 +249,7 @@ service cloud.firestore {
           'enrolledAtIso', 'updatedAtIso'
         ])
         && data.userId is string && data.userId.size() <= 128
-        && data.currentRank in ['NCA', 'PCA', 'HCA_I', 'HCA_II', 'SCA_I', 'SCA_II']
+        && data.currentRank in ['NCA', 'PCA', 'HCA', 'HCA_I', 'HCA_II', 'SCA_I', 'SCA_II']
         && (!('userType' in data) || data.userType in ['STAFF', 'PUBLIC'])
         && (!('highestCertifiedLevel' in data) || (data.highestCertifiedLevel is int && data.highestCertifiedLevel >= 0 && data.highestCertifiedLevel <= 4))
         && (!('paidLevels' in data) || (data.paidLevels is list && data.paidLevels.size() <= 4 && (data.paidLevels.size() == 0 || data.paidLevels[0] is int)))
@@ -280,6 +312,62 @@ service cloud.firestore {
         && (!('overrideReason' in data) || (data.overrideReason is string && data.overrideReason.size() <= 500));
     }
 
+    function isValidReferral(data) {
+      return data.keys().hasAll([
+          'id', 'referrer_uid', 'referee_uid', 'handle_used',
+          'program_type', 'reward_mode', 'cycles_paid', 'max_cycles',
+          'total_earned_ngn', 'status', 'created_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'referrer_uid', 'referee_uid', 'handle_used',
+          'program_type', 'service_tier', 'reward_mode', 'cycles_paid',
+          'max_cycles', 'total_earned_ngn', 'status', 'created_at'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.referrer_uid is string && data.referrer_uid.size() <= 128
+        && data.referee_uid is string && data.referee_uid.size() <= 128
+        && data.referrer_uid != data.referee_uid
+        && data.handle_used is string && data.handle_used.size() >= 3 && data.handle_used.size() <= 20 && data.handle_used.matches('^[a-z0-9-]{3,20}$')
+        && data.program_type in ['ACADEMY', 'HOME_CARE']
+        && (!('service_tier' in data) || data.service_tier == null || data.service_tier in ['TIER_1', 'TIER_2', 'TIER_3', 'TIER_4', 'TIER_5'])
+        && data.reward_mode in ['CASH', 'INVOICE_CREDIT']
+        && data.cycles_paid is int && data.cycles_paid >= 0 && data.cycles_paid <= 3
+        && data.max_cycles is int && data.max_cycles >= 1 && data.max_cycles <= 3
+        && data.total_earned_ngn is number && data.total_earned_ngn >= 0
+        && data.status in ['PENDING_PAYMENT', 'ACTIVE', 'COMPLETED', 'VOIDED']
+        && data.created_at is string && data.created_at.size() <= 64;
+    }
+
+    function isValidReferralPayout(data) {
+      return data.keys().hasAll([
+          'id', 'user_uid', 'amount_ngn', 'bank_name', 'account_number', 'account_name', 'status'
+        ])
+        && data.keys().hasOnly([
+          'id', 'user_uid', 'amount_ngn', 'bank_name', 'account_number',
+          'account_name', 'status', 'admin_note', 'processed_by_uid', 'processed_at'
+        ])
+        && data.id is string && data.id.size() <= 128
+        && data.user_uid is string && data.user_uid.size() <= 128
+        && data.amount_ngn is number && data.amount_ngn >= 5000
+        && data.bank_name is string && data.bank_name.size() >= 2 && data.bank_name.size() <= 100
+        && data.account_number is string && data.account_number.matches('^[0-9]{10}$')
+        && data.account_name is string && data.account_name.size() >= 2 && data.account_name.size() <= 120
+        && data.status in ['REQUESTED', 'APPROVED', 'PAID', 'REJECTED']
+        && (!('admin_note' in data) || data.admin_note == null || (data.admin_note is string && data.admin_note.size() <= 500))
+        && (!('processed_by_uid' in data) || data.processed_by_uid == null || (data.processed_by_uid is string && data.processed_by_uid.size() <= 128))
+        && (!('processed_at' in data) || data.processed_at == null || (data.processed_at is string && data.processed_at.size() <= 64));
+    }
+
+    function isValidReferralAuditLog(data) {
+      return data.keys().hasAll(['id', 'actor_uid', 'action_type', 'details', 'created_at'])
+        && data.keys().hasOnly(['id', 'actor_uid', 'action_type', 'details', 'created_at'])
+        && data.id is string && data.id.size() <= 128
+        && data.actor_uid is string && data.actor_uid.size() <= 128
+        && data.action_type is string && data.action_type.size() <= 80
+        && data.details is string && data.details.size() <= 2000
+        && data.created_at is string && data.created_at.size() <= 64;
+    }
+
     // --- Global Catch-all ---
     match /{document=**} {
       allow read, write: if false;
@@ -296,6 +384,7 @@ service cloud.firestore {
         request.auth.uid == userId ||
         isAdmin() ||
         isRN() ||
+        (isHR() && resource.data.role in ['CAREGIVER', 'RN']) ||
         resource.data.role == 'RN' ||
         (resource.data.role == 'CLIENT' && resource.data.assignedCaregiverId == request.auth.uid) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -305,15 +394,19 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         isAdmin() ||
         (resource.data.role == 'CLIENT' && resource.data.assignedCaregiverId == request.auth.uid) ||
-        (isRN() && resource.data.role == 'CAREGIVER')
+        (isRN() && resource.data.role == 'CAREGIVER') ||
+        (isHR() && resource.data.role in ['CAREGIVER', 'RN'])
       );
 
       allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
         isSuperAdmin() ||
         (request.auth.uid == userId &&
          !('isSuper' in incoming()) &&
+         incoming().get('referral_wallet_balance_ngn', 0) == 0 &&
+         incoming().get('handle_customized', false) == false &&
          (incoming().role in ['RN', 'CAREGIVER', 'CLIENT', 'ACADEMY_STUDENT'] ||
-          (request.auth.token.email == 'coordinator@vacs.test' && incoming().role == 'ADMIN')))
+          (request.auth.token.email == 'coordinator@vacs.test' && incoming().role == 'ADMIN') ||
+          (request.auth.token.email == 'hr@vacs.test' && incoming().role == 'HR')))
       );
 
       allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
@@ -364,6 +457,16 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'supervisorId', 'branchId', 'dispatchedBy', 'onboardingUpdatedAt', 'onboardingReviewedBy'
           ])) ||
+        // HR & Compliance Lead: verifies Caregiver/RN fixed-client eligibility, 2 guarantors, and attendance holds
+        (isHR() && existing().role in ['CAREGIVER', 'RN'] &&
+          incoming().role == existing().role &&
+          incoming().uid == existing().uid &&
+          incoming().get('isSuper', false) == existing().get('isSuper', false) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'hrFixedClientEligible', 'hrComplianceNote', 'hrReviewedBy', 'hrReviewedAt',
+            'guarantorStatus', 'guarantorVerified', 'attendanceHold', 'compliance_strikes',
+            'verificationStatus', 'status', 'updatedAt'
+          ])) ||
         // Coordinator / RN Supervisor: update verified home geo-fence for Client users
         ((isAdmin() || isRN()) && existing().role == 'CLIENT' &&
           incoming().role == existing().role &&
@@ -388,13 +491,20 @@ service cloud.firestore {
     }
 
     match /shifts/{shiftId} {
-      allow get: if isSignedIn() && isValidId(shiftId) && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin() || isRN());
-      allow list: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin() || isRN());
+      allow get: if isSignedIn() && isValidId(shiftId) && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin() || isRN() || isHR());
+      allow list: if isSignedIn() && (resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid || isAdmin() || isRN() || isHR());
       allow create: if isAdmin() && isValidId(shiftId);
       allow delete: if isSuperAdmin() && isValidId(shiftId);
       allow update: if isSignedIn() && isValidId(shiftId) && (
         isSuperAdmin() ||
         isRN() ||
+        (isHR() &&
+         incoming().caregiverId == existing().caregiverId &&
+         incoming().clientId == existing().clientId &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'shiftAssignmentRole', 'reliefCaregiverId', 'reliefCaregiverName',
+           'hrFatigueHold', 'hrComplianceNote', 'hrReviewedBy', 'updatedAt'
+         ])) ||
         (resource.data.caregiverId == request.auth.uid &&
          !incoming().diff(existing()).affectedKeys().hasAny(['rnAudited', 'rnReviewedBy', 'auditedAt', 'shiftAdjustmentApprovedBy'])) ||
         (isAdmin() && !isSuperAdmin() &&
@@ -402,15 +512,15 @@ service cloud.firestore {
       );
 
       match /logs/{logId} {
-        allow read: if isSignedIn() && isValidId(shiftId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid || get(/databases/$(database)/documents/shifts/$(shiftId)).data.clientId == request.auth.uid || isAdmin() || isRN());
+        allow read: if isSignedIn() && isValidId(shiftId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid || get(/databases/$(database)/documents/shifts/$(shiftId)).data.clientId == request.auth.uid || isAdmin() || isRN() || isHR());
         allow create: if isSignedIn() && isValidId(shiftId) && isValidId(logId) && (get(/databases/$(database)/documents/shifts/$(shiftId)).data.caregiverId == request.auth.uid || isSuperAdmin());
         allow update: if isSignedIn() && isValidId(shiftId) && isValidId(logId) && (isSuperAdmin() || isRN());
       }
     }
 
     match /care_logs/{logId} {
-      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || isRN() || resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || isRN() || isHR() || resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isRN() || isHR() || resource.data.caregiverId == request.auth.uid || resource.data.clientId == request.auth.uid);
       allow create: if isSignedIn() && isValidId(logId) && isValidCareLog(incoming()) && (isSuperAdmin() || incoming().caregiverId == request.auth.uid);
       allow update: if isSignedIn() && isValidId(logId) && isValidCareLog(incoming()) && (isSuperAdmin() || isRN());
       allow delete: if isSuperAdmin() && isValidId(logId);
@@ -542,15 +652,21 @@ service cloud.firestore {
     }
 
     match /applications/{appId} {
-      allow get: if ((isAdmin() || isRN()) && isValidId(appId)) ||
+      allow get: if ((isAdmin() || isRN() || isHR()) && isValidId(appId)) ||
         (isSignedIn() && isValidId(appId) && resource.data.email == request.auth.token.email);
-      allow list: if isAdmin() || isRN() || (isSignedIn() && resource.data.email == request.auth.token.email);
+      allow list: if isAdmin() || isRN() || isHR() || (isSignedIn() && resource.data.email == request.auth.token.email);
       allow create: if isValidId(appId)
         && isValidApplication(incoming())
         && incoming().status in ['PENDING', 'PENDING_REVIEW']
         && (!('applicantUid' in incoming()) || incoming().applicantUid == null || (isSignedIn() && incoming().applicantUid == request.auth.uid));
       allow update: if isValidId(appId) && isValidApplication(incoming()) && (
         isSuperAdmin() ||
+        (isHR() &&
+         existing().get('role', 'CAREGIVER') in ['CAREGIVER', 'RN'] &&
+         incoming().status == existing().status &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'guarantorStatus', 'kycStatus', 'hrComplianceNote', 'reviewedBy', 'reviewedAt'
+         ])) ||
         (isRN() &&
          existing().get('role', 'CAREGIVER') == 'CAREGIVER' &&
          incoming().status == existing().status &&
@@ -598,15 +714,15 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         resource.data.audience in ['ALL_STAFF', 'ACTIVE_CAREGIVERS', 'RN_SUPERVISORS'] ||
-        isAdmin() || isRN()
+        isAdmin() || isRN() || isHR()
       );
       allow get: if isSignedIn() && isValidId(notificationId) && (
         resource.data.userId == request.auth.uid ||
         resource.data.audience in ['ALL_STAFF', 'ACTIVE_CAREGIVERS', 'RN_SUPERVISORS'] ||
-        isAdmin() || isRN()
+        isAdmin() || isRN() || isHR()
       );
       allow create: if isSignedIn() && isValidId(notificationId) && (!('type' in incoming()) || incoming().type != 'EMERGENCY_BROADCAST' || isSuperAdmin());
-      allow update: if isSignedIn() && isValidId(notificationId) && (resource.data.userId == request.auth.uid || isAdmin() || isRN());
+      allow update: if isSignedIn() && isValidId(notificationId) && (resource.data.userId == request.auth.uid || isAdmin() || isRN() || isHR());
       allow delete: if isSuperAdmin() && isValidId(notificationId);
 
       match /acknowledgments/{ackUserId} {
@@ -657,12 +773,14 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(shiftId) && (
         resource.data.caregiverId == request.auth.uid ||
         isAdmin() ||
-        isRN()
+        isRN() ||
+        isHR()
       );
       allow list: if isSignedIn() && (
         resource.data.caregiverId == request.auth.uid ||
         isAdmin() ||
-        isRN()
+        isRN() ||
+        isHR()
       );
       allow create: if isAdmin() && isValidId(shiftId) && isValidPayrollShift(incoming());
       allow update: if isSignedIn() && isValidId(shiftId) && isValidPayrollShift(incoming()) && (
@@ -671,7 +789,7 @@ service cloud.firestore {
          incoming().caregiverId == existing().caregiverId &&
          incoming().clientId == existing().clientId &&
          incoming().get('concurrencyOverridden', false) == existing().get('concurrencyOverridden', false)) ||
-        (isRN() &&
+        ((isRN() || isHR()) &&
          incoming().caregiverId == existing().caregiverId &&
          incoming().clientId == existing().clientId &&
          incoming().basePayNGN == existing().basePayNGN &&
@@ -686,7 +804,8 @@ service cloud.firestore {
            'rnVerified', 'rnReviewNote', 'rnReviewedBy', 'rnReviewedAtWAT',
            'handoverCompleted', 'overtimeApproved', 'overtimePayNGN',
            'verificationStatus', 'completionFactor', 'shiftCarePayNGN', 'shiftPayoutNGN',
-           'earlyExitFlagged', 'updatedAtIso'
+           'earlyExitFlagged', 'restGapFlagged', 'hrRestGapOverridden', 'restGapNote',
+           'shiftAssignmentRole', 'pairedCaregiverId', 'pairedCaregiverName', 'updatedAtIso'
          ]))
       );
       allow delete: if isSuperAdmin() && isValidId(shiftId);
@@ -705,8 +824,8 @@ service cloud.firestore {
     }
 
     match /user_certifications/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin() || isRN());
-      allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.userId == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin() || isRN() || isHR());
+      allow list: if isSignedIn() && (isAdmin() || isRN() || isHR() || resource.data.userId == request.auth.uid);
       allow create: if isSignedIn() && isValidId(userId) && isValidUserCertification(incoming()) && incoming().userId == userId && (
         isSuperAdmin() ||
         isRN() ||
@@ -747,11 +866,36 @@ service cloud.firestore {
     }
 
     match /geo_checkins/{checkInId} {
-      allow get: if isSignedIn() && isValidId(checkInId) && (isAdmin() || isRN() || resource.data.caregiverId == request.auth.uid);
-      allow list: if isSignedIn() && (isAdmin() || isRN() || resource.data.caregiverId == request.auth.uid);
+      allow get: if isSignedIn() && isValidId(checkInId) && (isAdmin() || isRN() || isHR() || resource.data.caregiverId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isRN() || isHR() || resource.data.caregiverId == request.auth.uid);
       allow create: if isSignedIn() && isValidId(checkInId) && isValidGeoCheckIn(incoming()) && (isSuperAdmin() || incoming().caregiverId == request.auth.uid);
       allow update: if false;
       allow delete: if isSuperAdmin() && isValidId(checkInId);
+    }
+
+    match /referrals/{referralId} {
+      allow get: if isSignedIn() && isValidId(referralId) && (isSuperAdmin() || resource.data.referrer_uid == request.auth.uid);
+      allow list: if isSignedIn() && (isSuperAdmin() || resource.data.referrer_uid == request.auth.uid);
+      allow create, update: if isSuperAdmin() && isValidId(referralId) && isValidReferral(incoming());
+      allow delete: if isSuperAdmin() && isValidId(referralId);
+    }
+
+    match /referral_payouts/{payoutId} {
+      allow get: if isSignedIn() && isValidId(payoutId) && (isSuperAdmin() || resource.data.user_uid == request.auth.uid);
+      allow list: if isSignedIn() && (isSuperAdmin() || resource.data.user_uid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(payoutId) && isValidReferralPayout(incoming()) && (
+        isSuperAdmin() ||
+        (incoming().user_uid == request.auth.uid && incoming().status == 'REQUESTED')
+      );
+      allow update: if isSuperAdmin() && isValidId(payoutId) && isValidReferralPayout(incoming());
+      allow delete: if isSuperAdmin() && isValidId(payoutId);
+    }
+
+    match /referral_audit_logs/{logId} {
+      allow get: if isSuperAdmin() && isValidId(logId);
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(logId) && isValidReferralAuditLog(incoming());
+      allow update, delete: if false;
     }
   }
 }

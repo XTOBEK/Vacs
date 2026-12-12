@@ -24,7 +24,7 @@ export const CaregiverAssignment: React.FC<CaregiverAssignmentProps> = ({ client
     try {
       const assignedStaff = staffList.find(s => (s.uid || s.id) === selectedCaregiver);
       if (assignedStaff) {
-        const staffRank = assignedStaff.requestedRank || assignedStaff.rank || assignedStaff.tier || "HCA_I";
+        const staffRank = assignedStaff.requestedRank || assignedStaff.rank || assignedStaff.tier || "PCA";
         const eligibility = evaluateShiftRankEligibility({
           caregiverRank: staffRank,
           serviceTier: clientTier,
@@ -99,7 +99,7 @@ export const CaregiverAssignment: React.FC<CaregiverAssignmentProps> = ({ client
       >
         <option value="">Select Caregiver</option>
         {staffList.filter(s => s.role === 'CAREGIVER').map(staff => {
-          const staffRank = staff.requestedRank || staff.rank || staff.tier || "HCA_I";
+          const staffRank = staff.requestedRank || staff.rank || staff.tier || "PCA";
           const check = evaluateShiftRankEligibility({
             caregiverRank: staffRank,
             serviceTier: clientTier,

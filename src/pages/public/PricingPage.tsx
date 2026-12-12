@@ -13,12 +13,14 @@ import {
 } from "../../lib/vacsTypes";
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
   Clock,
   Home,
   PhoneCall,
   ShieldCheck,
   Utensils,
+  X,
 } from "lucide-react";
 
 export default function PricingPage() {
@@ -62,48 +64,53 @@ export default function PricingPage() {
           "description": "5 non-medical home care service tiers in Nigeria priced transparently in Naira."
         }}
       />
-      <div className="min-h-screen bg-[#F7F8FA] pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
-        <div className="max-w-6xl mx-auto space-y-12">
+      <div className="min-h-screen bg-[#F7F8FA] pt-24 sm:pt-28 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
+        <div className="max-w-7xl mx-auto space-y-12">
           {/* Header */}
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
               2026 Nigeria Non-Medical Home Care Plans &amp; Naira Rates
             </p>
-            <h1 className="text-[clamp(2rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words">
-              Clear Care Plans for Nigerian Homes
+            <h1 className="text-[clamp(1.85rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words text-balance">
+              Clear Care Plans for Families in Owerri &amp; Across Nigeria
             </h1>
-            <p className="text-base text-[#667085] leading-relaxed">
-              Pick monthly daily living support (Tiers 1 to 4) or Call-In Home Respite (Tier 5). Our RN Supervisor reviews your home support needs first.
+            <p className="text-[15px] sm:text-base text-[#667085] leading-relaxed">
+              Pick monthly daily living support (Tiers 1 to 4) or Call-In Home Respite (Tier 5). Our RN Supervisor reviews your home support needs first—never hospital treatment or prescriptions.
             </p>
             <div className="pt-2 flex flex-wrap justify-center gap-3">
-              <Link to="/enroll">
-                <Button size="lg" className="rounded-xl gap-2">
-                  Start Care Assessment <ArrowRight size={16} />
+              <Link to="/enroll" className="w-full sm:w-auto">
+                <Button size="lg" className="w-full sm:w-auto min-h-[46px] rounded-xl gap-2">
+                  Request Care Assessment <ArrowRight size={16} />
                 </Button>
               </Link>
-              <Link to="/plan">
-                <Button variant="outline" size="lg" className="rounded-xl">
+              <Link to="/plan" className="w-full sm:w-auto">
+                <Button variant="outline" size="lg" className="w-full sm:w-auto min-h-[46px] rounded-xl">
                   Read Care Overview
                 </Button>
               </Link>
             </div>
           </div>
 
-          {/* Tiers 1-4 Grid */}
+          {/* Tiers 1-4 Grid (1 col mobile, 2 cols tablet 641-1024px, 4 cols laptop 1025px+) */}
           <section className="space-y-5">
             <div>
               <h2 className="text-2xl font-bold text-[#212E61]">
                 Monthly Home Care Plans (Tiers 1 to 4)
               </h2>
-              <p className="text-sm text-[#667085] mt-1">
-                Monthly base rates are shown below. Our Registered Nurse confirms your exact bill after reviewing your family assessment.
+              <p className="text-[15px] sm:text-sm text-[#667085] mt-1">
+                Non-overlapping monthly rates and daily hours. Each higher tier keeps prior benefits and adds mobility, outside support, or 24-hour continuity.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 min-[1025px]:grid-cols-4 gap-5">
               {monthlyTiers.map((tier) => {
                 const cfg = rateCard.tiers[tier.id];
                 const monthlyBase = cfg?.baseMonthlyNgn ?? tier.baseMonthlyNgn;
+                const stack =
+                  tier.featureStack && tier.featureStack.length > 0
+                    ? tier.featureStack
+                    : tier.highlights.map((text) => ({ text, included: true }));
+
                 return (
                   <div
                     key={tier.id}
@@ -116,32 +123,50 @@ export default function PricingPage() {
                     <div className="space-y-4">
                       <div className="flex items-center justify-between gap-2 text-xs font-bold">
                         <span className="text-[#86602B] uppercase tracking-wider">
-                          {tier.code}
+                          {tier.badgeHeader || tier.code}
                         </span>
                         {tier.popular && (
-                          <span className="text-[#212E61] bg-[#F7F0E4] px-2.5 py-0.5 rounded-md">
-                            Most Chosen
+                          <span className="text-[#212E61] shrink-0">
+                            Most Popular
                           </span>
                         )}
                       </div>
+
                       <div>
-                        <h3 className="text-lg font-bold text-[#212E61]">{tier.shortName}</h3>
-                        <p className="text-xs text-[#667085] mt-1">{tier.scheduleLabel}</p>
+                        <h3 className="text-lg font-bold text-[#212E61]">
+                          {tier.shortName}
+                        </h3>
+                        <p className="text-xs font-medium text-[#667085] mt-1 tabular-nums">
+                          {tier.dailyHoursLabel || ""}
+                          {tier.monthlyHoursLabel ? ` · ${tier.monthlyHoursLabel}` : tier.scheduleLabel}
+                        </p>
                       </div>
+
                       <div className="pt-3 border-t border-[#E6EAF0]">
                         <p className="text-2xl font-bold text-[#212E61] tabular-nums">
                           {formatNaira(monthlyBase)}
                           <span className="text-xs font-semibold text-[#667085]"> / month</span>
                         </p>
                       </div>
+
                       <p className="text-xs sm:text-sm text-[#667085] leading-relaxed">
-                        {tier.tagline}
+                        {tier.cardSummary || tier.tagline}
                       </p>
-                      <ul className="space-y-2">
-                        {tier.highlights.map((item) => (
-                          <li key={item} className="flex items-start gap-2 text-xs text-[#263044]">
-                            <CheckCircle2 size={15} className="text-[#86602B] shrink-0 mt-0.5" />
-                            <span>{item}</span>
+
+                      <ul className="space-y-2 pt-2 border-t border-[#E6EAF0]">
+                        {stack.map((item) => (
+                          <li
+                            key={item.text}
+                            className={`flex items-start gap-2 text-xs leading-snug ${
+                              item.included ? "text-[#263044] font-medium" : "text-[#94A3B8]"
+                            }`}
+                          >
+                            {item.included ? (
+                              <Check size={14} className="text-[#065F46] shrink-0 mt-0.5" aria-label="Included" />
+                            ) : (
+                              <X size={14} className="text-[#94A3B8] shrink-0 mt-0.5" aria-label="Not included" />
+                            )}
+                            <span>{item.text}</span>
                           </li>
                         ))}
                       </ul>
@@ -150,7 +175,7 @@ export default function PricingPage() {
                     <Link to="/enroll">
                       <Button
                         variant={tier.popular ? "primary" : "outline"}
-                        className="w-full rounded-xl"
+                        className="w-full min-h-[44px] rounded-xl"
                       >
                         Request Assessment
                       </Button>
@@ -180,13 +205,13 @@ export default function PricingPage() {
                 </p>
               </div>
               <Link to="/enroll" className="shrink-0">
-                <Button className="rounded-xl gap-2">
+                <Button className="min-h-[44px] rounded-xl gap-2">
                   Request Standby Assessment <ArrowRight size={16} />
                 </Button>
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 min-[1025px]:grid-cols-4 gap-4">
               <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
                 <p className="text-xs font-semibold text-[#667085]">Standby Retainer</p>
                 <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
@@ -250,7 +275,7 @@ export default function PricingPage() {
               <div className="flex items-start gap-2.5">
                 <Clock size={18} className="text-[#212E61] shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-[#212E61]">4 Vetted Caregiver Ranks (HCA I to SCA II):</strong> Trained through VACS Academy with RN quality oversight.
+                  <strong className="text-[#212E61]">4 Vetted Caregiver Ranks (PCA to SCA II):</strong> Trained through VACS Academy with RN quality oversight.
                 </span>
               </div>
             </div>

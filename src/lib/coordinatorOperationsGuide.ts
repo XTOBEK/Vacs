@@ -142,14 +142,14 @@ export const COORDINATOR_ACADEMY_MODULES: CoordinatorAcademyModuleItem[] = [
     title: "Shift & Coverage Operations",
     coreFocus: "Keeping 12-hour AM/PM WAT shifts covered",
     keyTasks: [
-      "Assign rank-eligible caregivers (HCA I/II, SCA I/II) by care tier",
+      "Assign rank-eligible caregivers (PCA/HCA, SCA I/II) by care tier",
       "Spot uncovered Morning, Daytime, Graveyard, or Day-7 rotation slots early",
       "Handle last-minute call-outs and caregiver swap requests cleanly",
     ],
     summary:
       "Keep all scheduled 12-hour AM/PM WAT blocks covered while strictly respecting caregiver rank gating and single-staff-per-client concurrency locks.",
     operationalStandard:
-      "Never force an HCA I into Tier 2+ ADLs, Tier 3 dementia/memory cases, Tier 4 bedbound/palliative comfort, or Tier 5 surge visits.",
+      "Never force a PCA into Tier 2+ ADLs, Tier 3 dementia/memory cases, Tier 4 bedbound/palliative comfort, or Tier 5 surge visits.",
     escalationBoundary:
       "If an outgoing caregiver failed to sign out and submit handover, request a Super Admin lock unlock with a clear reason rather than telling the relief caregiver to bypass clock-in.",
   },
@@ -206,7 +206,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
       },
       {
         optionKey: "C",
-        text: "Ask an HCA I caregiver to watch a video and give the injection carefully.",
+        text: "Ask a PCA caregiver to watch a video and give the injection carefully.",
       },
       {
         optionKey: "D",
@@ -248,7 +248,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
     id: "COORD-Q3",
     moduleId: "coord-3-shift-coverage",
     questionText:
-      "You need to cover an urgent Dementia & Memory Care shift (Tier 3) in New Owerri. Caregiver Tunde holds HCA I (Tier 1 Foundation) and is available nearby. What does Coordinator policy require?",
+      "You need to cover an urgent Dementia & Memory Care shift (Tier 3) in New Owerri. Caregiver Tunde holds PCA (Tier 1 Foundation) and is available nearby. What does Coordinator policy require?",
     options: [
       {
         optionKey: "A",
@@ -269,7 +269,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
     ],
     correctOptionKey: "B",
     rationale:
-      "Coordinators must enforce Rank & Shift Eligibility at assignment time. HCA I staff cannot be assigned to Tier 2+, Dementia (SCA I+), or Bedbound/Palliative (SCA II) shifts.",
+      "Coordinators must enforce Rank & Shift Eligibility at assignment time. PCA staff cannot be assigned to Tier 2+, Dementia (SCA I+), or Bedbound/Palliative (SCA II) shifts.",
   },
   {
     id: "COORD-Q4",
@@ -364,7 +364,7 @@ export const COORDINATOR_COMPETENCY_QUESTIONS: CoordinatorCompetencyQuestion[] =
       },
       {
         optionKey: "B",
-        text: "Confirm the Day-7 relief caregiver (HCA II / SCA eligible), verify travel/landmark briefing, and ensure structured rotation handover is scheduled.",
+        text: "Confirm the Day-7 relief caregiver (HCA / SCA eligible), verify travel/landmark briefing, and ensure structured rotation handover is scheduled.",
       },
       {
         optionKey: "C",
@@ -466,7 +466,7 @@ export function buildParameterizedRoleGuide(
           detail: `Never cross into medical diagnosis, medication dosing, wound care, or unauthorized system edits. Route wellness/safety questions and system overrides strictly to ${escList}.`,
           actionSteps: [
             "Never advise families or caregivers on prescription changes, injections, or oxygen flow rates.",
-            "Never approve an unqualified caregiver (such as HCA I on dementia or bedbound cases) to fill a coverage gap.",
+            "Never approve an unqualified caregiver (such as PCA on dementia or bedbound cases) to fill a coverage gap.",
             "Never modify caregiver bank payout accounts, invoice voids, or RN quality readiness sign-offs.",
           ],
           badgeLabel: "Hard Stop Boundary",
@@ -542,7 +542,7 @@ export function buildParameterizedRoleGuide(
           return {
             title: sectionName,
             detail:
-              "Workforce roster displaying rank tiers (HCA I/II, SCA I/II), KYC verification status, Care Kit clearance, and active visit lock state.",
+              "Workforce roster displaying rank tiers (PCA, HCA, SCA I/II), KYC verification status, Care Kit clearance, and active visit lock state.",
             actionSteps: [
               "Check VerificationStatus = VERIFIED and KitStatus = VERIFIED prior to dispatch.",
               "Monitor compliance strikes and refer Tier 3/4 promotion candidates to RN/Super Admin.",
@@ -670,7 +670,7 @@ export function buildParameterizedRoleGuide(
           detail:
             "Prevent under-trained staff from entering high-acuity, dementia, or bedbound homes.",
           actionSteps: [
-            "Direct Action: Respect the dashboard lock; filter roster strictly to HCA II+, SCA I+, or SCA II as required by tier/specialty.",
+            "Direct Action: Respect the dashboard lock; filter roster strictly to HCA+, SCA I+, or SCA II as required by tier/specialty.",
             "Escalate: If zero eligible staff exist in your hub, escalate to State Operations / Super Admin for cross-branch temporary dispatch. Never override rank.",
           ],
           badgeLabel: "Rank Gate",
@@ -723,7 +723,7 @@ export function buildParameterizedRoleGuide(
           actionSteps: [
             "Confirm understanding of VACS non-medical boundaries and 12-hour AM/PM WAT shift windows.",
             "Distinguish Stage 1 (Applicant & Enrollment Intake) from Stage 2 (Client Care Assessments) and Stage 3 (Active Clients).",
-            "Demonstrate filtering caregivers by rank (HCA I/II, SCA I/II) and care specialty in Scheduling & Client Care Assessments.",
+            "Demonstrate filtering caregivers by rank (PCA, HCA, SCA I/II) and care specialty in Scheduling & Client Care Assessments.",
             "Locate unresolved Emergency Notifications, Proof & Wellness Logs, and Super Admin Unlock Request controls.",
             "Pass the Coordinator Operations Competency Exam at 85% or higher.",
           ],

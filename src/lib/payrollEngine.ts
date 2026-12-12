@@ -4,8 +4,10 @@ import {
   ActiveShiftLockRecord,
   CaregiverRankCode,
   DEFAULT_RATE_CARD,
+  MIN_SHIFT_REST_GAP_HOURS,
   RateCardConfig,
   ServiceTierId,
+  SubsistenceOption,
   getRankDefinition,
 } from "./vacsTypes";
 
@@ -22,7 +24,7 @@ export type ShiftCategory =
   | "Graveyard Shift"
   | "24-Hour Live-In";
 
-export type CaregiverRankLabel = "PCA" | "HCA I" | "HCA II" | "SCA I" | "SCA II";
+export type CaregiverRankLabel = "PCA" | "HCA" | "SCA I" | "SCA II";
 
 export interface PayrollShiftRecord {
   id: string;
@@ -66,6 +68,13 @@ export interface PayrollShiftRecord {
   concurrencyBlocked: boolean;
   concurrencyOverridden: boolean;
   concurrencyConflictNote: string;
+  shiftAssignmentRole?: "PRIMARY" | "RELIEF" | "SINGLE";
+  pairedCaregiverId?: string;
+  pairedCaregiverName?: string;
+  restGapFlagged?: boolean;
+  restGapHours?: number | null;
+  restGapNote?: string;
+  hrRestGapOverridden?: boolean;
   rnVerified: boolean;
   rnReviewNote: string;
   rnReviewedBy: string;
@@ -123,6 +132,9 @@ export interface CaregiverPayrollSummary {
   meetsMinWageFloor: boolean;
   minWageFloorNGN: number;
   concurrencyConflictsCount: number;
+  fatigueViolationsCount: number;
+  primarySplitPayNGN: number;
+  reliefSplitPayNGN: number;
 }
 
 export interface PayrollLedgerStats {
@@ -141,7 +153,7 @@ export interface PayrollLedgerStats {
 export const PAYROLL_SHIFTS_STORAGE_KEY = "vacs_payroll_shifts_v1";
 
 /**
- * Per-shift base caregiver rates (HCA I = 1.00x baseline) derived from VACS 2026 Nigeria Rate Card.
+ * Per-shift base caregiver rates (PCA = 1.00x baseline) derived from VACS 2026 Nigeria Rate Card.
  * Tier 5 episodic 24-hour live-in uses direct fixed rate: ₦6,500/day (3d = ₦19,500, 7d = ₦45,500, 14d = ₦91,000).
  */
 export const BASE_SHIFT_RATES_NGN: Record<ServiceTierId, Record<ShiftCategory, number>> = {
@@ -182,11 +194,10 @@ export function normalizeRankLabel(rawRank?: string | null): {
   code: CaregiverRankCode;
   multiplier: number;
 } {
-  const def = getRankDefinition(rawRank || "HCA_I");
+  const def = getRankDefinition(rawRank || "PCA");
   const labelMap: Record<CaregiverRankCode, CaregiverRankLabel> = {
     PCA: "PCA",
-    HCA_I: "HCA I",
-    HCA_II: "HCA II",
+    HCA: "HCA",
     SCA_I: "SCA I",
     SCA_II: "SCA II",
   };
@@ -378,7 +389,31 @@ export function applyCaregiverConcurrencyGuard(
           })
         );
       } else {
-        output.push(computeShiftPayrollNumbers(shift));
+        let updatedShift = shift;
+        if (validWindow && acceptedIntervals.length > 0) {
+          const priorCompleted = acceptedIntervals
+            .filter((prev) => prev.id !== shift.id && prev.endMs <= startMs)
+            .sort((a, b) => b.endMs - a.endMs)[0];
+          if (priorCompleted) {
+            const gapHours = (startMs - priorCompleted.endMs) / (60 * 60 * 1000);
+            if (gapHours >= 0 && gapHours < MIN_SHIFT_REST_GAP_HOURS && !shift.hrRestGapOverridden) {
+              const roundedGap = Number(gapHours.toFixed(1));
+              updatedShift = {
+                ...shift,
+                restGapFlagged: true,
+                restGapHours: roundedGap,
+                restGapNote:
+                  shift.restGapNote ||
+                  `Back-to-back double shift flagged (${roundedGap}h rest gap after ${priorCompleted.clientName}; minimum ${MIN_SHIFT_REST_GAP_HOURS}h required).`,
+                verificationStatus:
+                  shift.verificationStatus === "VERIFIED"
+                    ? "PENDING_REVIEW"
+                    : shift.verificationStatus,
+              };
+            }
+          }
+        }
+        output.push(computeShiftPayrollNumbers(updatedShift));
         if (validWindow) {
           acceptedIntervals.push({
             id: shift.id,
@@ -395,6 +430,86 @@ export function applyCaregiverConcurrencyGuard(
     (a, b) => Date.parse(b.scheduledStartIso || "") - Date.parse(a.scheduledStartIso || "")
   );
   return output;
+}
+
+export interface TierSplitAllocationResult {
+  tierId: ServiceTierId;
+  tierName: string;
+  clientMonthlyRateNgn: number;
+  caregiverPoolNgn: number;
+  rnOversightNgn: number;
+  vacsGrossProfitNgn: number;
+  vacsMarginPct: number;
+  primaryShiftsCount: number;
+  reliefShiftsCount: number;
+  totalShiftsCount: number;
+  primaryShareNgn: number;
+  reliefShareNgn: number;
+  perPrimaryShiftNgn: number;
+  perReliefShiftNgn: number;
+  subsistenceNgn: number;
+  totalPrimaryWithSubsistenceNgn: number;
+}
+
+export function computeTierSplitAllocation(params: {
+  tierId: ServiceTierId;
+  primaryShiftsCount: number;
+  reliefShiftsCount: number;
+  subsistenceOption?: SubsistenceOption;
+  activeLiveInDays?: number;
+  rateCard?: RateCardConfig;
+}): TierSplitAllocationResult {
+  const rateCard = params.rateCard || DEFAULT_RATE_CARD;
+  const tierCfg = rateCard.tiers[params.tierId] || rateCard.tiers.TIER_3;
+  const clientMonthlyRateNgn = Math.round(tierCfg.baseMonthlyNgn || 0);
+  const caregiverPoolNgn = Math.round(tierCfg.caregiverMonthlyPayNgn || 0);
+  const rnOversightNgn = Math.round(tierCfg.rnOversightAllocationNgn || 0);
+  const vacsGrossProfitNgn = Math.max(0, clientMonthlyRateNgn - caregiverPoolNgn - rnOversightNgn);
+  const vacsMarginPct =
+    clientMonthlyRateNgn > 0
+      ? Number(((vacsGrossProfitNgn / clientMonthlyRateNgn) * 100).toFixed(1))
+      : 0;
+
+  const primaryShiftsCount = Math.max(0, Math.round(params.primaryShiftsCount || 0));
+  const reliefShiftsCount = Math.max(0, Math.round(params.reliefShiftsCount || 0));
+  const totalShiftsCount = primaryShiftsCount + reliefShiftsCount;
+
+  const primaryShareNgn =
+    totalShiftsCount > 0
+      ? Math.round((caregiverPoolNgn * primaryShiftsCount) / totalShiftsCount)
+      : caregiverPoolNgn;
+  const reliefShareNgn =
+    totalShiftsCount > 0 ? Math.max(0, caregiverPoolNgn - primaryShareNgn) : 0;
+
+  const perPrimaryShiftNgn =
+    primaryShiftsCount > 0 ? Math.round(primaryShareNgn / primaryShiftsCount) : 0;
+  const perReliefShiftNgn =
+    reliefShiftsCount > 0 ? Math.round(reliefShareNgn / reliefShiftsCount) : 0;
+
+  const dailyFeeding = rateCard.subsistence?.dailyFeedingAllowanceNgn || 2500;
+  const subsistenceNgn =
+    params.tierId === "TIER_4" && params.subsistenceOption === "FEEDING_ALLOWANCE"
+      ? Math.max(0, Math.round(params.activeLiveInDays || 30)) * dailyFeeding
+      : 0;
+
+  return {
+    tierId: params.tierId,
+    tierName: tierCfg.shortName || tierCfg.name,
+    clientMonthlyRateNgn,
+    caregiverPoolNgn,
+    rnOversightNgn,
+    vacsGrossProfitNgn,
+    vacsMarginPct,
+    primaryShiftsCount,
+    reliefShiftsCount,
+    totalShiftsCount,
+    primaryShareNgn,
+    reliefShareNgn,
+    perPrimaryShiftNgn,
+    perReliefShiftNgn,
+    subsistenceNgn,
+    totalPrimaryWithSubsistenceNgn: primaryShareNgn + subsistenceNgn,
+  };
 }
 
 export function aggregatePayrollByCaregiver(
@@ -507,8 +622,21 @@ export function aggregatePayrollByCaregiver(
       .filter((s) => s.shiftCategory === "24-Hour Live-In" && s.completionFactor > 0)
       .reduce((sum, s) => sum + (s.activeDays || 1), 0);
 
+    const fatigueViolationsCount = cgShifts.filter(
+      (s) => s.restGapFlagged && !s.hrRestGapOverridden
+    ).length;
+
+    const primarySplitPayNGN = cgShifts
+      .filter((s) => s.shiftAssignmentRole !== "RELIEF")
+      .reduce((sum, s) => sum + s.shiftPayoutNGN, 0);
+    const reliefSplitPayNGN = cgShifts
+      .filter((s) => s.shiftAssignmentRole === "RELIEF")
+      .reduce((sum, s) => sum + s.shiftPayoutNGN, 0);
+
     const rotationWarning =
-      liveInDaysWorked >= 7
+      fatigueViolationsCount > 0
+        ? `${fatigueViolationsCount} back-to-back double shift(s) breached the mandatory ${MIN_SHIFT_REST_GAP_HOURS}h rest gap. HR review or relief swap required.`
+        : liveInDaysWorked >= 7
         ? `${liveInDaysWorked} live-in days logged. Enforce mandatory Day-7 caregiver relief swap and rest window.`
         : totalHoursWorked > 72
         ? `${totalHoursWorked} cumulative hours across ${clientGroups.length} clients. Schedule relief coverage to prevent fatigue.`
@@ -543,6 +671,9 @@ export function aggregatePayrollByCaregiver(
       concurrencyConflictsCount: cgShifts.filter(
         (s) => s.concurrencyBlocked && !s.concurrencyOverridden
       ).length,
+      fatigueViolationsCount,
+      primarySplitPayNGN,
+      reliefSplitPayNGN,
     });
   }
 
@@ -845,13 +976,13 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       updatedAtIso: getWatNowIso(),
     },
 
-    // Caregiver B: Chinedu Eze (HCA II, 1.15x) - Assigned to 2 clients + 1 blocked concurrency overlap
+    // Caregiver B: Chinedu Eze (HCA, 1.15x) - Assigned to 2 clients + 1 blocked concurrency overlap
     {
       id: "PSH-CHINEDU-C1-01",
       caregiverId: DEMO_CAREGIVER_IDS.CAREGIVER_B,
       caregiverName: "Chinedu Eze",
-      rank: "HCA II",
-      rankCode: "HCA_II",
+      rank: "HCA",
+      rankCode: "HCA",
       branchId: "owerri",
       clientId: "VAC-CL-112",
       clientName: "Mrs. Adaeze Adebayo",
@@ -902,8 +1033,8 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       id: "PSH-CHINEDU-C3-01",
       caregiverId: DEMO_CAREGIVER_IDS.CAREGIVER_B,
       caregiverName: "Chinedu Eze",
-      rank: "HCA II",
-      rankCode: "HCA_II",
+      rank: "HCA",
+      rankCode: "HCA",
       branchId: "owerri",
       clientId: "VAC-CL-115",
       clientName: "Client A (Owerri)",
@@ -954,8 +1085,8 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       id: "PSH-CHINEDU-CONFLICT-01",
       caregiverId: DEMO_CAREGIVER_IDS.CAREGIVER_B,
       caregiverName: "Chinedu Eze",
-      rank: "HCA II",
-      rankCode: "HCA_II",
+      rank: "HCA",
+      rankCode: "HCA",
       branchId: "owerri",
       clientId: "VAC-CL-101",
       clientName: "Chief Olumide Adeyemi",
@@ -1004,13 +1135,13 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       updatedAtIso: getWatNowIso(),
     },
 
-    // Caregiver C: Ngozi Kalu (HCA I, 1.00x) - Assigned to 2 clients (Paid & Verified baseline)
+    // Caregiver C: Ngozi Kalu (PCA, 1.00x) - Assigned to 2 clients (Paid & Verified baseline)
     {
       id: "PSH-NGOZI-C4-01",
       caregiverId: "caregiver-c-ngozi",
       caregiverName: "Ngozi Kalu",
-      rank: "HCA I",
-      rankCode: "HCA_I",
+      rank: "PCA",
+      rankCode: "PCA",
       branchId: "owerri",
       clientId: "VAC-CL-118",
       clientName: "Mrs. Nkechi Duru",
@@ -1061,8 +1192,8 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
       id: "PSH-NGOZI-C5-01",
       caregiverId: "caregiver-c-ngozi",
       caregiverName: "Ngozi Kalu",
-      rank: "HCA I",
-      rankCode: "HCA_I",
+      rank: "PCA",
+      rankCode: "PCA",
       branchId: "owerri",
       clientId: "VAC-CL-119",
       clientName: "Chief Emeka Nwosu",
@@ -1244,6 +1375,9 @@ export function mapRuntimeShiftToPayrollRecord(
     concurrencyBlocked: false,
     concurrencyOverridden: false,
     concurrencyConflictNote: "",
+    shiftAssignmentRole: shift.shiftAssignmentRole || "SINGLE",
+    pairedCaregiverId: shift.reliefCaregiverId || shift.pairedCaregiverId || "",
+    pairedCaregiverName: shift.reliefCaregiverName || shift.pairedCaregiverName || "",
     rnVerified: Boolean(shift.rnAudited),
     rnReviewNote: "",
     rnReviewedBy: String(shift.rnReviewedBy || ""),

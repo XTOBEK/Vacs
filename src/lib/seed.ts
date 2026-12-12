@@ -130,7 +130,7 @@ export async function seedDatabase() {
       {
         id: "plan-tier1",
         name: "Tier 1: Companionship & Errands",
-        badge: "HCA I",
+        badge: "PCA",
         price: "₦100,000",
         period: "per month base",
         desc: "Friendly visits, fresh meals, errands, and daily household check-ins.",

@@ -258,7 +258,7 @@ export default function CoordinatorOperationsTab({
     },
     {
       id: "chk-rank-gating",
-      text: "Verified rank-eligibility blocks (HCA I/II, SCA I/II) on Scheduling and Client Dispatch",
+      text: "Verified rank-eligibility blocks (PCA, HCA, SCA I/II) on Scheduling and Client Dispatch",
     },
     {
       id: "chk-proof-alerts",

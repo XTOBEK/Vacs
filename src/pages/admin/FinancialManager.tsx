@@ -49,7 +49,7 @@ import {
   isRankEligibleForTier5Surge,
 } from "../../lib/vacsTypes";
 
-export type FinanceTab = "INVOICES" | "PAYOUTS" | "AGREEMENTS" | "GATEWAYS";
+export type FinanceTab = "INVOICES" | "PROOFS" | "PAYOUTS" | "AGREEMENTS" | "GATEWAYS";
 
 interface FinancialManagerProps {
   isSuper?: boolean;
@@ -82,6 +82,12 @@ export default function FinancialManager({
 }: FinancialManagerProps) {
   const actorRoleHeader = isSuper ? "SUPERADMIN" : "ADMIN";
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [proofs, setProofs] = useState<any[]>([]);
+  const [previewProofImage, setPreviewProofImage] = useState<{
+    src: string;
+    reference: string;
+    payerName: string;
+  } | null>(null);
   const [payouts, setPayouts] = useState<any[]>([]);
   const [agreements, setAgreements] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
@@ -168,8 +174,9 @@ export default function FinancialManager({
 
   const loadSqlFinanceData = async () => {
     try {
-      const [invRes, payRes, agrRes, enrRes, finRes] = await Promise.all([
+      const [invRes, proofRes, payRes, agrRes, enrRes, finRes] = await Promise.all([
         fetch(isSuper ? "/api/invoices" : `/api/invoices?branchId=${encodeURIComponent(branchId)}`),
+        fetch("/api/payments/proof-of-payment"),
         fetch(isSuper ? "/api/payouts" : `/api/payouts?branchId=${encodeURIComponent(branchId)}`),
         fetch("/api/agreements"),
         fetch("/api/client-enrollments"),
@@ -178,6 +185,10 @@ export default function FinancialManager({
       if (invRes.ok) {
         const d = await invRes.json();
         if (Array.isArray(d.invoices)) setInvoices(d.invoices);
+      }
+      if (proofRes.ok) {
+        const d = await proofRes.json();
+        if (Array.isArray(d.proofs)) setProofs(d.proofs);
       }
       if (payRes.ok) {
         const d = await payRes.json();
@@ -686,6 +697,67 @@ export default function FinancialManager({
     }
   };
 
+  const handleVerifyManualProof = async (proof: any) => {
+    try {
+      const res = await fetch(`/api/payments/proof-of-payment/${encodeURIComponent(proof.id)}/verify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vacs-role": actorRoleHeader,
+        },
+        body: JSON.stringify({
+          actorRole: actorRoleHeader,
+          actorName: adminEmail || (isSuper ? "Super Admin" : "Branch Coordinator"),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify(data.message || data.error || "Could not verify payment proof.", "error");
+        return;
+      }
+      await logAudit(
+        adminEmail,
+        "MANUAL_PAYMENT_PROOF_VERIFIED",
+        `Verified bank proof ${proof.reference} (${formatNaira(proof.amount_ngn)}) for ${proof.payer_name}`,
+        branchId
+      );
+      await loadSqlFinanceData();
+      notify(`Payment ${proof.reference} verified and access unlocked.`);
+    } catch {
+      notify("Failed to verify payment proof.", "error");
+    }
+  };
+
+  const handleRejectManualProof = async (proof: any) => {
+    try {
+      const res = await fetch(`/api/payments/proof-of-payment/${encodeURIComponent(proof.id)}/reject`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vacs-role": actorRoleHeader,
+        },
+        body: JSON.stringify({
+          actorRole: actorRoleHeader,
+          reason: "Transfer credit could not be confirmed yet. Please check your receipt and try again.",
+        }),
+      });
+      if (!res.ok) {
+        notify("Could not reject payment proof.", "error");
+        return;
+      }
+      await logAudit(
+        adminEmail,
+        "MANUAL_PAYMENT_PROOF_REJECTED",
+        `Rejected bank proof ${proof.reference} from ${proof.payer_name}`,
+        branchId
+      );
+      await loadSqlFinanceData();
+      notify(`Payment proof ${proof.reference} marked as rejected.`);
+    } catch {
+      notify("Failed to reject payment proof.", "error");
+    }
+  };
+
   const handleSaveAgreementRecord = async () => {
     const match = combinedRecipients.find((r) => r.key === agreementSubjectKey);
     const id = `AGR-${match ? match.recordId : Date.now()}-${selectedAgreementDoc}`;
@@ -949,6 +1021,10 @@ export default function FinancialManager({
           {(
             [
               { id: "INVOICES", label: "Client Invoicing" },
+              {
+                id: "PROOFS",
+                label: `Bank Proofs (${proofs.filter((p) => p.status === "PENDING_REVIEW").length})`,
+              },
               { id: "PAYOUTS", label: "Staff Payouts" },
               { id: "AGREEMENTS", label: "Agreements & Indemnity" },
               { id: "GATEWAYS", label: isSuper ? "Payment Settings" : "Bank Details" },
@@ -959,7 +1035,7 @@ export default function FinancialManager({
               type="button"
               onClick={() => setActiveTab(t.id)}
               className={cn(
-                "px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer min-h-[44px] flex items-center gap-2",
+                "px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer min-h-[44px] flex items-center gap-2 whitespace-nowrap shrink-0",
                 activeTab === t.id
                   ? "bg-[#212E61] text-white"
                   : "text-[#475569] hover:text-[#1E293B] hover:bg-white"
@@ -1085,7 +1161,7 @@ export default function FinancialManager({
                       const nextTier = e.target.value as ServiceTierId;
                       setQuoteTierId(nextTier);
                       if (nextTier === "TIER_5" && !isRankEligibleForTier5Surge(quoteRankCode)) {
-                        setQuoteRankCode("HCA_II");
+                        setQuoteRankCode("HCA");
                       }
                     }}
                     className="w-full h-11 px-3 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
@@ -1671,7 +1747,138 @@ export default function FinancialManager({
           </div>
         )}
 
-        {/* TAB 2: STAFF PAYOUTS */}
+        {/* TAB 2: MANUAL BANK PROOFS */}
+        {activeTab === "PROOFS" && (
+          <div className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-[#1E293B]">
+                  Manual Bank Transfer Proofs (UBA 1032081414)
+                </h3>
+                <p className="text-xs text-[#475569]">
+                  Match the sender transfer receipt and payment reference below to approve tuition or client invoices.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={loadSqlFinanceData}
+                className="h-10 px-4 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
+              >
+                Refresh Queue
+              </Button>
+            </div>
+
+            {proofs.length === 0 ? (
+              <div className="p-10 text-center bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl text-sm text-[#475569]">
+                No manual bank transfer proofs have been submitted yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-2xl overflow-hidden bg-white">
+                {proofs.map((proof) => (
+                  <div
+                    key={proof.id}
+                    className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#F8FAFC] transition-colors"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold">
+                        <span className="font-mono font-bold text-[#212E61]">
+                          {proof.reference}
+                        </span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span className="text-[#475569]">
+                          {proof.target_type === "TUITION" ? "Academy Fee" : "Care Invoice"}
+                        </span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span
+                          className={cn(
+                            "font-bold",
+                            proof.status === "VERIFIED"
+                              ? "text-[#065F46]"
+                              : proof.status === "REJECTED"
+                                ? "text-[#991B1B]"
+                                : "text-[#92400E]"
+                          )}
+                        >
+                          {proof.status === "PENDING_REVIEW"
+                            ? "Waiting Review"
+                            : proof.status === "VERIFIED"
+                              ? "Approved"
+                              : "Rejected"}
+                        </span>
+                      </div>
+
+                      <p className="text-sm font-bold text-[#1E293B]">
+                        {proof.payer_name}{" "}
+                        <span className="font-normal text-[#475569]">
+                          ({proof.payer_phone || proof.payer_email || "No phone"})
+                        </span>
+                      </p>
+
+                      <p className="text-xs text-[#475569]">
+                        From: <strong className="text-[#1E293B]">{proof.sender_bank_name || "Bank Transfer"}</strong>{" "}
+                        ({proof.sender_account_name || proof.payer_name}) &middot; Sent{" "}
+                        {String(proof.created_at_iso || "").slice(0, 16).replace("T", " ")}
+                      </p>
+                      {proof.notes && (
+                        <p className="text-xs text-[#667085]">Note: {proof.notes}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      <span className="text-base font-extrabold text-[#065F46] tabular-nums mr-1">
+                        {formatNaira(proof.amount_ngn)}
+                      </span>
+
+                      {proof.proof_image_data && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setPreviewProofImage({
+                              src: proof.proof_image_data,
+                              reference: proof.reference,
+                              payerName: proof.payer_name,
+                            })
+                          }
+                          className="h-10 px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
+                        >
+                          View Receipt
+                        </Button>
+                      )}
+
+                      {proof.status === "PENDING_REVIEW" && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleVerifyManualProof(proof)}
+                            className="h-10 px-4 rounded-xl bg-[#065F46] hover:bg-[#047857] text-white text-xs font-semibold gap-1.5 whitespace-nowrap shrink-0"
+                          >
+                            <CheckCircle2 size={14} />
+                            <span>Approve &amp; Unlock</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleRejectManualProof(proof)}
+                            className="h-10 px-3.5 rounded-xl border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-xs font-semibold whitespace-nowrap shrink-0"
+                          >
+                            Reject
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: STAFF PAYOUTS */}
         {activeTab === "PAYOUTS" && (
           <div className="p-5 sm:p-6">
             <PayrollLedgerModule
@@ -1780,7 +1987,7 @@ export default function FinancialManager({
                 <div className="space-y-2 text-sm text-[#1E293B] leading-relaxed">
                   <h4 className="font-bold text-[#212E61]">1. Client Care Profile &amp; 5 Approved Support Duties</h4>
                   <p className="text-xs sm:text-sm text-[#475569]">
-                    Package: On-Call / Episodic 24-Hour Live-In Non-Medical Support (Qualified HCA II / SCA I / SCA II with mandatory 7-day caregiver rotation). Sudden home assistance episodes typically last 1 to 2 weeks.
+                    Package: On-Call / Episodic 24-Hour Live-In Non-Medical Support (Qualified HCA / SCA I / SCA II with mandatory 7-day caregiver rotation). Sudden home assistance episodes typically last 1 to 2 weeks.
                   </p>
                   <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm">
                     <li><strong>Mobility &amp; Physical Comfort:</strong> Walking, standing, safe transfers, positioning, and physical comfort.</li>
@@ -2329,6 +2536,49 @@ export default function FinancialManager({
               <p className="pt-1 font-semibold text-[#1E293B]">
                 Authorized By: {previewInvoice.authorizedBy || "Super Admin / Authorized Representative, Visiting Angels Caregivers Solutions (VACS)"}
               </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Uploaded Bank Receipt Preview Modal */}
+      {previewProofImage && (
+        <div className="fixed inset-0 z-[130] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-mono font-bold text-[#212E61]">
+                  {previewProofImage.reference}
+                </p>
+                <h3 className="text-base font-bold text-[#1E293B]">
+                  Receipt from {previewProofImage.payerName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewProofImage(null)}
+                className="p-2 rounded-lg text-[#475569] hover:text-[#1E293B] cursor-pointer"
+                aria-label="Close receipt preview"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-auto rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2 flex items-center justify-center">
+              {previewProofImage.src.startsWith("data:application/pdf") ? (
+                <a
+                  href={previewProofImage.src}
+                  download={`Receipt-${previewProofImage.reference}.pdf`}
+                  className="py-6 px-4 text-sm font-bold text-[#212E61] underline"
+                >
+                  Download PDF Receipt
+                </a>
+              ) : (
+                <img
+                  src={previewProofImage.src}
+                  alt={`Transfer proof for ${previewProofImage.reference}`}
+                  className="max-w-full h-auto rounded-lg"
+                />
+              )}
             </div>
           </div>
         </div>

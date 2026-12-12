@@ -58,6 +58,7 @@ import FinancialManager from "./FinancialManager";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
 import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
 import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
+import { getRankDefinition } from "../../lib/vacsTypes";
 import { logAudit } from "../../lib/audit";
 import OnboardingModal from "../../components/care/OnboardingModal";
 import { formatWatDateTime } from "../../lib/nigeriaTime";
@@ -526,7 +527,7 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
         }));
 
   const workforceCounts = React.useMemo(() => {
-    const counts = { "HCA I": 0, "HCA II": 0, "SCA I": 0, "SCA II": 0, RN: 0, Scholars: academyScholarsCount };
+    const counts = { PCA: 0, HCA: 0, "SCA I": 0, "SCA II": 0, RN: 0, Scholars: academyScholarsCount };
     displayedStaff.forEach((u: any) => {
       const role = String(u.role || "").toUpperCase();
       if (role === "RN") {
@@ -534,11 +535,11 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
         return;
       }
       if (role !== "CAREGIVER") return;
-      const rawRank = String(u.rank || "HCA I").toUpperCase().replace(/_/g, " ").trim();
-      if (rawRank === "HCA II") counts["HCA II"] += 1;
-      else if (rawRank === "SCA I") counts["SCA I"] += 1;
-      else if (rawRank === "SCA II") counts["SCA II"] += 1;
-      else counts["HCA I"] += 1;
+      const shortRank = getRankDefinition(u.rank || "PCA").shortLabel;
+      if (shortRank === "HCA") counts.HCA += 1;
+      else if (shortRank === "SCA I") counts["SCA I"] += 1;
+      else if (shortRank === "SCA II") counts["SCA II"] += 1;
+      else counts.PCA += 1;
     });
     return Object.entries(counts).map(([label, count]) => ({ label, count }));
   }, [displayedStaff, academyScholarsCount]);
@@ -559,7 +560,7 @@ const AdminOverview = ({ user, isSuper = false, branchId = "owerri" }: any) => {
         return {
           id: u.id,
           name: u.fullName || u.full_name || u.email || "Care Staff",
-          roleOrRank: u.role === "RN" ? "RN Supervisor" : String(u.rank || "HCA I").replace(/_/g, " "),
+          roleOrRank: u.role === "RN" ? "RN Supervisor" : getRankDefinition(u.rank || "PCA").shortLabel,
           branchLabel: u.branchId ? `${String(u.branchId).toUpperCase()} Hub` : undefined,
           status,
           href: `/admin/coordinator/kyc?id=${u.id}`,
@@ -804,7 +805,7 @@ function CMSManager({ user }: any) {
     },
     {
       title: "Memory & Companion Support",
-      desc: "Calm, gentle HCA II and SCA caregivers trained in Mind Jog activities, daily routines, and family respite relief.",
+      desc: "Calm, gentle HCA and SCA caregivers trained in Mind Jog activities, daily routines, and family respite relief.",
       icon: "Shield",
       features: ["Home Safety Checks", "Mind Jog Activities", "Family Respite Support", "24-Hr Rotation Ready"],
       status: true
@@ -820,7 +821,7 @@ function CMSManager({ user }: any) {
     },
     {
       question: "What are the 5 Nigeria Service Tiers (including Tier 5 Call-In Respite)?",
-      answer: "VACS offers Tiers 1 to 4 for regular monthly non-medical home care (₦100,000 to ₦240,000/month base rates across HCA I to SCA II ranks), plus Tier 5 Call-In Standby & Urgent Home Respite for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour rapid 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
+      answer: "VACS offers Tiers 1 to 4 for regular monthly non-medical home care (₦100,000 to ₦240,000/month base rates across PCA to SCA II ranks), plus Tier 5 Call-In Standby & Urgent Home Respite for solo-living clients (₦25,000/month standby retainer + 2 to 4 hour rapid 24-hour live-in dispatch at ₦10,500/day, ₦31,500 for 3 days, ₦70,000/week, or ₦140,000 for 14 days).",
       category: "Billing",
       sort_order: 2
     },
@@ -842,7 +843,7 @@ function CMSManager({ user }: any) {
     {
       name: "Tier 1: Companionship & Errands",
       price: "₦100,000",
-      period: "per month base (HCA I)",
+      period: "per month base (PCA)",
       desc: "Warm companionship, light chores, errands, and daily household check-ins.",
       features: ["NIN & Guarantor Verified", "Weekly RN Quality Review", "Meals & Med Reminders", "Live Camera Proof Check-In"],
       popular: false,
@@ -851,7 +852,7 @@ function CMSManager({ user }: any) {
     {
       name: "Tier 2: Assisted Daily Living & Mobility",
       price: "₦140,000",
-      period: "per month base (HCA II)",
+      period: "per month base (HCA)",
       desc: "Daytime hands-on support for bathing, safe transfers, walks, and daily wellness logs.",
       features: ["Safe Mobility & Transfers", "Daily Temp, BP & SpO2 Logs", "RN Supervisor Flag Alerts", "Structured Shift Handovers"],
       popular: true,
@@ -862,7 +863,7 @@ function CMSManager({ user }: any) {
       price: "₦25,000",
       period: "per month standby + ₦10,500/day active care",
       desc: "Low standby retainer with 2 to 4 hr rapid 24-hr live-in dispatch & 7-day caregiver rotation.",
-      features: ["HCA II / SCA I / SCA II Only", "7-Day Caregiver Rotation", "₦31.5k 3-Day / ₦70k 7-Day / ₦140k 14-Day", "Personal Nurse & Hospital Escalation"],
+      features: ["HCA / SCA I / SCA II Only", "7-Day Caregiver Rotation", "₦31.5k 3-Day / ₦70k 7-Day / ₦140k 14-Day", "Personal Nurse & Hospital Escalation"],
       popular: false,
       status: true
     }
@@ -2907,13 +2908,13 @@ function AcademyManager({ user }: any) {
           </h3>
           {[
             {
-              track: "Track 1: HCA Foundational",
+              track: "Track 1: PCA Foundational",
               lockType: "Care Kit Verification",
               status: "82% Compliant",
               isGlobal: false,
             },
             {
-              track: "Track 2: HCA II & Live-In Care",
+              track: "Track 2: HCA & Live-In Care",
               lockType: "RN Care Log Sign-Off",
               status: "44% Pending Audit",
               isGlobal: false,

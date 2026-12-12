@@ -1170,7 +1170,7 @@ export default function ClientAssessmentsQueue({
 
                     <div>
                       <label className="block text-xs font-semibold text-[#667085] mb-1">
-                        Assign Available Caregiver (HCA I to SCA II)
+                        Assign Available Caregiver (PCA to SCA II)
                       </label>
                       <select
                         value={coordCaregiverId}

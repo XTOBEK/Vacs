@@ -18,7 +18,7 @@ interface LoginPageProps {
   adminOnly?: boolean;
   staffOnly?: boolean;
   allowedRole?: string | string[] | null;
-  portalSlug?: "staff" | "caregiver" | "rn-supervisor" | "client" | "student" | null;
+  portalSlug?: "staff" | "caregiver" | "rn-supervisor" | "hr" | "client" | "student" | null;
   currentUser?: any;
 }
 
@@ -28,12 +28,12 @@ const PORTAL_META: Record<
 > = {
   staff: {
     heading: "Staff Login",
-    subheading: "Sign in once to open your Caregiver, RN Supervisor, Coordinator, or Super Admin dashboard",
+    subheading: "Sign in once to open your Caregiver, RN Supervisor, HR Manager, Coordinator, or Super Admin dashboard",
     badge: "VACS Staff Access",
     path: "/staff-login",
   },
   caregiver: {
-    heading: "Caregiver Portal (HCA & SCA)",
+    heading: "Caregiver Portal (PCA, HCA & SCA)",
     subheading: "Enter your Caregiver username or email and password",
     badge: "Locked to Caregivers Only",
     path: "/login/caregiver",
@@ -43,6 +43,12 @@ const PORTAL_META: Record<
     subheading: "Enter your Registered Nurse Supervisor credentials",
     badge: "Locked to RN Supervisors Only",
     path: "/login/rn-supervisor",
+  },
+  hr: {
+    heading: "HR & Compliance Portal",
+    subheading: "Enter your HR Manager username or email to manage staff eligibility, rest gaps & split shifts",
+    badge: "Locked to HR Managers Only",
+    path: "/login/hr",
   },
   client: {
     heading: "Client & Family Portal",
@@ -61,6 +67,7 @@ const PORTAL_META: Record<
 function getDashboardRouteForRole(role?: string, isSuper?: boolean): string {
   if (isSuper) return "/admin/superadmin";
   if (role === "ADMIN") return "/admin/coordinator";
+  if (role === "HR") return "/admin/hr";
   if (role === "RN") return "/admin/rm";
   if (role === "CLIENT") return "/portal/client";
   if (role === "ACADEMY_STUDENT") return "/portal/student";
@@ -410,9 +417,11 @@ export default function LoginPage({
                   autoComplete="username"
                   placeholder={
                     portalSlug === "staff"
-                      ? "e.g. rn.chidinma, coordinator, amaka.okafor, or email"
+                      ? "e.g. hr, rn.chidinma, coordinator, amaka.okafor, or email"
                       : portalSlug === "rn-supervisor"
                       ? "e.g. rn.chidinma or rn@vacs.test"
+                      : portalSlug === "hr"
+                      ? "e.g. hr or hr@vacs.test"
                       : portalSlug === "client"
                       ? "e.g. client or family@vacs.test"
                       : portalSlug === "student"
@@ -508,6 +517,10 @@ export default function LoginPage({
                 <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-semibold text-[#667085]">
                   <Link to="/portals" className="hover:text-[#212E61] transition-colors">
                     All Portals Directory
+                  </Link>
+                  <span aria-hidden="true">·</span>
+                  <Link to="/login/hr" className="hover:text-[#212E61] transition-colors">
+                    HR Login
                   </Link>
                   <span aria-hidden="true">·</span>
                   <Link to="/login/coordinator" className="hover:text-[#212E61] transition-colors">

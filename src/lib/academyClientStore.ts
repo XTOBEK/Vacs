@@ -43,6 +43,7 @@ import {
 } from "./academyStudyLibrary";
 import type { CaregiverAcademyProgress } from "./vacsAcademyData";
 import { formatWatDateTime } from "./nigeriaTime";
+import { getStoredReferralAttribution, normalizeReferralHandle } from "./referralEngine";
 
 export interface TierStatusResponseClient {
   tierId: AcademyTierId;
@@ -189,14 +190,14 @@ export function createStarterCertRecord(
   let highestLevel: 0 | 1 | 2 | 3 | 4 = 0;
 
   if (userType === "STAFF" && normRank !== "NCA") {
-    if (["PCA", "HCA_I", "HCA_II", "SCA_I", "SCA_II"].includes(normRank)) {
+    if (["PCA", "HCA", "SCA_I", "SCA_II"].includes(normRank)) {
       initialPassed.push("TIER_1");
       initialPaid.push(1);
       initialUnlocked.push("TIER_1", "TIER_2");
       initialBadges.push("PCA_CERT");
       highestLevel = 1;
     }
-    if (["HCA_I", "HCA_II", "SCA_I", "SCA_II"].includes(normRank)) {
+    if (["HCA", "SCA_I", "SCA_II"].includes(normRank)) {
       initialPassed.push("TIER_2");
       initialPaid.push(2);
       initialUnlocked.push("TIER_3");
@@ -359,15 +360,16 @@ function mergeCertRecords(
     enrolledAtIso: a.enrolledAtIso || b.enrolledAtIso || new Date().toISOString(),
   };
 
+  merged.currentRank = normalizeToAcademyRank(merged.currentRank);
   merged.highestCertifiedLevel = deriveHighestCertifiedLevel(merged);
   if (merged.highestCertifiedLevel === 4) merged.currentRank = "SCA_II";
   else if (merged.highestCertifiedLevel === 3 && merged.currentRank !== "SCA_II") {
     merged.currentRank = "SCA_I";
   } else if (
     merged.highestCertifiedLevel === 2 &&
-    ["NCA", "PCA", "HCA_I"].includes(merged.currentRank)
+    ["NCA", "PCA"].includes(merged.currentRank)
   ) {
-    merged.currentRank = "HCA_II";
+    merged.currentRank = "HCA";
   } else if (merged.highestCertifiedLevel === 1 && merged.currentRank === "NCA") {
     merged.currentRank = "PCA";
   }
@@ -1201,7 +1203,7 @@ export async function submitTierExamWithFallback(
       if (cert.currentRank === "NCA") cert.currentRank = "PCA";
     } else if (tierId === "TIER_2") {
       if (!cert.unlockedTiers.includes("TIER_3")) cert.unlockedTiers.push("TIER_3");
-      if (["NCA", "PCA", "HCA_I"].includes(cert.currentRank)) cert.currentRank = "HCA_II";
+      if (["NCA", "PCA", "HCA_I"].includes(cert.currentRank as string)) cert.currentRank = "HCA";
     } else if (tierId === "TIER_3") {
       if (!cert.unlockedTiers.includes("TIER_4")) cert.unlockedTiers.push("TIER_4");
       if (cert.currentRank !== "SCA_II") cert.currentRank = "SCA_I";
@@ -1318,11 +1320,19 @@ export async function initializeTuitionWithFallback(payload: {
   learnerName?: string;
   userType?: AcademyUserType;
   returnPath?: string;
+  referralHandle?: string;
 }) {
+  const effectiveReferralHandle = normalizeReferralHandle(
+    payload.referralHandle || getStoredReferralAttribution()?.handle || ""
+  );
+  const requestPayload = {
+    ...payload,
+    referralHandle: effectiveReferralHandle || undefined,
+  };
   const apiRes = await fetchJsonSafe<any>("/api/academy/tuition/initialize", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(requestPayload),
   });
   if (!apiRes.networkOrHtmlFallback && apiRes.data) {
     return apiRes;
@@ -1418,6 +1428,16 @@ export async function initializeTuitionWithFallback(payload: {
     titleForCheckout = tierDef.title;
   }
 
+  const originalAmountNgn = amountNgn;
+  const referralDiscountNgn =
+    effectiveReferralHandle &&
+    payload.userType !== "STAFF" &&
+    paymentType !== "PENALTY" &&
+    amountNgn > 0
+      ? Math.round(amountNgn * 0.05)
+      : 0;
+  const finalAmountNgn = Math.max(0, amountNgn - referralDiscountNgn);
+
   const reference = `VACS-ACA-${tierIdForRecord}-${Date.now()}-${Math.random()
     .toString(36)
     .slice(2, 6)
@@ -1430,7 +1450,7 @@ export async function initializeTuitionWithFallback(payload: {
     tierId: tierIdForRecord,
     paymentType,
     levelNumber,
-    amountNgn,
+    amountNgn: finalAmountNgn,
     studyPace: payload.studyPace || null,
     status: "PENDING",
   };
@@ -1443,7 +1463,10 @@ export async function initializeTuitionWithFallback(payload: {
       success: true,
       mode: "PREVIEW_CHECKOUT",
       reference,
-      amountNgn,
+      originalAmountNgn,
+      referralDiscountNgn,
+      referredByHandle: referralDiscountNgn > 0 ? effectiveReferralHandle : null,
+      amountNgn: finalAmountNgn,
       tierId: tierIdForRecord,
       paymentType,
       levelNumber,

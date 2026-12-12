@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
 import { Button } from "../../components/ui/Button";
 import {
@@ -8,6 +8,11 @@ import {
   ServiceTierId,
   SubsistenceOption,
 } from "../../lib/vacsTypes";
+import {
+  getStoredReferralAttribution,
+  normalizeReferralHandle,
+  setStoredReferralAttribution,
+} from "../../lib/referralEngine";
 import { CORE_ACTIVITIES } from "../../components/care/ActivityTracker";
 import {
   ClientAssessmentRecord,
@@ -19,6 +24,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
+  Gift,
   Home,
   KeyRound,
   Phone,
@@ -113,9 +119,69 @@ const CLEAN_STATES_LGA = NIGERIAN_STATES_LGA.map((st) =>
 
 export default function RegistrationPage() {
   const { submitClientAssessment } = useVacsData();
+  const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [submittedRecord, setSubmittedRecord] = useState<ClientAssessmentRecord | null>(null);
+
+  // Referral attribution state
+  const [referralCode, setReferralCode] = useState<string>(() => {
+    const fromUrl = normalizeReferralHandle(searchParams.get("ref") || "");
+    if (fromUrl) return fromUrl;
+    return getStoredReferralAttribution()?.handle || "";
+  });
+  const [referralStatus, setReferralStatus] = useState<{
+    state: "idle" | "checking" | "valid" | "invalid";
+    handle?: string;
+    referrerName?: string;
+    message?: string;
+  }>({ state: "idle" });
+
+  useEffect(() => {
+    const fromUrl = normalizeReferralHandle(searchParams.get("ref") || "");
+    if (fromUrl) {
+      setStoredReferralAttribution(fromUrl);
+      setReferralCode(fromUrl);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const clean = normalizeReferralHandle(referralCode);
+    if (!clean) {
+      setReferralStatus({ state: "idle" });
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setReferralStatus({ state: "checking" });
+      try {
+        const res = await fetch(`/api/referrals/resolve/${encodeURIComponent(clean)}`);
+        const data = await res.json().catch(() => null);
+        if (!active) return;
+        if (res.ok && data?.found) {
+          setStoredReferralAttribution(data.handle || clean);
+          setReferralStatus({
+            state: "valid",
+            handle: data.handle || clean,
+            referrerName: data.referrerName || "VACS Partner",
+            message: `Referred by @${data.handle || clean} — 5% off your Month 1 bill is active.`,
+          });
+        } else {
+          setReferralStatus({
+            state: "invalid",
+            message: "We could not find that referral username. Check the spelling or leave blank.",
+          });
+        }
+      } catch {
+        if (!active) return;
+        setReferralStatus({ state: "idle" });
+      }
+    }, 320);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [referralCode]);
 
   // Section 1: Care Recipient Details
   const [clientName, setClientName] = useState("");
@@ -195,7 +261,7 @@ export default function RegistrationPage() {
     ) {
       return {
         suggestedTier: "TIER_5",
-        suggestedRank: "HCA_II",
+        suggestedRank: "HCA",
         needsLiveInCheck: true,
       };
     }
@@ -213,13 +279,13 @@ export default function RegistrationPage() {
     if (mobilityLevel === "WALKER_ASSISTED" || requestedActivities.length >= 3) {
       return {
         suggestedTier: "TIER_2",
-        suggestedRank: "HCA_II",
+        suggestedRank: "HCA",
         needsLiveInCheck: false,
       };
     }
     return {
       suggestedTier: "TIER_1",
-      suggestedRank: "HCA_I",
+      suggestedRank: "PCA",
       needsLiveInCheck: false,
     };
   }, [
@@ -351,6 +417,10 @@ export default function RegistrationPage() {
           defaultProtectionAccepted,
           nonMedicalScopeAccepted: nonMedicalAccepted,
         },
+        referralHandle:
+          referralStatus.state === "valid"
+            ? referralStatus.handle
+            : normalizeReferralHandle(referralCode) || undefined,
       });
 
       setSubmittedRecord(saved);
@@ -489,6 +559,14 @@ export default function RegistrationPage() {
               <p className="text-sm text-[#E6EAF0]/90 mt-1.5 max-w-2xl leading-relaxed">
                 Share daily care needs, home details, and family contacts below. A nurse supervisor will review them and recommend the safest care plan.
               </p>
+              {referralStatus.state === "valid" && (
+                <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#065F46] border border-[#10B981]/50 text-xs font-semibold text-white">
+                  <Gift size={15} className="text-[#CEA663] shrink-0" />
+                  <span>
+                    Referred by @{referralStatus.handle} — 5% Off Month 1 Invoice Active
+                  </span>
+                </div>
+              )}
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-8">
@@ -721,6 +799,45 @@ export default function RegistrationPage() {
                       className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none tabular-nums"
                     />
                   </div>
+                </div>
+
+                {/* Referral Code / Username (Optional) */}
+                <div className="p-4 rounded-xl bg-[#FAFBFD] border border-[#E6EAF0] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="client-referral-code"
+                      className="text-xs font-bold text-[#212E61] flex items-center gap-1.5"
+                    >
+                      <Gift size={14} className="text-[#86602B]" />
+                      <span>Referral Code / Username (Optional)</span>
+                    </label>
+                    {referralStatus.state === "valid" && (
+                      <span className="text-xs font-bold text-[#065F46]">
+                        5% Off Month 1 Invoice Ready
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    id="client-referral-code"
+                    type="text"
+                    value={referralCode}
+                    onChange={(e) => setReferralCode(e.target.value)}
+                    placeholder="e.g. adaeze or vacs-cg-4821"
+                    className="w-full h-11 px-3.5 bg-white border border-[#E6EAF0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
+                  />
+                  {referralStatus.state === "checking" && (
+                    <p className="text-xs text-[#667085]">Checking referral username...</p>
+                  )}
+                  {referralStatus.state === "valid" && (
+                    <p className="text-xs font-semibold text-[#065F46]">
+                      {referralStatus.message}
+                    </p>
+                  )}
+                  {referralStatus.state === "invalid" && (
+                    <p className="text-xs font-semibold text-[#B45309]">
+                      {referralStatus.message}
+                    </p>
+                  )}
                 </div>
               </section>
 

@@ -8,7 +8,7 @@
         "uid": { "type": "string" },
         "fullName": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "role": { "type": "string", "enum": ["ADMIN", "RN", "CAREGIVER", "CLIENT", "ACADEMY_STUDENT"] },
+        "role": { "type": "string", "enum": ["ADMIN", "HR", "RN", "CAREGIVER", "CLIENT", "ACADEMY_STUDENT"] },
         "userType": { "type": "string", "enum": ["STAFF", "PUBLIC"] },
         "status": {
           "type": "string",
@@ -54,7 +54,20 @@
             "radiusMeters": { "type": "number" }
           }
         },
-        "geoFence": { "type": "object" }
+        "geoFence": { "type": "object" },
+        "referral_handle": { "type": "string", "pattern": "^[a-z0-9-]{3,20}$", "maxLength": 20 },
+        "previous_handles": { "type": "array", "items": { "type": "string", "maxLength": 20 } },
+        "handle_customized": { "type": "boolean" },
+        "referred_by_uid": { "type": "string", "maxLength": 128 },
+        "referred_by_handle": { "type": "string", "maxLength": 20 },
+        "referral_wallet_balance_ngn": { "type": "number" },
+        "hrFixedClientEligible": { "type": "boolean" },
+        "attendanceHold": { "type": "boolean" },
+        "hrComplianceNote": { "type": "string", "maxLength": 1000 },
+        "hrReviewedBy": { "type": "string", "maxLength": 160 },
+        "hrReviewedAt": { "type": "string", "maxLength": 64 },
+        "compliance_strikes": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "fullName", "email", "role"]
     },
@@ -97,7 +110,15 @@
         "geoFence": { "type": "object" },
         "geoFenceDiscrepancy": { "type": "boolean" },
         "geoFenceStatus": { "type": "string" },
-        "checkInGeoValidation": { "type": "object" }
+        "checkInGeoValidation": { "type": "object" },
+        "shiftAssignmentRole": { "type": "string", "enum": ["PRIMARY", "RELIEF", "SINGLE"] },
+        "reliefCaregiverId": { "type": "string", "maxLength": 128 },
+        "reliefCaregiverName": { "type": "string", "maxLength": 120 },
+        "hrFatigueHold": { "type": "boolean" },
+        "hrComplianceNote": { "type": "string", "maxLength": 1000 },
+        "hrReviewedBy": { "type": "string", "maxLength": 160 },
+        "restGapCheckedHours": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["caregiverId", "clientId", "status"]
     },
@@ -382,6 +403,7 @@
         "rnQualificationNote": { "type": "string", "maxLength": 1000 },
         "rnReviewedBy": { "type": "string", "maxLength": 200 },
         "rnReviewedAt": { "type": "string", "maxLength": 64 },
+        "hrComplianceNote": { "type": "string", "maxLength": 1000 },
         "reviewedBy": { "type": "string", "maxLength": 200 },
         "reviewedAt": { "type": "string", "maxLength": 64 },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -410,7 +432,7 @@
         "startDate": { "type": "string", "maxLength": 40 },
         "moveInDate": { "type": "string", "maxLength": 40 },
         "serviceTier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
-        "preferredRank": { "type": "string", "enum": ["PCA", "HCA_I", "HCA_II", "SCA_I", "SCA_II"] },
+        "preferredRank": { "type": "string", "enum": ["PCA", "HCA", "SCA_I", "SCA_II"] },
         "preActivationStatus": {
           "type": "string",
           "enum": ["PENDING_PRE_ACTIVATION", "READY_FOR_STANDBY", "ACTIVE_SURGE"]
@@ -495,7 +517,7 @@
         "id": { "type": "string", "maxLength": 128 },
         "caregiverId": { "type": "string", "maxLength": 128 },
         "caregiverName": { "type": "string", "maxLength": 120 },
-        "rank": { "type": "string", "enum": ["PCA", "HCA I", "HCA II", "SCA I", "SCA II"] },
+        "rank": { "type": "string", "enum": ["PCA", "HCA", "SCA I", "SCA II"] },
         "branchId": { "type": "string", "maxLength": 60 },
         "clientId": { "type": "string", "maxLength": 128 },
         "clientName": { "type": "string", "maxLength": 120 },
@@ -518,7 +540,14 @@
         "handoverCompleted": { "type": "boolean" },
         "rnVerified": { "type": "boolean" },
         "rnReviewNote": { "type": "string", "maxLength": 1000 },
-        "payoutBatchId": { "type": "string", "maxLength": 128 }
+        "payoutBatchId": { "type": "string", "maxLength": 128 },
+        "shiftAssignmentRole": { "type": "string", "enum": ["PRIMARY", "RELIEF", "SINGLE"] },
+        "pairedCaregiverId": { "type": "string", "maxLength": 128 },
+        "pairedCaregiverName": { "type": "string", "maxLength": 120 },
+        "restGapFlagged": { "type": "boolean" },
+        "restGapHours": { "type": "number" },
+        "restGapNote": { "type": "string", "maxLength": 500 },
+        "hrRestGapOverridden": { "type": "boolean" }
       },
       "required": ["caregiverId", "clientId", "serviceTier", "verificationStatus"]
     },
@@ -564,7 +593,7 @@
         "userId": { "type": "string", "maxLength": 128 },
         "caregiverName": { "type": "string", "maxLength": 120 },
         "userType": { "type": "string", "enum": ["STAFF", "PUBLIC"] },
-        "currentRank": { "type": "string", "enum": ["NCA", "PCA", "HCA_I", "HCA_II", "SCA_I", "SCA_II"] },
+        "currentRank": { "type": "string", "enum": ["NCA", "PCA", "HCA", "SCA_I", "SCA_II"] },
         "highestCertifiedLevel": { "type": "number" },
         "paidLevels": { "type": "array", "items": { "type": "number" } },
         "fullTuitionPaid": { "type": "boolean" },
@@ -621,6 +650,57 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["caregiverId", "clientId", "shiftId", "status", "withinFence", "distanceMeters", "radiusMeters", "caregiverLat", "caregiverLng", "clientLat", "clientLng", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral Attribution & Reward Record",
+      "description": "Tracks referrer-to-referee conversions across VACS Academy and Home Care tiers with 3-cycle cap and anti-fraud status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "referrer_uid": { "type": "string", "maxLength": 128 },
+        "referee_uid": { "type": "string", "maxLength": 128 },
+        "handle_used": { "type": "string", "pattern": "^[a-z0-9-]{3,20}$", "maxLength": 20 },
+        "program_type": { "type": "string", "enum": ["ACADEMY", "HOME_CARE"] },
+        "service_tier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
+        "reward_mode": { "type": "string", "enum": ["CASH", "INVOICE_CREDIT"] },
+        "cycles_paid": { "type": "number" },
+        "max_cycles": { "type": "number" },
+        "total_earned_ngn": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING_PAYMENT", "ACTIVE", "COMPLETED", "VOIDED"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "referrer_uid", "referee_uid", "handle_used", "program_type", "reward_mode", "cycles_paid", "max_cycles", "total_earned_ngn", "status", "created_at"]
+    },
+    "ReferralPayout": {
+      "title": "Referral Payout Withdrawal Request",
+      "description": "Cash withdrawal request (minimum ₦5,000) processed strictly by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "user_uid": { "type": "string", "maxLength": 128 },
+        "amount_ngn": { "type": "number" },
+        "bank_name": { "type": "string", "maxLength": 100 },
+        "account_number": { "type": "string", "pattern": "^[0-9]{10}$", "maxLength": 10 },
+        "account_name": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["REQUESTED", "APPROVED", "PAID", "REJECTED"] },
+        "admin_note": { "type": "string", "maxLength": 500 },
+        "processed_by_uid": { "type": "string", "maxLength": 128 },
+        "processed_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "user_uid", "amount_ngn", "bank_name", "account_number", "account_name", "status"]
+    },
+    "ReferralAuditLog": {
+      "title": "Referral Fraud & Handle Audit Log",
+      "description": "Immutable Super Admin audit trail for handle edits, blocked self-referrals, and payout settlements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actor_uid": { "type": "string", "maxLength": 128 },
+        "action_type": { "type": "string", "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actor_uid", "action_type", "details", "created_at"]
     }
   },
   "firestore": {
@@ -727,6 +807,18 @@
     "/geo_checkins/{checkInId}": {
       "schema": "GeoCheckIn",
       "description": "Append-only caregiver arrival GPS geo-fence verification and exception audit records"
+    },
+    "/referrals/{referralId}": {
+      "schema": "Referral",
+      "description": "Referral conversions and recurring reward progression"
+    },
+    "/referral_payouts/{payoutId}": {
+      "schema": "ReferralPayout",
+      "description": "Affiliate Naira bank withdrawal requests and settlements"
+    },
+    "/referral_audit_logs/{logId}": {
+      "schema": "ReferralAuditLog",
+      "description": "Super Admin-only audit trail for referral handle changes and anti-fraud events"
     }
   }
 }

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { CheckCircle2, ShieldCheck, UserCheck, X } from "lucide-react";
 import { doc, updateDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
-import { GuarantorRecord } from "../../lib/autoUsers";
+import { formatCaregiverRank, GuarantorRecord } from "../../lib/autoUsers";
 import { logAudit } from "../../lib/audit";
 import { Button } from "../ui/Button";
 
@@ -49,7 +49,7 @@ export default function OnboardingModal({
   const [address, setAddress] = useState(caregiver?.address || "");
   const [branchId, setBranchId] = useState(caregiver?.branchId || "owerri");
   const [rank, setRank] = useState(
-    caregiver?.rank || "Senior Care Assistant (SCA)"
+    formatCaregiverRank(caregiver?.rank || "PCA")
   );
   const [dispatchedBy, setDispatchedBy] = useState(
     caregiver?.dispatchedBy || "VACS Central Dispatch: Owerri / RN Supervisor"
@@ -214,8 +214,10 @@ export default function OnboardingModal({
                 onChange={(e) => setRank(e.target.value)}
                 className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-medium text-[#263044] disabled:opacity-70 focus:outline-none focus:ring-2 focus:ring-[#212E61]/25 focus:border-[#212E61]"
               >
-                <option value="Senior Care Assistant (SCA)">Senior Care Assistant (SCA)</option>
+                <option value="Personal Care Assistant (PCA)">Personal Care Assistant (PCA)</option>
                 <option value="Home Care Assistant (HCA)">Home Care Assistant (HCA)</option>
+                <option value="Senior Care Assistant I (SCA I)">Senior Care Assistant I (SCA I)</option>
+                <option value="Senior Care Assistant II (SCA II)">Senior Care Assistant II (SCA II)</option>
               </select>
             </div>
             <div className="min-w-0">

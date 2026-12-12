@@ -422,7 +422,7 @@ export const ApplicantManager = ({
       if (!isRankEligibleForTier5Surge(cgRank)) {
         setFeedback({
           type: "error",
-          text: `${chosenCg.fullName} holds ${getRankDefinition(cgRank).shortLabel}. Tier 5 Live-In Surge requires HCA II, SCA I, or SCA II.`,
+          text: `${chosenCg.fullName} holds ${getRankDefinition(cgRank).shortLabel}. Tier 5 Live-In Surge requires HCA, SCA I, or SCA II.`,
         });
         return;
       }
@@ -614,7 +614,7 @@ export const ApplicantManager = ({
       if (!isRankEligibleForTier5Surge(cgRank)) {
         setFeedback({
           type: "error",
-          text: `Cannot assign ${chosenCg.fullName} (${getRankDefinition(cgRank).shortLabel}) to Tier 5 Call-In Live-In Surge. Select HCA II, SCA I, or SCA II.`,
+          text: `Cannot assign ${chosenCg.fullName} (${getRankDefinition(cgRank).shortLabel}) to Tier 5 Call-In Live-In Surge. Select HCA, SCA I, or SCA II.`,
         });
         return;
       }
@@ -931,7 +931,7 @@ export const ApplicantManager = ({
     if (requestedRank === "COORDINATOR" || app.role === "ADMIN") {
       setFeedback({
         type: "error",
-        text: "RN Supervisors review caregiver (SCA/HCA) qualifications only.",
+        text: "RN Supervisors review caregiver (PCA/HCA/SCA) qualifications only.",
       });
       return;
     }
@@ -1094,7 +1094,7 @@ export const ApplicantManager = ({
               {isSuperReviewer
                 ? "Screen incoming client enrollment requests separately from caregiver and staff job applications so hiring and care onboarding stay clear."
                 : isRnReviewer
-                ? `Vet incoming client requests and caregiver (SCA/HCA) job applications for ${branchId.toUpperCase()} Hub before care evaluation or Super Admin sign-off.`
+                ? `Vet incoming client requests and caregiver (PCA/HCA/SCA) job applications for ${branchId.toUpperCase()} Hub before care evaluation or Super Admin sign-off.`
                 : `Intake screening queue for ${branchId.toUpperCase()} Hub. Check submission completeness before Client Care Assessment and Super Admin sign-off.`}
             </p>
           </div>

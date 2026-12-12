@@ -184,7 +184,7 @@ export function buildInitialSeedHandover(
     id: `HO-PREV-${shift?.id || "OWR-01"}`,
     shiftId: shift?.id || "SHIFT-OWR-PREV",
     caregiverId: caregiverId || "prev-caregiver",
-    outgoingCaregiverName: "Ngozi Kalu (Home Care Assistant, HCA)",
+    outgoingCaregiverName: "Ngozi Kalu (Personal Care Assistant, PCA)",
     clientId: shift?.clientId || "VAC-CL-112",
     clientName: shift?.clientName || "Mrs. Adaeze Adebayo",
     summaryNotes:

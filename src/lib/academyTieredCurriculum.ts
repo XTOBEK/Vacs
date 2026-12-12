@@ -152,7 +152,7 @@ export const ACADEMY_TIERS: AcademyTierDefinition[] = [
     shortName: "PCA",
     title: "Level 1: Personal Care Assistant (PCA)",
     targetRankLabel: "PCA · Personal Care Assistant",
-    targetRankCodes: ["NCA", "PCA", "HCA_I"],
+    targetRankCodes: ["NCA", "PCA"],
     coreOperationalScope:
       "Non-medical boundaries, home sanitation, client dignity, upright meals, and VACS shift rules",
     passMarkPct: 80,
@@ -175,7 +175,7 @@ export const ACADEMY_TIERS: AcademyTierDefinition[] = [
     shortName: "HCA",
     title: "Level 2: Home Care Assistant (HCA)",
     targetRankLabel: "HCA · Home Care Assistant",
-    targetRankCodes: ["HCA_II"],
+    targetRankCodes: ["HCA"],
     coreOperationalScope:
       "Safe mobility & transfers, bathing & grooming dignity, wellness observation logs, and fall prevention",
     passMarkPct: 80,
@@ -1750,11 +1750,26 @@ export function normalizeToAcademyRank(
     .toUpperCase()
     .replace(/[\s-]+/g, "_");
   if (norm === "NCA" || norm.includes("NEW_CARE")) return "NCA";
-  if (norm === "PCA" || norm.includes("PERSONAL_CARE")) return "PCA";
   if (norm.includes("SCA_II") || norm === "SCA2") return "SCA_II";
   if (norm.includes("SCA_I") || norm === "SCA1" || norm === "SCA") return "SCA_I";
-  if (norm.includes("HCA_II") || norm === "HCA2") return "HCA_II";
-  return "HCA_I";
+  if (
+    norm.includes("HCA_II") ||
+    norm === "HCA2" ||
+    norm.includes("HOME_CARE_ASSISTANT_II")
+  ) {
+    return "HCA";
+  }
+  if (
+    norm.includes("HCA_I") ||
+    norm === "HCA1" ||
+    norm.includes("HOME_CARE_ASSISTANT_I") ||
+    norm === "PCA" ||
+    norm.includes("PERSONAL_CARE")
+  ) {
+    return "PCA";
+  }
+  if (norm.includes("HCA") || norm.includes("HOME_CARE")) return "HCA";
+  return "PCA";
 }
 
 export function normalizeAcademyUserType(raw?: string | null): AcademyUserType {
@@ -2060,9 +2075,9 @@ export function evaluateShiftRankEligibility(params: {
     rank === "SCA_I" ||
     passedSet.has("TIER_3") ||
     badgeSet.has("BADGE_TIER_3_ADVANCED_SCA1");
-  const isHcaIIOrAbove =
+  const isHcaOrAbove =
     isScaIOrAbove ||
-    rank === "HCA_II" ||
+    rank === "HCA" ||
     passedSet.has("TIER_2") ||
     badgeSet.has("BADGE_TIER_2_INTERMEDIATE");
 
@@ -2106,10 +2121,10 @@ export function evaluateShiftRankEligibility(params: {
     };
   }
 
-  if ((tier === "TIER_2" || tier === "TIER_5") && !isHcaIIOrAbove) {
+  if ((tier === "TIER_2" || tier === "TIER_5") && !isHcaOrAbove) {
     return {
       eligible: false,
-      requiredRankLabel: "HCA II, SCA I, or SCA II",
+      requiredRankLabel: "HCA, SCA I, or SCA II",
       requiredTierLabel: "Level 2 (HCA)",
       reason:
         "Dispatch Blocked: Tier 2 ADLs and Tier 5 Call-In Surge shifts require Level 2 (HCA) certification or higher.",

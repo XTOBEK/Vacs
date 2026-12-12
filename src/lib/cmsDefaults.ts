@@ -1,7 +1,7 @@
 export const VACS_CANONICAL_BRANDING = {
   name: "Visiting Angels Caregivers Solutions",
   shortName: "VACS",
-  tagline: "Safe, dignified non-medical home care across Nigeria with RN quality oversight.",
+  tagline: "Dependable non-medical home care in Owerri and across Nigeria, overseen by Registered Nurses.",
   primaryColor: "#212E61",
   secondaryColor: "#CEA663",
 };
@@ -119,7 +119,7 @@ export function sanitizeCmsLanding(raw?: any) {
   const heroDescription = cleanNonPlaceholder(
     rawDesc,
     LEGACY_LANDING_SUBTITLES,
-    "VACS provides warm, non-medical home care across Nigeria with RN quality-of-care oversight. Stay safe and comfortable at home with trusted daily support."
+    "We send trained non-medical caregivers to support older adults and busy families with daily routines, safe movement, errands, and steady peace of mind."
   );
   return {
     heroBadge: typeof raw?.heroBadge === "string" ? raw.heroBadge.trim() : "Non-Medical Home Care",

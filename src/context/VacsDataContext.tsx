@@ -271,18 +271,21 @@ export function normalizeClientAssessmentRecord(raw: any): ClientAssessmentRecor
   const rankRaw = String(raw?.preferredRank || "").toUpperCase().replace(/[\s-]+/g, "_");
   const preferredRank: CaregiverRankCode =
     rankRaw === "PCA" ||
-    rankRaw === "HCA_I" ||
-    rankRaw === "HCA_II" ||
+    rankRaw === "HCA" ||
     rankRaw === "SCA_I" ||
     rankRaw === "SCA_II"
       ? (rankRaw as CaregiverRankCode)
+      : rankRaw === "HCA_II"
+      ? "HCA"
+      : rankRaw === "HCA_I"
+      ? "PCA"
       : tierId === "TIER_5"
-      ? "HCA_II"
+      ? "HCA"
       : tierId === "TIER_4" || tierId === "TIER_3"
       ? "SCA_I"
       : tierId === "TIER_2"
-      ? "HCA_II"
-      : "HCA_I";
+      ? "HCA"
+      : "PCA";
 
   const subsistenceOption: SubsistenceOption =
     String(raw?.subsistenceOption || "").toUpperCase() === "FEEDING_ALLOWANCE"
@@ -576,6 +579,7 @@ export interface SubmitClientAssessmentInput {
     defaultProtectionAccepted: boolean;
     nonMedicalScopeAccepted: boolean;
   };
+  referralHandle?: string;
 }
 
 interface VacsDataContextValue {
@@ -887,6 +891,7 @@ export function VacsDataProvider({
         careAssessment: input.careAssessment,
         accessProtocol: input.accessProtocol,
         agreements: input.agreements,
+        referralHandle: input.referralHandle ? input.referralHandle.trim().toLowerCase() : undefined,
       };
 
       const normalized = normalizeClientAssessmentRecord(rawRecord);
@@ -1461,7 +1466,7 @@ export function VacsDataProvider({
         if (!isRankEligibleForTier5Surge(params.caregiverRank)) {
           return {
             ok: false,
-            message: `${params.caregiverName} holds ${getRankDefinition(params.caregiverRank).shortLabel}. Tier 5 Call In Surge requires HCA II, SCA I, or SCA II.`,
+            message: `${params.caregiverName} holds ${getRankDefinition(params.caregiverRank).shortLabel}. Tier 5 Call In Surge requires HCA, SCA I, or SCA II.`,
           };
         }
       }

@@ -22,6 +22,15 @@ export const AUTO_USERS: Record<string, any> = {
     verificationStatus: "VERIFIED",
     branchId: "owerri",
   },
+  "hr@vacs.test": {
+    role: "HR",
+    userType: "STAFF",
+    fullName: "Adaeze Nwosu (HR & Compliance Lead)",
+    rank: "Human Resources Manager",
+    status: "active",
+    verificationStatus: "VERIFIED",
+    branchId: "global",
+  },
   "caregiver@vacs.test": {
     role: "CAREGIVER",
     fullName: "Amaka Okafor",
@@ -102,7 +111,7 @@ export const AUTO_USERS: Record<string, any> = {
     uid: "caregiver-b-chinedu",
     role: "CAREGIVER",
     fullName: "Chinedu Eze",
-    rank: "Home Care Assistant II (HCA II)",
+    rank: "Home Care Assistant (HCA)",
     dispatchedBy: "VACS Central Dispatch: Owerri / RN Chidinma Eze",
     availabilityState: "Available / Between Visits",
     status: "active",
@@ -210,6 +219,9 @@ export const USERNAME_ALIASES: Record<string, string> = {
   "rn.chidinma": "rn@vacs.test",
   "rn": "rn@vacs.test",
   "coordinator": "coordinator@vacs.test",
+  "hr": "hr@vacs.test",
+  "hr.manager": "hr@vacs.test",
+  "adaeze.hr": "hr@vacs.test",
   "client": "client@vacs.test",
   "family": "family@vacs.test",
 };
@@ -225,13 +237,27 @@ export function isValidEmailFormat(email: string): boolean {
 
 export function formatCaregiverRank(rank?: string, tier?: string): string {
   const raw = (rank || tier || "").trim();
-  if (!raw) return "Home Care Assistant I (HCA I)";
+  if (!raw) return "Personal Care Assistant (PCA)";
   const upper = raw.toUpperCase().replace(/[\s-]+/g, "_");
-  if (upper === "PCA" || upper.includes("PERSONAL_CARE")) return "Personal Care Assistant (PCA)";
-  if (upper === "SCA_II" || upper === "SCA2") return "Senior Care Assistant II (SCA II)";
-  if (upper === "SCA_I" || upper === "SCA1" || upper === "SCA") return "Senior Care Assistant I (SCA I)";
-  if (upper === "HCA_II" || upper === "HCA2") return "Home Care Assistant II (HCA II)";
-  if (upper === "HCA_I" || upper === "HCA1" || upper === "HCA") return "Home Care Assistant I (HCA I)";
+  if (upper.includes("SCA_II") || upper === "SCA2" || upper.includes("SENIOR_CARE_ASSISTANT_II")) {
+    return "Senior Care Assistant II (SCA II)";
+  }
+  if (upper.includes("SCA_I") || upper === "SCA1" || upper === "SCA" || upper.includes("SENIOR_CARE")) {
+    return "Senior Care Assistant I (SCA I)";
+  }
+  if (upper === "HCA_II" || upper === "HCA2" || upper.includes("HOME_CARE_ASSISTANT_II")) {
+    return "Home Care Assistant (HCA)";
+  }
+  if (
+    upper === "HCA_I" ||
+    upper === "HCA1" ||
+    upper.includes("HOME_CARE_ASSISTANT_I") ||
+    upper === "PCA" ||
+    upper.includes("PERSONAL_CARE")
+  ) {
+    return "Personal Care Assistant (PCA)";
+  }
+  if (upper === "HCA" || upper.includes("HOME_CARE")) return "Home Care Assistant (HCA)";
   return raw;
 }
 
@@ -344,7 +370,7 @@ export function resolveDemoCaregiverProfile(
   return {
     ...baseUser,
     uid: baseUser?.uid || baseUser?.id,
-    rank: baseUser?.rank || "Home Care Assistant (HCA)",
+    rank: baseUser?.rank || "Personal Care Assistant (PCA)",
     dispatchedBy:
       baseUser?.dispatchedBy ||
       `VACS Central Dispatch: ${(baseUser?.branchId || "Owerri").toUpperCase()}`,

@@ -31,7 +31,7 @@ export default function CaregiverEarningsView({ user, basePath }: CaregiverEarni
 
   const summary = caregivers[0] || {
     caregiverName: user?.fullName || "Caregiver",
-    rank: user?.rank || "HCA I",
+    rank: user?.rank || "PCA",
     assignedClientCount: 0,
     clientGroups: [],
     totalShiftCount: 0,

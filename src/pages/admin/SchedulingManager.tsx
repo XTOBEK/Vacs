@@ -23,10 +23,12 @@ import {
   getWatNowIso,
 } from "../../lib/nigeriaTime";
 import {
+  MIN_SHIFT_REST_GAP_HOURS,
   SERVICE_TIERS,
   ServiceTierId,
   SubsistenceOption,
   deriveShiftFromTier,
+  evaluateStaffHrEligibility,
   getRankDefinition,
   isRankEligibleForTier5Surge,
 } from "../../lib/vacsTypes";
@@ -54,7 +56,9 @@ export default function SchedulingManager() {
   const [subsistenceOption, setSubsistenceOption] = useState<SubsistenceOption>("HOUSEHOLD_MEALS");
   const [shiftDate, setShiftDate] = useState("");
   const [startTime, setStartTime] = useState("08:00");
-  const [endTime, setEndTime] = useState("18:00");
+  const [endTime, setEndTime] = useState("16:00");
+  const [shiftAssignmentRole, setShiftAssignmentRole] = useState<"SINGLE" | "PRIMARY" | "RELIEF">("SINGLE");
+  const [reliefCaregiverId, setReliefCaregiverId] = useState("");
 
   // Client Home Geo-Fence Pinning State
   const [pinClientId, setPinClientId] = useState("");
@@ -81,6 +85,12 @@ export default function SchedulingManager() {
     setStartTime(info.defaultStartTime24);
     setEndTime(info.defaultEndTime24);
     setIsEpisodicLiveIn(info.derivedShiftType === "24-Hour Live-In");
+    if (nextTier === "TIER_3" || nextTier === "TIER_4") {
+      setShiftAssignmentRole("PRIMARY");
+    } else {
+      setShiftAssignmentRole("SINGLE");
+      setReliefCaregiverId("");
+    }
   };
 
   useEffect(() => {
@@ -245,11 +255,11 @@ export default function SchedulingManager() {
 
       const cgObj = caregivers.find(c => c.id === selectedCaregiver);
       const clObj = clients.find(c => c.id === selectedClient);
-      const cgRank = cgObj?.requestedRank || cgObj?.rank || cgObj?.tier || "HCA_I";
+      const cgRank = cgObj?.requestedRank || cgObj?.rank || cgObj?.tier || "PCA";
 
       if ((serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(cgRank)) {
         throw new Error(
-          `${cgObj?.fullName || "Selected caregiver"} holds ${getRankDefinition(cgRank).shortLabel}. Tier 5 / 24-Hr Live-In shifts require HCA II, SCA I, or SCA II.`
+          `${cgObj?.fullName || "Selected caregiver"} holds ${getRankDefinition(cgRank).shortLabel}. Tier 5 / 24-Hr Live-In shifts require HCA, SCA I, or SCA II.`
         );
       }
 
@@ -265,16 +275,59 @@ export default function SchedulingManager() {
         );
       }
 
+      const hrCheck = evaluateStaffHrEligibility(cgObj);
+      const requiresHrFixedGate =
+        shiftAssignmentRole === "PRIMARY" ||
+        serviceTier === "TIER_3" ||
+        serviceTier === "TIER_4" ||
+        serviceTier === "TIER_5" ||
+        hrCheck.rankCode !== "PCA";
+      if (requiresHrFixedGate && !hrCheck.eligible) {
+        throw new Error(
+          `HR Eligibility Gate blocked ${cgObj?.fullName || "selected caregiver"}: ${hrCheck.blockers.join(", ")}.`
+        );
+      }
+
+      if (reliefCaregiverId) {
+        if (reliefCaregiverId === selectedCaregiver) {
+          throw new Error("Primary caregiver and Designated Relief caregiver must be two different staff members.");
+        }
+        const reliefObj = caregivers.find((c) => c.id === reliefCaregiverId);
+        const reliefHr = evaluateStaffHrEligibility(reliefObj);
+        if (!reliefHr.eligible) {
+          throw new Error(
+            `Designated Relief caregiver (${reliefObj?.fullName || "Staff"}) failed HR Eligibility Gate: ${reliefHr.blockers.join(", ")}.`
+          );
+        }
+      }
+
       const caregiverShifts = shifts.filter(s => s.caregiverId === selectedCaregiver && s.status !== "CANCELLED");
       const hasConflict = caregiverShifts.some(s => {
         const sStart = new Date(s.startTime);
         const sEnd = new Date(s.endTime);
-        return (startDT >= sStart && startDT < sEnd) || (endDT > sStart && endDT <= sEnd);
+        return startDT < sEnd && endDT > sStart;
       });
 
       if (hasConflict) {
         throw new Error("This caregiver already has another visit scheduled for this time.");
       }
+
+      const minGapMs = MIN_SHIFT_REST_GAP_HOURS * 60 * 60 * 1000;
+      const fatigueConflict = caregiverShifts.find((s) => {
+        const sStart = new Date(s.startTime).getTime();
+        const sEnd = new Date(s.endTime).getTime();
+        const gapBefore = startDT.getTime() - sEnd;
+        const gapAfter = sStart - endDT.getTime();
+        return (gapBefore >= 0 && gapBefore < minGapMs) || (gapAfter >= 0 && gapAfter < minGapMs);
+      });
+
+      if (fatigueConflict) {
+        throw new Error(
+          `Rest-gap safety block: Back-to-back double shifts require at least ${MIN_SHIFT_REST_GAP_HOURS} hours of rest between visits. Pair a Designated Relief Caregiver for continuity instead.`
+        );
+      }
+
+      const reliefObj = reliefCaregiverId ? caregivers.find((c) => c.id === reliefCaregiverId) : null;
 
       const resolvedFence = resolveClientGeoFence(clObj, {
         branchId: cgObj?.branchId || clObj?.branchId || "owerri",
@@ -286,6 +339,10 @@ export default function SchedulingManager() {
         caregiverId: selectedCaregiver,
         caregiverName: cgObj?.fullName || cgObj?.full_name || "Caregiver",
         caregiverRank: getRankDefinition(cgRank).shortLabel,
+        shiftAssignmentRole,
+        reliefCaregiverId: reliefCaregiverId || null,
+        reliefCaregiverName: reliefObj ? (reliefObj.fullName || reliefObj.full_name || "Relief Caregiver") : null,
+        restGapCheckedHours: MIN_SHIFT_REST_GAP_HOURS,
         clientId: selectedClient,
         clientName: clObj?.fullName || clObj?.full_name || "Client",
         location: clObj?.address || resolvedFence.addressLabel,
@@ -424,14 +481,14 @@ export default function SchedulingManager() {
                    >
                      {serviceTier === "TIER_1" && (
                        <>
-                         <option value="MORNING">Morning Shift (08:00 AM to 04:00 PM WAT)</option>
-                         <option value="AFTERNOON">Afternoon Shift (01:00 PM to 09:00 PM WAT)</option>
+                         <option value="MORNING">Morning Shift (08:00 AM to 02:00 PM WAT)</option>
+                         <option value="AFTERNOON">Afternoon Shift (12:00 PM to 06:00 PM WAT)</option>
                        </>
                      )}
                      {serviceTier === "TIER_3" && (
                        <>
-                         <option value="DAY">Daytime Shift (07:00 AM to 07:00 PM WAT)</option>
-                         <option value="GRAVEYARD">Graveyard Shift (07:00 PM to 07:00 AM WAT)</option>
+                         <option value="DAY">Daytime Shift (08:00 AM to 08:00 PM WAT)</option>
+                         <option value="GRAVEYARD">Graveyard Shift (08:00 PM to 08:00 AM WAT)</option>
                        </>
                      )}
                      {serviceTier === "TIER_5" && (
@@ -441,6 +498,46 @@ export default function SchedulingManager() {
                        </>
                      )}
                    </select>
+                 </div>
+               )}
+
+               {(serviceTier === "TIER_3" || serviceTier === "TIER_4") && (
+                 <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
+                   <div className="space-y-1.5">
+                     <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                       Continuity Role (Split-Shift Guard)
+                     </label>
+                     <select
+                       value={shiftAssignmentRole}
+                       onChange={(e) => setShiftAssignmentRole(e.target.value as "SINGLE" | "PRIMARY" | "RELIEF")}
+                       className="w-full h-11 bg-white border border-slate-200 rounded-xl px-4 text-xs font-bold text-slate-900 outline-none"
+                     >
+                       <option value="PRIMARY">Primary Continuity Caregiver</option>
+                       <option value="RELIEF">Designated Relief Caregiver (Rest / Day-7 Swap)</option>
+                     </select>
+                   </div>
+                   <div className="space-y-1.5">
+                     <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">
+                       Paired Relief Caregiver (Optional)
+                     </label>
+                     <select
+                       value={reliefCaregiverId}
+                       onChange={(e) => setReliefCaregiverId(e.target.value)}
+                       className="w-full h-11 bg-white border border-slate-200 rounded-xl px-4 text-xs font-bold text-slate-900 outline-none"
+                     >
+                       <option value="">Assign relief caregiver later...</option>
+                       {caregivers
+                         .filter((c) => c.id !== selectedCaregiver && evaluateStaffHrEligibility(c).eligible)
+                         .map((c) => (
+                           <option key={c.id} value={c.id}>
+                             {c.fullName || c.full_name} ({getRankDefinition(c.requestedRank || c.rank || "PCA").shortLabel})
+                           </option>
+                         ))}
+                     </select>
+                   </div>
+                   <p className="text-[11px] text-[#475569]">
+                     Mandatory {MIN_SHIFT_REST_GAP_HOURS}h rest gap enforced between consecutive shifts for the same caregiver.
+                   </p>
                  </div>
                )}
 
@@ -465,7 +562,7 @@ export default function SchedulingManager() {
                   >
                      <option value="">Select Caregiver...</option>
                      {caregivers.map(c => {
-                       const rankCode = c.requestedRank || c.rank || c.tier || "HCA_I";
+                       const rankCode = c.requestedRank || c.rank || c.tier || "PCA";
                        const surgeBlocked = (serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(rankCode);
                        const academyEval = evaluateShiftRankEligibility({
                          caregiverRank: rankCode,
@@ -649,6 +746,12 @@ export default function SchedulingManager() {
                                       : "3 Household Meals"}
                                   </span>
                                 </>
+                              )}
+                              {(shift.shiftAssignmentRole === "PRIMARY" || shift.shiftAssignmentRole === "RELIEF") && (
+                                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B]">
+                                  {shift.shiftAssignmentRole === "PRIMARY" ? "Primary Continuity" : "Designated Relief"}
+                                  {shift.reliefCaregiverName ? ` · Relief: ${shift.reliefCaregiverName}` : ""}
+                                </span>
                               )}
                               {shift.checkInGeoValidation && (
                                 <span

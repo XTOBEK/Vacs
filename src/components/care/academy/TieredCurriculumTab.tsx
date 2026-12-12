@@ -128,6 +128,9 @@ interface PendingPaystackCheckout {
   tierNumber: AcademyTierNumber;
   tierTitle: string;
   amountNgn: number;
+  originalAmountNgn?: number;
+  referralDiscountNgn?: number;
+  referredByHandle?: string | null;
 }
 
 interface TieredCurriculumTabProps {
@@ -151,7 +154,8 @@ interface TieredCurriculumTabProps {
 const RANK_LABELS: Record<string, string> = {
   NCA: "New Learner",
   PCA: "Personal Care Assistant (PCA)",
-  HCA_I: "Home Care Assistant I (HCA I)",
+  HCA: "Home Care Assistant (HCA)",
+  HCA_I: "Personal Care Assistant (PCA)",
   HCA_II: "Home Care Assistant (HCA)",
   SCA_I: "Senior Care Assistant I (SCA I)",
   SCA_II: "Senior Care Assistant II (SCA II)",
@@ -944,6 +948,9 @@ export default function TieredCurriculumTab({
           tierNumber: tier.tierNumber,
           tierTitle: tier.title,
           amountNgn: Number(data.amountNgn || tier.tuitionRequiredNgn || tier.publicTuitionNgn),
+          originalAmountNgn: data.originalAmountNgn ? Number(data.originalAmountNgn) : undefined,
+          referralDiscountNgn: data.referralDiscountNgn ? Number(data.referralDiscountNgn) : undefined,
+          referredByHandle: data.referredByHandle || null,
         });
       }
     } catch {
@@ -2784,7 +2791,24 @@ export default function TieredCurriculumTab({
               </button>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2 text-xs">
+            <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2 text-xs tabular-nums">
+              {Number(pendingCheckout.referralDiscountNgn || 0) > 0 && (
+                <>
+                  <div className="flex items-center justify-between text-[#667085]">
+                    <span>Original Tuition</span>
+                    <span>
+                      {formatNaira(Number(pendingCheckout.originalAmountNgn || pendingCheckout.amountNgn))}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between font-semibold text-[#065F46]">
+                    <span>
+                      5% Referral Discount
+                      {pendingCheckout.referredByHandle ? ` (@${pendingCheckout.referredByHandle})` : ""}
+                    </span>
+                    <span>-{formatNaira(Number(pendingCheckout.referralDiscountNgn || 0))}</span>
+                  </div>
+                </>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-[#667085]">Amount Due</span>
                 <span className="text-lg font-mono font-bold text-[#212E61] tabular-nums">

@@ -78,49 +78,56 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9 lg:py-14 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
             <div className="lg:col-span-7 space-y-4 sm:space-y-5 min-w-0">
-              <h1 className="text-[clamp(2rem,4.2vw,3.35rem)] font-extrabold text-[#212E61] leading-[1.08] tracking-tight break-words">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                Owerri, Imo State · Non-Medical Home Care
+              </p>
+              <h1 className="text-[clamp(1.85rem,4vw,3.15rem)] font-extrabold text-[#212E61] leading-[1.1] tracking-tight break-words text-balance">
                 {cleanLanding.heroTitle ? (
                   cleanLanding.heroTitle
                 ) : (
                   <>
-                    Compassionate Care.
-                    <br />
-                    <span className="text-[#86602B]">A Better Tomorrow.</span>
+                    Dependable Home Care in Owerri—
+                    <span className="text-[#86602B]">
+                      Without Leaving Familiar Surroundings
+                    </span>
                   </>
                 )}
               </h1>
 
-              <p className="text-base sm:text-lg text-[#263044] max-w-xl leading-relaxed font-medium">
+              <p className="text-[15px] sm:text-lg text-[#263044] max-w-xl leading-relaxed font-medium">
                 {heroDescription}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link to="/services">
-                  <Button size="lg" className="rounded-xl px-6 gap-2 shadow-sm">
-                    <span>Explore Our Services</span>
+                <Link to="/enroll" className="w-full sm:w-auto">
+                  <Button
+                    size="lg"
+                    className="w-full sm:w-auto min-h-[46px] rounded-xl px-6 gap-2 shadow-sm whitespace-nowrap"
+                  >
+                    <span>Request Care Assessment</span>
                     <ArrowRight size={17} />
                   </Button>
                 </Link>
                 <Link
-                  to="/contact"
-                  className="inline-flex items-center justify-center min-h-[48px] px-7 rounded-xl border border-[#CEA663] bg-white text-[#212E61] text-sm font-semibold hover:bg-[#F7F0E4] transition-colors shadow-xs"
+                  to="/careers"
+                  className="w-full sm:w-auto inline-flex items-center justify-center min-h-[46px] px-7 rounded-xl border border-[#CEA663] bg-white text-[#212E61] text-sm font-semibold hover:bg-[#F7F0E4] transition-colors shadow-xs whitespace-nowrap"
                 >
-                  Contact Us
+                  Join Our Care Team
                 </Link>
               </div>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 pb-2 text-sm font-semibold">
                 <Link
-                  to="/enroll"
-                  className="text-[#212E61] hover:text-[#86602B] inline-flex items-center gap-1 transition-colors py-1"
+                  to="/plans"
+                  className="text-[#212E61] hover:text-[#86602B] inline-flex items-center gap-1 transition-colors py-2 min-h-[44px]"
                 >
-                  <span>Start Care Assessment</span>
+                  <span>Compare Care Plans</span>
                   <ChevronRight size={15} />
                 </Link>
                 <button
                   type="button"
                   onClick={() => setIsDiscoveryOpen(true)}
-                  className="text-[#475569] hover:text-[#212E61] inline-flex items-center gap-1 cursor-pointer transition-colors py-1"
+                  className="text-[#475569] hover:text-[#212E61] inline-flex items-center gap-1 cursor-pointer transition-colors py-2 min-h-[44px]"
                 >
                   <span>Quick Portals</span>
                   <ChevronRight size={15} />
@@ -144,100 +151,147 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 4-Column Navy Brand Promise Strip */}
+      {/* 4-Column Navy Brand Promise Strip (1 col mobile, 2 cols tablet, 4 cols laptop) */}
       <section className="bg-[#212E61] text-white border-b border-[#18234C]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-0 lg:divide-x lg:divide-white/15">
-          <div className="flex items-center lg:justify-center gap-3.5 px-2 lg:px-5">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 grid grid-cols-1 sm:grid-cols-2 min-[1025px]:grid-cols-4 gap-5 min-[1025px]:gap-0 min-[1025px]:divide-x min-[1025px]:divide-white/15">
+          <div className="flex items-center min-[1025px]:justify-center gap-3.5 px-1 min-[1025px]:px-5">
             <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
               <Home size={20} />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">Personalized</p>
-              <p className="text-sm font-bold text-white leading-tight">Care Plans</p>
+              <p className="text-sm font-bold text-white leading-tight">Daily Routines</p>
+              <p className="text-xs text-[#E6EAF0]/80 leading-tight mt-0.5">Meals, bathing &amp; home upkeep</p>
             </div>
           </div>
 
-          <div className="flex items-center lg:justify-center gap-3.5 px-2 lg:px-5">
+          <div className="flex items-center min-[1025px]:justify-center gap-3.5 px-1 min-[1025px]:px-5">
             <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
               <ShieldCheck size={20} />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">Trusted &amp;</p>
-              <p className="text-sm font-bold text-white leading-tight">Professional</p>
+              <p className="text-sm font-bold text-white leading-tight">Checked &amp; Vetted</p>
+              <p className="text-xs text-[#E6EAF0]/80 leading-tight mt-0.5">Verified IDs &amp; 2 guarantors</p>
             </div>
           </div>
 
-          <div className="flex items-center lg:justify-center gap-3.5 px-2 lg:px-5">
+          <div className="flex items-center min-[1025px]:justify-center gap-3.5 px-1 min-[1025px]:px-5">
             <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
               <Users size={20} />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">Compassionate</p>
-              <p className="text-sm font-bold text-white leading-tight">Caregivers</p>
+              <p className="text-sm font-bold text-white leading-tight">RN Quality Review</p>
+              <p className="text-xs text-[#E6EAF0]/80 leading-tight mt-0.5">Clear non-medical boundaries</p>
             </div>
           </div>
 
-          <div className="flex items-center lg:justify-center gap-3.5 px-2 lg:px-5">
+          <div className="flex items-center min-[1025px]:justify-center gap-3.5 px-1 min-[1025px]:px-5">
             <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
               <Clock size={20} />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">Flexible Care</p>
-              <p className="text-sm font-bold text-white leading-tight">Options</p>
+              <p className="text-sm font-bold text-white leading-tight">6h to 24h Coverage</p>
+              <p className="text-xs text-[#E6EAF0]/80 leading-tight mt-0.5">Steady Day-7 live-in rotation</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Care Overview Section */}
-      <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
+      {/* Why Families Choose VACS */}
+      <section className="py-12 sm:py-16 lg:py-20 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
         <div className="max-w-7xl mx-auto space-y-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                How VACS Supports Your Family
+                Why Families Choose VACS
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#212E61] tracking-tight">
-                Safe Daily Living Support at Home
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#212E61] tracking-tight text-balance">
+                Honest Daily Support Around Familiar Home Life
               </h2>
-              <p className="text-sm sm:text-base text-[#667085]">
-                Caregivers help with meals, bathing, moving around, and errands. Registered Nurses review every update.
+              <p className="text-[15px] sm:text-base text-[#667085] leading-relaxed">
+                VACS provides daily home support, companionship, mobility help, and wellness checks—not hospital treatment or medical prescriptions.
               </p>
             </div>
             <Link to="/plans" className="shrink-0">
-              <Button variant="outline" className="rounded-xl">
+              <Button variant="outline" className="min-h-[44px] rounded-xl">
                 View Care Plans
               </Button>
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 min-[1025px]:grid-cols-3 gap-6">
             <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-3 shadow-xs">
-              <div className="w-11 h-11 rounded-xl bg-[#EEF6F6] text-[#212E61] flex items-center justify-center font-bold">
+              <div className="w-11 h-11 rounded-xl bg-[#EEF6F6] text-[#212E61] flex items-center justify-center font-bold tabular-nums">
                 01
               </div>
-              <h3 className="text-lg font-bold text-[#212E61]">Guided Care Assessment</h3>
-              <p className="text-sm text-[#667085] leading-relaxed">
-                Tell us about your loved one and home setup. A Registered Nurse recommends the safest plan.
+              <h3 className="text-lg font-bold text-[#212E61]">Real Accountability</h3>
+              <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed">
+                Every visit follows clear routines, scheduled check-ins, and live camera verification so families aren&apos;t left guessing.
               </p>
             </div>
             <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-3 shadow-xs">
-              <div className="w-11 h-11 rounded-xl bg-[#F7F0E4] text-[#86602B] flex items-center justify-center font-bold">
+              <div className="w-11 h-11 rounded-xl bg-[#F7F0E4] text-[#86602B] flex items-center justify-center font-bold tabular-nums">
                 02
               </div>
-              <h3 className="text-lg font-bold text-[#212E61]">Verified Caregiver Match</h3>
-              <p className="text-sm text-[#667085] leading-relaxed">
-                Checked and trained caregivers arrive on time with clear daily checklists.
+              <h3 className="text-lg font-bold text-[#212E61]">Trained, Vetted People</h3>
+              <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed">
+                Caregivers go through structured training, identity and guarantor checks, and clear rank expectations before taking solo assignments.
               </p>
             </div>
-            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-3 shadow-xs">
-              <div className="w-11 h-11 rounded-xl bg-[#EEF6F6] text-[#212E61] flex items-center justify-center font-bold">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-3 shadow-xs md:col-span-2 min-[1025px]:col-span-1">
+              <div className="w-11 h-11 rounded-xl bg-[#EEF6F6] text-[#212E61] flex items-center justify-center font-bold tabular-nums">
                 03
               </div>
-              <h3 className="text-lg font-bold text-[#212E61]">Live Family Peace of Mind</h3>
-              <p className="text-sm text-[#667085] leading-relaxed">
-                Check daily meals, visit times, and nurse summaries anytime in the Client Portal.
+              <h3 className="text-lg font-bold text-[#212E61]">Built Around Real Schedules</h3>
+              <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed">
+                Whether a family needs ~6 hours a day, ~8 hours with guided movement, ~12 hours with outside errands/work support, or 24-hour live-in care with rotation, the plan matches actual daily life.
               </p>
+            </div>
+          </div>
+
+          {/* For Families & For Caregivers (1 col mobile, 2 cols tablet & laptop) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs flex flex-col justify-between">
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
+                  For Families
+                </p>
+                <h3 className="text-xl font-bold text-[#212E61]">
+                  Clear Pricing &amp; Direct RN Oversight
+                </h3>
+                <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed">
+                  You get straightforward pricing, clear boundaries on what caregivers do and don&apos;t do, and a direct line to coordination and RN oversight when anything changes.
+                </p>
+              </div>
+              <div className="pt-3">
+                <Link to="/enroll">
+                  <Button variant="outline" className="min-h-[44px] rounded-xl gap-1.5">
+                    <span>Request Care Assessment</span>
+                    <ChevronRight size={15} />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 sm:p-8 space-y-3 shadow-xs flex flex-col justify-between">
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
+                  For Caregivers &amp; Academy
+                </p>
+                <h3 className="text-xl font-bold text-[#212E61]">
+                  Fair Rank Pay &amp; Practical Training
+                </h3>
+                <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed">
+                  Good care takes patience, steady hands, and honesty. VACS gives you clear shift rules, fair pay tied to your rank and schedule, and practical training so you never feel thrown into a home blind.
+                </p>
+              </div>
+              <div className="pt-3">
+                <Link to="/careers">
+                  <Button variant="outline" className="min-h-[44px] rounded-xl gap-1.5">
+                    <span>Join Our Care Team</span>
+                    <ChevronRight size={15} />
+                  </Button>
+                </Link>
+              </div>
             </div>
           </div>
 
@@ -250,20 +304,20 @@ export default function LandingPage() {
               <h3 className="text-xl sm:text-2xl font-bold text-[#212E61]">
                 Need Fast 24-Hour Live-In Help?
               </h3>
-              <p className="text-sm text-[#667085] leading-relaxed">
-                Our Tier 5 standby plan keeps your file ready. Call anytime for a 2 to 4 hour caregiver dispatch.
+              <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed">
+                Our Tier 5 standby plan keeps your file ready. Call anytime for a 2 to 4 hour caregiver arrival when backup daily support is needed.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
               <Link to="/plan">
-                <Button variant="outline" className="rounded-xl">
+                <Button variant="outline" className="min-h-[44px] rounded-xl">
                   Read Care Overview
                 </Button>
               </Link>
               <Link to="/enroll">
-                <Button className="rounded-xl gap-2">
+                <Button className="min-h-[44px] rounded-xl gap-2">
                   <CheckCircle2 size={16} />
-                  Start Care Assessment
+                  Request Care Assessment
                 </Button>
               </Link>
             </div>
@@ -324,9 +378,9 @@ export default function LandingPage() {
                 />
                 <DiscoveryOption
                   icon={<UserPlus className="text-[#212E61]" />}
-                  title="Apply as HCA / SCA Caregiver"
+                  title="Apply as PCA / HCA / SCA Caregiver"
                   description="Submit your caregiver application and verification credentials."
-                  path="/careers/apply?role=HCA"
+                  path="/careers/apply?role=PCA"
                   onSelect={() => setIsDiscoveryOpen(false)}
                 />
               </div>

@@ -8,8 +8,8 @@ import { Button } from "../../components/ui/Button";
 export default function CareersPage() {
   const roles = [
     {
-      title: "Home Care Assistant I (HCA I)",
-      role: "HCA_I",
+      title: "Personal Care Assistant (PCA)",
+      role: "PCA",
       badge: "Foundation Rank · Tier 1",
       desc: "Help older adults with companionship, light housekeeping, errands, approved meal reheating, and daily check-ins.",
       monthlyPay: "₦65,000 - ₦75,000 / mo",
@@ -17,8 +17,8 @@ export default function CareersPage() {
       icon: UserPlus,
     },
     {
-      title: "Home Care Assistant II (HCA II)",
-      role: "HCA_II",
+      title: "Home Care Assistant (HCA)",
+      role: "HCA",
       badge: "Intermediate · Call-In Eligible",
       desc: "Assist with bathing, grooming, safe mobility transfers, wellness logs, and Tier 5 live-in respite visits.",
       monthlyPay: "₦90,000 / mo",
@@ -67,7 +67,7 @@ export default function CareersPage() {
     <MainLayout>
       <SEOHead
         title="Caregiver Careers & Nursing Quality Jobs in Nigeria | VACS Recruitment"
-        description="Join VACS across 4 non-medical Caregiver Ranks (HCA I, HCA II, SCA I, SCA II), RN Supervisor (quality & coaching), or Branch Coordinator. Transparent monthly Naira pay."
+        description="Join VACS across 4 non-medical Caregiver Ranks (PCA, HCA, SCA I, SCA II), RN Supervisor (quality & coaching), or Branch Coordinator. Transparent monthly Naira pay."
         schema={{
           "@type": "WebPage",
           "name": "VACS Caregiver Careers & Team Roles",
@@ -88,21 +88,20 @@ export default function CareersPage() {
             </Link>
           </div>
 
-          {/* Hero */}
           <div className="text-center space-y-3 max-w-3xl mx-auto">
             <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
               VACS Careers &amp; 4 Caregiver Ranks
             </p>
-            <h1 className="text-[clamp(2rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words">
-              Build a Caring Career with VACS
+            <h1 className="text-[clamp(1.85rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words text-balance">
+              Build a Steady Care Career in Owerri &amp; Across Nigeria
             </h1>
-            <p className="text-sm sm:text-base text-[#667085] leading-relaxed">
-              Explore our 4 non-medical caregiver progression ranks tied to VACS Academy training, reliability, and care quality, plus RN Supervisor and Coordinator roles.
+            <p className="text-[15px] sm:text-base text-[#667085] leading-relaxed">
+              Good care takes patience, steady hands, and honesty. VACS gives you clear shift rules, fair pay tied to your rank and schedule, and practical training so you never feel thrown into a home blind.
             </p>
           </div>
 
-          {/* Role Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {/* Role Cards (1 col mobile, 2 cols tablet, 3 cols laptop) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 min-[1025px]:grid-cols-3 gap-6">
             {roles.map((r) => (
               <div
                 key={r.role}
@@ -119,20 +118,20 @@ export default function CareersPage() {
                   </div>
                   <div>
                     <h2 className="text-lg font-bold text-[#212E61]">{r.title}</h2>
-                    <div className="flex items-baseline gap-2 mt-2">
-                      <span className="text-base font-extrabold text-[#065F46] bg-[#D1FAE5] px-2.5 py-0.5 rounded-md">
+                    <div className="flex flex-wrap items-baseline gap-2 mt-2 tabular-nums">
+                      <span className="text-base font-extrabold text-[#065F46]">
                         {r.monthlyPay}
                       </span>
                       <span className="text-xs font-semibold text-[#667085]">
                         ({r.hourlyPay})
                       </span>
                     </div>
-                    <p className="text-sm text-[#667085] leading-relaxed mt-2.5">{r.desc}</p>
+                    <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed mt-2.5">{r.desc}</p>
                   </div>
                 </div>
 
                 <Link to={`/careers/apply?role=${r.role}`}>
-                  <Button className="w-full rounded-xl gap-2">
+                  <Button className="w-full min-h-[44px] rounded-xl gap-2">
                     Apply for {r.role.replace("_", " ")} <ArrowRight size={16} />
                   </Button>
                 </Link>
@@ -150,7 +149,7 @@ export default function CareersPage() {
                 Our team reviews every new application carefully. We verify your background, ID, and guarantors before your first shift.
               </p>
             </div>
-            <Link to="/careers/apply?role=HCA_I" className="shrink-0">
+            <Link to="/careers/apply?role=PCA" className="shrink-0">
               <Button variant="gold" size="lg" className="rounded-xl">
                 Start Staff Application
               </Button>

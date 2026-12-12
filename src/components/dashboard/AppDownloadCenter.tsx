@@ -59,7 +59,7 @@ export default function AppDownloadCenter({ role, userData }: DownloadCenterProp
         {role === "caregiver" && (
           <>
             <CertificationCard
-              title="Tier 1 (HCA) Certificate"
+              title="Tier 1 (PCA) Certificate"
               isGlobal={false}
               isLocked={!isKitVerified}
               reason={!isKitVerified ? "Care Kit Verification Required" : ""}
