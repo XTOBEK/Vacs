@@ -1,0 +1,3851 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+} from "firebase/firestore";
+import { auth, db } from "./firebase";
+import {
+  ACADEMY_TIERS,
+  COOLDOWN_HOURS,
+  COOLDOWN_MS,
+  EXAM_RETAKE_PENALTY_NGN,
+  EXPRESS_GRACE_HOURS,
+  EXPRESS_MISSED_WINDOW_PENALTY_NGN,
+  FULL_PROGRAM_TUITION_NGN,
+  TIERED_ACADEMY_COURSES,
+  TIERED_ACADEMY_QUESTIONS,
+  deriveHighestCertifiedLevel,
+  evaluateTierSubjects,
+  formatCooldownRemaining,
+  getFullProgramBalanceNgn,
+  getTierAccessEvaluation,
+  normalizeAcademyUserType,
+  normalizeToAcademyRank,
+  resolveEffectiveLearnerPacing,
+  type AcademyLevelState,
+  type AcademyPacingMode,
+  type AcademyTierId,
+  type AcademyTierNumber,
+  type AcademyUserType,
+  type LearnerStudyPace,
+  type MintedAcademyCertificate,
+  type SubjectAccessEvaluation,
+  type TieredAcademyCourse,
+  type UserCertificationRecord,
+} from "./academyTieredCurriculum";
+import {
+  STUDY_LIBRARY_UNITS,
+  formatWaitDurationDaysHours,
+  sanitizeStudyLibraryForClient,
+  type SanitizedStudyLibraryUnit,
+} from "./academyStudyLibrary";
+import type { CaregiverAcademyProgress } from "./vacsAcademyData";
+import { formatWatDateTime } from "./nigeriaTime";
+import { getStoredReferralAttribution, normalizeReferralHandle } from "./referralEngine";
+import {
+  createDefaultIndividualPlan,
+  deriveIndividualProgressPct,
+  deriveTrainingTrackerStatus,
+  evaluateFastTrackCertificationGate,
+  getPrimaryJoiningDate,
+  getTargetCompletionDate,
+  getTrainingStartDate,
+  normalizeLearningPace,
+  PACE_LABELS,
+  type AcademyTimelineEvent,
+  type IndividualClassAssignment,
+  type IndividualLearningPace,
+  type IndividualScheduledExam,
+  type LearnerIndividualPlanProfile,
+  type StaffTrainingDates,
+  type StudentTrainingDates,
+  type TrainingTrackerStatus,
+} from "./academyIndividualPlan";
+import {
+  DEFAULT_ACADEMY_POLICY_SETTINGS,
+  DEFAULT_PROGRAMME_POLICIES,
+  evaluateProgrammeCertificateEligibility,
+  type AcademyAnnouncement,
+  type AcademyApplication,
+  type AcademyAssignment,
+  type AcademyAttendanceRecord,
+  type AcademyAuditEntry,
+  type AcademyCohort,
+  type AcademyInstructor,
+  type AcademyMessage,
+  type AcademyPolicySettings,
+  type AcademySession,
+  type AcademySubmission,
+  type CertificateEligibilityEvaluation,
+  type LearnerLifecycleStage,
+  type ProgrammeCode,
+} from "./academyFramework";
+
+export interface TierStatusResponseClient {
+  tierId: AcademyTierId;
+  tierNumber: AcademyTierNumber;
+  tierCode: "PCA" | "HCA" | "SCA_I" | "SCA_II";
+  shortName: string;
+  title: string;
+  targetRankLabel: string;
+  coreOperationalScope: string;
+  passMarkPct: number;
+  publicTuitionNgn: number;
+  staffTuitionNgn: number;
+  tuitionRequiredNgn: number;
+  tuitionPaid: boolean;
+  prerequisiteMet: boolean;
+  assessmentFocus: string;
+  state: AcademyLevelState;
+  unlocked: boolean;
+  passed: boolean;
+  inCooldown: boolean;
+  cooldownRemainingMs: number;
+  cooldownUntilIso: string | null;
+  blockers: string[];
+  allModulesDone: boolean;
+  completedModuleCount: number;
+  totalModuleCount: number;
+  mintedCertificate?: MintedAcademyCertificate | null;
+}
+
+export interface SanitizedQuestionClient {
+  id: string;
+  tierId: AcademyTierId;
+  courseId: string;
+  topicLabel?: string;
+  scenarioLevel: string;
+  questionText: string;
+  options: { optionKey: "A" | "B" | "C" | "D"; text: string }[];
+}
+
+export interface AcademyExamSettingsClient {
+  examOpen: boolean;
+  durationMinutes: number;
+  pacingMode: AcademyPacingMode;
+  daysPerSubject: number;
+  windowNote: string;
+  learnerStudyPace?: LearnerStudyPace;
+}
+
+export interface ClassroomTargetResolution {
+  hasAnyPaidClass: boolean;
+  hasPaidActiveClass: boolean;
+  paidLevels: AcademyTierNumber[];
+  activePaidTier: TierStatusResponseClient | null;
+  highestPaidReviewTier: TierStatusResponseClient | null;
+  classroomTier: TierStatusResponseClient | null;
+  nextPayableTier: TierStatusResponseClient | null;
+  primaryPath: string;
+  primaryLabel: string;
+  sidebarLabel: string;
+  sidebarPath: string;
+  classroomOnlyPath: string | null;
+}
+
+const DEFAULT_EXAM_SETTINGS: AcademyExamSettingsClient = {
+  examOpen: true,
+  durationMinutes: 30,
+  pacingMode: "FOUR_MONTH",
+  daysPerSubject: 5,
+  windowNote:
+    "Study one subject each week across the 3-4 month program before taking the final exam.",
+};
+
+const CERT_STORAGE_PREFIX = "vacs_academy_cert_v1_";
+const PROGRESS_STORAGE_PREFIX = "vacs_academy_progress_v1_";
+const SETTINGS_STORAGE_KEY = "vacs_academy_exam_settings_v1";
+const PREVIEW_PAYMENTS_STORAGE_KEY = "vacs_academy_preview_payments_v1";
+
+export function isValidFirestoreDocId(id: string): boolean {
+  return Boolean(id) && id.length <= 128 && /^[a-zA-Z0-9_-]+$/.test(id);
+}
+
+export async function fetchJsonSafe<T = any>(
+  url: string,
+  init?: RequestInit
+): Promise<{ ok: boolean; status: number; data: T | null; networkOrHtmlFallback: boolean }> {
+  try {
+    const resp = await fetch(url, init);
+    const contentType = (resp.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return {
+        ok: false,
+        status: resp.status,
+        data: null,
+        networkOrHtmlFallback: true,
+      };
+    }
+    const data = (await resp.json()) as T;
+    return {
+      ok: resp.ok,
+      status: resp.status,
+      data,
+      networkOrHtmlFallback: false,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      networkOrHtmlFallback: true,
+    };
+  }
+}
+
+function readLocalCert(userId: string): UserCertificationRecord | null {
+  try {
+    const raw = localStorage.getItem(`${CERT_STORAGE_PREFIX}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalCert(cert: UserCertificationRecord): void {
+  try {
+    localStorage.setItem(`${CERT_STORAGE_PREFIX}${cert.userId}`, JSON.stringify(cert));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function createStarterCertRecord(
+  userId: string,
+  hints?: { name?: string; rank?: string; userType?: AcademyUserType }
+): UserCertificationRecord {
+  const nowIso = new Date().toISOString();
+  const userType = normalizeAcademyUserType(hints?.userType || "PUBLIC");
+  const normRank = hints?.rank ? normalizeToAcademyRank(hints.rank) : "NCA";
+  const initialPassed: AcademyTierId[] = [];
+  const initialPaid: AcademyTierNumber[] = [];
+  const initialUnlocked: AcademyTierId[] = [];
+  const initialBadges: string[] = [];
+  let highestLevel: 0 | 1 | 2 | 3 | 4 = 0;
+
+  if (userType === "STAFF" && normRank !== "NCA") {
+    if (["PCA", "HCA", "SCA_I", "SCA_II"].includes(normRank)) {
+      initialPassed.push("TIER_1");
+      initialPaid.push(1);
+      initialUnlocked.push("TIER_1", "TIER_2");
+      initialBadges.push("PCA_CERT");
+      highestLevel = 1;
+    }
+    if (["HCA", "SCA_I", "SCA_II"].includes(normRank)) {
+      initialPassed.push("TIER_2");
+      initialPaid.push(2);
+      initialUnlocked.push("TIER_3");
+      initialBadges.push("HCA_CERT");
+      highestLevel = 2;
+    }
+    if (["SCA_I", "SCA_II"].includes(normRank)) {
+      initialPassed.push("TIER_3");
+      initialPaid.push(3);
+      initialUnlocked.push("TIER_4");
+      initialBadges.push("SCA_I_CERT");
+      highestLevel = 3;
+    }
+    if (normRank === "SCA_II") {
+      initialPassed.push("TIER_4");
+      initialPaid.push(4);
+      initialBadges.push("SCA_II_CERT");
+      highestLevel = 4;
+    }
+  }
+
+  return {
+    userId,
+    caregiverName: String(hints?.name || userId).slice(0, 120),
+    userType,
+    currentRank: normRank,
+    highestCertifiedLevel: highestLevel,
+    paidLevels: initialPaid,
+    fullTuitionPaid: initialPaid.length === 4,
+    studyPace: "STANDARD_FOUR_MONTH",
+    pendingPenaltyNgn: 0,
+    penaltyType: null,
+    penaltyTierId: null,
+    penaltyReason: null,
+    totalPenaltiesPaidNgn: 0,
+    prepProgress: {},
+    certificates: {},
+    unlockedTiers: initialUnlocked,
+    passedTiers: initialPassed,
+    completedModuleIds: [],
+    earnedBadges: initialBadges,
+    verifiedShiftsCount: normRank === "SCA_II" ? 25 : normRank === "SCA_I" ? 10 : 0,
+    criticalInfractions: 0,
+    tier3PromotionApproved: normRank === "SCA_I" || normRank === "SCA_II",
+    tier4PromotionApproved: normRank === "SCA_II",
+    rnSignOffTier4: normRank === "SCA_II",
+    promotionApprovedBy: null,
+    promotionApprovedAtIso: null,
+    cooldowns: {},
+    recentAttempts: [],
+    subjectProgress: {},
+    subjectUnlockOverrides: {},
+    enrolledAtIso: nowIso,
+    updatedAtIso: nowIso,
+  };
+}
+
+function mergeCertRecords(
+  primary: UserCertificationRecord | null,
+  secondary: UserCertificationRecord | null,
+  userId: string,
+  hints?: { name?: string; rank?: string; userType?: AcademyUserType }
+): UserCertificationRecord {
+  const starter = createStarterCertRecord(userId, hints);
+  const a = primary || starter;
+  const b = secondary || starter;
+
+  const paidLevels = Array.from(
+    new Set([...(a.paidLevels || []), ...(b.paidLevels || [])])
+  ).sort((x, y) => x - y) as AcademyTierNumber[];
+  const passedTiers = Array.from(
+    new Set([...(a.passedTiers || []), ...(b.passedTiers || [])])
+  ) as AcademyTierId[];
+  const unlockedTiers = Array.from(
+    new Set([...(a.unlockedTiers || []), ...(b.unlockedTiers || [])])
+  ) as AcademyTierId[];
+  const completedModuleIds = Array.from(
+    new Set([...(a.completedModuleIds || []), ...(b.completedModuleIds || [])])
+  );
+  const earnedBadges = Array.from(
+    new Set([...(a.earnedBadges || []), ...(b.earnedBadges || [])])
+  );
+
+  const prepProgress: Partial<Record<AcademyTierId, string[]>> = {};
+  for (const t of ACADEMY_TIERS) {
+    const mergedIds = Array.from(
+      new Set([
+        ...(a.prepProgress?.[t.tierId] || []),
+        ...(b.prepProgress?.[t.tierId] || []),
+      ])
+    );
+    if (mergedIds.length > 0) prepProgress[t.tierId] = mergedIds;
+  }
+
+  const subjectProgress: UserCertificationRecord["subjectProgress"] = {
+    ...(b.subjectProgress || {}),
+  };
+  for (const [cid, progA] of Object.entries(a.subjectProgress || {})) {
+    const progB = subjectProgress[cid];
+    if (!progB) {
+      subjectProgress[cid] = progA;
+    } else {
+      subjectProgress[cid] = {
+        chaptersRead: Array.from(
+          new Set([...(progA.chaptersRead || []), ...(progB.chaptersRead || [])])
+        ),
+        practicePassed: Boolean(progA.practicePassed || progB.practicePassed),
+        bestPracticePct: Math.max(
+          Number(progA.bestPracticePct || 0),
+          Number(progB.bestPracticePct || 0)
+        ),
+        startedAtIso: progB.startedAtIso || progA.startedAtIso,
+        completedAtIso: progA.completedAtIso || progB.completedAtIso,
+      };
+    }
+  }
+
+  const certificates: UserCertificationRecord["certificates"] = {
+    ...(b.certificates || {}),
+    ...(a.certificates || {}),
+  };
+
+  const latestIsA =
+    Date.parse(a.updatedAtIso || "") >= Date.parse(b.updatedAtIso || "");
+  const newer = latestIsA ? a : b;
+
+  const merged: UserCertificationRecord = {
+    ...b,
+    ...a,
+    userId,
+    caregiverName:
+      (hints?.name && hints.name !== userId ? hints.name : null) ||
+      (a.caregiverName && a.caregiverName !== userId ? a.caregiverName : null) ||
+      (b.caregiverName && b.caregiverName !== userId ? b.caregiverName : null) ||
+      userId,
+    userType: a.userType || b.userType || normalizeAcademyUserType(hints?.userType || "PUBLIC"),
+    paidLevels,
+    fullTuitionPaid:
+      Boolean(a.fullTuitionPaid || b.fullTuitionPaid) ||
+      ([1, 2, 3, 4] as AcademyTierNumber[]).every((lvl) => paidLevels.includes(lvl)),
+    studyPace: newer.studyPace || "STANDARD_FOUR_MONTH",
+    passedTiers,
+    unlockedTiers,
+    completedModuleIds,
+    earnedBadges,
+    prepProgress,
+    subjectProgress,
+    certificates,
+    subjectUnlockOverrides: {
+      ...(b.subjectUnlockOverrides || {}),
+      ...(a.subjectUnlockOverrides || {}),
+    },
+    cooldowns: newer.cooldowns || a.cooldowns || b.cooldowns || {},
+    recentAttempts:
+      (a.recentAttempts || []).length >= (b.recentAttempts || []).length
+        ? a.recentAttempts || []
+        : b.recentAttempts || [],
+    highestCertifiedLevel: 0,
+    updatedAtIso: newer.updatedAtIso || new Date().toISOString(),
+    enrolledAtIso: a.enrolledAtIso || b.enrolledAtIso || new Date().toISOString(),
+  };
+
+  merged.currentRank = normalizeToAcademyRank(merged.currentRank);
+  merged.highestCertifiedLevel = deriveHighestCertifiedLevel(merged);
+  if (merged.highestCertifiedLevel === 4) merged.currentRank = "SCA_II";
+  else if (merged.highestCertifiedLevel === 3 && merged.currentRank !== "SCA_II") {
+    merged.currentRank = "SCA_I";
+  } else if (
+    merged.highestCertifiedLevel === 2 &&
+    ["NCA", "PCA"].includes(merged.currentRank)
+  ) {
+    merged.currentRank = "HCA";
+  } else if (merged.highestCertifiedLevel === 1 && merged.currentRank === "NCA") {
+    merged.currentRank = "PCA";
+  }
+
+  return merged;
+}
+
+async function readFirestoreCert(userId: string): Promise<UserCertificationRecord | null> {
+  if (!isValidFirestoreDocId(userId) || !auth.currentUser) return null;
+  try {
+    const snap = await getDoc(doc(db, "user_certifications", userId));
+    if (!snap.exists()) return null;
+    const data = snap.data() as any;
+    return {
+      ...createStarterCertRecord(userId),
+      ...data,
+      userId,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function syncCertRecordToFirestore(
+  cert: UserCertificationRecord,
+  options?: { includeStaffFields?: boolean }
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  cert.updatedAtIso = nowIso;
+  writeLocalCert(cert);
+  if (!isValidFirestoreDocId(cert.userId) || !auth.currentUser) return;
+  try {
+    const cleanPayload: Record<string, any> = {
+      userId: cert.userId,
+      caregiverName: String(cert.caregiverName || cert.userId).slice(0, 120),
+      userType: normalizeAcademyUserType(cert.userType),
+      currentRank: cert.currentRank || "NCA",
+      highestCertifiedLevel: deriveHighestCertifiedLevel(cert),
+      paidLevels: Array.from(new Set(cert.paidLevels || [])).slice(0, 4),
+      fullTuitionPaid: Boolean(cert.fullTuitionPaid),
+      studyPace:
+        cert.studyPace === "EXPRESS_TWO_DAY" ? "EXPRESS_TWO_DAY" : "STANDARD_FOUR_MONTH",
+      pendingPenaltyNgn: Math.max(0, Number(cert.pendingPenaltyNgn || 0)),
+      penaltyType: cert.penaltyType || null,
+      penaltyTierId: cert.penaltyTierId || null,
+      penaltyReason: cert.penaltyReason ? String(cert.penaltyReason).slice(0, 500) : null,
+      totalPenaltiesPaidNgn: Math.max(0, Number(cert.totalPenaltiesPaidNgn || 0)),
+      prepProgress: cert.prepProgress || {},
+      certificates: cert.certificates || {},
+      unlockedTiers: Array.from(new Set(cert.unlockedTiers || [])).slice(0, 4),
+      passedTiers: Array.from(new Set(cert.passedTiers || [])).slice(0, 4),
+      completedModuleIds: Array.from(new Set(cert.completedModuleIds || [])).slice(0, 40),
+      earnedBadges: Array.from(new Set(cert.earnedBadges || [])).slice(0, 12),
+      cooldowns: cert.cooldowns || {},
+      recentAttempts: (cert.recentAttempts || []).slice(0, 20),
+      subjectProgress: cert.subjectProgress || {},
+      enrolledAtIso: cert.enrolledAtIso || nowIso,
+      updatedAtIso: nowIso,
+    };
+
+    if (options?.includeStaffFields) {
+      cleanPayload.verifiedShiftsCount = Math.max(
+        0,
+        Math.round(Number(cert.verifiedShiftsCount || 0))
+      );
+      cleanPayload.criticalInfractions = Math.max(
+        0,
+        Math.round(Number(cert.criticalInfractions || 0))
+      );
+      cleanPayload.tier3PromotionApproved = Boolean(cert.tier3PromotionApproved);
+      cleanPayload.tier4PromotionApproved = Boolean(cert.tier4PromotionApproved);
+      cleanPayload.rnSignOffTier4 = Boolean(cert.rnSignOffTier4);
+      cleanPayload.promotionApprovedBy = cert.promotionApprovedBy || null;
+      cleanPayload.promotionApprovedAtIso = cert.promotionApprovedAtIso || null;
+      cleanPayload.subjectUnlockOverrides = cert.subjectUnlockOverrides || {};
+    }
+
+    await setDoc(doc(db, "user_certifications", cert.userId), cleanPayload, {
+      merge: true,
+    });
+  } catch {
+    // Non-fatal: local cache keeps student unblocked even if Firestore rule or network declines
+  }
+}
+
+function syncExpressWindowPenaltyLocal(
+  cert: UserCertificationRecord,
+  nowMs: number
+): boolean {
+  if (cert.studyPace !== "EXPRESS_TWO_DAY") return false;
+  if (Number(cert.pendingPenaltyNgn || 0) > 0) return false;
+  const maxWindowMs = (2 * 24 + EXPRESS_GRACE_HOURS) * 3600 * 1000;
+  for (const t of ACADEMY_TIERS) {
+    const statuses = evaluateTierSubjects(t.tierId, cert, {
+      pacingMode: "ACCELERATED",
+      daysPerSubject: 2,
+      nowMs,
+    });
+    for (const s of statuses) {
+      if (s.state !== "OPEN") continue;
+      if (cert.subjectUnlockOverrides?.[s.courseId]) continue;
+      const startedIso = cert.subjectProgress?.[s.courseId]?.startedAtIso;
+      if (!startedIso) continue;
+      const startedMs = Date.parse(startedIso);
+      if (!Number.isNaN(startedMs) && nowMs - startedMs > maxWindowMs) {
+        const unitTitle =
+          TIERED_ACADEMY_COURSES.find((c) => c.id === s.courseId)?.title || s.courseId;
+        cert.pendingPenaltyNgn = EXPRESS_MISSED_WINDOW_PENALTY_NGN;
+        cert.penaltyType = "EXPRESS_LATE_WINDOW";
+        cert.penaltyTierId = t.tierId;
+        cert.penaltyReason = `Express 2-day window expired on "${unitTitle}". Pay ₦${EXPRESS_MISSED_WINDOW_PENALTY_NGN.toLocaleString(
+          "en-NG"
+        )} extension fee to reset your 2-day timer.`;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function buildClientCurriculumPayload(
+  cert: UserCertificationRecord,
+  globalSettings?: Partial<AcademyExamSettingsClient> | null
+) {
+  const nowMs = Date.now();
+  const settings: AcademyExamSettingsClient = {
+    ...DEFAULT_EXAM_SETTINGS,
+    ...(globalSettings || {}),
+  };
+  syncExpressWindowPenaltyLocal(cert, nowMs);
+  const effectivePace = resolveEffectiveLearnerPacing(cert, settings);
+
+  const tiers: TierStatusResponseClient[] = ACADEMY_TIERS.map((def) => {
+    const evaluation = getTierAccessEvaluation(def.tierId, cert, nowMs);
+    return {
+      ...def,
+      ...evaluation,
+    };
+  });
+
+  cert.unlockedTiers = tiers.filter((t) => t.unlocked).map((t) => t.tierId);
+  const unlockedSet = new Set<AcademyTierId>(cert.unlockedTiers);
+
+  const questionsByTier: Record<string, SanitizedQuestionClient[]> = {
+    TIER_1: [],
+    TIER_2: [],
+    TIER_3: [],
+    TIER_4: [],
+  };
+  for (const q of TIERED_ACADEMY_QUESTIONS) {
+    if (unlockedSet.has(q.tierId) && questionsByTier[q.tierId]) {
+      questionsByTier[q.tierId].push({
+        id: q.id,
+        tierId: q.tierId,
+        courseId: q.courseId,
+        topicLabel: q.topicLabel,
+        scenarioLevel: q.scenarioLevel,
+        questionText: q.questionText,
+        options: q.options,
+      });
+    }
+  }
+
+  const subjectStatusesByTier: Record<string, SubjectAccessEvaluation[]> = {};
+  for (const t of ACADEMY_TIERS) {
+    subjectStatusesByTier[t.tierId] = evaluateTierSubjects(t.tierId, cert, {
+      pacingMode: effectivePace.pacingMode,
+      daysPerSubject: effectivePace.daysPerSubject,
+      nowMs,
+    });
+  }
+
+  return {
+    certification: cert,
+    tiers,
+    courses: TIERED_ACADEMY_COURSES as TieredAcademyCourse[],
+    questionsByTier,
+    examSettings: {
+      ...settings,
+      pacingMode: effectivePace.pacingMode,
+      daysPerSubject: effectivePace.daysPerSubject,
+      learnerStudyPace: cert.studyPace || "STANDARD_FOUR_MONTH",
+    },
+    fullTuitionSummary: getFullProgramBalanceNgn(cert),
+    penaltyPolicy: {
+      fullProgramTuitionNgn: FULL_PROGRAM_TUITION_NGN,
+      examRetakePenaltyNgn: EXAM_RETAKE_PENALTY_NGN,
+      expressMissedWindowPenaltyNgn: EXPRESS_MISSED_WINDOW_PENALTY_NGN,
+      expressDaysPerSubject: 2,
+    },
+    studyLibrary: sanitizeStudyLibraryForClient() as Record<
+      string,
+      SanitizedStudyLibraryUnit
+    >,
+    subjectStatusesByTier,
+    paystackConfigured: false,
+  };
+}
+
+export function buildDefaultTiersFromCert(
+  cert?: Partial<UserCertificationRecord> | null
+): TierStatusResponseClient[] {
+  const nowMs = Date.now();
+  const baseCert: UserCertificationRecord = {
+    ...createStarterCertRecord(cert?.userId || "student"),
+    ...(cert || {}),
+  };
+  return ACADEMY_TIERS.map((def) => ({
+    ...def,
+    ...getTierAccessEvaluation(def.tierId, baseCert, nowMs),
+  }));
+}
+
+/**
+ * Dynamic Fee-Gated Classroom Target Resolver
+ * Ensures "Enter Classroom" is NEVER a static "/classroom" link; it routes to
+ * whichever paid level the student has unlocked, or directs to School Fees if none is paid.
+ */
+export function resolveClassroomTarget(
+  tiersInput: TierStatusResponseClient[] | undefined | null,
+  cert?: UserCertificationRecord | null
+): ClassroomTargetResolution {
+  const tiers =
+    tiersInput && tiersInput.length > 0
+      ? tiersInput
+      : buildDefaultTiersFromCert(cert);
+
+  const paidUnlockedTiers = tiers.filter(
+    (t) => t.tuitionPaid && t.prerequisiteMet
+  );
+  const activePaidTier = paidUnlockedTiers.find((t) => !t.passed) || null;
+  const highestPaidReviewTier =
+    paidUnlockedTiers.length > 0
+      ? paidUnlockedTiers[paidUnlockedTiers.length - 1]
+      : null;
+  const classroomTier = activePaidTier || highestPaidReviewTier || null;
+  const nextPayableTier =
+    tiers.find((t) => !t.tuitionPaid && t.prerequisiteMet) || null;
+
+  const hasPaidActiveClass = Boolean(activePaidTier);
+  const hasAnyPaidClass = paidUnlockedTiers.length > 0;
+  const paidLevels = paidUnlockedTiers.map((t) => t.tierNumber);
+
+  let primaryPath = "/tuition";
+  let primaryLabel = "Pay School Fees to Enter";
+
+  if (activePaidTier) {
+    primaryPath = `/classroom?tier=${activePaidTier.tierId}`;
+    primaryLabel =
+      activePaidTier.state === "EXAM_READY"
+        ? `Enter Level ${activePaidTier.tierNumber} Exam Class`
+        : `Enter Level ${activePaidTier.tierNumber} Classroom`;
+  } else if (nextPayableTier) {
+    primaryPath = `/tuition?tier=${nextPayableTier.tierId}`;
+    primaryLabel = `Pay Level ${nextPayableTier.tierNumber} Fee to Enter`;
+  } else if (highestPaidReviewTier) {
+    primaryPath = `/classroom?tier=${highestPaidReviewTier.tierId}`;
+    primaryLabel = `Review Level ${highestPaidReviewTier.tierNumber} Classroom`;
+  }
+
+  const sidebarPath = classroomTier
+    ? `/classroom?tier=${classroomTier.tierId}`
+    : `/tuition${nextPayableTier ? `?tier=${nextPayableTier.tierId}` : ""}`;
+
+  const sidebarLabel = activePaidTier
+    ? `Level ${activePaidTier.tierNumber} Classroom`
+    : highestPaidReviewTier
+    ? `Level ${highestPaidReviewTier.tierNumber} Classroom`
+    : "Classroom (Fee Due)";
+
+  return {
+    hasAnyPaidClass,
+    hasPaidActiveClass,
+    paidLevels,
+    activePaidTier,
+    highestPaidReviewTier,
+    classroomTier,
+    nextPayableTier,
+    primaryPath,
+    primaryLabel,
+    sidebarLabel,
+    sidebarPath,
+    classroomOnlyPath: classroomTier
+      ? `/classroom?tier=${classroomTier.tierId}`
+      : null,
+  };
+}
+
+function readLocalSettings(): AcademyExamSettingsClient {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_EXAM_SETTINGS;
+    return { ...DEFAULT_EXAM_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_EXAM_SETTINGS;
+  }
+}
+
+export async function loadExamSettingsWithFallback(): Promise<AcademyExamSettingsClient> {
+  const res = await fetchJsonSafe<{ settings?: Partial<AcademyExamSettingsClient> }>(
+    "/api/academy/exam-settings",
+    { cache: "no-store" }
+  );
+  if (res.ok && res.data?.settings) {
+    const merged = { ...DEFAULT_EXAM_SETTINGS, ...res.data.settings };
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+    return merged;
+  }
+  return readLocalSettings();
+}
+
+export async function loadOrCreateCertRecord(
+  userId: string,
+  hints?: { name?: string; rank?: string; userType?: AcademyUserType }
+): Promise<UserCertificationRecord> {
+  const [fsCert, localCert] = await Promise.all([
+    readFirestoreCert(userId),
+    Promise.resolve(readLocalCert(userId)),
+  ]);
+  const merged = mergeCertRecords(fsCert, localCert, userId, hints);
+  writeLocalCert(merged);
+  if (!fsCert && isValidFirestoreDocId(userId) && auth.currentUser?.uid === userId) {
+    await syncCertRecordToFirestore(merged);
+  }
+  return merged;
+}
+
+export async function fetchCurriculumWithFallback(
+  userId: string,
+  hints?: { name?: string; rank?: string; userType?: AcademyUserType }
+) {
+  const qs = new URLSearchParams();
+  if (hints?.userType) qs.set("userType", hints.userType);
+  if (hints?.name) qs.set("name", hints.name);
+  if (hints?.rank) qs.set("rank", hints.rank);
+  if (auth.currentUser?.uid === userId && auth.currentUser?.email) {
+    qs.set("email", auth.currentUser.email);
+  }
+  if (auth.currentUser?.uid === userId && auth.currentUser?.email) {
+    qs.set("email", auth.currentUser.email);
+  }
+
+  const [apiRes, fsCert, localCert, globalSettings] = await Promise.all([
+    fetchJsonSafe<any>(
+      `/api/academy/curriculum/${encodeURIComponent(userId)}?${qs.toString()}`,
+      { cache: "no-store" }
+    ),
+    readFirestoreCert(userId),
+    Promise.resolve(readLocalCert(userId)),
+    Promise.resolve(readLocalSettings()),
+  ]);
+
+  if (apiRes.ok && apiRes.data?.certification && Array.isArray(apiRes.data?.tiers)) {
+    const serverCert = apiRes.data.certification as UserCertificationRecord;
+    const secondary =
+      fsCert && localCert
+        ? mergeCertRecords(fsCert, localCert, userId, hints)
+        : fsCert || localCert;
+    const merged = mergeCertRecords(serverCert, secondary, userId, hints);
+    writeLocalCert(merged);
+    if (
+      isValidFirestoreDocId(userId) &&
+      auth.currentUser?.uid === userId &&
+      !fsCert
+    ) {
+      await syncCertRecordToFirestore(merged);
+    }
+    return {
+      ...buildClientCurriculumPayload(merged, apiRes.data.examSettings || globalSettings),
+      paystackConfigured: Boolean(apiRes.data.paystackConfigured),
+    };
+  }
+
+  // Fallback: compute entire 4-level classroom payload from Firestore + bundled TypeScript curriculum
+  const mergedCert = mergeCertRecords(fsCert, localCert, userId, hints);
+  writeLocalCert(mergedCert);
+  if (!fsCert && isValidFirestoreDocId(userId) && auth.currentUser?.uid === userId) {
+    await syncCertRecordToFirestore(mergedCert);
+  }
+  return buildClientCurriculumPayload(mergedCert, globalSettings);
+}
+
+export async function checkClassroomAccessWithFallback(
+  userId: string,
+  tierId: AcademyTierId,
+  hints?: { name?: string; userType?: AcademyUserType }
+) {
+  const qs = new URLSearchParams();
+  if (hints?.userType) qs.set("userType", hints.userType);
+  if (hints?.name) qs.set("name", hints.name);
+
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/classroom/check/${encodeURIComponent(userId)}/${encodeURIComponent(tierId)}?${qs.toString()}`,
+    { cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data && typeof apiRes.data.tuitionPaid === "boolean") {
+    return { ok: true, data: apiRes.data };
+  }
+
+  const tierDef = ACADEMY_TIERS.find((t) => t.tierId === tierId);
+  if (!tierDef) {
+    return { ok: false, data: { message: "Invalid classroom level requested." } };
+  }
+  const cert = await loadOrCreateCertRecord(userId, hints);
+  const nowMs = Date.now();
+  syncExpressWindowPenaltyLocal(cert, nowMs);
+  const evaluation = getTierAccessEvaluation(tierId, cert, nowMs);
+  const basePayload = {
+    tuitionPaid: evaluation.tuitionPaid,
+    prerequisiteMet: evaluation.prerequisiteMet,
+    tierId: tierDef.tierId,
+    tierNumber: tierDef.tierNumber,
+    shortName: tierDef.shortName,
+    tierTitle: tierDef.title,
+    tuitionRequiredNgn: evaluation.tuitionRequiredNgn,
+    fullProgramBalanceNgn: getFullProgramBalanceNgn(cert).remainingBalanceNgn,
+    pendingPenaltyNgn: cert.pendingPenaltyNgn || 0,
+    penaltyReason: cert.penaltyReason || null,
+    studyPace: cert.studyPace || "STANDARD_FOUR_MONTH",
+    state: evaluation.state,
+  };
+
+  if (!evaluation.tuitionPaid) {
+    return {
+      ok: true,
+      data: {
+        ...basePayload,
+        allowed: false,
+        reason: "TUITION_UNPAID",
+        message: "You haven't paid this tuition fee to access this class.",
+      },
+    };
+  }
+  if (!evaluation.prerequisiteMet) {
+    return {
+      ok: true,
+      data: {
+        ...basePayload,
+        allowed: false,
+        reason: "PREREQUISITE_REQUIRED",
+        message: evaluation.blockers[0] || `Complete Level ${tierDef.tierNumber - 1} first.`,
+      },
+    };
+  }
+  return {
+    ok: true,
+    data: {
+      ...basePayload,
+      allowed: true,
+      reason: "ACCESS_GRANTED",
+      message: `${tierDef.title} tuition confirmed. Classroom unlocked.`,
+    },
+  };
+}
+
+export async function markChapterCompleteWithFallback(
+  userId: string,
+  courseId: string,
+  chapterId: "c1" | "c2" | "c3"
+) {
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/chapter-complete/${encodeURIComponent(userId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ courseId, chapterId }),
+    }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.certification) {
+      await syncCertRecordToFirestore(apiRes.data.certification);
+    }
+    return apiRes;
+  }
+
+  const course = TIERED_ACADEMY_COURSES.find((c) => c.id === courseId);
+  const unit = STUDY_LIBRARY_UNITS[courseId];
+  if (!course || !unit) {
+    return {
+      ok: false,
+      status: 404,
+      data: { message: "Subject not found in VACS Study Library." },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const cert = await loadOrCreateCertRecord(userId);
+  const settings = readLocalSettings();
+  const effectivePace = resolveEffectiveLearnerPacing(cert, settings);
+  const nowMs = Date.now();
+  const tierEval = getTierAccessEvaluation(course.tierId, cert, nowMs);
+  if (!tierEval.tuitionPaid) {
+    return {
+      ok: false,
+      status: 403,
+      data: { message: "You haven't paid this tuition fee to access this class." },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const subjStatus = evaluateTierSubjects(course.tierId, cert, {
+    pacingMode: effectivePace.pacingMode,
+    daysPerSubject: effectivePace.daysPerSubject,
+    nowMs,
+  }).find((s) => s.courseId === courseId);
+
+  if (!subjStatus || subjStatus.state === "TIER_LOCKED" || subjStatus.state === "LOCKED_PREV_SUBJECT") {
+    return {
+      ok: false,
+      status: 403,
+      data: { message: subjStatus?.blockerMessage || "Finish the previous subject first." },
+      networkOrHtmlFallback: true,
+    };
+  }
+  if (subjStatus.state === "PACING_WAIT") {
+    return {
+      ok: false,
+      status: 423,
+      data: {
+        message: `Next subject (${unit.weekLabel}) opens in ${formatWaitDurationDaysHours(
+          subjStatus.waitRemainingMs
+        )}.`,
+      },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const curr = cert.subjectProgress?.[courseId] || {
+    chaptersRead: [],
+    practicePassed: false,
+    startedAtIso: new Date(nowMs).toISOString(),
+  };
+  const nextChapters = Array.from(new Set([...(curr.chaptersRead || []), chapterId]));
+  cert.subjectProgress = {
+    ...(cert.subjectProgress || {}),
+    [courseId]: {
+      ...curr,
+      startedAtIso: curr.startedAtIso || new Date(nowMs).toISOString(),
+      chaptersRead: nextChapters,
+    },
+  };
+  await syncCertRecordToFirestore(cert);
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      success: true,
+      courseId,
+      chaptersRead: nextChapters,
+      certification: cert,
+    },
+    networkOrHtmlFallback: true,
+  };
+}
+
+export async function submitPracticeCheckWithFallback(
+  userId: string,
+  courseId: string,
+  answers: Record<string, "A" | "B" | "C" | "D">
+) {
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/subject-check/${encodeURIComponent(userId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ courseId, answers }),
+    }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.certification) {
+      await syncCertRecordToFirestore(apiRes.data.certification);
+    }
+    return apiRes;
+  }
+
+  const unit = STUDY_LIBRARY_UNITS[courseId];
+  if (!unit) {
+    return {
+      ok: false,
+      status: 404,
+      data: { message: "Subject not found." },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const cert = await loadOrCreateCertRecord(userId);
+  const settings = readLocalSettings();
+  const nowMs = Date.now();
+  const effectivePace = resolveEffectiveLearnerPacing(cert, settings);
+  const tierEval = getTierAccessEvaluation(unit.tierId, cert, nowMs);
+  if (!tierEval.tuitionPaid) {
+    return {
+      ok: false,
+      status: 403,
+      data: { message: "You haven't paid this tuition fee to access this class." },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  let correctCount = 0;
+  const breakdown = unit.practiceChecks.map((pq) => {
+    const selectedKey = String(answers[pq.id] || "").toUpperCase();
+    const isCorrect = selectedKey === pq.correctOptionKey;
+    if (isCorrect) correctCount += 1;
+    return {
+      questionId: pq.id,
+      topicLabel: pq.topicLabel,
+      selectedKey,
+      correctOptionKey: pq.correctOptionKey,
+      isCorrect,
+      rationale: pq.rationale,
+    };
+  });
+
+  const total = unit.practiceChecks.length;
+  const scorePct = Math.round((correctCount / Math.max(1, total)) * 100);
+  const passed = correctCount === total;
+  const nowIso = new Date(nowMs).toISOString();
+
+  const curr = cert.subjectProgress?.[courseId] || {
+    chaptersRead: ["c1", "c2", "c3"],
+    practicePassed: false,
+    startedAtIso: nowIso,
+  };
+
+  if (passed) {
+    cert.subjectProgress = {
+      ...(cert.subjectProgress || {}),
+      [courseId]: {
+        ...curr,
+        chaptersRead: ["c1", "c2", "c3"],
+        practicePassed: true,
+        bestPracticePct: Math.max(scorePct, Number(curr.bestPracticePct || 0)),
+        completedAtIso: curr.completedAtIso || nowIso,
+      },
+    };
+    if (!cert.completedModuleIds.includes(courseId)) {
+      cert.completedModuleIds.push(courseId);
+    }
+    const existingPrep = Array.isArray(cert.prepProgress?.[unit.tierId])
+      ? cert.prepProgress[unit.tierId]!
+      : [];
+    if (!existingPrep.includes(courseId)) {
+      cert.prepProgress = {
+        ...(cert.prepProgress || {}),
+        [unit.tierId]: [...existingPrep, courseId],
+      };
+    }
+    await syncCertRecordToFirestore(cert);
+  }
+
+  const updatedStatuses = evaluateTierSubjects(unit.tierId, cert, {
+    pacingMode: effectivePace.pacingMode,
+    daysPerSubject: effectivePace.daysPerSubject,
+    nowMs,
+  });
+  const currentIdx = updatedStatuses.findIndex((s) => s.courseId === courseId);
+  const nextSubject = currentIdx >= 0 ? updatedStatuses[currentIdx + 1] : undefined;
+  let completionMessage = `Subject Check passed (${correctCount}/${total})!`;
+  if (passed && nextSubject) {
+    if (nextSubject.state === "PACING_WAIT") {
+      completionMessage = `Subject finished! Your next subject opens in ${formatWaitDurationDaysHours(
+        nextSubject.waitRemainingMs
+      )} under your ${effectivePace.isExpress ? "Express 2-day" : "3–4 month"} study pace.`;
+    } else {
+      completionMessage = "Subject finished! Your next subject is now open.";
+    }
+  } else if (passed && !nextSubject) {
+    completionMessage =
+      "All subjects in this level are finished! You can now take the certification exam.";
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      success: true,
+      passed,
+      scorePct,
+      correctCount,
+      total,
+      breakdown,
+      certification: cert,
+      message: passed
+        ? completionMessage
+        : `You scored ${correctCount}/${total}. Review the notes below and try again right away.`,
+    },
+    networkOrHtmlFallback: true,
+  };
+}
+
+function mintLocalCertificateId(tierCode: string): string {
+  const year = new Date().getFullYear();
+  const suffix = Math.random().toString(16).slice(2, 8).toUpperCase();
+  return `VACS-${tierCode}-${year}-${suffix}`;
+}
+
+export async function submitTierExamWithFallback(
+  userId: string,
+  tierId: AcademyTierId,
+  answers: Record<string, "A" | "B" | "C" | "D">,
+  timedOut: boolean,
+  reviewerRoleHeader?: string
+) {
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/tier-exam/submit/${encodeURIComponent(userId)}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(reviewerRoleHeader ? { "x-vacs-role": reviewerRoleHeader } : {}),
+      },
+      body: JSON.stringify({ tierId, answers, timedOut }),
+    }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.certification) {
+      await syncCertRecordToFirestore(apiRes.data.certification);
+    }
+    return apiRes;
+  }
+
+  const tierDef = ACADEMY_TIERS.find((t) => t.tierId === tierId);
+  if (!tierDef) {
+    return {
+      ok: false,
+      status: 400,
+      data: { message: "Valid tierId is required." },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const cert = await loadOrCreateCertRecord(userId);
+  const nowMs = Date.now();
+  syncExpressWindowPenaltyLocal(cert, nowMs);
+  const evaluation = getTierAccessEvaluation(tierId, cert, nowMs);
+  const roleHeader = String(reviewerRoleHeader || "").toUpperCase();
+
+  if (!evaluation.tuitionPaid) {
+    return {
+      ok: false,
+      status: 403,
+      data: { message: "You haven't paid this tuition fee to access this class." },
+      networkOrHtmlFallback: true,
+    };
+  }
+  if (Number(cert.pendingPenaltyNgn || 0) > 0 && roleHeader !== "SUPERADMIN") {
+    return {
+      ok: false,
+      status: 402,
+      data: {
+        message:
+          cert.penaltyReason ||
+          `Pay your ₦${Number(cert.pendingPenaltyNgn).toLocaleString(
+            "en-NG"
+          )} penalty fee on School Fees before sitting this exam.`,
+      },
+      networkOrHtmlFallback: true,
+    };
+  }
+  if (!evaluation.allModulesDone && roleHeader !== "SUPERADMIN") {
+    return {
+      ok: false,
+      status: 403,
+      data: {
+        message: `Complete all ${evaluation.totalModuleCount} subjects in ${tierDef.title} before taking the exam.`,
+      },
+      networkOrHtmlFallback: true,
+    };
+  }
+  if (evaluation.inCooldown && roleHeader !== "SUPERADMIN") {
+    return {
+      ok: false,
+      status: 423,
+      data: {
+        message: `${COOLDOWN_HOURS}-Hour Retake Wait: Try again in ${formatCooldownRemaining(
+          evaluation.cooldownRemainingMs
+        )}.`,
+      },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const questions = TIERED_ACADEMY_QUESTIONS.filter((q) => q.tierId === tierId);
+  let correctCount = 0;
+  const topicStats: Record<string, { label: string; correct: number; total: number }> = {};
+  const breakdown = questions.map((q) => {
+    const selectedKey = String(answers[q.id] || "").toUpperCase();
+    const isCorrect = selectedKey === q.correctOptionKey;
+    if (isCorrect) correctCount += 1;
+    const tKey = q.topicLabel || q.courseId;
+    if (!topicStats[tKey]) topicStats[tKey] = { label: tKey, correct: 0, total: 0 };
+    topicStats[tKey].total += 1;
+    if (isCorrect) topicStats[tKey].correct += 1;
+    return {
+      questionId: q.id,
+      topicLabel: tKey,
+      selectedKey,
+      correctOptionKey: q.correctOptionKey,
+      isCorrect,
+      rationale: q.rationale,
+    };
+  });
+
+  const domainSummary = Object.values(topicStats).map((t) => ({
+    topic: t.label,
+    correct: t.correct,
+    total: t.total,
+    pct: Math.round((t.correct / Math.max(1, t.total)) * 100),
+  }));
+
+  const scorePct = Math.round((correctCount / Math.max(1, questions.length)) * 100);
+  const passed = scorePct >= tierDef.passMarkPct;
+  const attemptedAtIso = new Date(nowMs).toISOString();
+  const attemptedAtWat = formatWatDateTime(nowMs);
+  let cooldownUntilIso: string | null = null;
+  let mintedCertificate: MintedAcademyCertificate | null =
+    cert.certificates?.[tierId] || null;
+
+  if (passed) {
+    if (!cert.passedTiers.includes(tierId)) cert.passedTiers.push(tierId);
+    cert.highestCertifiedLevel = Math.max(
+      cert.highestCertifiedLevel || 0,
+      tierDef.tierNumber
+    ) as 0 | 1 | 2 | 3 | 4;
+    delete cert.cooldowns[tierId];
+    if (!cert.earnedBadges.includes(tierDef.badgeCode)) {
+      cert.earnedBadges.push(tierDef.badgeCode);
+    }
+    if (tierId === "TIER_1") {
+      if (!cert.unlockedTiers.includes("TIER_2")) cert.unlockedTiers.push("TIER_2");
+      if (cert.currentRank === "NCA") cert.currentRank = "PCA";
+    } else if (tierId === "TIER_2") {
+      if (!cert.unlockedTiers.includes("TIER_3")) cert.unlockedTiers.push("TIER_3");
+      if (["NCA", "PCA", "HCA_I"].includes(cert.currentRank as string)) cert.currentRank = "HCA";
+    } else if (tierId === "TIER_3") {
+      if (!cert.unlockedTiers.includes("TIER_4")) cert.unlockedTiers.push("TIER_4");
+      if (cert.currentRank !== "SCA_II") cert.currentRank = "SCA_I";
+    } else if (tierId === "TIER_4") {
+      cert.currentRank = "SCA_II";
+    }
+
+    const certId = mintedCertificate?.certId || mintLocalCertificateId(tierDef.tierCode);
+    mintedCertificate = {
+      certId,
+      tierId,
+      levelNumber: tierDef.tierNumber,
+      tierCode: tierDef.tierCode,
+      title: tierDef.title,
+      learnerName: cert.caregiverName || cert.userId,
+      userId: cert.userId,
+      userType: cert.userType,
+      scorePct: Math.max(scorePct, mintedCertificate?.scorePct || 0),
+      passMarkPct: tierDef.passMarkPct,
+      issuedAtIso: attemptedAtIso,
+      issuedAtWat: attemptedAtWat,
+      verificationUrl: `/verify-certificate?ref=${encodeURIComponent(certId)}`,
+    };
+    cert.certificates = {
+      ...(cert.certificates || {}),
+      [tierId]: mintedCertificate,
+    };
+  } else {
+    cooldownUntilIso = new Date(nowMs + COOLDOWN_MS).toISOString();
+    cert.cooldowns[tierId] = cooldownUntilIso;
+    if (roleHeader !== "SUPERADMIN") {
+      cert.pendingPenaltyNgn = EXAM_RETAKE_PENALTY_NGN;
+      cert.penaltyType = "EXAM_RETAKE";
+      cert.penaltyTierId = tierId;
+      cert.penaltyReason = `Exam retake fee after scoring ${scorePct}% on ${tierDef.title} (pass mark ${tierDef.passMarkPct}%). Pay ₦${EXAM_RETAKE_PENALTY_NGN.toLocaleString(
+        "en-NG"
+      )} on School Fees to clear the 24h wait.`;
+    }
+  }
+
+  cert.recentAttempts = [
+    {
+      attemptId: `ATT-${nowMs}`,
+      tierId,
+      scorePct,
+      passed,
+      attemptedAtIso,
+      attemptedAtWat,
+      cooldownUntilIso,
+    },
+    ...(cert.recentAttempts || []),
+  ].slice(0, 20);
+
+  await syncCertRecordToFirestore(cert);
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      success: true,
+      tierId,
+      scorePct,
+      passMarkPct: tierDef.passMarkPct,
+      passed,
+      cooldownUntilIso,
+      pendingPenaltyNgn: cert.pendingPenaltyNgn || 0,
+      mintedCertificate,
+      domainSummary,
+      breakdown,
+      certification: cert,
+      message: passed
+        ? `Passed ${tierDef.title} at ${scorePct}%! Certificate ${mintedCertificate?.certId} issued and next level unlocked.`
+        : `Score ${scorePct}% did not reach the ${tierDef.passMarkPct}% pass mark. A ₦${EXAM_RETAKE_PENALTY_NGN.toLocaleString(
+            "en-NG"
+          )} retake penalty fee applies.`,
+    },
+    networkOrHtmlFallback: true,
+  };
+}
+
+interface StoredPreviewPayment {
+  reference: string;
+  userId: string;
+  tierId: string;
+  paymentType: "LEVEL" | "FULL_PROGRAM" | "PENALTY";
+  levelNumber: number;
+  amountNgn: number;
+  studyPace?: LearnerStudyPace | null;
+  status: "PENDING" | "PAID";
+}
+
+function readPreviewPayments(): Record<string, StoredPreviewPayment> {
+  try {
+    return JSON.parse(localStorage.getItem(PREVIEW_PAYMENTS_STORAGE_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function writePreviewPayments(map: Record<string, StoredPreviewPayment>) {
+  try {
+    localStorage.setItem(PREVIEW_PAYMENTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+export async function initializeTuitionWithFallback(payload: {
+  userId: string;
+  tierId: string;
+  paymentType?: "LEVEL" | "FULL_PROGRAM" | "PENALTY";
+  studyPace?: LearnerStudyPace;
+  email?: string;
+  learnerName?: string;
+  userType?: AcademyUserType;
+  returnPath?: string;
+  referralHandle?: string;
+}) {
+  const effectiveReferralHandle = normalizeReferralHandle(
+    payload.referralHandle || getStoredReferralAttribution()?.handle || ""
+  );
+  const requestPayload = {
+    ...payload,
+    referralHandle: effectiveReferralHandle || undefined,
+  };
+  const apiRes = await fetchJsonSafe<any>("/api/academy/tuition/initialize", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(requestPayload),
+  });
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    return apiRes;
+  }
+
+  const cert = await loadOrCreateCertRecord(payload.userId, {
+    name: payload.learnerName,
+    userType: payload.userType,
+  });
+  const paymentType =
+    payload.paymentType ||
+    (payload.tierId === "FULL_PROGRAM"
+      ? "FULL_PROGRAM"
+      : payload.tierId === "PENALTY"
+      ? "PENALTY"
+      : "LEVEL");
+
+  let amountNgn = 0;
+  let tierIdForRecord = payload.tierId;
+  let levelNumber = 0;
+  let titleForCheckout = "";
+
+  if (paymentType === "FULL_PROGRAM") {
+    const balance = getFullProgramBalanceNgn(cert);
+    if (balance.allLevelsPaid || balance.remainingBalanceNgn <= 0) {
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          success: true,
+          alreadyPaid: true,
+          message: "Full 4-level tuition (₦240,000) is already covered.",
+          certification: cert,
+        },
+        networkOrHtmlFallback: true,
+      };
+    }
+    amountNgn = balance.remainingBalanceNgn;
+    tierIdForRecord = "FULL_PROGRAM";
+    titleForCheckout = "Full 4-Level School Tuition";
+  } else if (paymentType === "PENALTY") {
+    const pen = Math.max(0, Number(cert.pendingPenaltyNgn || 0));
+    if (pen <= 0) {
+      return {
+        ok: false,
+        status: 400,
+        data: { message: "You have no pending penalty fee right now." },
+        networkOrHtmlFallback: true,
+      };
+    }
+    amountNgn = pen;
+    tierIdForRecord = "PENALTY";
+    levelNumber = 99;
+    titleForCheckout = "Academy Penalty Fee Clearance";
+  } else {
+    const tierDef = ACADEMY_TIERS.find((t) => t.tierId === payload.tierId);
+    if (!tierDef) {
+      return {
+        ok: false,
+        status: 400,
+        data: { message: "Valid level selection is required." },
+        networkOrHtmlFallback: true,
+      };
+    }
+    const evaluation = getTierAccessEvaluation(tierDef.tierId, cert, Date.now());
+    if (!evaluation.prerequisiteMet) {
+      return {
+        ok: false,
+        status: 403,
+        data: {
+          message:
+            evaluation.blockers[0] || "Complete the previous level before unlocking this level.",
+        },
+        networkOrHtmlFallback: true,
+      };
+    }
+    if (evaluation.tuitionPaid) {
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          success: true,
+          alreadyPaid: true,
+          message: `${tierDef.title} tuition is already unlocked.`,
+          certification: cert,
+        },
+        networkOrHtmlFallback: true,
+      };
+    }
+    amountNgn = tierDef.publicTuitionNgn;
+    tierIdForRecord = tierDef.tierId;
+    levelNumber = tierDef.tierNumber;
+    titleForCheckout = tierDef.title;
+  }
+
+  const originalAmountNgn = amountNgn;
+  const referralDiscountNgn =
+    effectiveReferralHandle &&
+    payload.userType !== "STAFF" &&
+    paymentType !== "PENALTY" &&
+    amountNgn > 0
+      ? Math.round(amountNgn * 0.05)
+      : 0;
+  const finalAmountNgn = Math.max(0, amountNgn - referralDiscountNgn);
+
+  const reference = `VACS-ACA-${tierIdForRecord}-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 6)
+    .toUpperCase()}`;
+
+  const map = readPreviewPayments();
+  map[reference] = {
+    reference,
+    userId: payload.userId,
+    tierId: tierIdForRecord,
+    paymentType,
+    levelNumber,
+    amountNgn: finalAmountNgn,
+    studyPace: payload.studyPace || null,
+    status: "PENDING",
+  };
+  writePreviewPayments(map);
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      success: true,
+      mode: "PREVIEW_CHECKOUT",
+      reference,
+      originalAmountNgn,
+      referralDiscountNgn,
+      referredByHandle: referralDiscountNgn > 0 ? effectiveReferralHandle : null,
+      amountNgn: finalAmountNgn,
+      tierId: tierIdForRecord,
+      paymentType,
+      levelNumber,
+      tierTitle: titleForCheckout,
+      studyPace: payload.studyPace || null,
+    },
+    networkOrHtmlFallback: true,
+  };
+}
+
+export async function verifyTuitionWithFallback(payload: {
+  userId: string;
+  reference: string;
+  confirmPreview?: boolean;
+}) {
+  const apiRes = await fetchJsonSafe<any>("/api/academy/tuition/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.certification) {
+      await syncCertRecordToFirestore(apiRes.data.certification);
+    }
+    return apiRes;
+  }
+
+  const map = readPreviewPayments();
+  const row = map[payload.reference];
+  if (!row || row.userId !== payload.userId) {
+    return {
+      ok: false,
+      status: 404,
+      data: { message: "No matching tuition checkout reference found for this learner." },
+      networkOrHtmlFallback: true,
+    };
+  }
+  if (!payload.confirmPreview) {
+    return {
+      ok: false,
+      status: 402,
+      data: { message: "Payment verification confirmation is required." },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const cert = await loadOrCreateCertRecord(payload.userId);
+  const nowIso = new Date().toISOString();
+  if (row.paymentType === "FULL_PROGRAM" || row.tierId === "FULL_PROGRAM") {
+    cert.paidLevels = [1, 2, 3, 4];
+    cert.fullTuitionPaid = true;
+    if (!cert.unlockedTiers.includes("TIER_1")) cert.unlockedTiers.push("TIER_1");
+    if (row.studyPace) cert.studyPace = row.studyPace;
+  } else if (row.paymentType === "PENALTY" || row.tierId === "PENALTY") {
+    cert.totalPenaltiesPaidNgn = Number(cert.totalPenaltiesPaidNgn || 0) + row.amountNgn;
+    if (cert.penaltyTierId && cert.cooldowns?.[cert.penaltyTierId]) {
+      delete cert.cooldowns[cert.penaltyTierId];
+    }
+    if (cert.penaltyType === "EXPRESS_LATE_WINDOW" && cert.subjectProgress) {
+      for (const k of Object.keys(cert.subjectProgress)) {
+        const p = cert.subjectProgress[k];
+        if (p && !p.completedAtIso && p.startedAtIso) p.startedAtIso = nowIso;
+      }
+    }
+    cert.pendingPenaltyNgn = 0;
+    cert.penaltyType = null;
+    cert.penaltyTierId = null;
+    cert.penaltyReason = null;
+  } else {
+    const lvl = Number(row.levelNumber) as AcademyTierNumber;
+    const tid = row.tierId as AcademyTierId;
+    if ([1, 2, 3, 4].includes(lvl) && !cert.paidLevels.includes(lvl)) {
+      cert.paidLevels.push(lvl);
+    }
+    if (tid && !cert.unlockedTiers.includes(tid)) {
+      cert.unlockedTiers.push(tid);
+    }
+    if (row.studyPace) cert.studyPace = row.studyPace;
+  }
+
+  row.status = "PAID";
+  map[payload.reference] = row;
+  writePreviewPayments(map);
+  await syncCertRecordToFirestore(cert);
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      success: true,
+      reference: payload.reference,
+      amountNgn: row.amountNgn,
+      tierId: row.tierId,
+      paymentType: row.paymentType,
+      certification: cert,
+      message: `Tuition of ₦${Number(row.amountNgn).toLocaleString(
+        "en-NG"
+      )} confirmed. Your classroom is now unlocked!`,
+    },
+    networkOrHtmlFallback: true,
+  };
+}
+
+export async function updateStudyPaceWithFallback(
+  userId: string,
+  studyPace: LearnerStudyPace
+) {
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/study-pace/${encodeURIComponent(userId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ studyPace }),
+    }
+  );
+  if (apiRes.status === 400 && apiRes.data?.error === "INVALID_STUDY_PACE") {
+    return apiRes;
+  }
+
+  const cert = await loadOrCreateCertRecord(userId);
+  cert.studyPace = studyPace;
+  await syncCertRecordToFirestore(cert);
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      success: true,
+      studyPace,
+      certification: cert,
+      message:
+        studyPace === "EXPRESS_TWO_DAY"
+          ? "Express Study Pace active: subjects unlock every 2 days."
+          : "Standard 3–4 Month Pace active: subjects unlock every 5 days.",
+    },
+    networkOrHtmlFallback: !apiRes.ok,
+  };
+}
+
+export async function loadProgressWithFallback(
+  userId: string,
+  defaultFactory: (uid: string) => CaregiverAcademyProgress
+): Promise<CaregiverAcademyProgress> {
+  const apiRes = await fetchJsonSafe<{ progress?: Partial<CaregiverAcademyProgress> }>(
+    `/api/academy/progress/${encodeURIComponent(userId)}`,
+    { cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data?.progress) {
+    const merged = { ...defaultFactory(userId), ...apiRes.data.progress };
+    try {
+      localStorage.setItem(`${PROGRESS_STORAGE_PREFIX}${userId}`, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+    return merged;
+  }
+
+  try {
+    const raw = localStorage.getItem(`${PROGRESS_STORAGE_PREFIX}${userId}`);
+    if (raw) {
+      return { ...defaultFactory(userId), ...JSON.parse(raw) };
+    }
+  } catch {
+    // ignore
+  }
+  return defaultFactory(userId);
+}
+
+export function saveProgressWithFallback(
+  userId: string,
+  progress: CaregiverAcademyProgress
+): void {
+  try {
+    localStorage.setItem(`${PROGRESS_STORAGE_PREFIX}${userId}`, JSON.stringify(progress));
+  } catch {
+    // ignore
+  }
+  fetch(`/api/academy/progress/${encodeURIComponent(userId)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(progress),
+  }).catch(() => {});
+}
+
+export async function loadCertificationQueueWithFallback() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ records?: any[] }>(
+    "/api/academy/certifications",
+    { cache: "no-store", headers }
+  );
+  if (apiRes.ok && Array.isArray(apiRes.data?.records) && apiRes.data.records.length > 0) {
+    return apiRes.data.records;
+  }
+
+  if (!auth.currentUser) return [];
+  try {
+    const [certSnap, usersSnap] = await Promise.all([
+      getDocs(collection(db, "user_certifications")),
+      getDocs(collection(db, "users")).catch(() => null),
+    ]);
+    const nowMs = Date.now();
+    const certMap = new Map<string, UserCertificationRecord>();
+
+    certSnap.docs.forEach((d) => {
+      const cert = mergeCertRecords(d.data() as UserCertificationRecord, null, d.id);
+      certMap.set(d.id, cert);
+    });
+
+    const eligibleRoles = new Set([
+      "ACADEMY_STUDENT",
+      "CAREGIVER",
+      "STAFF",
+      "RN",
+      "INSTRUCTOR",
+      "ACADEMY_INSTRUCTOR",
+    ]);
+
+    if (usersSnap) {
+      usersSnap.docs.forEach((d) => {
+        const u = d.data() as any;
+        const role = String(u.role || "").toUpperCase();
+        if (!eligibleRoles.has(role)) return;
+        const uid = String(u.uid || d.id);
+        const isStaff = role !== "ACADEMY_STUDENT";
+        const fullName = String(u.fullName || u.full_name || u.email || uid);
+        const existing = certMap.get(uid);
+        if (existing) {
+          if (!existing.caregiverName || existing.caregiverName === uid) {
+            existing.caregiverName = fullName;
+          }
+          if (isStaff && existing.userType !== "STAFF") {
+            existing.userType = "STAFF";
+          }
+        } else {
+          certMap.set(
+            uid,
+            createStarterCertRecord(uid, {
+              name: fullName,
+              rank: u.rank || "NCA",
+              userType: isStaff ? "STAFF" : "PUBLIC",
+            })
+          );
+        }
+      });
+    }
+
+    return Array.from(certMap.values()).map((cert) => ({
+      certification: cert,
+      tierStatuses: ACADEMY_TIERS.map((t) => ({
+        tierId: t.tierId,
+        title: t.title,
+        ...getTierAccessEvaluation(t.tierId, cert, nowMs),
+      })),
+    }));
+  } catch {
+    return Array.isArray(apiRes.data?.records) ? apiRes.data.records : [];
+  }
+}
+
+export async function promoteLearnerWithFallback(
+  reviewerRoleHeader: string,
+  payload: Record<string, any>
+) {
+  const apiRes = await fetchJsonSafe<any>("/api/academy/certifications/promote", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-vacs-role": reviewerRoleHeader,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.certification) {
+      await syncCertRecordToFirestore(apiRes.data.certification);
+    }
+    return apiRes;
+  }
+
+  const targetUserId = String(payload.userId || "").trim();
+  if (!targetUserId) {
+    return {
+      ok: false,
+      status: 400,
+      data: { message: "Learner userId is required." },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const cert = await loadOrCreateCertRecord(targetUserId);
+  const action = String(payload.action || "").toUpperCase();
+  let message = "Learner record updated.";
+
+  if (action === "WAIVE_TUITION") {
+    const lvl = Number(payload.waiveTierNumber) as AcademyTierNumber;
+    if ([1, 2, 3, 4].includes(lvl)) {
+      if (!cert.paidLevels.includes(lvl)) cert.paidLevels.push(lvl);
+      const tierId = `TIER_${lvl}` as AcademyTierId;
+      if (!cert.unlockedTiers.includes(tierId)) cert.unlockedTiers.push(tierId);
+      message = `Level ${lvl} school fee waived for ${cert.caregiverName || targetUserId}.`;
+    }
+  } else if (action === "WAIVE_PENALTY") {
+    cert.pendingPenaltyNgn = 0;
+    cert.penaltyType = null;
+    cert.penaltyTierId = null;
+    cert.penaltyReason = null;
+    message = `Penalty fee waived for ${cert.caregiverName || targetUserId}.`;
+  } else if (action === "ADVANCE_SUBJECT_WEEK" && payload.advanceCourseId) {
+    cert.subjectUnlockOverrides = {
+      ...(cert.subjectUnlockOverrides || {}),
+      [String(payload.advanceCourseId)]: true,
+    };
+    message = "Next weekly subject unlocked early.";
+  } else if (action === "APPROVE_TIER_3") {
+    cert.tier3PromotionApproved = true;
+    cert.promotionApprovedBy = payload.reviewerName || reviewerRoleHeader;
+    cert.promotionApprovedAtIso = new Date().toISOString();
+    message = "Level 3 field promotion approved.";
+  } else if (action === "APPROVE_TIER_4") {
+    cert.tier4PromotionApproved = true;
+    cert.promotionApprovedBy = payload.reviewerName || reviewerRoleHeader;
+    cert.promotionApprovedAtIso = new Date().toISOString();
+    message = "Level 4 field promotion approved.";
+  } else if (action === "RN_SIGNOFF_TIER_4") {
+    cert.rnSignOffTier4 = true;
+    cert.promotionApprovedBy = payload.reviewerName || reviewerRoleHeader;
+    cert.promotionApprovedAtIso = new Date().toISOString();
+    message = "RN final Level 4 sign-off saved.";
+  } else if (action === "UPDATE_METRICS") {
+    if (payload.verifiedShiftsCount !== undefined) {
+      cert.verifiedShiftsCount = Math.max(0, Number(payload.verifiedShiftsCount));
+    }
+    if (payload.criticalInfractions !== undefined) {
+      cert.criticalInfractions = Math.max(0, Number(payload.criticalInfractions));
+    }
+    if (payload.resetCooldownTierId) {
+      delete cert.cooldowns[payload.resetCooldownTierId as AcademyTierId];
+    }
+    message = "Metrics updated.";
+  }
+
+  await syncCertRecordToFirestore(cert, { includeStaffFields: true });
+  return {
+    ok: true,
+    status: 200,
+    data: { success: true, certification: cert, message },
+    networkOrHtmlFallback: true,
+  };
+}
+
+export async function saveExamSettingsWithFallback(
+  roleHeader: string,
+  settingsPatch: Partial<AcademyExamSettingsClient> & { updatedBy?: string }
+) {
+  const apiRes = await fetchJsonSafe<{ settings?: Partial<AcademyExamSettingsClient> }>(
+    "/api/academy/exam-settings",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-vacs-role": roleHeader,
+      },
+      body: JSON.stringify(settingsPatch),
+    }
+  );
+  if (apiRes.ok && apiRes.data?.settings) {
+    const merged = { ...DEFAULT_EXAM_SETTINGS, ...apiRes.data.settings };
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+    return { ok: true, settings: merged };
+  }
+
+  if (apiRes.networkOrHtmlFallback) {
+    const merged: AcademyExamSettingsClient = {
+      ...readLocalSettings(),
+      ...settingsPatch,
+    };
+    if (merged.pacingMode === "FOUR_MONTH") merged.daysPerSubject = 5;
+    else if (merged.pacingMode === "ACCELERATED") merged.daysPerSubject = 2;
+    else if (merged.pacingMode === "FLEXIBLE") merged.daysPerSubject = 0;
+
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+    return { ok: true, settings: merged };
+  }
+
+  return { ok: false, settings: null };
+}
+
+export async function verifyMintedCertificateWithFallback(
+  query: string
+): Promise<MintedAcademyCertificate | null> {
+  const clean = query.trim().toLowerCase();
+  if (!clean) return null;
+
+  const apiRes = await fetchJsonSafe<{ found?: boolean; certificate?: MintedAcademyCertificate }>(
+    `/api/academy/certificates/verify/${encodeURIComponent(query.trim())}`,
+    { cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data?.found && apiRes.data?.certificate) {
+    return apiRes.data.certificate;
+  }
+
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(CERT_STORAGE_PREFIX)) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as UserCertificationRecord;
+      const certs = Object.values(parsed?.certificates || {});
+      for (const c of certs) {
+        if (c && c.certId && c.certId.toLowerCase() === clean) {
+          return c;
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return null;
+}
+
+const PRACTICAL_SHIFTS_PREFIX = "vacs_practical_shifts_v1_";
+
+export async function loadPracticalShiftsWithFallback(userId: string): Promise<any[]> {
+  const res = await fetchJsonSafe<{ bookings?: any[] }>(
+    `/api/academy/practical-shifts?userId=${encodeURIComponent(userId)}`,
+    { cache: "no-store" }
+  );
+  if (res.ok && Array.isArray(res.data?.bookings)) {
+    try {
+      localStorage.setItem(
+        `${PRACTICAL_SHIFTS_PREFIX}${userId}`,
+        JSON.stringify(res.data.bookings)
+      );
+    } catch {
+      // ignore
+    }
+    return res.data.bookings;
+  }
+  try {
+    const raw = localStorage.getItem(`${PRACTICAL_SHIFTS_PREFIX}${userId}`);
+    return raw ? JSON.parse(raw) || [] : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function bookPracticalShiftWithFallback(payload: {
+  userId: string;
+  studentName: string;
+  sessionId: string;
+  sessionTitle: string;
+  hub: string;
+  preferredDate: string;
+  timeWindow: string;
+  phone: string;
+  notes: string;
+}) {
+  const res = await fetchJsonSafe<any>("/api/academy/practical-shifts/book", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (res.ok) {
+    return { ok: true, booking: res.data?.booking || null };
+  }
+  if (!res.networkOrHtmlFallback && res.status === 400) {
+    return { ok: false, error: res.data?.error || "Could not complete booking right now." };
+  }
+
+  try {
+    const raw = localStorage.getItem(`${PRACTICAL_SHIFTS_PREFIX}${payload.userId}`);
+    const existing: any[] = raw ? JSON.parse(raw) || [] : [];
+    const newBooking = {
+      id: `PRAC-${Date.now()}`,
+      user_id: payload.userId,
+      student_name: payload.studentName,
+      session_id: payload.sessionId,
+      session_title: payload.sessionTitle,
+      hub: payload.hub,
+      preferred_date: payload.preferredDate,
+      time_window: payload.timeWindow,
+      phone: payload.phone,
+      notes: payload.notes,
+      status: "SCHEDULED",
+      created_at: new Date().toISOString(),
+    };
+    const updated = [newBooking, ...existing];
+    localStorage.setItem(`${PRACTICAL_SHIFTS_PREFIX}${payload.userId}`, JSON.stringify(updated));
+    return { ok: true, booking: newBooking };
+  } catch {
+    return { ok: false, error: "Could not save booking locally." };
+  }
+}
+
+export async function cancelPracticalShiftWithFallback(
+  userId: string,
+  bookingId: string
+): Promise<boolean> {
+  const res = await fetchJsonSafe<any>(
+    `/api/academy/practical-shifts/${encodeURIComponent(bookingId)}/status`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "CANCELLED" }),
+    }
+  );
+  try {
+    const raw = localStorage.getItem(`${PRACTICAL_SHIFTS_PREFIX}${userId}`);
+    const existing: any[] = raw ? JSON.parse(raw) || [] : [];
+    const updated = existing.map((b) =>
+      b.id === bookingId ? { ...b, status: "CANCELLED" } : b
+    );
+    localStorage.setItem(`${PRACTICAL_SHIFTS_PREFIX}${userId}`, JSON.stringify(updated));
+  } catch {
+    // ignore
+  }
+  return res.ok || res.networkOrHtmlFallback;
+}
+
+// ===========================================================================
+// INDIVIDUAL LEARNING PLAN, CLASS ASSIGNMENT, EXAMS & TRACKER CLIENT STORE
+// ===========================================================================
+const INDIVIDUAL_PLANS_KEY = "vacs_academy_individual_plans_v1";
+const INDIVIDUAL_CLASSES_KEY = "vacs_academy_individual_classes_v1";
+const INDIVIDUAL_EXAMS_KEY = "vacs_academy_individual_exams_v1";
+const INDIVIDUAL_TIMELINE_KEY = "vacs_academy_individual_timeline_v1";
+
+export interface AcademyTrackerLearnerRow {
+  userId: string;
+  fullName: string;
+  email?: string | null;
+  learnerType: AcademyUserType;
+  currentRank: string;
+  programmeName: string;
+  dateJoined: string | null;
+  trainingStartDate: string | null;
+  learningPace: IndividualLearningPace;
+  assignedInstructorName: string | null;
+  progressPct: number;
+  nextClass: {
+    id: string;
+    lessonTitle: string;
+    startDateIso: string;
+    classFormat: IndividualClassAssignment["classFormat"];
+  } | null;
+  nextExam: {
+    id: string;
+    examTitle: string;
+    examDate: string;
+    examType: IndividualScheduledExam["examType"];
+  } | null;
+  targetCompletionDate: string | null;
+  trainingStatus: TrainingTrackerStatus;
+  plan: LearnerIndividualPlanProfile;
+  certification: UserCertificationRecord;
+  classAssignments: IndividualClassAssignment[];
+  scheduledExams: IndividualScheduledExam[];
+  timelineEvents: AcademyTimelineEvent[];
+  practicalBookings: any[];
+  fastTrackGate: ReturnType<typeof evaluateFastTrackCertificationGate>;
+}
+
+export interface IndividualLearnerPlanBundle {
+  certification: UserCertificationRecord;
+  plan: LearnerIndividualPlanProfile;
+  classAssignments: IndividualClassAssignment[];
+  scheduledExams: IndividualScheduledExam[];
+  timelineEvents: AcademyTimelineEvent[];
+  practicalBookings: any[];
+  subjectStatusesByTier: Record<string, SubjectAccessEvaluation[]>;
+  progressPct: number;
+  trainingStatus: TrainingTrackerStatus;
+  fastTrackGate: ReturnType<typeof evaluateFastTrackCertificationGate>;
+}
+
+async function getBearerHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // ignore token lookup errors
+  }
+  return headers;
+}
+
+function readLocalMap<T>(key: string): Record<string, T> {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) || {} : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalMap<T>(key: string, map: Record<string, T>): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(map));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function getPreviewPlan(
+  userId: string,
+  hints?: { fullName?: string; email?: string | null; learnerType?: AcademyUserType }
+): LearnerIndividualPlanProfile {
+  const map = readLocalMap<LearnerIndividualPlanProfile>(INDIVIDUAL_PLANS_KEY);
+  if (map[userId]) return map[userId];
+  const cert = readLocalCert(userId);
+  const created = createDefaultIndividualPlan({
+    userId,
+    fullName: hints?.fullName || cert?.caregiverName || userId,
+    email: hints?.email || null,
+    learnerType: hints?.learnerType || cert?.userType || "PUBLIC",
+    legacyStudyPace: cert?.studyPace || null,
+  });
+  map[userId] = created;
+  writeLocalMap(INDIVIDUAL_PLANS_KEY, map);
+  return created;
+}
+
+function savePreviewPlan(plan: LearnerIndividualPlanProfile): void {
+  plan.updatedAtIso = new Date().toISOString();
+  const map = readLocalMap<LearnerIndividualPlanProfile>(INDIVIDUAL_PLANS_KEY);
+  map[plan.userId] = plan;
+  writeLocalMap(INDIVIDUAL_PLANS_KEY, map);
+  if (isValidFirestoreDocId(plan.userId) && auth.currentUser) {
+    void setDoc(doc(db, "academy_learner_plans", plan.userId), plan, { merge: true }).catch(() => {});
+  }
+}
+
+function appendPreviewTimeline(evt: Omit<AcademyTimelineEvent, "id">): AcademyTimelineEvent {
+  const id = `EVT-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const full: AcademyTimelineEvent = { id, ...evt };
+  const map = readLocalMap<AcademyTimelineEvent[]>(INDIVIDUAL_TIMELINE_KEY);
+  map[full.learnerId] = [full, ...(map[full.learnerId] || [])].slice(0, 120);
+  writeLocalMap(INDIVIDUAL_TIMELINE_KEY, map);
+  if (auth.currentUser) {
+    void setDoc(doc(db, "academy_timeline_events", id), full).catch(() => {});
+  }
+  return full;
+}
+
+export async function fetchAcademyTrackerWithFallback(): Promise<{
+  ok: boolean;
+  status: number;
+  learners: AcademyTrackerLearnerRow[];
+  errorMessage?: string;
+}> {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ learners?: AcademyTrackerLearnerRow[]; message?: string }>(
+    "/api/academy/tracker",
+    { cache: "no-store", headers }
+  );
+  if (apiRes.ok && Array.isArray(apiRes.data?.learners)) {
+    return { ok: true, status: 200, learners: apiRes.data.learners };
+  }
+  if (!apiRes.networkOrHtmlFallback && apiRes.status === 403 && auth.currentUser) {
+    return {
+      ok: false,
+      status: 403,
+      learners: [],
+      errorMessage: apiRes.data?.message || "Access restricted to authorized Academy leaders.",
+    };
+  }
+
+  // Fallback for Firestore sync when server API is unavailable
+  const queue = await loadCertificationQueueWithFallback();
+  const classesMap = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
+  const examsMap = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
+  const timelineMap = readLocalMap<AcademyTimelineEvent[]>(INDIVIDUAL_TIMELINE_KEY);
+  const remotePlansMap: Record<string, LearnerIndividualPlanProfile> = {};
+
+  if (auth.currentUser) {
+    try {
+      const [plansSnap, classesSnap, examsSnap] = await Promise.all([
+        getDocs(collection(db, "academy_learner_plans")).catch(() => null),
+        getDocs(collection(db, "academy_class_assignments")).catch(() => null),
+        getDocs(collection(db, "academy_scheduled_exams")).catch(() => null),
+      ]);
+      if (plansSnap) {
+        plansSnap.docs.forEach((d) => {
+          const p = d.data() as LearnerIndividualPlanProfile;
+          remotePlansMap[p.userId || d.id] = p;
+        });
+      }
+      if (classesSnap) {
+        const grouped: Record<string, IndividualClassAssignment[]> = {};
+        classesSnap.docs.forEach((d) => {
+          const c = d.data() as IndividualClassAssignment;
+          if (!grouped[c.learnerId]) grouped[c.learnerId] = [];
+          grouped[c.learnerId].push(c);
+        });
+        Object.entries(grouped).forEach(([lid, list]) => {
+          classesMap[lid] = list;
+        });
+      }
+      if (examsSnap) {
+        const grouped: Record<string, IndividualScheduledExam[]> = {};
+        examsSnap.docs.forEach((d) => {
+          const ex = d.data() as IndividualScheduledExam;
+          if (!grouped[ex.learnerId]) grouped[ex.learnerId] = [];
+          grouped[ex.learnerId].push(ex);
+        });
+        Object.entries(grouped).forEach(([lid, list]) => {
+          examsMap[lid] = list;
+        });
+      }
+    } catch {
+      // keep local fallback maps if Firestore read fails
+    }
+  }
+
+  const nowMs = Date.now();
+
+  const learners: AcademyTrackerLearnerRow[] = queue.map(({ certification: cert }) => {
+    const plan =
+      remotePlansMap[cert.userId] ||
+      getPreviewPlan(cert.userId, {
+        fullName: cert.caregiverName,
+        learnerType: cert.userType,
+      });
+    const classAssignments = classesMap[cert.userId] || [];
+    const scheduledExams = examsMap[cert.userId] || [];
+    const timelineEvents = timelineMap[cert.userId] || [];
+    const progressPct = deriveIndividualProgressPct({
+      cert,
+      classAssignments,
+      totalCatalogCourses: TIERED_ACADEMY_COURSES.length,
+    });
+    const trainingStatus = deriveTrainingTrackerStatus({
+      cert,
+      plan,
+      classAssignments,
+      scheduledExams,
+      nowMs,
+    });
+    const nextClass =
+      classAssignments
+        .filter((a) => a.status !== "COMPLETED" && a.status !== "CANCELLED")
+        .sort((a, b) => (a.startDateIso || a.availableDateIso).localeCompare(b.startDateIso || b.availableDateIso))[0] || null;
+    const nextExam =
+      scheduledExams
+        .filter((e) => ["SCHEDULED", "OPEN", "RESCHEDULED"].includes(e.status))
+        .sort((a, b) => a.examDate.localeCompare(b.examDate))[0] || null;
+    const fastTrackGate = evaluateFastTrackCertificationGate({
+      cert,
+      plan,
+      scheduledExams,
+      practicalAttendedCount: 0,
+    });
+
+    return {
+      userId: cert.userId,
+      fullName: plan.fullName || cert.caregiverName || cert.userId,
+      email: plan.email || null,
+      learnerType: plan.learnerType,
+      currentRank: cert.currentRank,
+      programmeName:
+        plan.learnerType === "STAFF"
+          ? plan.staffDates.currentTrainingProgramme || plan.programmeName
+          : plan.programmeName,
+      dateJoined: getPrimaryJoiningDate(plan),
+      trainingStartDate: getTrainingStartDate(plan),
+      learningPace: plan.learningPace,
+      assignedInstructorName: plan.assignedInstructorName,
+      progressPct,
+      nextClass: nextClass
+        ? {
+            id: nextClass.id,
+            lessonTitle: nextClass.lessonTitle,
+            startDateIso: nextClass.startDateIso,
+            classFormat: nextClass.classFormat,
+          }
+        : null,
+      nextExam: nextExam
+        ? {
+            id: nextExam.id,
+            examTitle: nextExam.examTitle,
+            examDate: nextExam.examDate,
+            examType: nextExam.examType,
+          }
+        : null,
+      targetCompletionDate: getTargetCompletionDate(plan),
+      trainingStatus,
+      plan,
+      certification: cert,
+      classAssignments,
+      scheduledExams,
+      timelineEvents,
+      practicalBookings: [],
+      fastTrackGate,
+    };
+  });
+
+  return { ok: true, status: 200, learners };
+}
+
+export async function fetchIndividualPlanWithFallback(
+  userId: string,
+  hints?: { fullName?: string; email?: string | null; learnerType?: AcademyUserType; rank?: string }
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: IndividualLearnerPlanBundle | null;
+  errorMessage?: string;
+}> {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<IndividualLearnerPlanBundle & { message?: string }>(
+    `/api/academy/individual/${encodeURIComponent(userId)}/plan`,
+    { cache: "no-store", headers }
+  );
+  if (apiRes.ok && apiRes.data?.plan) {
+    savePreviewPlan(apiRes.data.plan);
+    const cMap = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
+    cMap[userId] = apiRes.data.classAssignments || [];
+    writeLocalMap(INDIVIDUAL_CLASSES_KEY, cMap);
+    const eMap = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
+    eMap[userId] = apiRes.data.scheduledExams || [];
+    writeLocalMap(INDIVIDUAL_EXAMS_KEY, eMap);
+    const tMap = readLocalMap<AcademyTimelineEvent[]>(INDIVIDUAL_TIMELINE_KEY);
+    tMap[userId] = apiRes.data.timelineEvents || [];
+    writeLocalMap(INDIVIDUAL_TIMELINE_KEY, tMap);
+    return { ok: true, status: 200, data: apiRes.data };
+  }
+  if (!apiRes.networkOrHtmlFallback && apiRes.status === 403 && auth.currentUser) {
+    return {
+      ok: false,
+      status: 403,
+      data: null,
+      errorMessage: apiRes.data?.message || "You can only view your own learning plan.",
+    };
+  }
+
+  const cert = await loadOrCreateCertRecord(userId, {
+    name: hints?.fullName,
+    userType: hints?.learnerType,
+    rank: hints?.rank,
+  });
+  const plan = getPreviewPlan(userId, {
+    fullName: hints?.fullName || cert.caregiverName,
+    email: hints?.email,
+    learnerType: hints?.learnerType || cert.userType,
+  });
+  const classesMap = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
+  const examsMap = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
+  const timelineMap = readLocalMap<AcademyTimelineEvent[]>(INDIVIDUAL_TIMELINE_KEY);
+  const classAssignments = classesMap[userId] || [];
+  const scheduledExams = examsMap[userId] || [];
+  const timelineEvents = timelineMap[userId] || [];
+  const practicalBookings = await loadPracticalShiftsWithFallback(userId);
+  const attendedPracticals = practicalBookings.filter((b: any) => b.status === "ATTENDED").length;
+
+  cert.learningPace = plan.learningPace;
+  cert.customDaysPerModule = plan.customDaysPerModule ?? null;
+  const effectivePace = resolveEffectiveLearnerPacing(cert);
+  const assignedWindows: Record<string, any> = {};
+  for (const a of classAssignments) {
+    if (a.status !== "CANCELLED") assignedWindows[a.moduleId] = a;
+  }
+
+  const nowMs = Date.now();
+  const subjectStatusesByTier: Record<string, SubjectAccessEvaluation[]> = {};
+  for (const t of ACADEMY_TIERS) {
+    subjectStatusesByTier[t.tierId] = evaluateTierSubjects(t.tierId, cert, {
+      pacingMode: effectivePace.pacingMode,
+      daysPerSubject: effectivePace.daysPerSubject,
+      nowMs,
+      assignedClassWindows: assignedWindows,
+    });
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      certification: cert,
+      plan,
+      classAssignments,
+      scheduledExams,
+      timelineEvents,
+      practicalBookings,
+      subjectStatusesByTier,
+      progressPct: deriveIndividualProgressPct({
+        cert,
+        classAssignments,
+        totalCatalogCourses: TIERED_ACADEMY_COURSES.length,
+      }),
+      trainingStatus: deriveTrainingTrackerStatus({
+        cert,
+        plan,
+        classAssignments,
+        scheduledExams,
+        nowMs,
+      }),
+      fastTrackGate: evaluateFastTrackCertificationGate({
+        cert,
+        plan,
+        scheduledExams,
+        practicalAttendedCount: attendedPracticals,
+      }),
+    },
+  };
+}
+
+export async function assignLearningPaceWithFallback(
+  userId: string,
+  payload: {
+    learningPace: IndividualLearningPace;
+    customDaysPerModule?: number;
+    customWeeklyHours?: number;
+    revisedTargetCompletionDate?: string | null;
+    assignedInstructorName?: string;
+    reason: string;
+    resolvedReviewRequestId?: string;
+    actorName?: string;
+  }
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/${encodeURIComponent(userId)}/pace`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+    return apiRes;
+  }
+  if (auth.currentUser) {
+    return {
+      ok: false,
+      status: apiRes.status || 403,
+      data: { message: apiRes.data?.message || "Server verification required to assign learning pace." },
+      networkOrHtmlFallback: false,
+    };
+  }
+
+  const plan = getPreviewPlan(userId);
+  const nowIso = new Date().toISOString();
+  const prevPace = plan.paceAssignedAtIso ? plan.learningPace : null;
+  const nextPace = normalizeLearningPace(payload.learningPace);
+  plan.learningPace = nextPace;
+  plan.customDaysPerModule = nextPace === "CUSTOM" ? Number(payload.customDaysPerModule ?? 3) : null;
+  plan.customWeeklyHours =
+    nextPace === "CUSTOM"
+      ? Number(payload.customWeeklyHours ?? 10)
+      : nextPace === "FAST_TRACK"
+      ? 18
+      : nextPace === "EXTENDED"
+      ? 6
+      : 10;
+  if (payload.revisedTargetCompletionDate) {
+    plan.studentDates.expectedCompletionDate = payload.revisedTargetCompletionDate;
+  }
+  if (payload.assignedInstructorName) {
+    plan.assignedInstructorName = payload.assignedInstructorName;
+  }
+  plan.paceAssignedAtIso = nowIso;
+  plan.paceAssignedByName =
+    payload.actorName || auth.currentUser?.displayName || auth.currentUser?.email || "Academy Supervisor";
+  plan.paceChangeReason = payload.reason;
+  plan.paceHistory = [
+    {
+      id: `PACE-${Date.now()}`,
+      assignedAtIso: nowIso,
+      assignedByUid: "preview-supervisor",
+      assignedByName: plan.paceAssignedByName,
+      previousPace: prevPace,
+      newPace: nextPace,
+      customDaysPerModule: plan.customDaysPerModule ?? null,
+      customWeeklyHours: plan.customWeeklyHours ?? null,
+      reason: payload.reason,
+      revisedTargetCompletionDate: plan.studentDates.expectedCompletionDate || null,
+    },
+    ...(plan.paceHistory || []),
+  ];
+  if (payload.resolvedReviewRequestId) {
+    plan.paceReviewRequests = (plan.paceReviewRequests || []).map((r) =>
+      r.id === payload.resolvedReviewRequestId
+        ? {
+            ...r,
+            status: "APPROVED",
+            reviewedByName: plan.paceAssignedByName,
+            reviewedAtIso: nowIso,
+            reviewerNote: payload.reason,
+          }
+        : r
+    );
+  }
+  savePreviewPlan(plan);
+  const timelineEvent = appendPreviewTimeline({
+    learnerId: userId,
+    eventType: prevPace ? "PACE_CHANGED" : "PACE_ASSIGNED",
+    title: prevPace
+      ? `Learning Pace Updated: ${PACE_LABELS[prevPace]} -> ${PACE_LABELS[nextPace]}`
+      : `Learning Pace Assigned: ${PACE_LABELS[nextPace]}`,
+    description: payload.reason,
+    actorUid: "preview-supervisor",
+    actorName: plan.paceAssignedByName,
+    actorRole: "HM",
+    occurredAtIso: nowIso,
+  });
+
+  return { ok: true, status: 200, data: { success: true, plan, timelineEvent }, networkOrHtmlFallback: true };
+}
+
+export async function requestPaceReviewWithFallback(
+  userId: string,
+  payload: { requestedPace: IndividualLearningPace; reason: string; learnerName?: string }
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/${encodeURIComponent(userId)}/pace-review-request`,
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+    return apiRes;
+  }
+
+  const plan = getPreviewPlan(userId);
+  const nowIso = new Date().toISOString();
+  const reqItem = {
+    id: `PRQ-${Date.now()}`,
+    learnerId: userId,
+    learnerName: payload.learnerName || plan.fullName,
+    currentPace: plan.learningPace,
+    requestedPace: normalizeLearningPace(payload.requestedPace),
+    reason: payload.reason,
+    status: "PENDING" as const,
+    requestedAtIso: nowIso,
+  };
+  plan.paceReviewRequests = [reqItem, ...(plan.paceReviewRequests || [])];
+  savePreviewPlan(plan);
+  appendPreviewTimeline({
+    learnerId: userId,
+    eventType: "PACE_REVIEW_REQUESTED",
+    title: `Pace Review Requested (${PACE_LABELS[reqItem.requestedPace]})`,
+    description: payload.reason,
+    actorUid: userId,
+    actorName: plan.fullName,
+    actorRole: "LEARNER",
+    occurredAtIso: nowIso,
+  });
+  return { ok: true, status: 200, data: { success: true, request: reqItem, plan }, networkOrHtmlFallback: true };
+}
+
+export async function updateIndividualDatesWithFallback(
+  userId: string,
+  payload: {
+    programmeName?: string;
+    assignedInstructorName?: string;
+    studentDates?: Partial<StudentTrainingDates>;
+    staffDates?: Partial<StaffTrainingDates>;
+    reason?: string;
+    actorName?: string;
+  }
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/${encodeURIComponent(userId)}/dates`,
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+    return apiRes;
+  }
+  if (auth.currentUser) {
+    return {
+      ok: false,
+      status: apiRes.status || 403,
+      data: { message: apiRes.data?.message || "Server verification required." },
+      networkOrHtmlFallback: false,
+    };
+  }
+
+  const plan = getPreviewPlan(userId);
+  if (payload.programmeName) plan.programmeName = payload.programmeName;
+  if (payload.assignedInstructorName !== undefined) {
+    plan.assignedInstructorName = payload.assignedInstructorName || null;
+  }
+  if (payload.studentDates) plan.studentDates = { ...plan.studentDates, ...payload.studentDates };
+  if (payload.staffDates) plan.staffDates = { ...plan.staffDates, ...payload.staffDates };
+  savePreviewPlan(plan);
+  appendPreviewTimeline({
+    learnerId: userId,
+    eventType: "DATES_UPDATED",
+    title: "Joining & Training Timeline Dates Updated",
+    description: payload.reason || "Updated individual dates",
+    actorUid: auth.currentUser?.uid || "academy-supervisor",
+    actorName: payload.actorName || auth.currentUser?.displayName || auth.currentUser?.email || "Academy Supervisor",
+    actorRole: "HM",
+    occurredAtIso: new Date().toISOString(),
+  });
+  return { ok: true, status: 200, data: { success: true, plan }, networkOrHtmlFallback: true };
+}
+
+export async function assignIndividualClassWithFallback(
+  userId: string,
+  payload: Record<string, any>
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/${encodeURIComponent(userId)}/classes`,
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    return apiRes;
+  }
+  if (auth.currentUser) {
+    return {
+      ok: false,
+      status: apiRes.status || 403,
+      data: { message: apiRes.data?.message || "Server verification required." },
+      networkOrHtmlFallback: false,
+    };
+  }
+
+  const plan = getPreviewPlan(userId);
+  const nowIso = new Date().toISOString();
+  if (payload.assignMaterialOnly) {
+    const mat = {
+      id: `MAT-${Date.now()}`,
+      title: String(payload.title || "Assigned Study Guide"),
+      courseId: String(payload.courseId || "t1-ethics-boundaries"),
+      resourceNote: String(payload.learningMaterial || payload.resourceNote || ""),
+      assignedAtIso: nowIso,
+      assignedByName:
+        payload.actorName || auth.currentUser?.displayName || auth.currentUser?.email || "Academy Supervisor",
+    };
+    plan.assignedMaterials = [mat, ...(plan.assignedMaterials || [])];
+    savePreviewPlan(plan);
+    appendPreviewTimeline({
+      learnerId: userId,
+      eventType: "MATERIAL_ASSIGNED",
+      title: `Learning Material Assigned: ${mat.title}`,
+      description: mat.resourceNote || "Material added to learning plan",
+      actorUid: auth.currentUser?.uid || "academy-supervisor",
+      actorName: mat.assignedByName,
+      actorRole: "HM",
+      occurredAtIso: nowIso,
+    });
+    return { ok: true, status: 200, data: { success: true, material: mat, plan }, networkOrHtmlFallback: true };
+  }
+
+  const id = `CLS-${Date.now()}`;
+  const availableDateIso = String(payload.availableDateIso || nowIso.slice(0, 10));
+  const assignment: IndividualClassAssignment = {
+    id,
+    learnerId: userId,
+    learnerName: plan.fullName,
+    learnerType: plan.learnerType,
+    courseId: String(payload.courseId || payload.moduleId || "t1-ethics-boundaries"),
+    tierId: (payload.tierId || "TIER_1") as any,
+    moduleId: String(payload.moduleId || payload.courseId || "t1-ethics-boundaries"),
+    lessonTitle: String(payload.lessonTitle || "Assigned Class"),
+    instructorId: "academy-instructor",
+    instructorName: String(payload.instructorName || plan.assignedInstructorName || "Assigned Instructor"),
+    classFormat: payload.classFormat || "RECORDED",
+    learningMaterial: String(payload.learningMaterial || ""),
+    availableDateIso,
+    startDateIso: String(payload.startDateIso || availableDateIso),
+    dueDateIso: payload.dueDateIso || null,
+    completionRequirement: String(payload.completionRequirement || "Complete lesson review"),
+    status: Date.parse(availableDateIso) <= Date.now() ? "AVAILABLE" : "SCHEDULED",
+    bookingConfirmed: false,
+    rescheduleHistory: [],
+    assignedByUid: auth.currentUser?.uid || "academy-supervisor",
+    assignedByName:
+      payload.actorName || auth.currentUser?.displayName || auth.currentUser?.email || "Academy Supervisor",
+    createdAtIso: nowIso,
+    updatedAtIso: nowIso,
+  };
+  const map = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
+  map[userId] = [...(map[userId] || []), assignment];
+  writeLocalMap(INDIVIDUAL_CLASSES_KEY, map);
+  appendPreviewTimeline({
+    learnerId: userId,
+    eventType: "CLASS_ASSIGNED",
+    title: `Class Assigned: ${assignment.lessonTitle}`,
+    description: `${assignment.classFormat} · Opens ${assignment.availableDateIso}`,
+    actorUid: "preview-supervisor",
+    actorName: assignment.assignedByName,
+    actorRole: "HM",
+    occurredAtIso: nowIso,
+  });
+  return { ok: true, status: 200, data: { success: true, assignment }, networkOrHtmlFallback: true };
+}
+
+export async function updateIndividualClassWithFallback(
+  userId: string,
+  assignmentId: string,
+  payload: Record<string, any>
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/classes/${encodeURIComponent(assignmentId)}`,
+    { method: "PATCH", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    return apiRes;
+  }
+
+  const map = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
+  const list = map[userId] || [];
+  const idx = list.findIndex((a) => a.id === assignmentId);
+  if (idx === -1) {
+    return { ok: false, status: 404, data: { message: "Class assignment not found." }, networkOrHtmlFallback: true };
+  }
+  const existing = { ...list[idx] };
+  const nowIso = new Date().toISOString();
+  const action = String(payload.action || "RESCHEDULE").toUpperCase();
+  if (action === "CONFIRM_BOOKING") {
+    existing.bookingConfirmed = true;
+    existing.bookingSlot = payload.bookingSlot || existing.startDateIso;
+    existing.bookingNotes = payload.bookingNotes || "";
+  } else if (action === "COMPLETE") {
+    existing.status = "COMPLETED";
+    existing.completedAtIso = nowIso;
+  } else {
+    existing.rescheduleHistory = [
+      {
+        rescheduledAtIso: nowIso,
+        rescheduledByName:
+          payload.actorName || auth.currentUser?.displayName || auth.currentUser?.email || "Academy Supervisor",
+        previousStartDateIso: existing.startDateIso,
+        newStartDateIso: payload.startDateIso || existing.startDateIso,
+        previousDueDateIso: existing.dueDateIso,
+        newDueDateIso: payload.dueDateIso ?? existing.dueDateIso,
+        reason: payload.reason || "Rescheduled",
+      },
+      ...(existing.rescheduleHistory || []),
+    ];
+    existing.availableDateIso = payload.availableDateIso || payload.startDateIso || existing.availableDateIso;
+    existing.startDateIso = payload.startDateIso || existing.startDateIso;
+    if (payload.dueDateIso !== undefined) existing.dueDateIso = payload.dueDateIso;
+    existing.status = "RESCHEDULED";
+  }
+  existing.updatedAtIso = nowIso;
+  list[idx] = existing;
+  map[userId] = list;
+  writeLocalMap(INDIVIDUAL_CLASSES_KEY, map);
+  return { ok: true, status: 200, data: { success: true, assignment: existing }, networkOrHtmlFallback: true };
+}
+
+export async function scheduleIndividualExamWithFallback(
+  userId: string,
+  payload: Record<string, any>
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/${encodeURIComponent(userId)}/exams`,
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    return apiRes;
+  }
+  if (auth.currentUser) {
+    return {
+      ok: false,
+      status: apiRes.status || 403,
+      data: { message: apiRes.data?.message || "Server verification required." },
+      networkOrHtmlFallback: false,
+    };
+  }
+
+  const plan = getPreviewPlan(userId);
+  const nowIso = new Date().toISOString();
+  const examDate = String(payload.examDate || nowIso.slice(0, 10));
+  const exam: IndividualScheduledExam = {
+    id: `EXM-${Date.now()}`,
+    learnerId: userId,
+    learnerName: plan.fullName,
+    learnerType: plan.learnerType,
+    courseId: String(payload.courseId || payload.tierId || "TIER_1"),
+    tierId: (payload.tierId || "TIER_1") as any,
+    moduleId: String(payload.moduleId || payload.tierId || "TIER_1"),
+    examTitle: String(payload.examTitle || "Individual Examination"),
+    examType: payload.examType || "THEORY_EXAM",
+    examDate,
+    openingTimeIso: String(payload.openingTimeIso || `${examDate}T08:00:00.000Z`),
+    closingTimeIso: String(payload.closingTimeIso || `${examDate}T18:00:00.000Z`),
+    durationMinutes: Number(payload.durationMinutes ?? 45),
+    attemptsAllowed: Number(payload.attemptsAllowed ?? 1),
+    attemptsUsed: 0,
+    passMarkPct: Number(payload.passMarkPct ?? 85),
+    instructions: String(payload.instructions || "Complete your scheduled examination within the assigned window."),
+    examinerId: auth.currentUser?.uid || "academy-examiner",
+    examinerName: String(payload.examinerName || auth.currentUser?.displayName || "Assigned Examiner"),
+    eligibilityVerified: payload.eligibilityVerified !== false,
+    status: "OPEN",
+    resultPublished: false,
+    latestScorePct: null,
+    passed: null,
+    attemptHistory: [],
+    rescheduleHistory: [],
+    assignedByUid: auth.currentUser?.uid || "academy-supervisor",
+    assignedByName:
+      payload.actorName || auth.currentUser?.displayName || auth.currentUser?.email || "Academy Supervisor",
+    createdAtIso: nowIso,
+    updatedAtIso: nowIso,
+  };
+  const map = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
+  map[userId] = [...(map[userId] || []), exam];
+  writeLocalMap(INDIVIDUAL_EXAMS_KEY, map);
+  appendPreviewTimeline({
+    learnerId: userId,
+    eventType: "EXAM_SCHEDULED",
+    title: `Examination Scheduled: ${exam.examTitle}`,
+    description: `${exam.examDate} · Examiner: ${exam.examinerName}`,
+    actorUid: "preview-supervisor",
+    actorName: exam.assignedByName,
+    actorRole: "HM",
+    occurredAtIso: nowIso,
+  });
+  return { ok: true, status: 200, data: { success: true, exam }, networkOrHtmlFallback: true };
+}
+
+export async function updateIndividualExamWithFallback(
+  userId: string,
+  scheduleId: string,
+  payload: Record<string, any>
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/exams/${encodeURIComponent(scheduleId)}`,
+    { method: "PATCH", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    return apiRes;
+  }
+  if (auth.currentUser) {
+    return {
+      ok: false,
+      status: apiRes.status || 403,
+      data: { message: apiRes.data?.message || "Server verification required." },
+      networkOrHtmlFallback: false,
+    };
+  }
+
+  const map = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
+  const list = map[userId] || [];
+  const idx = list.findIndex((e) => e.id === scheduleId);
+  if (idx === -1) {
+    return { ok: false, status: 404, data: { message: "Scheduled exam not found." }, networkOrHtmlFallback: true };
+  }
+  const existing = { ...list[idx] };
+  const nowIso = new Date().toISOString();
+  const action = String(payload.action || "RESCHEDULE").toUpperCase();
+  if (action === "RESCHEDULE") {
+    existing.examDate = payload.examDate || existing.examDate;
+    existing.openingTimeIso = payload.openingTimeIso || existing.openingTimeIso;
+    existing.closingTimeIso = payload.closingTimeIso || existing.closingTimeIso;
+    existing.status = "RESCHEDULED";
+  } else if (action === "APPROVE_RETAKE") {
+    existing.attemptsAllowed = Math.max(existing.attemptsAllowed + 1, existing.attemptsUsed + 1);
+    existing.status = "OPEN";
+  } else if (action === "PUBLISH_RESULT") {
+    const score = payload.scorePct !== undefined ? Number(payload.scorePct) : Number(existing.latestScorePct ?? 85);
+    existing.latestScorePct = score;
+    existing.passed = score >= existing.passMarkPct;
+    existing.resultPublished = true;
+    existing.status = "GRADED";
+  }
+  existing.updatedAtIso = nowIso;
+  list[idx] = existing;
+  map[userId] = list;
+  writeLocalMap(INDIVIDUAL_EXAMS_KEY, map);
+  return { ok: true, status: 200, data: { success: true, exam: existing }, networkOrHtmlFallback: true };
+}
+
+export async function submitIndividualExamWithFallback(
+  userId: string,
+  scheduleId: string,
+  payload: { answers: Record<string, string>; submissionNote?: string }
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/exams/${encodeURIComponent(scheduleId)}/submit`,
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    return apiRes;
+  }
+
+  const map = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
+  const list = map[userId] || [];
+  const idx = list.findIndex((e) => e.id === scheduleId);
+  if (idx === -1) {
+    return { ok: false, status: 404, data: { message: "Scheduled exam not found." }, networkOrHtmlFallback: true };
+  }
+  const existing = { ...list[idx] };
+  const nowIso = new Date().toISOString();
+  const questions = TIERED_ACADEMY_QUESTIONS.filter((q) => q.tierId === existing.tierId);
+  let scorePct: number | null = null;
+  let passed: boolean | null = null;
+  if (questions.length > 0 && Object.keys(payload.answers || {}).length > 0) {
+    let correct = 0;
+    for (const q of questions) {
+      if (String(payload.answers[q.id] || "").toUpperCase() === q.correctOptionKey) correct += 1;
+    }
+    scorePct = Math.round((correct / questions.length) * 100);
+    passed = scorePct >= existing.passMarkPct;
+  }
+  existing.attemptsUsed += 1;
+  existing.attemptHistory = [
+    {
+      attemptId: `SUB-${Date.now()}`,
+      attemptNumber: existing.attemptsUsed,
+      submittedAtIso: nowIso,
+      answers: payload.answers,
+      scorePct,
+      passed,
+      locked: true,
+      feedbackNote: payload.submissionNote || null,
+    },
+    ...(existing.attemptHistory || []),
+  ];
+  existing.latestScorePct = scorePct;
+  existing.passed = passed;
+  existing.status = "SUBMITTED";
+  existing.updatedAtIso = nowIso;
+  list[idx] = existing;
+  map[userId] = list;
+  writeLocalMap(INDIVIDUAL_EXAMS_KEY, map);
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      success: true,
+      exam: existing,
+      message: "Examination submitted and locked for examiner review.",
+    },
+    networkOrHtmlFallback: true,
+  };
+}
+
+export async function enrollFastTrackStaffWithFallback(
+  userId: string,
+  payload: Record<string, any>
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/${encodeURIComponent(userId)}/fast-track-enroll`,
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+    return apiRes;
+  }
+  if (auth.currentUser) {
+    return {
+      ok: false,
+      status: apiRes.status || 403,
+      data: { message: apiRes.data?.message || "Server verification required." },
+      networkOrHtmlFallback: false,
+    };
+  }
+
+  const cert = await loadOrCreateCertRecord(userId, { name: payload.fullName, userType: "STAFF" });
+  cert.userType = "STAFF";
+  await syncCertRecordToFirestore(cert, { includeStaffFields: true });
+  const plan = getPreviewPlan(userId, { fullName: payload.fullName || cert.caregiverName, learnerType: "STAFF" });
+  const today = new Date().toISOString().slice(0, 10);
+  plan.learnerType = "STAFF";
+  plan.learningPace = "FAST_TRACK";
+  if (payload.vacsEmploymentJoiningDate && !plan.staffDates.vacsEmploymentJoiningDate) {
+    plan.staffDates.vacsEmploymentJoiningDate = payload.vacsEmploymentJoiningDate;
+  }
+  plan.staffDates.academyEnrolmentDate = payload.academyEnrolmentDate || today;
+  plan.staffDates.trainingStartDate = payload.trainingStartDate || today;
+  plan.staffDates.currentTrainingProgramme = payload.programmeName || "Fast-Track VACS Staff Onboarding & Certification";
+  savePreviewPlan(plan);
+  return { ok: true, status: 200, data: { success: true, plan }, networkOrHtmlFallback: true };
+}
+
+export async function submitDeploymentClearanceWithFallback(
+  userId: string,
+  payload: { action: "SUBMIT_FOR_CLEARANCE" | "APPROVE_DEPLOYMENT_CLEARANCE"; fieldDeploymentDate?: string }
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  const apiRes = await fetchJsonSafe<any>(
+    `/api/academy/individual/${encodeURIComponent(userId)}/deployment-clearance`,
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+    return apiRes;
+  }
+  if (auth.currentUser) {
+    return {
+      ok: false,
+      status: apiRes.status || 403,
+      data: { message: apiRes.data?.message || "Server verification required." },
+      networkOrHtmlFallback: false,
+    };
+  }
+
+  const plan = getPreviewPlan(userId);
+  const nowIso = new Date().toISOString();
+  if (payload.action === "SUBMIT_FOR_CLEARANCE") {
+    plan.deploymentClearanceStatus = "PENDING_RN_OR_ADMIN";
+    plan.certificateEligibilityStatus = "AWAITING_RN_CLEARANCE";
+    plan.deploymentSubmittedAtIso = nowIso;
+  } else {
+    plan.deploymentClearanceStatus = "CLEARED";
+    plan.certificateEligibilityStatus = "CERTIFIED";
+    plan.deploymentClearedAtIso = nowIso;
+    if (plan.learnerType === "STAFF") {
+      plan.staffDates.fieldDeploymentDate = payload.fieldDeploymentDate || nowIso.slice(0, 10);
+      plan.staffDates.employmentStatus = "DEPLOYED";
+    }
+  }
+  savePreviewPlan(plan);
+  return { ok: true, status: 200, data: { success: true, plan }, networkOrHtmlFallback: true };
+}
+
+// =========================================================================
+// VACS ACADEMY LMS: HM WORKSPACE, STUDENT PORTAL & ONBOARDING API HELPERS
+// =========================================================================
+
+export interface HmOverviewPayload {
+  kpis: {
+    totalStudents: number;
+    activeStudents: number;
+    inactiveStudents: number;
+    pendingApplications: number;
+    activeCohorts: number;
+    availableInstructors: number;
+    totalCourses: number;
+    attendanceRatePct: number;
+    courseCompletionRatePct: number;
+    pendingAssignments: number;
+    atRiskCount: number;
+    pendingCertificates: number;
+  };
+  programmeBreakdown: Record<ProgrammeCode, number>;
+  recentEnrollments: HmLearnerSummary[];
+  upcomingSessions: AcademySession[];
+  atRiskStudents: {
+    userId: string;
+    fullName: string;
+    programmeCode: ProgrammeCode;
+    attendancePct: number;
+    progressPct: number;
+    reasons: string[];
+  }[];
+  latestActivities: AcademyAuditEntry[];
+  learnersSummary: HmLearnerSummary[];
+  announcements: AcademyAnnouncement[];
+  policy: AcademyPolicySettings;
+}
+
+export interface HmLearnerSummary {
+  userId: string;
+  fullName: string;
+  email: string | null;
+  learnerType: "STUDENT" | "STAFF" | "PUBLIC";
+  lifecycleStage: LearnerLifecycleStage;
+  onboardingTransferred: boolean;
+  programmeCode: ProgrammeCode;
+  programmeName: string;
+  learningPace: IndividualLearningPace;
+  trainingStatus: TrainingTrackerStatus;
+  progressPct: number;
+  attendancePct: number;
+  verifiedFieldHours: number;
+  verifiedShiftsCount: number;
+  assignedInstructorName: string | null;
+  dateJoined: string;
+  enrolledAtIso: string;
+  certificatesCount: number;
+}
+
+export interface StudentOverviewPayload {
+  student: {
+    userId: string;
+    fullName: string;
+    programmeCode: ProgrammeCode;
+    programmeName: string;
+    cohort: AcademyCohort | null;
+    learningPace: IndividualLearningPace;
+  };
+  progressSummary: {
+    overallPct: number;
+    completed: number;
+    inProgress: number;
+    pending: number;
+    totalModules: number;
+  };
+  fieldMetrics: {
+    verifiedShiftsCount: number;
+    verifiedFieldHours: number;
+    practicalAttendedCount: number;
+    attendancePct: number;
+    attendanceSessionsCount: number;
+  };
+  upcomingSessions: AcademySession[];
+  assignments: (AcademyAssignment & { submission: AcademySubmission | null })[];
+  scheduledExams: IndividualScheduledExam[];
+  recentResults: any[];
+  eligibilityByProgramme: Record<ProgrammeCode, CertificateEligibilityEvaluation>;
+  announcements: AcademyAnnouncement[];
+  policy: AcademyPolicySettings;
+}
+
+function rankToProgrammeCode(rank?: string): ProgrammeCode {
+  const norm = String(rank || "").toUpperCase();
+  if (norm === "HCA" || norm === "PCA" || norm === "SCA_I" || norm === "SCA_II") {
+    return norm;
+  }
+  return "PCA";
+}
+
+function shouldFallbackToFirestore(apiRes: {
+  ok: boolean;
+  status: number;
+  networkOrHtmlFallback: boolean;
+}): boolean {
+  if (!auth.currentUser) return false;
+  if (apiRes.networkOrHtmlFallback) return true;
+  if (!apiRes.ok && (apiRes.status >= 500 || apiRes.status === 404)) return true;
+  return false;
+}
+
+export async function fetchAcademyApplications() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ applications: AcademyApplication[] }>(
+    "/api/academy/applications",
+    { headers, cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.applications.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const snap = await getDocs(collection(db, "academy_applications"));
+    const applications = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyApplication))
+      .sort((a, b) => (b.submittedAtIso || "").localeCompare(a.submittedAtIso || ""));
+    return { ok: true, status: 200, data: { applications }, networkOrHtmlFallback: true };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function createAcademyApplication(payload: {
+  fullName: string;
+  email: string;
+  phone: string;
+  stateLga?: string;
+  programmeCode: ProgrammeCode;
+  cohortId?: string | null;
+  priorExperience?: string;
+  autoEnroll?: boolean;
+}) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; application: AcademyApplication }>(
+    "/api/academy/applications",
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function reviewAcademyApplication(
+  id: string,
+  payload: {
+    status: AcademyApplication["status"];
+    reviewerNote?: string;
+    cohortId?: string | null;
+  }
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; application: AcademyApplication }>(
+    `/api/academy/applications/${encodeURIComponent(id)}`,
+    { method: "PATCH", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function fetchCohorts() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ cohorts: AcademyCohort[] }>("/api/academy/cohorts", {
+    headers,
+    cache: "no-store",
+  });
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.cohorts.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const snap = await getDocs(collection(db, "academy_cohorts"));
+    const cohorts = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyCohort))
+      .sort((a, b) => (b.startDateIso || "").localeCompare(a.startDateIso || ""));
+    return { ok: true, status: 200, data: { cohorts }, networkOrHtmlFallback: true };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function createCohort(payload: Partial<AcademyCohort>) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; cohort: AcademyCohort }>("/api/academy/cohorts", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchInstructors() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ instructors: AcademyInstructor[] }>(
+    "/api/academy/instructors",
+    { headers, cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.instructors.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const [instSnap, usersSnap] = await Promise.all([
+      getDocs(collection(db, "academy_instructors")).catch(() => null),
+      getDocs(collection(db, "users")).catch(() => null),
+    ]);
+    const instMap = new Map<string, AcademyInstructor>();
+    if (instSnap) {
+      instSnap.docs.forEach((d) => {
+        const inst = { id: d.id, ...(d.data() as any) } as AcademyInstructor;
+        instMap.set(inst.userId || inst.id, inst);
+      });
+    }
+    if (usersSnap) {
+      usersSnap.docs.forEach((d) => {
+        const u = d.data() as any;
+        const role = String(u.role || "").toUpperCase();
+        if (!["INSTRUCTOR", "ACADEMY_INSTRUCTOR", "RN", "HM", "HEAD_MASTER"].includes(role)) {
+          return;
+        }
+        const uid = String(u.uid || d.id);
+        if (instMap.has(uid)) return;
+        instMap.set(uid, {
+          id: uid,
+          userId: uid,
+          fullName: String(u.fullName || u.full_name || u.email || uid),
+          email: String(u.email || ""),
+          phone: String(u.phone || ""),
+          specialty:
+            role === "RN"
+              ? "Clinical Supervision & Practical Verification"
+              : role === "HM" || role === "HEAD_MASTER"
+              ? "Head of Academy & Curriculum Supervision"
+              : "VACS Academy Instruction",
+          rankTitle: String(u.rank || role),
+          assignedCourses: [],
+          status: String(u.status || "ACTIVE").toUpperCase() === "INACTIVE" ? "INACTIVE" : "ACTIVE",
+          createdAtIso: String(u.createdAt || new Date().toISOString()),
+        });
+      });
+    }
+    return {
+      ok: true,
+      status: 200,
+      data: { instructors: Array.from(instMap.values()) },
+      networkOrHtmlFallback: true,
+    };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function createInstructor(payload: Partial<AcademyInstructor>) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; instructor: AcademyInstructor }>(
+    "/api/academy/instructors",
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function fetchAcademyCourses() {
+  const headers = await getBearerHeaders();
+  return fetchJsonSafe<{ courses: TieredAcademyCourse[] }>("/api/academy/courses", {
+    headers,
+    cache: "no-store",
+  });
+}
+
+export async function saveAcademyCourse(payload: Partial<TieredAcademyCourse> & { isPublished?: boolean }) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; course: TieredAcademyCourse }>("/api/academy/courses", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchAcademySessions() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ sessions: AcademySession[] }>("/api/academy/sessions", {
+    headers,
+    cache: "no-store",
+  });
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.sessions.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const snap = await getDocs(collection(db, "academy_sessions"));
+    const sessions = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademySession))
+      .sort((a, b) => (a.sessionDate || "").localeCompare(b.sessionDate || ""));
+    return { ok: true, status: 200, data: { sessions }, networkOrHtmlFallback: true };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function createAcademySession(payload: Partial<AcademySession>) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; session: AcademySession }>("/api/academy/sessions", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchAcademyAttendance() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ attendance: AcademyAttendanceRecord[] }>(
+    "/api/academy/attendance",
+    { headers, cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.attendance.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const snap = await getDocs(collection(db, "academy_attendance"));
+    const attendance = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAttendanceRecord))
+      .sort((a, b) => (b.markedAtIso || "").localeCompare(a.markedAtIso || ""));
+    return { ok: true, status: 200, data: { attendance }, networkOrHtmlFallback: true };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function markAcademyAttendance(payload: {
+  sessionId: string;
+  sessionTitle?: string;
+  sessionDate?: string;
+  studentId: string;
+  studentName?: string;
+  programmeCode?: ProgrammeCode;
+  status: AcademyAttendanceRecord["status"];
+  note?: string;
+}) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; record: AcademyAttendanceRecord }>(
+    "/api/academy/attendance",
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function fetchAcademyAssignments() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ assignments: AcademyAssignment[]; submissions: AcademySubmission[] }>(
+    "/api/academy/assignments",
+    { headers, cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.assignments.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const [aSnap, sSnap] = await Promise.all([
+      getDocs(collection(db, "academy_assignments")).catch(() => null),
+      getDocs(collection(db, "academy_submissions")).catch(() => null),
+    ]);
+    const assignments = aSnap
+      ? aSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAssignment))
+      : [];
+    const submissions = sSnap
+      ? sSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademySubmission))
+      : [];
+    return {
+      ok: true,
+      status: 200,
+      data: { assignments, submissions },
+      networkOrHtmlFallback: true,
+    };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function createAcademyAssignment(payload: Partial<AcademyAssignment>) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; assignment: AcademyAssignment }>(
+    "/api/academy/assignments",
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function submitAcademyAssignment(payload: {
+  assignmentId: string;
+  assignmentTitle?: string;
+  submissionText: string;
+  attachmentNote?: string;
+}) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; submission: AcademySubmission }>(
+    "/api/academy/submissions",
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function gradeAcademySubmission(
+  submissionId: string,
+  payload: { scorePct: number; instructorFeedback: string; status?: "GRADED" | "RETURNED" }
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; submission: AcademySubmission }>(
+    `/api/academy/submissions/${encodeURIComponent(submissionId)}`,
+    { method: "PATCH", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function fetchAcademyAnnouncements() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ announcements: AcademyAnnouncement[] }>(
+    "/api/academy/announcements",
+    { headers, cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.announcements.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const snap = await getDocs(collection(db, "academy_announcements"));
+    const announcements = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAnnouncement))
+      .sort((a, b) => (b.createdAtIso || "").localeCompare(a.createdAtIso || ""));
+    return { ok: true, status: 200, data: { announcements }, networkOrHtmlFallback: true };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function publishAcademyAnnouncement(payload: {
+  title: string;
+  body: string;
+  targetAudience: AcademyAnnouncement["targetAudience"];
+  priority?: "NORMAL" | "IMPORTANT";
+}) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; announcement: AcademyAnnouncement }>(
+    "/api/academy/announcements",
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function fetchAcademyMessages() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ messages: AcademyMessage[] }>("/api/academy/messages", {
+    headers,
+    cache: "no-store",
+  });
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.messages.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const snap = await getDocs(collection(db, "academy_messages"));
+    const messages = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyMessage))
+      .sort((a, b) => (b.createdAtIso || "").localeCompare(a.createdAtIso || ""));
+    return { ok: true, status: 200, data: { messages }, networkOrHtmlFallback: true };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function sendAcademyMessage(payload: {
+  recipientUid?: string;
+  recipientName?: string;
+  studentId?: string;
+  subject?: string;
+  body: string;
+}) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; message: AcademyMessage }>("/api/academy/messages", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchAcademyPolicySettings() {
+  const headers = await getBearerHeaders();
+  return fetchJsonSafe<{ settings: AcademyPolicySettings }>("/api/academy/policy-settings", {
+    headers,
+    cache: "no-store",
+  });
+}
+
+export async function saveAcademyPolicySettings(payload: Partial<AcademyPolicySettings>) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; settings: AcademyPolicySettings }>(
+    "/api/academy/policy-settings",
+    { method: "POST", headers, body: JSON.stringify(payload) }
+  );
+}
+
+export async function fetchAcademyAuditLogs() {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<{ logs: AcademyAuditEntry[] }>("/api/academy/audit-logs", {
+    headers,
+    cache: "no-store",
+  });
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.logs.length > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const snap = await getDocs(collection(db, "academy_audit_logs"));
+    const logs = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAuditEntry))
+      .sort((a, b) => (b.occurredAtIso || "").localeCompare(a.occurredAtIso || ""));
+    return { ok: true, status: 200, data: { logs }, networkOrHtmlFallback: true };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function fetchHmOverview(actorRoleHint?: string) {
+  const headers = await getBearerHeaders(
+    actorRoleHint ? { "x-vacs-role": actorRoleHint } : undefined
+  );
+  const apiRes = await fetchJsonSafe<HmOverviewPayload>("/api/academy/hm/overview", {
+    headers,
+    cache: "no-store",
+  });
+  if (apiRes.ok && apiRes.data) {
+    if ((apiRes.data.learnersSummary?.length || 0) > 0 || !auth.currentUser) return apiRes;
+  } else if (!shouldFallbackToFirestore(apiRes)) {
+    return apiRes;
+  }
+
+  try {
+    const [trackerRes, appsRes, cohortsRes, instRes, sessRes, attRes, assignRes, annRes, auditRes] =
+      await Promise.all([
+        fetchAcademyTrackerWithFallback(),
+        fetchAcademyApplications(),
+        fetchCohorts(),
+        fetchInstructors(),
+        fetchAcademySessions(),
+        fetchAcademyAttendance(),
+        fetchAcademyAssignments(),
+        fetchAcademyAnnouncements(),
+        fetchAcademyAuditLogs(),
+      ]);
+
+    const learners = trackerRes.learners || [];
+    const applications = appsRes.data?.applications || [];
+    const cohorts = cohortsRes.data?.cohorts || [];
+    const instructors = instRes.data?.instructors || [];
+    const sessions = sessRes.data?.sessions || [];
+    const attendance = attRes.data?.attendance || [];
+    const assignments = assignRes.data?.assignments || [];
+    const submissions = assignRes.data?.submissions || [];
+    const announcements = annRes.data?.announcements || [];
+    const logs = auditRes.data?.logs || [];
+
+    const programmeBreakdown: Record<ProgrammeCode, number> = {
+      HCA: 0,
+      PCA: 0,
+      SCA_I: 0,
+      SCA_II: 0,
+    };
+
+    const learnersSummary: HmLearnerSummary[] = learners.map((row) => {
+      const code = rankToProgrammeCode(row.currentRank);
+      programmeBreakdown[code] = (programmeBreakdown[code] || 0) + 1;
+      const learnerAtt = attendance.filter((a) => a.studentId === row.userId);
+      const presentCount = learnerAtt.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
+      const attendancePct =
+        learnerAtt.length > 0 ? Math.round((presentCount / learnerAtt.length) * 100) : 100;
+      const certsCount = Object.keys(row.certification?.certificates || {}).length;
+      const lifecycleStage: LearnerLifecycleStage =
+        row.learnerType === "STAFF"
+          ? "ACTIVE_VACS_STAFF"
+          : certsCount > 0
+          ? "CERTIFICATE_HOLDER"
+          : row.progressPct >= 100
+          ? "TRAINING_GRADUATE"
+          : "STUDENT";
+
+      return {
+        userId: row.userId,
+        fullName: row.fullName,
+        email: row.email || null,
+        learnerType: row.learnerType === "STAFF" ? "STAFF" : "STUDENT",
+        lifecycleStage,
+        onboardingTransferred: false,
+        programmeCode: code,
+        programmeName: row.programmeName || DEFAULT_PROGRAMME_POLICIES[code].name,
+        learningPace: row.learningPace,
+        trainingStatus: row.trainingStatus,
+        progressPct: row.progressPct,
+        attendancePct,
+        verifiedFieldHours: Number(row.certification?.verifiedShiftsCount || 0) * 8,
+        verifiedShiftsCount: Number(row.certification?.verifiedShiftsCount || 0),
+        assignedInstructorName: row.assignedInstructorName,
+        dateJoined: row.dateJoined || new Date().toISOString().slice(0, 10),
+        enrolledAtIso: row.certification?.enrolledAtIso || new Date().toISOString(),
+        certificatesCount: certsCount,
+      };
+    });
+
+    const atRiskStudents = learnersSummary
+      .filter((l) => l.attendancePct < 75 || l.trainingStatus === "OVERDUE")
+      .map((l) => ({
+        userId: l.userId,
+        fullName: l.fullName,
+        programmeCode: l.programmeCode,
+        attendancePct: l.attendancePct,
+        progressPct: l.progressPct,
+        reasons: [
+          ...(l.attendancePct < 75 ? [`Attendance ${l.attendancePct}% (<75%)`] : []),
+          ...(l.trainingStatus === "OVERDUE" ? ["Training schedule overdue"] : []),
+        ],
+      }));
+
+    const activeStudents = learnersSummary.filter((l) => l.trainingStatus !== "NOT_YET_STARTED").length;
+    const totalAtt = attendance.length;
+    const presentAtt = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
+    const avgProgress =
+      learnersSummary.length > 0
+        ? Math.round(learnersSummary.reduce((acc, l) => acc + l.progressPct, 0) / learnersSummary.length)
+        : 0;
+
+    return {
+      ok: true,
+      status: 200,
+      networkOrHtmlFallback: true,
+      data: {
+        kpis: {
+          totalStudents: learnersSummary.length,
+          activeStudents,
+          inactiveStudents: Math.max(0, learnersSummary.length - activeStudents),
+          pendingApplications: applications.filter((a) => ["PENDING", "UNDER_REVIEW"].includes(a.status)).length,
+          activeCohorts: cohorts.filter((c) => c.status === "ACTIVE").length,
+          availableInstructors: instructors.filter((i) => i.status === "ACTIVE").length,
+          totalCourses: TIERED_ACADEMY_COURSES.length,
+          attendanceRatePct: totalAtt > 0 ? Math.round((presentAtt / totalAtt) * 100) : 100,
+          courseCompletionRatePct: avgProgress,
+          pendingAssignments: Math.max(0, assignments.length - submissions.filter((s) => s.status === "GRADED").length),
+          atRiskCount: atRiskStudents.length,
+          pendingCertificates: learners.filter((l) => !l.certification?.rnSignOffTier4 && l.progressPct >= 100).length,
+        },
+        programmeBreakdown,
+        recentEnrollments: [...learnersSummary].slice(0, 8),
+        upcomingSessions: sessions.filter((s) => s.status !== "CANCELLED").slice(0, 8),
+        atRiskStudents,
+        latestActivities: logs.slice(0, 12),
+        learnersSummary,
+        announcements: announcements.slice(0, 10),
+        policy: DEFAULT_ACADEMY_POLICY_SETTINGS,
+      },
+    };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function fetchStudentOverview(userId: string) {
+  const headers = await getBearerHeaders();
+  const apiRes = await fetchJsonSafe<StudentOverviewPayload>(
+    `/api/academy/student/overview/${encodeURIComponent(userId)}`,
+    { headers, cache: "no-store" }
+  );
+  if (apiRes.ok && apiRes.data) return apiRes;
+  if (!shouldFallbackToFirestore(apiRes)) return apiRes;
+
+  try {
+    const [planRes, sessRes, attRes, assignRes, annRes] = await Promise.all([
+      fetchIndividualPlanWithFallback(userId),
+      fetchAcademySessions(),
+      fetchAcademyAttendance(),
+      fetchAcademyAssignments(),
+      fetchAcademyAnnouncements(),
+    ]);
+    const bundle = planRes.data;
+    if (!bundle) return apiRes;
+
+    const cert = bundle.certification;
+    const plan = bundle.plan;
+    const programmeCode = rankToProgrammeCode(cert.currentRank);
+    const sessions = sessRes.data?.sessions || [];
+    const attendance = (attRes.data?.attendance || []).filter((a) => a.studentId === userId);
+    const presentCount = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
+    const attendancePct = attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : 100;
+    const assignments = (assignRes.data?.assignments || []).map((a) => ({
+      ...a,
+      submission: (assignRes.data?.submissions || []).find((s) => s.assignmentId === a.id && s.studentId === userId) || null,
+    }));
+    const completed = (cert.completedModuleIds || []).length;
+    const totalModules = TIERED_ACADEMY_COURSES.length;
+    const inProgress = Object.values(cert.subjectProgress || {}).filter((p) => p.startedAtIso && !p.completedAtIso).length;
+
+    const eligibilityByProgramme = {} as Record<ProgrammeCode, CertificateEligibilityEvaluation>;
+    (["PCA", "HCA", "SCA_I", "SCA_II"] as ProgrammeCode[]).forEach((code) => {
+      eligibilityByProgramme[code] = evaluateProgrammeCertificateEligibility({
+        programmeCode: code,
+        policy: DEFAULT_ACADEMY_POLICY_SETTINGS,
+        courseCompletionPct: bundle.progressPct,
+        bestAssessmentScorePct: 80,
+        attendancePct,
+        verifiedFieldHours: Number(cert.verifiedShiftsCount || 0) * 8,
+        verifiedShiftsCount: Number(cert.verifiedShiftsCount || 0),
+        rnApproved: Boolean(cert.rnSignOffTier4),
+        managementApproved: Boolean(cert.tier3PromotionApproved || cert.tier4PromotionApproved),
+        superAdminApproved: Boolean(cert.tier4PromotionApproved),
+      });
+    });
+
+    return {
+      ok: true,
+      status: 200,
+      networkOrHtmlFallback: true,
+      data: {
+        student: {
+          userId,
+          fullName: plan.fullName || cert.caregiverName || userId,
+          programmeCode,
+          programmeName: plan.programmeName || DEFAULT_PROGRAMME_POLICIES[programmeCode].name,
+          cohort: null,
+          learningPace: plan.learningPace,
+        },
+        progressSummary: {
+          overallPct: bundle.progressPct,
+          completed,
+          inProgress,
+          pending: Math.max(0, totalModules - completed - inProgress),
+          totalModules,
+        },
+        fieldMetrics: {
+          verifiedShiftsCount: Number(cert.verifiedShiftsCount || 0),
+          verifiedFieldHours: Number(cert.verifiedShiftsCount || 0) * 8,
+          practicalAttendedCount: bundle.practicalBookings.filter((b: any) => b.status === "ATTENDED").length,
+          attendancePct,
+          attendanceSessionsCount: attendance.length,
+        },
+        upcomingSessions: sessions.filter((s) => s.status !== "CANCELLED").slice(0, 6),
+        assignments,
+        scheduledExams: bundle.scheduledExams,
+        recentResults: bundle.scheduledExams.filter((e) => e.resultPublished),
+        eligibilityByProgramme,
+        announcements: (annRes.data?.announcements || []).slice(0, 8),
+        policy: DEFAULT_ACADEMY_POLICY_SETTINGS,
+      },
+    };
+  } catch {
+    return apiRes;
+  }
+}
+
+export async function fetchCertificateEligibility(userId: string) {
+  const headers = await getBearerHeaders();
+  return fetchJsonSafe<{
+    evaluations: Record<ProgrammeCode, CertificateEligibilityEvaluation>;
+    fieldMetrics: StudentOverviewPayload["fieldMetrics"];
+    certification: UserCertificationRecord;
+  }>(`/api/academy/certificates/eligibility/${encodeURIComponent(userId)}`, {
+    headers,
+    cache: "no-store",
+  });
+}
+
+export async function revokeAcademyCertificate(certId: string, reason: string) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{ success: boolean; certId: string; revoked: boolean }>(
+    "/api/academy/certificates/revoke",
+    { method: "POST", headers, body: JSON.stringify({ certId, reason }) }
+  );
+}
+
+export async function transferGraduateToStaffOnboarding(
+  userId: string,
+  targetRole = "CAREGIVER"
+) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{
+    success: boolean;
+    alreadyTransferred?: boolean;
+    applicationId: string;
+    message: string;
+  }>(`/api/academy/graduates/${encodeURIComponent(userId)}/transfer-onboarding`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ targetRole }),
+  });
+}
+
+
+

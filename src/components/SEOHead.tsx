@@ -1,0 +1,173 @@
+import React, { useEffect } from "react";
+
+interface SEOHeadProps {
+  title: string;
+  description: string;
+  canonicalPath?: string;
+  ogType?: string;
+  ogImage?: string;
+  schema?: Record<string, any> | Record<string, any>[];
+}
+
+export const SEOHead: React.FC<SEOHeadProps> = ({
+  title,
+  description,
+  canonicalPath = "",
+  ogType = "website",
+  ogImage = "/og-vacs-preview.jpg",
+  schema,
+}) => {
+  useEffect(() => {
+    const brandTitle = title.includes("VACS")
+      ? title
+      : `${title} | VACS Home Care & Training Academy`;
+    document.title = brandTitle;
+
+    let metaDesc = document.querySelector('meta[name="description"]');
+    if (!metaDesc) {
+      metaDesc = document.createElement("meta");
+      metaDesc.setAttribute("name", "description");
+      document.head.appendChild(metaDesc);
+    }
+    metaDesc.setAttribute("content", description);
+
+    const setMetaName = (name: string, content: string) => {
+      let tag = document.querySelector(`meta[name="${name}"]`);
+      if (!tag) {
+        tag = document.createElement("meta");
+        tag.setAttribute("name", name);
+        document.head.appendChild(tag);
+      }
+      tag.setAttribute("content", content);
+    };
+
+    setMetaName(
+      "robots",
+      "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    );
+    setMetaName(
+      "googlebot",
+      "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
+    );
+    setMetaName("google-extended", "index, follow");
+    setMetaName("openai-gpt", "index, follow");
+    setMetaName("perplexitybot", "index, follow");
+    setMetaName(
+      "keywords",
+      "VACS, Visiting Angels Caregivers Solutions, VACS Training Academy, Caregiver School Nigeria, Non-Medical Home Care Owerri Lagos Abuja, Caregiver Jobs Nigeria, PCA HCA SCA"
+    );
+
+    const updateOgTag = (property: string, content: string) => {
+      let tag = document.querySelector(`meta[property="${property}"]`);
+      if (!tag) {
+        tag = document.createElement("meta");
+        tag.setAttribute("property", property);
+        document.head.appendChild(tag);
+      }
+      tag.setAttribute("content", content);
+    };
+
+    const currentUrl =
+      window.location.origin + (canonicalPath || window.location.pathname);
+    const resolvedOgImage = ogImage.startsWith("http")
+      ? ogImage
+      : `${window.location.origin}${ogImage.startsWith("/") ? ogImage : `/${ogImage}`}`;
+
+    updateOgTag("og:title", brandTitle);
+    updateOgTag("og:description", description);
+    updateOgTag("og:type", ogType);
+    updateOgTag("og:site_name", "VACS | Visiting Angels Caregivers Solutions Nigeria");
+    updateOgTag("og:url", currentUrl);
+    updateOgTag("og:image", resolvedOgImage);
+    updateOgTag("og:image:secure_url", resolvedOgImage);
+    updateOgTag(
+      "og:image:alt",
+      "Visiting Angels Caregivers Solutions Home Care & VACS Training Academy"
+    );
+
+    const updateTwitterTag = (name: string, content: string) => {
+      let tag = document.querySelector(`meta[name="${name}"]`);
+      if (!tag) {
+        tag = document.createElement("meta");
+        tag.setAttribute("name", name);
+        document.head.appendChild(tag);
+      }
+      tag.setAttribute("content", content);
+    };
+
+    updateTwitterTag("twitter:card", "summary_large_image");
+    updateTwitterTag("twitter:title", brandTitle);
+    updateTwitterTag("twitter:description", description);
+    updateTwitterTag("twitter:image", resolvedOgImage);
+
+    let canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement("link");
+      canonicalLink.setAttribute("rel", "canonical");
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.setAttribute("href", currentUrl);
+
+    const existingScript = document.getElementById("dynamic-seo-ld-json");
+    if (existingScript) {
+      existingScript.remove();
+    }
+
+    const baseOrgSchema = {
+      "@type": "LocalBusiness",
+      "@id": "https://visitingangels.com.ng/#organization",
+      name: "Visiting Angels Caregivers Solutions (VACS)",
+      alternateName: ["VACS", "VACS Nigeria", "Visiting Angels Nigeria"],
+      url: "https://visitingangels.com.ng",
+      logo: "https://visitingangels.com.ng/pwa-512x512.png",
+      image: resolvedOgImage,
+      description:
+        "Safe, dignified, and accountable non-medical home care in Nigeria with Registered Nurse quality-of-care oversight.",
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: "Owerri",
+        addressRegion: "Imo State",
+        addressCountry: "NG",
+      },
+      telephone: "+2348062146613",
+    };
+
+    const academySchema = {
+      "@type": "EducationalOrganization",
+      "@id": "https://visitingangels.com.ng/dashboard/academy#school",
+      name: "VACS Caregiver Training Academy",
+      url: "https://visitingangels.com.ng/dashboard/academy",
+      logo: "https://visitingangels.com.ng/pwa-512x512.png",
+      image: resolvedOgImage,
+      description:
+        "Accredited caregiver training school certifying PCA, HCA, SCA I, and SCA II professionals across Nigeria.",
+      telephone: "+2348062146613",
+    };
+
+    const script = document.createElement("script");
+    script.id = "dynamic-seo-ld-json";
+    script.type = "application/ld+json";
+
+    if (schema) {
+      script.text = JSON.stringify(
+        Array.isArray(schema)
+          ? {
+              "@context": "https://schema.org",
+              "@graph": [baseOrgSchema, academySchema, ...schema],
+            }
+          : {
+              "@context": "https://schema.org",
+              "@graph": [baseOrgSchema, academySchema, schema],
+            }
+      );
+    } else {
+      script.text = JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": [baseOrgSchema, academySchema],
+      });
+    }
+    document.head.appendChild(script);
+  }, [title, description, canonicalPath, ogType, ogImage, schema]);
+
+  return null;
+};

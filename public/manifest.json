@@ -1,0 +1,29 @@
+{
+  "short_name": "VACS Care",
+  "name": "Visiting Angels Caregivers Solutions (VACS)",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#F7F8FA",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "theme_color": "#212E61",
+  "description": "Nurse-supervised non-medical home care and VACS Training Academy across Nigeria."
+}

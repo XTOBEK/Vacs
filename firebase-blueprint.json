@@ -1,0 +1,1325 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Core identity for staff, clients, and admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["ADMIN", "HR", "RN", "HM", "HEAD_MASTER", "CAREGIVER", "CLIENT", "PATIENT", "ACADEMY_STUDENT"] },
+        "isSuper": { "type": "boolean" },
+        "userType": { "type": "string", "enum": ["STAFF", "PUBLIC"] },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "ACTIVE", "SUSPENDED", "active", "pending_review", "locked_pending_review", "permanently_terminated"]
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["DRAFT", "PENDING", "VERIFIED", "REJECTED", "BLOCKED", "TERMINATED"]
+        },
+        "rank": { "type": "string", "maxLength": 80 },
+        "requestedRank": { "type": "string", "maxLength": 80 },
+        "requestedRole": { "type": "string", "maxLength": 40 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "assignedState": { "type": "string", "maxLength": 60 },
+        "assignedStates": { "type": "array", "items": { "type": "string", "maxLength": 60 } },
+        "subRole": { "type": "string", "enum": ["SUPER_ADMIN", "RN", "STATE_COORDINATOR", "CAREGIVER", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT", "HR", "HM", "ACADEMY_STUDENT"] },
+        "assignedBeneficiaryIds": { "type": "array", "items": { "type": "string", "maxLength": 128 } },
+        "assignedCaregiverIds": { "type": "array", "items": { "type": "string", "maxLength": 128 } },
+        "dispatchedBy": { "type": "string", "maxLength": 120 },
+        "availabilityState": { "type": "string", "maxLength": 60 },
+        "shiftStatus": { "type": "string", "maxLength": 40 },
+        "kitStatus": { "type": "string", "maxLength": 40 },
+        "kitVerified": { "type": "boolean" },
+        "guarantorStatus": { "type": "string", "maxLength": 40 },
+        "guarantorVerified": { "type": "boolean" },
+        "guarantors": { "type": "array", "items": { "type": "object" } },
+        "idVerified": { "type": "boolean" },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "stateLga": { "type": "string", "maxLength": 120 },
+        "passportFileName": { "type": "string", "maxLength": 120 },
+        "kycCompletionPct": { "type": "number" },
+        "bankInfo": { "type": "object" },
+        "kyc": { "type": "object" },
+        "safeCheckIn": { "type": "object" },
+        "region": { "type": "string" },
+        "assignedCaregiverId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "twoFactorSecret": { "type": "string" },
+        "backupCodes": { "type": "array", "items": { "type": "string" } },
+        "lastLocation": { 
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "timestamp": { "type": "string" },
+            "geoFenceStatus": { "type": "string" },
+            "withinFence": { "type": "boolean" },
+            "distanceMeters": { "type": "number" },
+            "radiusMeters": { "type": "number" }
+          }
+        },
+        "geoFence": { "type": "object" },
+        "referral_handle": { "type": "string", "pattern": "^[a-z0-9-]{3,20}$", "maxLength": 20 },
+        "previous_handles": { "type": "array", "items": { "type": "string", "maxLength": 20 } },
+        "handle_customized": { "type": "boolean" },
+        "referred_by_uid": { "type": "string", "maxLength": 128 },
+        "referred_by_handle": { "type": "string", "maxLength": 20 },
+        "referral_wallet_balance_ngn": { "type": "number" },
+        "hrFixedClientEligible": { "type": "boolean" },
+        "attendanceHold": { "type": "boolean" },
+        "hrComplianceNote": { "type": "string", "maxLength": 1000 },
+        "hrReviewedBy": { "type": "string", "maxLength": 160 },
+        "hrReviewedAt": { "type": "string", "maxLength": 64 },
+        "compliance_strikes": { "type": "number" },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "role"]
+    },
+    "Wallet": {
+      "title": "Digital Wallet",
+      "description": "Balance and financial state for users.",
+      "type": "object",
+      "properties": {
+        "balance": { "type": "number" },
+        "currency": { "type": "string" },
+        "lastTopUp": { "type": "string" },
+        "bankAccount": {
+           "type": "object",
+           "properties": {
+              "bankName": { "type": "string" },
+              "accountNumber": { "type": "string" },
+              "accountName": { "type": "string" }
+           }
+        }
+      }
+    },
+    "Shift": {
+      "title": "Clinical Shift",
+      "description": "A scheduled or active care session.",
+      "type": "object",
+      "properties": {
+        "caregiverId": { "type": "string" },
+        "clientId": { "type": "string" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "ONGOING", "COMPLETED", "HOSPITALIZED"] },
+        "transportFee": { "type": "number" },
+        "checkInLocation": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "geoFence": { "type": "object" },
+        "geoFenceDiscrepancy": { "type": "boolean" },
+        "geoFenceStatus": { "type": "string" },
+        "checkInGeoValidation": { "type": "object" },
+        "shiftAssignmentRole": { "type": "string", "enum": ["PRIMARY", "RELIEF", "SINGLE"] },
+        "reliefCaregiverId": { "type": "string", "maxLength": 128 },
+        "reliefCaregiverName": { "type": "string", "maxLength": 120 },
+        "hrFatigueHold": { "type": "boolean" },
+        "hrComplianceNote": { "type": "string", "maxLength": 1000 },
+        "hrReviewedBy": { "type": "string", "maxLength": 160 },
+        "restGapCheckedHours": { "type": "number" },
+        "scheduledDurationMins": { "type": "number", "description": "Capped at 720 mins (12h max single shift)" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caregiverId", "clientId", "status"]
+    },
+    "DailyCareLog": {
+      "title": "Daily Care Log",
+      "description": "Vitals and daily metrics recorded during a shift.",
+      "type": "object",
+      "properties": {
+        "shiftId": { "type": "string" },
+        "caregiverId": { "type": "string" },
+        "caregiverName": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "vitals": {
+          "type": "object",
+          "properties": {
+            "temp": { "type": "number" },
+            "heartRate": { "type": "number" },
+            "systolic": { "type": "number" },
+            "diastolic": { "type": "number" },
+            "oxygen": { "type": "number" }
+          }
+        },
+        "notes": { "type": "string" },
+        "state": { "type": "string", "maxLength": 60 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "reportStatus": { "type": "string", "enum": ["SUBMITTED", "COORDINATOR_REVIEWED", "RN_APPROVED", "RETURNED_FOR_CORRECTION", "REJECTED"] },
+        "coordinatorReviewedBy": { "type": "string", "maxLength": 160 },
+        "coordinatorReviewedAt": { "type": "string", "maxLength": 64 },
+        "coordinatorNote": { "type": "string", "maxLength": 1000 },
+        "rnNote": { "type": "string", "maxLength": 2000 },
+        "rnCorrectionNote": { "type": "string", "maxLength": 1000 },
+        "flaggedToRn": { "type": "boolean" },
+        "rnReviewed": { "type": "boolean" },
+        "rnReviewedBy": { "type": "string" },
+        "rnReviewedAt": { "type": "string", "maxLength": 64 },
+        "verifiedAttendance": { "type": "boolean" },
+        "verifiedHours": { "type": "number" }
+      }
+    },
+    "AppSetting": {
+      "title": "Global System Settings",
+      "description": "CMS and architecture constants.",
+      "type": "object",
+      "properties": {
+        "tierRates": { "type": "object" },
+        "transportZoneFees": { "type": "object" },
+        "landingPageCopy": { "type": "object" }
+      }
+    },
+    "ExamDefinition": {
+      "title": "Exam Blueprint",
+      "description": "Master definitions for training assessments.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string" },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "q": { "type": "string" },
+              "options": { "type": "array", "items": { "type": "string" } },
+              "correctAnswer": { "type": "string" }
+            }
+          }
+        },
+        "passingScore": { "type": "number" },
+        "isPublished": { "type": "boolean" }
+      }
+    },
+    "Invoice": {
+      "title": "Billing Invoice",
+      "description": "Financial demand for care services under VACS Zero-Debt & 2026 Nigeria Rate Card policy.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientRecordId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "clientPhone": { "type": "string", "maxLength": 60 },
+        "serviceLocation": { "type": "string", "maxLength": 200 },
+        "servicePackage": { "type": "string", "maxLength": 160 },
+        "billingCategory": {
+          "type": "string",
+          "enum": ["STANDBY_RETAINER", "ACTIVE_CARE_CRISIS", "FEEDING_AND_ERRAND_ALLOWANCE", "ACTIVE_DEPLOYMENT_BALANCE", "MONTHLY_CARE_PLAN"]
+        },
+        "amount": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "originalAmount": { "type": "number" },
+        "lateSurchargePct": { "type": "number" },
+        "lateSurchargeAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "GRACE_PERIOD", "OVERDUE_SUSPENDED", "VOIDED", "FAILED", "PARTIAL"] },
+        "dueDate": { "type": "string", "maxLength": 120 },
+        "dueTimingNote": { "type": "string", "maxLength": 160 },
+        "items": { "type": "string", "maxLength": 1000 },
+        "lineItems": { "type": "array", "items": { "type": "object" } },
+        "guarantorName": { "type": "string", "maxLength": 120 },
+        "guarantorPhone": { "type": "string", "maxLength": 60 },
+        "secondaryContactName": { "type": "string", "maxLength": 120 },
+        "secondaryContactPhone": { "type": "string", "maxLength": 60 },
+        "gracePeriodGranted": { "type": "boolean" },
+        "gracePeriodDays": { "type": "number" },
+        "gracePeriodUntilIso": { "type": "string", "maxLength": 64 },
+        "writtenCreditException": { "type": "boolean" },
+        "errandAllowancePaused": { "type": "boolean" },
+        "safeHandoverNotifiedAt": { "type": "string", "maxLength": 64 },
+        "recoveryStage": { "type": "string", "enum": ["NONE", "INFORMAL_7_DAY", "FORMAL_DEMAND", "LEGAL_IMO_STATE"] },
+        "paymentReference": { "type": "string", "maxLength": 160 },
+        "branchId": { "type": "string", "maxLength": 60 }
+      }
+    },
+    "Payout": {
+      "title": "Staff Payout",
+      "description": "Payment record for caregiver services.",
+      "type": "object",
+      "properties": {
+        "caregiverId": { "type": "string" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "PROCESSING", "COMPLETED", "FAILED"] },
+        "processedAt": { "type": "string", "format": "date-time" },
+        "reference": { "type": "string" }
+      }
+    },
+    "Assessment": {
+      "title": "Exam Submission",
+      "description": "Student submission waiting to be graded.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "answers": { "type": "array", "items": { "type": "string" } },
+        "score": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "PASSED", "FAILED"] },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "EmailTemplate": {
+      "title": "Email Template",
+      "description": "Configurable notification content.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "actionLink": { "type": "string" },
+        "lastUpdated": { "type": "string", "format": "date" }
+      },
+      "required": ["subject", "body"]
+    },
+    "CMSEntity": {
+      "title": "CMS Entry",
+      "description": "Dynamic content for branding or contact info.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "tagline": { "type": "string" },
+        "primaryColor": { "type": "string" },
+        "secondaryColor": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "emergency": { "type": "string" }
+      }
+    },
+    "Client": {
+      "title": "Client Profile",
+      "description": "Care recipient profile and care tier.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "tier": { "type": "string" },
+        "status": { "type": "string" },
+        "health": { "type": "number" },
+        "branchId": { "type": "string" },
+        "assignedCaregiverId": { "type": "string" },
+        "geoFence": { "type": "object" }
+      }
+    },
+    "Asset": {
+      "title": "Clinical Asset & Kit",
+      "description": "Medical kit or clinical inventory record.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "items": { "type": "array", "items": { "type": "string" } },
+        "assignedTo": { "type": "string" },
+        "managedBy": { "type": "string" },
+        "visibility": { "type": "string" },
+        "status": { "type": "string" },
+        "unitsDeployed": { "type": "number" }
+      }
+    },
+    "Notification": {
+      "title": "System Notification",
+      "description": "Operational, shift, or emergency notification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "text": { "type": "string" },
+        "message": { "type": "string" },
+        "severity": { "type": "string" },
+        "read": { "type": "boolean" },
+        "branchId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "SecurityIncident": {
+      "title": "Security Incident Report",
+      "description": "Field safety report or emergency notification routed to RN Supervisor, Branch Coordinator, and Super Admin.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "reporterName": { "type": "string", "maxLength": 120 },
+        "reporterRole": { "type": "string", "enum": ["CLIENT", "CAREGIVER", "COORDINATOR", "RN", "SUPERADMIN"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "isEmergencyNotification": { "type": "boolean" },
+        "emergencyType": { "type": "string", "maxLength": 160 },
+        "emergencyStatus": { "type": "string", "enum": ["NEW", "ACKNOWLEDGED", "IN_PROGRESS", "RESOLVED", "OPEN"] },
+        "severity": { "type": "string" },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 200 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "watTimestamp": { "type": "string", "maxLength": 64 },
+        "supervisorNote": { "type": "string", "maxLength": 1000 },
+        "acknowledgedBy": { "type": "string", "maxLength": 120 },
+        "resolvedBy": { "type": "string", "maxLength": 120 },
+        "notifiedRoles": { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["NEW", "ACKNOWLEDGED", "IN_PROGRESS", "OPEN", "ESCALATED", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "category", "description", "createdAt"]
+    },
+    "ActiveShiftLock": {
+      "title": "Active Client Shift Lock",
+      "description": "Atomic per-client lock preventing two caregivers from clocking into the same client simultaneously until sign-out and handover complete.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "activeStaffId": { "type": "string", "maxLength": 128 },
+        "activeStaffName": { "type": "string", "maxLength": 120 },
+        "activeStaffRank": { "type": "string", "maxLength": 80 },
+        "shiftId": { "type": "string", "maxLength": 128 },
+        "clockInTimeIso": { "type": "string", "maxLength": 64 },
+        "clockInTimeWAT": { "type": "string", "maxLength": 64 },
+        "signOutTimeIso": { "type": "string", "maxLength": 64 },
+        "signOutTimeWAT": { "type": "string", "maxLength": 64 },
+        "handoverSubmitted": { "type": "boolean" },
+        "shiftStatus": { "type": "string", "enum": ["ACTIVE", "HANDOVER_PENDING", "COMPLETED"] },
+        "forceReleasedBy": { "type": "string", "maxLength": 120 },
+        "forceReleaseReason": { "type": "string", "maxLength": 500 },
+        "updatedAtIso": { "type": "string", "maxLength": 64 },
+        "updatedAtWat": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["clientId", "clientName", "activeStaffId", "activeStaffName", "shiftStatus"]
+    },
+    "Application": {
+      "title": "Staff & Caregiver Enrollment Application",
+      "description": "Submitted enrollment record with Nigerian KYC, bank details, and two guarantors awaiting Super Admin or Coordinator review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "applicantUid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "stateLga": { "type": "string", "maxLength": 120 },
+        "requestedRank": { "type": "string", "maxLength": 80 },
+        "rankLabel": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN", "HR", "RN", "HM", "HEAD_MASTER", "CAREGIVER", "CLIENT"] },
+        "dispatchedBy": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["PENDING", "PENDING_REVIEW", "APPROVED", "REJECTED"] },
+        "guarantorStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "kycStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "bankInfo": { "type": "object" },
+        "kyc": { "type": "object" },
+        "guarantors": { "type": "array", "items": { "type": "object" } },
+        "rnQualificationStatus": { "type": "string", "enum": ["RECOMMENDED", "NEEDS_FOLLOWUP", "NOT_QUALIFIED"] },
+        "rnQualificationNote": { "type": "string", "maxLength": 1000 },
+        "rnReviewedBy": { "type": "string", "maxLength": 200 },
+        "rnReviewedAt": { "type": "string", "maxLength": 64 },
+        "hrComplianceNote": { "type": "string", "maxLength": 1000 },
+        "reviewedBy": { "type": "string", "maxLength": 200 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "email", "status"]
+    },
+    "ClientEnrollment": {
+      "title": "Client Care Enrollment Application",
+      "description": "Family or client request for non-medical home care services overseen by RN Supervisor and approved by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "clientAge": { "type": "string", "maxLength": 20 },
+        "clientGender": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 250 },
+        "landmark": { "type": "string", "maxLength": 160 },
+        "stateLga": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "dispatchedBy": { "type": "string", "maxLength": 120 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "contactRelationship": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsappOrEmail": { "type": "string", "maxLength": 200 },
+        "preferredSchedule": { "type": "string", "maxLength": 120 },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "moveInDate": { "type": "string", "maxLength": 40 },
+        "serviceTier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
+        "preferredRank": { "type": "string", "enum": ["PCA", "HCA", "SCA_I", "SCA_II"] },
+        "preActivationStatus": {
+          "type": "string",
+          "enum": ["PENDING_PRE_ACTIVATION", "READY_FOR_STANDBY", "ACTIVE_SURGE"]
+        },
+        "preActivationChecklist": { "type": "object" },
+        "subsistenceOption": { "type": "string", "enum": ["HOUSEHOLD_MEALS", "FEEDING_ALLOWANCE"] },
+        "episodeBlock": {
+          "type": "string",
+          "enum": ["STANDBY_ONLY", "SURGE_3_DAY", "SURGE_7_DAY", "SURGE_14_DAY"]
+        },
+        "estimatedQuoteNgn": { "type": "number" },
+        "advancePaymentStatus": { "type": "string", "enum": ["UNPAID", "PAID", "OVERDUE_SUSPENDED"] },
+        "rotationCycleDays": { "type": "number" },
+        "secondaryContact": { "type": "object" },
+        "accessProtocol": { "type": "object" },
+        "externalContacts": { "type": "object" },
+        "privateRestingSpaceConfirmed": { "type": "boolean" },
+        "agreements": { "type": "object" },
+        "branchDispatchNote": { "type": "string", "maxLength": 500 },
+        "requestedActivities": { "type": "array", "items": { "type": "string" } },
+        "homeNotes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["PENDING", "PENDING_REVIEW", "APPROVED", "REJECTED"] },
+        "assessmentStatus": {
+          "type": "string",
+          "enum": ["PENDING_CARE_ASSESSMENT", "READY_FOR_CARE", "HOME_VISIT_NEEDED", "SPECIAL_SUPPORT_NEEDED"]
+        },
+        "recommendedTier": { "type": "string", "maxLength": 60 },
+        "rnAssessmentNote": { "type": "string", "maxLength": 1000 },
+        "rnReviewedBy": { "type": "string", "maxLength": 200 },
+        "rnReviewedAt": { "type": "string", "maxLength": 64 },
+        "approvedClientId": { "type": "string", "maxLength": 128 },
+        "assignedCaregiverId": { "type": "string", "maxLength": 128 },
+        "assignedCaregiverName": { "type": "string", "maxLength": 120 },
+        "reviewedBy": { "type": "string", "maxLength": 200 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientName", "address", "contactName", "phone", "preferredSchedule", "status"]
+    },
+    "AuditLog": {
+      "title": "Immutable Audit Log",
+      "description": "Append-only operational and security audit event readable by Super Admin.",
+      "type": "object",
+      "properties": {
+        "admin": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["admin", "action", "details"]
+    },
+    "ClientAgreement": {
+      "title": "Client Care Plan, Retainer & Indemnity Agreement",
+      "description": "Tracks execution of the Episodic Client Care Plan & Standby Retainer Agreement and Master Payment Enforcement & Client Indemnity Agreement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "enrollmentId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "clientPhone": { "type": "string", "maxLength": 60 },
+        "serviceAddress": { "type": "string", "maxLength": 250 },
+        "serviceTier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
+        "agreementType": { "type": "string", "maxLength": 80 },
+        "effectiveDate": { "type": "string", "maxLength": 40 },
+        "guarantorName": { "type": "string", "maxLength": 120 },
+        "guarantorPhone": { "type": "string", "maxLength": 60 },
+        "preActivationChecklist": { "type": "object" },
+        "clientSigned": { "type": "boolean" },
+        "guarantorSigned": { "type": "boolean" },
+        "superAdminSigned": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["DRAFT", "PENDING_COUNTERSIGN", "EXECUTED"] }
+      },
+      "required": ["clientName", "agreementType", "status"]
+    },
+    "PayrollShift": {
+      "title": "Shift-Based Multi-Client Payroll Record",
+      "description": "Verified shift payout line item tied to a specific caregiver, client, service tier, WAT window, and RN handover status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "caregiverId": { "type": "string", "maxLength": 128 },
+        "caregiverName": { "type": "string", "maxLength": 120 },
+        "rank": { "type": "string", "enum": ["PCA", "HCA", "SCA I", "SCA II"] },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "serviceTier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
+        "shiftCategory": { "type": "string", "enum": ["Morning Shift", "Daytime Shift", "Graveyard Shift", "24-Hour Live-In"] },
+        "shiftDate": { "type": "string", "maxLength": 40 },
+        "clockIn12hWAT": { "type": "string", "maxLength": 40 },
+        "clockOut12hWAT": { "type": "string", "maxLength": 40 },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "PENDING_REVIEW", "FLAGGED", "APPROVED", "PAID"] },
+        "basePayNGN": { "type": "number" },
+        "rankMultiplier": { "type": "number" },
+        "appliedMultiplier": { "type": "number" },
+        "completionFactor": { "type": "number" },
+        "subsistenceNGN": { "type": "number" },
+        "deductionNGN": { "type": "number" },
+        "shiftCarePayNGN": { "type": "number" },
+        "shiftPayoutNGN": { "type": "number" },
+        "overtimeApproved": { "type": "boolean" },
+        "concurrencyBlocked": { "type": "boolean" },
+        "handoverCompleted": { "type": "boolean" },
+        "rnVerified": { "type": "boolean" },
+        "rnReviewNote": { "type": "string", "maxLength": 1000 },
+        "payoutBatchId": { "type": "string", "maxLength": 128 },
+        "shiftAssignmentRole": { "type": "string", "enum": ["PRIMARY", "RELIEF", "SINGLE"] },
+        "pairedCaregiverId": { "type": "string", "maxLength": 128 },
+        "pairedCaregiverName": { "type": "string", "maxLength": 120 },
+        "restGapFlagged": { "type": "boolean" },
+        "restGapHours": { "type": "number" },
+        "restGapNote": { "type": "string", "maxLength": 500 },
+        "hrRestGapOverridden": { "type": "boolean" }
+      },
+      "required": ["caregiverId", "clientId", "serviceTier", "verificationStatus"]
+    },
+    "AcademyCourseTiered": {
+      "title": "Tiered VACS Academy Course",
+      "description": "Mandatory curriculum course locked to a specific VACS Academy tier and caregiver rank.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "tierId": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4"] },
+        "tierNumber": { "type": "number" },
+        "orderIndex": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "durationMins": { "type": "number" },
+        "requiredRankLabel": { "type": "string", "maxLength": 80 },
+        "nonMedicalGuardrail": { "type": "string", "maxLength": 500 },
+        "isPublished": { "type": "boolean" }
+      },
+      "required": ["id", "tierId", "title", "content", "isPublished"]
+    },
+    "AcademyQuestionTiered": {
+      "title": "Tiered VACS Academy Question",
+      "description": "Non-medical scenario assessment question tied to a specific tier and course.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "tierId": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4"] },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "scenarioLevel": { "type": "string", "enum": ["FOUNDATION", "INTERMEDIATE", "ADVANCED", "MASTERY"] },
+        "questionText": { "type": "string", "maxLength": 1000 },
+        "correctOptionKey": { "type": "string", "enum": ["A", "B", "C", "D"] },
+        "rationale": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "tierId", "courseId", "questionText", "correctOptionKey"]
+    },
+    "UserCertification": {
+      "title": "Caregiver Academy Rank Certification & Locks",
+      "description": "Tracks paid tuition levels, unlocked tiers, study pace, passed exams, cooldowns, certificates, shift thresholds, and RN/Super Admin promotion approvals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "caregiverName": { "type": "string", "maxLength": 120 },
+        "userType": { "type": "string", "enum": ["STAFF", "PUBLIC"] },
+        "currentRank": { "type": "string", "enum": ["NCA", "PCA", "HCA", "SCA_I", "SCA_II"] },
+        "highestCertifiedLevel": { "type": "number" },
+        "paidLevels": { "type": "array", "items": { "type": "number" } },
+        "fullTuitionPaid": { "type": "boolean" },
+        "studyPace": { "type": "string", "enum": ["STANDARD_FOUR_MONTH", "EXPRESS_TWO_DAY"] },
+        "pendingPenaltyNgn": { "type": "number" },
+        "penaltyType": { "type": "string", "maxLength": 64 },
+        "penaltyTierId": { "type": "string", "maxLength": 32 },
+        "penaltyReason": { "type": "string", "maxLength": 500 },
+        "totalPenaltiesPaidNgn": { "type": "number" },
+        "prepProgress": { "type": "object" },
+        "certificates": { "type": "object" },
+        "unlockedTiers": { "type": "array", "items": { "type": "string" } },
+        "passedTiers": { "type": "array", "items": { "type": "string" } },
+        "completedModuleIds": { "type": "array", "items": { "type": "string" } },
+        "earnedBadges": { "type": "array", "items": { "type": "string" } },
+        "verifiedShiftsCount": { "type": "number" },
+        "criticalInfractions": { "type": "number" },
+        "tier3PromotionApproved": { "type": "boolean" },
+        "tier4PromotionApproved": { "type": "boolean" },
+        "rnSignOffTier4": { "type": "boolean" },
+        "promotionApprovedBy": { "type": "string", "maxLength": 160 },
+        "promotionApprovedAtIso": { "type": "string", "maxLength": 64 },
+        "cooldowns": { "type": "object" },
+        "recentAttempts": { "type": "array", "items": { "type": "object" } },
+        "subjectProgress": { "type": "object" },
+        "subjectUnlockOverrides": { "type": "object" },
+        "enrolledAtIso": { "type": "string", "maxLength": 64 },
+        "learningPace": { "type": "string", "enum": ["FAST_TRACK", "STANDARD", "EXTENDED", "CUSTOM"] },
+        "customDaysPerModule": { "type": "number" },
+        "trainingStartDate": { "type": "string", "maxLength": 64 },
+        "targetCompletionDate": { "type": "string", "maxLength": 64 },
+        "assignedInstructorName": { "type": "string", "maxLength": 120 },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "currentRank", "unlockedTiers", "passedTiers"]
+    },
+    "GeoCheckIn": {
+      "title": "GPS Geo-Fence Check-In Audit Record",
+      "description": "Immutable arrival GPS check-in and exception override audit record for caregiver visits.",
+      "type": "object",
+      "properties": {
+        "caregiverId": { "type": "string", "maxLength": 128 },
+        "caregiverName": { "type": "string", "maxLength": 120 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "shiftId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["INSIDE_GEOFENCE", "OUTSIDE_GEOFENCE", "OUTSIDE_EXCEPTION_OVERRIDE", "GPS_UNAVAILABLE_OVERRIDE"] },
+        "withinFence": { "type": "boolean" },
+        "distanceMeters": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "caregiverLat": { "type": "number" },
+        "caregiverLng": { "type": "number" },
+        "clientLat": { "type": "number" },
+        "clientLng": { "type": "number" },
+        "overrideReason": { "type": "string", "maxLength": 500 },
+        "watTimestamp": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caregiverId", "clientId", "shiftId", "status", "withinFence", "distanceMeters", "radiusMeters", "caregiverLat", "caregiverLng", "clientLat", "clientLng", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral Attribution & Reward Record",
+      "description": "Tracks referrer-to-referee conversions across VACS Academy and Home Care tiers with 3-cycle cap and anti-fraud status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "referrer_uid": { "type": "string", "maxLength": 128 },
+        "referee_uid": { "type": "string", "maxLength": 128 },
+        "handle_used": { "type": "string", "pattern": "^[a-z0-9-]{3,20}$", "maxLength": 20 },
+        "program_type": { "type": "string", "enum": ["ACADEMY", "HOME_CARE"] },
+        "service_tier": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4", "TIER_5"] },
+        "reward_mode": { "type": "string", "enum": ["CASH", "INVOICE_CREDIT"] },
+        "cycles_paid": { "type": "number" },
+        "max_cycles": { "type": "number" },
+        "total_earned_ngn": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING_PAYMENT", "ACTIVE", "COMPLETED", "VOIDED"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "referrer_uid", "referee_uid", "handle_used", "program_type", "reward_mode", "cycles_paid", "max_cycles", "total_earned_ngn", "status", "created_at"]
+    },
+    "ReferralPayout": {
+      "title": "Referral Payout Withdrawal Request",
+      "description": "Cash withdrawal request (minimum ₦5,000) processed strictly by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "user_uid": { "type": "string", "maxLength": 128 },
+        "amount_ngn": { "type": "number" },
+        "bank_name": { "type": "string", "maxLength": 100 },
+        "account_number": { "type": "string", "pattern": "^[0-9]{10}$", "maxLength": 10 },
+        "account_name": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["REQUESTED", "APPROVED", "PAID", "REJECTED"] },
+        "admin_note": { "type": "string", "maxLength": 500 },
+        "processed_by_uid": { "type": "string", "maxLength": 128 },
+        "processed_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "user_uid", "amount_ngn", "bank_name", "account_number", "account_name", "status"]
+    },
+    "ReferralAuditLog": {
+      "title": "Referral Fraud & Handle Audit Log",
+      "description": "Immutable Super Admin audit trail for handle edits, blocked self-referrals, and payout settlements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actor_uid": { "type": "string", "maxLength": 128 },
+        "action_type": { "type": "string", "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actor_uid", "action_type", "details", "created_at"]
+    },
+    "CrmLead": {
+      "title": "Sales & Marketing CRM Lead",
+      "description": "Prospective client pipeline record and outreach tracking managed by Coordinator and Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "stage": { "type": "string", "enum": ["NEW_INQUIRY", "CONSULTATION_BOOKED", "QUOTE_SENT", "ENROLLMENT_SUBMITTED", "ACTIVE_CLIENT", "LOST"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "clientName", "contactName", "stage", "createdAtIso"]
+    },
+    "PaymentDispute": {
+      "title": "Legal Overdue Payment Dispute Log",
+      "description": "Legal contract, breach, and overdue payment dispute tracking with Super Admin settlement governance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "amountNgn": { "type": "number" },
+        "stage": { "type": "string", "enum": ["NOTICE_SENT", "GRACE_REVIEW", "FORMAL_DEMAND", "COURT_FILED", "SETTLED", "WRITTEN_OFF"] },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "clientName", "amountNgn", "stage", "summary", "createdAtIso"]
+    },
+    "CollaborationMessage": {
+      "title": "VACS Cliq Collaboration Message",
+      "description": "Intra-agency communication, scoped client updates, and Super Admin/RN emergency alert broadcasts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "channelId": { "type": "string", "enum": ["branch-operations", "clinical-rn-desk", "executive-office", "family-updates", "emergency-alerts"] },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderRole": { "type": "string", "maxLength": 40 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "isEmergency": { "type": "boolean" },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "channelId", "senderUid", "body", "isEmergency", "createdAtIso"]
+    },
+    "SystemConfig": {
+      "title": "System Configuration Node",
+      "description": "Operational config such as dynamic regional dispatch hubs.",
+      "type": "object",
+      "properties": {
+        "branches": { "type": "array", "items": { "type": "object" } },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "Inquiry": {
+      "title": "Public Website Contact Inquiry",
+      "description": "Contact form inquiry routed to Coordinators and Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "locationLga": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "message", "createdAt"]
+    },
+    "CareObservation": {
+      "title": "Non-Medical RN Care Observation",
+      "description": "Supportive care-quality observation and corrective action tracking recorded by a Registered Nurse.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "beneficiaryId": { "type": "string", "maxLength": 128 },
+        "beneficiaryName": { "type": "string", "maxLength": 120 },
+        "caregiverId": { "type": "string", "maxLength": 128 },
+        "caregiverName": { "type": "string", "maxLength": 120 },
+        "state": { "type": "string", "maxLength": 60 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "enum": ["CARE_QUALITY", "COMFORT_SUPPORT", "MOBILITY_ASSIST", "HYDRATION_MEALS", "FAMILY_COMMUNICATION", "CAREGIVER_CONDUCT", "CARE_PLAN_UPDATE", "SAFETY_CONCERN"] },
+        "severity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "observationNote": { "type": "string", "maxLength": 2000 },
+        "correctiveAction": { "type": "string", "maxLength": 1000 },
+        "correctiveStatus": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "COMPLETED"] },
+        "carePlanUpdateRecommended": { "type": "boolean" },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 120 },
+        "createdAtIso": { "type": "string", "maxLength": 64 },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "beneficiaryId", "beneficiaryName", "category", "observationNote", "correctiveStatus", "createdAtIso"]
+    },
+    "StateOperationalReport": {
+      "title": "State Operational Report",
+      "description": "Weekly or monthly state operational report submitted by a State Coordinator to Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "state": { "type": "string", "maxLength": 60 },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "reportPeriodType": { "type": "string", "enum": ["WEEKLY", "MONTHLY"] },
+        "periodLabel": { "type": "string", "maxLength": 80 },
+        "coordinatorUid": { "type": "string", "maxLength": 128 },
+        "coordinatorName": { "type": "string", "maxLength": 120 },
+        "totalClients": { "type": "number" },
+        "activeBeneficiaries": { "type": "number" },
+        "scheduledVisits": { "type": "number" },
+        "completedVisits": { "type": "number" },
+        "missedVisits": { "type": "number" },
+        "verifiedServiceHours": { "type": "number" },
+        "openIncidents": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "highlights": { "type": "string", "maxLength": 1000 },
+        "escalationsToSuperAdmin": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["SUBMITTED", "ACKNOWLEDGED"] },
+        "acknowledgedBy": { "type": "string", "maxLength": 160 },
+        "acknowledgedAtIso": { "type": "string", "maxLength": 64 },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "state", "reportPeriodType", "periodLabel", "coordinatorUid", "summary", "status", "createdAtIso"]
+    },
+    "AcademyLearnerPlan": {
+      "title": "Individual Learner Plan & Joining Dates",
+      "description": "Individual VACS Academy learning pace, pace history, joining/enrolment/employment/training dates, instructor assignment, and clearance status per learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "learnerType": { "type": "string", "enum": ["STAFF", "PUBLIC"] },
+        "programmeName": { "type": "string", "maxLength": 200 },
+        "learningPace": { "type": "string", "enum": ["FAST_TRACK", "STANDARD", "EXTENDED", "CUSTOM"] },
+        "assignedInstructorName": { "type": "string", "maxLength": 120 },
+        "studentDates": { "type": "object" },
+        "staffDates": { "type": "object" },
+        "paceHistory": { "type": "array", "items": { "type": "object" } },
+        "paceReviewRequests": { "type": "array", "items": { "type": "object" } },
+        "certificateEligibilityStatus": { "type": "string", "maxLength": 64 },
+        "deploymentClearanceStatus": { "type": "string", "maxLength": 64 },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "learnerType", "learningPace", "updatedAtIso"]
+    },
+    "AcademyClassAssignment": {
+      "title": "Individual Class Assignment",
+      "description": "Per-learner scheduled or recorded class assignment with individual unlock, start, due dates, and booking status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "learnerId": { "type": "string", "maxLength": 128 },
+        "learnerName": { "type": "string", "maxLength": 120 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "tierId": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4"] },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "lessonTitle": { "type": "string", "maxLength": 200 },
+        "instructorName": { "type": "string", "maxLength": 120 },
+        "classFormat": { "type": "string", "enum": ["RECORDED", "LIVE", "INSTRUCTOR_LED"] },
+        "availableDateIso": { "type": "string", "maxLength": 64 },
+        "startDateIso": { "type": "string", "maxLength": 64 },
+        "dueDateIso": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["SCHEDULED", "AVAILABLE", "IN_PROGRESS", "COMPLETED", "RESCHEDULED", "CANCELLED"] },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "learnerId", "courseId", "moduleId", "classFormat", "availableDateIso", "status"]
+    },
+    "AcademyScheduledExam": {
+      "title": "Individual Scheduled Examination",
+      "description": "Per-learner individual examination window, eligibility, retake controls, locked attempt submissions, and published results.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "learnerId": { "type": "string", "maxLength": 128 },
+        "learnerName": { "type": "string", "maxLength": 120 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "tierId": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4"] },
+        "examType": { "type": "string", "enum": ["THEORY_EXAM", "PRACTICAL_CHECK", "ORAL_SBAR", "FINAL_CERTIFICATION"] },
+        "examDate": { "type": "string", "maxLength": 32 },
+        "openingTimeIso": { "type": "string", "maxLength": 64 },
+        "closingTimeIso": { "type": "string", "maxLength": 64 },
+        "durationMinutes": { "type": "number" },
+        "attemptsAllowed": { "type": "number" },
+        "attemptsUsed": { "type": "number" },
+        "passMarkPct": { "type": "number" },
+        "examinerName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["SCHEDULED", "OPEN", "SUBMITTED", "GRADED", "RESCHEDULED", "CANCELLED"] },
+        "resultPublished": { "type": "boolean" },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "learnerId", "tierId", "examType", "examDate", "openingTimeIso", "closingTimeIso", "status"]
+    },
+    "AcademyTimelineEvent": {
+      "title": "Chronological Learner Training Timeline Event",
+      "description": "Immutable per-learner timeline audit entry covering joining, pace changes, assigned classes, exams, and clearances.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "learnerId": { "type": "string", "maxLength": 128 },
+        "eventType": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "occurredAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "learnerId", "eventType", "title", "occurredAtIso"]
+    },
+    "AcademyCohort": {
+      "title": "VACS Academy Training Cohort",
+      "description": "Optional training cohort grouping for VACS Academy programmes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "programmeCode": { "type": "string", "enum": ["HCA", "PCA", "SCA_I", "SCA_II"] },
+        "status": { "type": "string", "enum": ["PLANNED", "ACTIVE", "COMPLETED", "ARCHIVED"] },
+        "instructorId": { "type": "string", "maxLength": 128 },
+        "instructorName": { "type": "string", "maxLength": 120 },
+        "startDateIso": { "type": "string", "maxLength": 64 },
+        "endDateIso": { "type": "string", "maxLength": 64 },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "programmeCode", "status", "createdAtIso"]
+    },
+    "AcademyApplication": {
+      "title": "VACS Academy Student Application",
+      "description": "Student admissions and programme enrolment application record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "programmeCode": { "type": "string", "enum": ["HCA", "PCA", "SCA_I", "SCA_II"] },
+        "status": { "type": "string", "enum": ["PENDING", "UNDER_REVIEW", "APPROVED", "ENROLLED", "DECLINED"] },
+        "applicantUid": { "type": "string", "maxLength": 128 },
+        "submittedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "fullName", "email", "programmeCode", "status", "submittedAtIso"]
+    },
+    "AcademyInstructor": {
+      "title": "VACS Academy Instructor",
+      "description": "Academy instructor directory and course assignment profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "specialty": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["ACTIVE", "ON_LEAVE", "INACTIVE"] }
+      },
+      "required": ["id", "fullName", "status"]
+    },
+    "AcademySession": {
+      "title": "VACS Academy Class Timetable Session",
+      "description": "Scheduled class session for cohorts or individual learners.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "programmeCode": { "type": "string", "enum": ["HCA", "PCA", "SCA_I", "SCA_II"] },
+        "cohortId": { "type": "string", "maxLength": 128 },
+        "instructorName": { "type": "string", "maxLength": 120 },
+        "sessionDate": { "type": "string", "maxLength": 32 },
+        "startTime": { "type": "string", "maxLength": 32 },
+        "endTime": { "type": "string", "maxLength": 32 },
+        "format": { "type": "string", "enum": ["RECORDED", "LIVE", "INSTRUCTOR_LED"] },
+        "status": { "type": "string", "enum": ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] }
+      },
+      "required": ["id", "title", "programmeCode", "sessionDate", "format", "status"]
+    },
+    "AcademyAttendance": {
+      "title": "VACS Academy Session Attendance",
+      "description": "Per-student class attendance log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["PRESENT", "ABSENT", "LATE", "EXCUSED"] },
+        "markedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "sessionId", "studentId", "status", "markedAtIso"]
+    },
+    "AcademyAssignment": {
+      "title": "VACS Academy Coursework Assignment",
+      "description": "Written or practical coursework assigned to students.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "programmeCode": { "type": "string", "enum": ["HCA", "PCA", "SCA_I", "SCA_II"] },
+        "dueDateIso": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["OPEN", "CLOSED", "ARCHIVED"] }
+      },
+      "required": ["id", "title", "programmeCode", "dueDateIso", "status"]
+    },
+    "AcademySubmission": {
+      "title": "VACS Academy Assignment Submission",
+      "description": "Student assignment response with instructor grade and feedback.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "assignmentId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "submissionText": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["SUBMITTED", "GRADED", "RETURNED"] },
+        "scorePct": { "type": "number" },
+        "instructorFeedback": { "type": "string", "maxLength": 2000 },
+        "submittedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "assignmentId", "studentId", "submissionText", "status", "submittedAtIso"]
+    },
+    "AcademyCertificateRecord": {
+      "title": "VACS Academy Certificate Record",
+      "description": "Official VACS rank certificate record with eligibility, field experience, approval, and revocation metadata.",
+      "type": "object",
+      "properties": {
+        "certId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "tierId": { "type": "string", "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4"] },
+        "tierCode": { "type": "string", "enum": ["HCA", "PCA", "SCA_I", "SCA_II"] },
+        "learnerName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["IN_PROGRESS", "ELIGIBLE", "PENDING_APPROVAL", "ISSUED", "REVOKED"] },
+        "superAdminApproved": { "type": "boolean" },
+        "issuedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["certId", "userId", "tierCode", "learnerName", "status"]
+    },
+    "AcademyAnnouncement": {
+      "title": "VACS Academy Announcement",
+      "description": "Academy-wide notice published by Head of Academy or Instructors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 3000 },
+        "targetAudience": { "type": "string", "maxLength": 64 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "body", "createdAtIso"]
+    },
+    "AcademyMessage": {
+      "title": "VACS Academy Message",
+      "description": "Direct Academic communication between Students, Instructors, and Head of Academy.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "read": { "type": "boolean" },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "senderUid", "body", "createdAtIso"]
+    },
+    "AcademyAuditLog": {
+      "title": "VACS Academy Audit Entry",
+      "description": "Immutable Academy audit trail covering admissions, grading, attendance, and certificate actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "occurredAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "actorUid", "action", "summary", "occurredAtIso"]
+    }
+  },
+  "firestore": {
+    "/activeShiftLocks/{clientId}": {
+      "schema": "ActiveShiftLock",
+      "description": "Atomic single-staff-per-client shift concurrency locks"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Primary identity registry"
+    },
+    "/security_incidents/{incidentId}": {
+      "schema": "SecurityIncident",
+      "description": "Field safety & hazard incident reports"
+    },
+    "/users/{userId}/wallet/main": {
+      "schema": "Wallet",
+      "description": "Financial state for payments"
+    },
+    "/shifts/{shiftId}": {
+      "schema": "Shift",
+      "description": "Shift and log registry"
+    },
+    "/shifts/{shiftId}/logs/{logId}": {
+      "schema": "DailyCareLog",
+      "description": "Clinical vitals feed"
+    },
+    "/care_logs/{logId}": {
+      "schema": "DailyCareLog",
+      "description": "Unified wellness readings and activity log feed for RN and Super Admin oversight"
+    },
+    "/settings/global": {
+      "schema": "AppSetting",
+      "description": "Dynamic CMS node"
+    },
+    "/exams/{examId}": {
+      "schema": "ExamDefinition",
+      "description": "Master assessments"
+    },
+    "/exams/{examId}/assessments/{assessmentId}": {
+      "schema": "Assessment",
+      "description": "Graded submissions"
+    },
+    "/templates/{templateId}": {
+      "schema": "EmailTemplate",
+      "description": "System email templates"
+    },
+    "/cms/{contentId}": {
+      "schema": "CMSEntity",
+      "description": "Dynamic content and branding"
+    },
+    "/applications/{applicationId}": {
+      "schema": "Application",
+      "description": "Careers staff & caregiver applicant submissions"
+    },
+    "/client_enrollments/{enrollmentId}": {
+      "schema": "ClientEnrollment",
+      "description": "Client and family home care service enrollment requests"
+    },
+    "/invoices/{invoiceId}": {
+      "schema": "Invoice",
+      "description": "Client billing registry"
+    },
+    "/payouts/{payoutId}": {
+      "schema": "Payout",
+      "description": "Caregiver payout registry"
+    },
+    "/client_agreements/{agreementId}": {
+      "schema": "ClientAgreement",
+      "description": "Client Care Plan, Retainer, Payment Enforcement & Indemnity Agreements"
+    },
+    "/clients/{clientId}": {
+      "schema": "Client",
+      "description": "Managed client care profiles"
+    },
+    "/assets/{assetId}": {
+      "schema": "Asset",
+      "description": "Clinical equipment and care kit inventory"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Real-time clinical and scheduling alerts"
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Immutable Super Admin audit trail"
+    },
+    "/payroll_shifts/{shiftId}": {
+      "schema": "PayrollShift",
+      "description": "Shift-based multi-client payroll records with strict RBAC isolation"
+    },
+    "/academy_courses/{courseId}": {
+      "schema": "AcademyCourseTiered",
+      "description": "Tiered VACS Academy mandatory curriculum courses"
+    },
+    "/academy_questions/{questionId}": {
+      "schema": "AcademyQuestionTiered",
+      "description": "Tiered VACS Academy non-medical exam question banks (Admin/RN managed)"
+    },
+    "/user_certifications/{userId}": {
+      "schema": "UserCertification",
+      "description": "Per-caregiver rank gating, passed tiers, 48h cooldowns, and promotion approvals"
+    },
+    "/geo_checkins/{checkInId}": {
+      "schema": "GeoCheckIn",
+      "description": "Append-only caregiver arrival GPS geo-fence verification and exception audit records"
+    },
+    "/referrals/{referralId}": {
+      "schema": "Referral",
+      "description": "Referral conversions and recurring reward progression"
+    },
+    "/referral_payouts/{payoutId}": {
+      "schema": "ReferralPayout",
+      "description": "Affiliate Naira bank withdrawal requests and settlements"
+    },
+    "/referral_audit_logs/{logId}": {
+      "schema": "ReferralAuditLog",
+      "description": "Super Admin-only audit trail for referral handle changes and anti-fraud events"
+    },
+    "/crm_leads/{leadId}": {
+      "schema": "CrmLead",
+      "description": "Sales & Marketing CRM client leads and pipeline stages"
+    },
+    "/payment_disputes/{disputeId}": {
+      "schema": "PaymentDispute",
+      "description": "Legal service agreements and overdue payment dispute records"
+    },
+    "/collaboration_messages/{messageId}": {
+      "schema": "CollaborationMessage",
+      "description": "VACS Cliq channel communication, family updates, and emergency alert logs"
+    },
+    "/config/{configId}": {
+      "schema": "SystemConfig",
+      "description": "Dynamic VACS regional dispatch branches and operational configuration"
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": "Inquiry",
+      "description": "Public website contact form inquiries"
+    },
+    "/assessments/{assessmentId}": {
+      "schema": "Assessment",
+      "description": "Top-level Academy assessment submissions"
+    },
+    "/care_observations/{observationId}": {
+      "schema": "CareObservation",
+      "description": "Non-medical RN care-quality observations and corrective action tracking"
+    },
+    "/state_reports/{reportId}": {
+      "schema": "StateOperationalReport",
+      "description": "Weekly and monthly operational reports submitted per assigned state"
+    },
+    "/academy_learner_plans/{userId}": {
+      "schema": "AcademyLearnerPlan",
+      "description": "Per-learner pace, joining/training dates, instructor assignment, and pace review requests"
+    },
+    "/academy_class_assignments/{assignmentId}": {
+      "schema": "AcademyClassAssignment",
+      "description": "Individually assigned classes and lesson availability windows"
+    },
+    "/academy_scheduled_exams/{scheduleId}": {
+      "schema": "AcademyScheduledExam",
+      "description": "Individually assigned examinations, attempts, and published outcomes"
+    },
+    "/academy_timeline_events/{eventId}": {
+      "schema": "AcademyTimelineEvent",
+      "description": "Chronological individual learner training history"
+    },
+    "/academy_cohorts/{cohortId}": {
+      "schema": "AcademyCohort",
+      "description": "Academy training cohorts and programme groups"
+    },
+    "/academy_applications/{applicationId}": {
+      "schema": "AcademyApplication",
+      "description": "Student admissions and programme enrolment applications"
+    },
+    "/academy_instructors/{instructorId}": {
+      "schema": "AcademyInstructor",
+      "description": "Academy instructors directory and course allocations"
+    },
+    "/academy_sessions/{sessionId}": {
+      "schema": "AcademySession",
+      "description": "Academy class timetable sessions"
+    },
+    "/academy_attendance/{attendanceId}": {
+      "schema": "AcademyAttendance",
+      "description": "Academy student attendance logs"
+    },
+    "/academy_assignments/{assignmentId}": {
+      "schema": "AcademyAssignment",
+      "description": "Coursework assignments for Academy students"
+    },
+    "/academy_submissions/{submissionId}": {
+      "schema": "AcademySubmission",
+      "description": "Student assignment submissions and instructor feedback"
+    },
+    "/academy_certificates/{certId}": {
+      "schema": "AcademyCertificateRecord",
+      "description": "Academy issued certificates and revocation registry"
+    },
+    "/academy_announcements/{announcementId}": {
+      "schema": "AcademyAnnouncement",
+      "description": "Academy announcements published by HM and Instructors"
+    },
+    "/academy_messages/{messageId}": {
+      "schema": "AcademyMessage",
+      "description": "Student-instructor-HM direct Academy messages"
+    },
+    "/academy_audit_logs/{logId}": {
+      "schema": "AcademyAuditLog",
+      "description": "Immutable Academy administrative audit log"
+    }
+  }
+}

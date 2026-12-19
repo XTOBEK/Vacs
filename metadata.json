@@ -1,0 +1,13 @@
+{
+  "name": "VACS - Visiting Angels Caregivers Solutions",
+  "description": "A comprehensive Home Care Management System for safe, dignified, and accountable non-medical home care, with Registered Nurse quality-of-care oversight.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": [
+    "CMS",
+    "Safety Alerts",
+    "Financial Management",
+    "LMS",
+    "Field App",
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

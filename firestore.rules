@@ -1,0 +1,1437 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net: Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Global Hardened Helper Primitives
+    // ------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_.@\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userDocExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function callerData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'princewill.iwuoha@gmail.com' && request.auth.token.email_verified == true) ||
+        (userDocExists(request.auth.uid) && (callerData().isSuper == true || callerData().email == 'princewill.iwuoha@gmail.com'))
+      );
+    }
+
+    function isRegisteredNurse() {
+      return isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role == 'RN';
+    }
+
+    function isStateCoordinator() {
+      return isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role == 'ADMIN' &&
+        (!('isSuper' in callerData()) || callerData().isSuper != true);
+    }
+
+    function isHrOfficer() {
+      return isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role == 'HR';
+    }
+
+    function matchesCallerState(data) {
+      return isSuperAdmin() || (
+        isSignedIn() && userDocExists(request.auth.uid) && (
+          ('state' in data && 'assignedState' in callerData() && data.state == callerData().assignedState) ||
+          ('branchId' in data && 'branchId' in callerData() && data.branchId == callerData().branchId) ||
+          (
+            !('state' in data) &&
+            !('branchId' in data) &&
+            'branchId' in callerData() &&
+            callerData().branchId == 'owerri'
+          )
+        )
+      );
+    }
+
+    function isStaffOps() {
+      return isSuperAdmin() || (
+        isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role in ['ADMIN', 'HR', 'RN', 'HM', 'HEAD_MASTER']
+      );
+    }
+
+    function isHeadOfAcademy() {
+      return isSuperAdmin() || (
+        isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role in ['HM', 'HEAD_MASTER']
+      );
+    }
+
+    function isAcademyInstructor() {
+      return isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role in ['INSTRUCTOR', 'ACADEMY_INSTRUCTOR'];
+    }
+
+    function isAcademySupervisor() {
+      return isSuperAdmin() || (
+        isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role in ['RN', 'HM', 'HEAD_MASTER', 'ADMIN', 'INSTRUCTOR', 'ACADEMY_INSTRUCTOR']
+      );
+    }
+
+    function isCaregiverOrStaff() {
+      return isStaffOps() || isAcademyInstructor() || (
+        isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role in ['CAREGIVER', 'ACADEMY_STUDENT']
+      );
+    }
+
+    // ------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'role']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role is string && data.role in ['ADMIN', 'HR', 'RN', 'HM', 'HEAD_MASTER', 'INSTRUCTOR', 'ACADEMY_INSTRUCTOR', 'CAREGIVER', 'CLIENT', 'PATIENT', 'ACADEMY_STUDENT'] &&
+        (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
+        (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 120)) &&
+        (!('full_name' in data) || (data.full_name is string && data.full_name.size() <= 120)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60)) &&
+        (!('assignedState' in data) || (data.assignedState is string && data.assignedState.size() <= 60)) &&
+        (!('subRole' in data) || (data.subRole is string && data.subRole.size() <= 40)) &&
+        (!('rank' in data) || (data.rank is string && data.rank.size() <= 80)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 40)) &&
+        (!('isSuper' in data) || data.isSuper is bool);
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll(['fullName', 'email', 'status']) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.status is string && data.status in ['PENDING', 'PENDING_REVIEW', 'APPROVED', 'REJECTED'] &&
+        (!('role' in data) || (data.role is string && data.role in ['ADMIN', 'HR', 'RN', 'HM', 'HEAD_MASTER', 'CAREGIVER', 'CLIENT'])) &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40));
+    }
+
+    function isValidClientEnrollment(data) {
+      return data.keys().hasAll(['clientName', 'address', 'contactName', 'phone', 'status']) &&
+        data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 120 &&
+        data.address is string && data.address.size() <= 250 &&
+        data.contactName is string && data.contactName.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.status is string && data.status in ['PENDING', 'PENDING_REVIEW', 'APPROVED', 'NEEDS_INFO', 'REJECTED'] &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60)) &&
+        (!('rnAssessmentNote' in data) || (data.rnAssessmentNote is string && data.rnAssessmentNote.size() <= 1000));
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll(['name', 'email', 'message', 'createdAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 3000 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidShift(data) {
+      return data.keys().hasAll(['caregiverId', 'clientId', 'status']) &&
+        data.caregiverId is string && data.caregiverId.size() <= 128 &&
+        data.clientId is string && data.clientId.size() <= 128 &&
+        data.status is string && data.status in ['SCHEDULED', 'ONGOING', 'COMPLETED', 'HOSPITALIZED', 'CANCELLED'] &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60));
+    }
+
+    function isValidCareLog(data) {
+      return (!('caregiverId' in data) || (data.caregiverId is string && data.caregiverId.size() <= 128)) &&
+        (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+        (!('state' in data) || (data.state is string && data.state.size() <= 60)) &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60)) &&
+        (!('reportStatus' in data) || (data.reportStatus is string && data.reportStatus in ['SUBMITTED', 'COORDINATOR_REVIEWED', 'RN_APPROVED', 'RETURNED_FOR_CORRECTION', 'REJECTED'])) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 4000)) &&
+        (!('coordinatorNote' in data) || (data.coordinatorNote is string && data.coordinatorNote.size() <= 1000)) &&
+        (!('rnNote' in data) || (data.rnNote is string && data.rnNote.size() <= 2000)) &&
+        (!('rnCorrectionNote' in data) || (data.rnCorrectionNote is string && data.rnCorrectionNote.size() <= 1000));
+    }
+
+    function isValidCareObservation(data) {
+      return data.keys().hasAll(['beneficiaryId', 'beneficiaryName', 'category', 'observationNote', 'correctiveStatus', 'createdAtIso']) &&
+        data.beneficiaryId is string && data.beneficiaryId.size() >= 1 && data.beneficiaryId.size() <= 128 &&
+        data.beneficiaryName is string && data.beneficiaryName.size() >= 1 && data.beneficiaryName.size() <= 120 &&
+        data.category is string && data.category in ['CARE_QUALITY', 'COMFORT_SUPPORT', 'MOBILITY_ASSIST', 'HYDRATION_MEALS', 'FAMILY_COMMUNICATION', 'CAREGIVER_CONDUCT', 'CARE_PLAN_UPDATE', 'SAFETY_CONCERN'] &&
+        data.observationNote is string && data.observationNote.size() >= 1 && data.observationNote.size() <= 2000 &&
+        data.correctiveStatus is string && data.correctiveStatus in ['OPEN', 'IN_PROGRESS', 'COMPLETED'] &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        (!('state' in data) || (data.state is string && data.state.size() <= 60)) &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60));
+    }
+
+    function isValidStateReport(data) {
+      return data.keys().hasAll(['state', 'reportPeriodType', 'periodLabel', 'coordinatorUid', 'summary', 'status', 'createdAtIso']) &&
+        data.state is string && data.state.size() >= 2 && data.state.size() <= 60 &&
+        data.reportPeriodType is string && data.reportPeriodType in ['WEEKLY', 'MONTHLY'] &&
+        data.periodLabel is string && data.periodLabel.size() >= 2 && data.periodLabel.size() <= 80 &&
+        data.coordinatorUid is string && data.coordinatorUid.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 2000 &&
+        data.status is string && data.status in ['SUBMITTED', 'ACKNOWLEDGED'] &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64 &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60));
+    }
+
+    function isValidNotification(data) {
+      return (!('userId' in data) || (data.userId is string && data.userId.size() <= 128)) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 200)) &&
+        (!('message' in data) || (data.message is string && data.message.size() <= 2000)) &&
+        (!('text' in data) || (data.text is string && data.text.size() <= 2000)) &&
+        (!('read' in data) || data.read is bool);
+    }
+
+    function isValidSecurityIncident(data) {
+      return data.keys().hasAll(['reporterId', 'category', 'description', 'createdAt']) &&
+        data.reporterId is string && data.reporterId.size() <= 128 &&
+        data.category is string && data.category.size() <= 80 &&
+        data.description is string && data.description.size() <= 2000 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60));
+    }
+
+    function isValidActiveShiftLock(data) {
+      return data.keys().hasAll(['clientId', 'clientName', 'activeStaffId', 'activeStaffName', 'shiftStatus']) &&
+        data.clientId is string && data.clientId.size() <= 128 &&
+        data.clientName is string && data.clientName.size() <= 120 &&
+        data.activeStaffId is string && data.activeStaffId.size() <= 128 &&
+        data.activeStaffName is string && data.activeStaffName.size() <= 120 &&
+        data.shiftStatus is string && data.shiftStatus in ['ACTIVE', 'HANDOVER_PENDING', 'COMPLETED'];
+    }
+
+    function isValidClientDoc(data) {
+      return (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 120)) &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60)) &&
+        (!('state' in data) || (data.state is string && data.state.size() <= 60)) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 40));
+    }
+
+    function isValidInvoice(data) {
+      return (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+        (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 120)) &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60)) &&
+        (!('status' in data) || (data.status is string && data.status in ['PENDING', 'PAID', 'GRACE_PERIOD', 'OVERDUE_SUSPENDED', 'VOIDED', 'FAILED', 'PARTIAL'])) &&
+        (!('amount' in data) || data.amount is number);
+    }
+
+    function isValidGeoCheckIn(data) {
+      return data.keys().hasAll(['caregiverId', 'clientId', 'shiftId', 'status', 'createdAt']) &&
+        data.caregiverId is string && data.caregiverId.size() <= 128 &&
+        data.clientId is string && data.clientId.size() <= 128 &&
+        data.shiftId is string && data.shiftId.size() <= 128 &&
+        data.status is string && data.status in ['INSIDE_GEOFENCE', 'OUTSIDE_GEOFENCE', 'OUTSIDE_EXCEPTION_OVERRIDE', 'GPS_UNAVAILABLE_OVERRIDE'] &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidUserCert(data) {
+      return data.keys().hasAll(['userId']) &&
+        data.userId is string && data.userId.size() <= 128 &&
+        (!('currentRank' in data) || (data.currentRank is string && data.currentRank in ['NCA', 'PCA', 'HCA', 'SCA_I', 'SCA_II'])) &&
+        (!('learningPace' in data) || (data.learningPace is string && data.learningPace in ['FAST_TRACK', 'STANDARD', 'EXTENDED', 'CUSTOM']));
+    }
+
+    function isValidAcademyLearnerPlan(data) {
+      return data.keys().hasAll(['userId', 'learnerType', 'learningPace']) &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.learnerType is string && data.learnerType in ['STAFF', 'PUBLIC'] &&
+        data.learningPace is string && data.learningPace in ['FAST_TRACK', 'STANDARD', 'EXTENDED', 'CUSTOM'];
+    }
+
+    function isValidAcademyClassAssignment(data) {
+      return data.keys().hasAll(['learnerId', 'courseId', 'moduleId', 'classFormat', 'availableDateIso', 'status']) &&
+        data.learnerId is string && data.learnerId.size() <= 128 &&
+        data.courseId is string && data.courseId.size() <= 128 &&
+        data.moduleId is string && data.moduleId.size() <= 128 &&
+        data.classFormat is string && data.classFormat in ['RECORDED', 'LIVE', 'INSTRUCTOR_LED'] &&
+        data.availableDateIso is string && data.availableDateIso.size() <= 64 &&
+        data.status is string && data.status in ['SCHEDULED', 'AVAILABLE', 'IN_PROGRESS', 'COMPLETED', 'RESCHEDULED', 'CANCELLED'];
+    }
+
+    function isValidAcademyScheduledExam(data) {
+      return data.keys().hasAll(['learnerId', 'tierId', 'examType', 'examDate', 'openingTimeIso', 'closingTimeIso', 'status']) &&
+        data.learnerId is string && data.learnerId.size() <= 128 &&
+        data.tierId is string && data.tierId in ['TIER_1', 'TIER_2', 'TIER_3', 'TIER_4'] &&
+        data.examType is string && data.examType in ['THEORY_EXAM', 'PRACTICAL_CHECK', 'ORAL_SBAR', 'FINAL_CERTIFICATION'] &&
+        data.examDate is string && data.examDate.size() <= 32 &&
+        data.status is string && data.status in ['SCHEDULED', 'OPEN', 'SUBMITTED', 'GRADED', 'RESCHEDULED', 'CANCELLED'];
+    }
+
+    function isValidAcademyTimelineEvent(data) {
+      return data.keys().hasAll(['learnerId', 'eventType', 'title', 'occurredAtIso']) &&
+        data.learnerId is string && data.learnerId.size() <= 128 &&
+        data.eventType is string && data.eventType.size() <= 64 &&
+        data.title is string && data.title.size() <= 200 &&
+        data.occurredAtIso is string && data.occurredAtIso.size() <= 64;
+    }
+
+    function isValidAcademyCohort(data) {
+      return data.keys().hasAll(['name', 'programmeCode', 'status']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 160 &&
+        data.programmeCode is string && data.programmeCode in ['HCA', 'PCA', 'SCA_I', 'SCA_II'] &&
+        data.status is string && data.status in ['PLANNED', 'ACTIVE', 'COMPLETED', 'ARCHIVED'];
+    }
+
+    function isValidAcademyApplication(data) {
+      return data.keys().hasAll(['fullName', 'email', 'programmeCode', 'status']) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.programmeCode is string && data.programmeCode in ['HCA', 'PCA', 'SCA_I', 'SCA_II'] &&
+        data.status is string && data.status in ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'ENROLLED', 'DECLINED'];
+    }
+
+    function isValidAcademyInstructor(data) {
+      return data.keys().hasAll(['fullName', 'status']) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.status is string && data.status in ['ACTIVE', 'ON_LEAVE', 'INACTIVE'];
+    }
+
+    function isValidAcademySession(data) {
+      return data.keys().hasAll(['title', 'programmeCode', 'sessionDate', 'format', 'status']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+        data.programmeCode is string && data.programmeCode in ['HCA', 'PCA', 'SCA_I', 'SCA_II'] &&
+        data.sessionDate is string && data.sessionDate.size() <= 32 &&
+        data.format is string && data.format in ['RECORDED', 'LIVE', 'INSTRUCTOR_LED'] &&
+        data.status is string && data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
+    }
+
+    function isValidAcademyAttendance(data) {
+      return data.keys().hasAll(['sessionId', 'studentId', 'status', 'markedAtIso']) &&
+        data.sessionId is string && data.sessionId.size() <= 128 &&
+        data.studentId is string && data.studentId.size() <= 128 &&
+        data.status is string && data.status in ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'] &&
+        data.markedAtIso is string && data.markedAtIso.size() <= 64;
+    }
+
+    function isValidAcademyAssignment(data) {
+      return data.keys().hasAll(['title', 'programmeCode', 'dueDateIso', 'status']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+        data.programmeCode is string && data.programmeCode in ['HCA', 'PCA', 'SCA_I', 'SCA_II'] &&
+        data.dueDateIso is string && data.dueDateIso.size() <= 64 &&
+        data.status is string && data.status in ['OPEN', 'CLOSED', 'ARCHIVED'];
+    }
+
+    function isValidAcademySubmission(data) {
+      return data.keys().hasAll(['assignmentId', 'studentId', 'submissionText', 'status', 'submittedAtIso']) &&
+        data.assignmentId is string && data.assignmentId.size() <= 128 &&
+        data.studentId is string && data.studentId.size() <= 128 &&
+        data.submissionText is string && data.submissionText.size() >= 1 && data.submissionText.size() <= 4000 &&
+        data.status is string && data.status in ['SUBMITTED', 'GRADED', 'RETURNED'] &&
+        data.submittedAtIso is string && data.submittedAtIso.size() <= 64;
+    }
+
+    function isValidAcademyCertificate(data) {
+      return data.keys().hasAll(['certId', 'userId', 'tierCode', 'learnerName', 'status']) &&
+        data.certId is string && data.certId.size() <= 128 &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.tierCode is string && data.tierCode in ['HCA', 'PCA', 'SCA_I', 'SCA_II'] &&
+        data.learnerName is string && data.learnerName.size() <= 120 &&
+        data.status is string && data.status in ['IN_PROGRESS', 'ELIGIBLE', 'PENDING_APPROVAL', 'ISSUED', 'REVOKED'];
+    }
+
+    function isValidAcademyAnnouncement(data) {
+      return data.keys().hasAll(['title', 'body', 'createdAtIso']) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 3000 &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64;
+    }
+
+    function isValidAcademyMessage(data) {
+      return data.keys().hasAll(['senderUid', 'body', 'createdAtIso']) &&
+        data.senderUid is string && data.senderUid.size() <= 128 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64;
+    }
+
+    function isValidAcademyAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'action', 'summary', 'occurredAtIso']) &&
+        data.actorUid is string && data.actorUid.size() <= 128 &&
+        data.action is string && data.action.size() <= 80 &&
+        data.summary is string && data.summary.size() <= 1000 &&
+        data.occurredAtIso is string && data.occurredAtIso.size() <= 64;
+    }
+
+    function isValidCollabMsg(data) {
+      return data.keys().hasAll(['channelId', 'senderUid', 'body', 'isEmergency', 'createdAtIso']) &&
+        data.channelId is string && data.channelId in ['branch-operations', 'clinical-rn-desk', 'superadmin-command', 'executive-office', 'client-updates', 'family-updates', 'emergency-alerts'] &&
+        data.senderUid is string && data.senderUid.size() <= 128 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+        data.isEmergency is bool &&
+        data.createdAtIso is string && data.createdAtIso.size() <= 64;
+    }
+
+    // ------------------------------------------------------------------------
+    // Public Content, Settings & Config
+    // ------------------------------------------------------------------------
+    match /cms/{contentId} {
+      allow get: if isValidId(contentId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(contentId) && isSuperAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(settingId) && isSuperAdmin();
+    }
+
+    match /config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(configId) && isSuperAdmin();
+    }
+
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && isStaffOps();
+      allow list: if isStaffOps();
+      allow create, update, delete: if isValidId(templateId) && isSuperAdmin();
+    }
+
+    function hasApprovedApplicationForSelf(data) {
+      return isSignedIn() &&
+        'applicationId' in data &&
+        data.applicationId is string &&
+        isValidId(data.applicationId) &&
+        exists(/databases/$(database)/documents/applications/$(data.applicationId)) &&
+        get(/databases/$(database)/documents/applications/$(data.applicationId)).data.status == 'APPROVED' &&
+        (
+          get(/databases/$(database)/documents/applications/$(data.applicationId)).data.applicantUid == request.auth.uid ||
+          (
+            request.auth.token.email != null &&
+            get(/databases/$(database)/documents/applications/$(data.applicationId)).data.email == request.auth.token.email
+          )
+        );
+    }
+
+    // ------------------------------------------------------------------------
+    // Users & Wallets (Zero Self-Privilege Escalation + Role/State Protection)
+    // ------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        isOwner(userId) ||
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        isAcademySupervisor() ||
+        (isStateCoordinator() && matchesCallerState(existing()))
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        isAcademySupervisor() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        existing().uid == request.auth.uid ||
+        existing().assignedCaregiverId == request.auth.uid
+      );
+      allow create: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) && (
+        isSuperAdmin() ||
+        (
+          isOwner(userId) &&
+          (!('isSuper' in incoming()) || incoming().isSuper == false) &&
+          (
+            hasApprovedApplicationForSelf(incoming()) ||
+            (
+              incoming().role in ['CAREGIVER', 'RN', 'CLIENT', 'PATIENT', 'ACADEMY_STUDENT'] &&
+              (!('status' in incoming()) || incoming().status in ['PENDING', 'pending_review', 'locked_pending_review', 'active'])
+            )
+          )
+        )
+      );
+      allow update: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) && (
+        isSuperAdmin() ||
+        (
+          isStateCoordinator() &&
+          matchesCallerState(existing()) &&
+          existing().email != 'princewill.iwuoha@gmail.com' &&
+          !incoming().diff(existing()).affectedKeys().hasAny([
+            'isSuper', 'role', 'assignedState', 'assignedStates', 'referral_wallet_balance_ngn'
+          ])
+        ) ||
+        (
+          isRegisteredNurse() &&
+          existing().email != 'princewill.iwuoha@gmail.com' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'hrFixedClientEligible', 'attendanceHold', 'hrComplianceNote', 'hrReviewedBy', 'hrReviewedAt',
+            'assignedBeneficiaryIds', 'assignedCaregiverIds', 'availabilityState', 'updatedAt'
+          ])
+        ) ||
+        (
+          isHrOfficer() &&
+          existing().email != 'princewill.iwuoha@gmail.com' &&
+          (!('isSuper' in existing()) || existing().isSuper != true) &&
+          (!('isSuper' in incoming()) || incoming().isSuper == false) &&
+          !incoming().diff(existing()).affectedKeys().hasAny([
+            'isSuper', 'role', 'referral_wallet_balance_ngn'
+          ])
+        ) ||
+        (
+          isOwner(userId) &&
+          !('isSuper' in incoming() && incoming().isSuper == true) &&
+          (
+            hasApprovedApplicationForSelf(incoming()) ||
+            !incoming().diff(existing()).affectedKeys().hasAny([
+              'role', 'isSuper', 'status', 'verificationStatus', 'assignedState', 'assignedStates', 'referral_wallet_balance_ngn'
+            ])
+          )
+        )
+      );
+      allow delete: if isValidId(userId) && isSuperAdmin() &&
+        existing().email != 'princewill.iwuoha@gmail.com' &&
+        userId != request.auth.uid;
+
+      match /wallet/{walletId} {
+        allow get: if isValidId(userId) && isValidId(walletId) && (isOwner(userId) || isSuperAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+        allow create, update: if isValidId(userId) && isValidId(walletId) && (isOwner(userId) || isSuperAdmin());
+        allow delete: if isValidId(userId) && isValidId(walletId) && isSuperAdmin();
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // Applications, Client Enrollments & Inquiries
+    // ------------------------------------------------------------------------
+    match /applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && (existing().applicantUid == request.auth.uid || (request.auth.token.email != null && existing().email == request.auth.token.email)))
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        existing().applicantUid == request.auth.uid ||
+        (request.auth.token.email != null && existing().email == request.auth.token.email)
+      );
+      allow create: if isValidId(applicationId) && isValidApplication(incoming()) && (
+        isSuperAdmin() ||
+        (
+          incoming().status in ['PENDING', 'PENDING_REVIEW'] &&
+          (!('applicantUid' in incoming()) || incoming().applicantUid == null || (isSignedIn() && incoming().applicantUid == request.auth.uid))
+        )
+      );
+      allow update: if isValidId(applicationId) && isValidApplication(incoming()) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing()) && incoming().status == existing().status)
+      );
+      allow delete: if isValidId(applicationId) && isSuperAdmin();
+    }
+
+    match /client_enrollments/{enrollmentId} {
+      allow get: if isValidId(enrollmentId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().approvedClientId == request.auth.uid)
+      );
+      allow list: if isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) || (
+        isSignedIn() && existing().approvedClientId == request.auth.uid
+      );
+      allow create: if isValidId(enrollmentId) && isValidClientEnrollment(incoming()) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        incoming().status in ['PENDING', 'PENDING_REVIEW']
+      );
+      allow update: if isValidId(enrollmentId) && isValidClientEnrollment(incoming()) && (
+        isSuperAdmin() ||
+        (
+          isHrOfficer() &&
+          !incoming().diff(existing()).affectedKeys().hasAny([
+            'rnAssessmentNote', 'rnReviewedBy', 'rnReviewedAt'
+          ])
+        ) ||
+        (
+          isRegisteredNurse() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'assessmentStatus', 'recommendedTier', 'rnAssessmentNote', 'rnReviewedBy', 'rnReviewedAt', 'updatedAt'
+          ])
+        ) ||
+        (
+          isStateCoordinator() &&
+          matchesCallerState(existing()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'assignedCaregiverId', 'assignedCaregiverName', 'branchDispatchNote', 'branchId', 'dispatchedBy', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isValidId(enrollmentId) && isSuperAdmin();
+    }
+
+    match /inquiries/{inquiryId} {
+      allow get, list: if isSuperAdmin() || (isStateCoordinator() && matchesCallerState(existing()));
+      allow create: if isValidId(inquiryId) && isValidInquiry(incoming());
+      allow update, delete: if isValidId(inquiryId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Clients, Shifts, Concurrency Locks, Care Logs, RN Observations & Geo Check-Ins
+    // ------------------------------------------------------------------------
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        isOwner(clientId) ||
+        (isSignedIn() && (
+          existing().uid == request.auth.uid ||
+          existing().familyManagerUid == request.auth.uid ||
+          existing().recipientUid == request.auth.uid ||
+          existing().assignedCaregiverId == request.auth.uid
+        ))
+      );
+      allow list: if isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) || (
+        isSignedIn() && (
+          existing().uid == request.auth.uid ||
+          existing().familyManagerUid == request.auth.uid ||
+          existing().recipientUid == request.auth.uid ||
+          existing().assignedCaregiverId == request.auth.uid
+        )
+      );
+      allow create: if isValidId(clientId) && isValidClientDoc(incoming()) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(incoming()))
+      );
+      allow update: if isValidId(clientId) && isValidClientDoc(incoming()) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isRegisteredNurse() && incoming().diff(existing()).affectedKeys().hasOnly(['carePlanNotes', 'tier', 'rnNote', 'updatedAt']))
+      );
+      allow delete: if isValidId(clientId) && isSuperAdmin();
+    }
+
+    match /shifts/{shiftId} {
+      allow get: if isValidId(shiftId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && (
+          existing().caregiverId == request.auth.uid ||
+          existing().clientId == request.auth.uid ||
+          existing().familyManagerUid == request.auth.uid ||
+          existing().recipientUid == request.auth.uid
+        ))
+      );
+      allow list: if isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) || (
+        isSignedIn() && (
+          existing().caregiverId == request.auth.uid ||
+          existing().clientId == request.auth.uid ||
+          existing().familyManagerUid == request.auth.uid ||
+          existing().recipientUid == request.auth.uid
+        )
+      );
+      allow create: if isValidId(shiftId) && isValidShift(incoming()) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(incoming()))
+      );
+      allow update: if isValidId(shiftId) && isValidShift(incoming()) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid)
+      );
+      allow delete: if isValidId(shiftId) && isSuperAdmin();
+
+      match /logs/{logId} {
+        allow get, list: if isValidId(shiftId) && isSignedIn() && (isStaffOps() || isCaregiverOrStaff());
+        allow create, update: if isValidId(shiftId) && isValidId(logId) && isSignedIn() && isValidCareLog(incoming()) && isCaregiverOrStaff();
+        allow delete: if isValidId(shiftId) && isValidId(logId) && isSuperAdmin();
+      }
+    }
+
+    match /care_logs/{logId} {
+      allow get: if isValidId(logId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid) ||
+        (isSignedIn() && (
+          existing().clientId == request.auth.uid ||
+          existing().familyManagerUid == request.auth.uid ||
+          existing().recipientUid == request.auth.uid
+        ) && (existing().reportStatus == 'RN_APPROVED' || existing().rnReviewed == true))
+      );
+      allow list: if isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid) ||
+        (isSignedIn() && (
+          existing().clientId == request.auth.uid ||
+          existing().familyManagerUid == request.auth.uid ||
+          existing().recipientUid == request.auth.uid
+        ) && (existing().reportStatus == 'RN_APPROVED' || existing().rnReviewed == true));
+      allow create: if isValidId(logId) && isSignedIn() && isValidCareLog(incoming()) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(incoming())) ||
+        incoming().caregiverId == request.auth.uid
+      );
+      allow update: if isValidId(logId) && isSignedIn() && isValidCareLog(incoming()) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (
+          isStateCoordinator() &&
+          matchesCallerState(existing()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'reportStatus', 'coordinatorReviewedBy', 'coordinatorReviewedAt', 'coordinatorNote', 'state', 'branchId'
+          ]) &&
+          (!('reportStatus' in incoming()) || incoming().reportStatus in ['SUBMITTED', 'COORDINATOR_REVIEWED'])
+        ) ||
+        (
+          isSignedIn() &&
+          (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid || existing().recipientUid == request.auth.uid) &&
+          (existing().reportStatus == 'RN_APPROVED' || existing().rnReviewed == true) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['clientFeedback', 'clientFeedbackBy', 'clientFeedbackAt'])
+        )
+      );
+      allow delete: if isValidId(logId) && isSuperAdmin();
+    }
+
+    match /care_observations/{observationId} {
+      allow get: if isValidId(observationId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing()))
+      );
+      allow list: if isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing()));
+      allow create, update: if isValidId(observationId) &&
+        isSignedIn() &&
+        isValidCareObservation(incoming()) &&
+        (isSuperAdmin() || isRegisteredNurse());
+      allow delete: if isValidId(observationId) && isSuperAdmin();
+    }
+
+    match /state_reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isSuperAdmin() ||
+        (isStateCoordinator() && matchesCallerState(existing()))
+      );
+      allow list: if isSuperAdmin() || (
+        isStateCoordinator() && matchesCallerState(existing())
+      );
+      allow create: if isValidId(reportId) &&
+        isSignedIn() &&
+        isValidStateReport(incoming()) && (
+          isSuperAdmin() ||
+          (
+            isStateCoordinator() &&
+            matchesCallerState(incoming()) &&
+            incoming().coordinatorUid == request.auth.uid &&
+            incoming().status == 'SUBMITTED'
+          )
+        );
+      allow update, delete: if isValidId(reportId) && isSuperAdmin();
+    }
+
+    match /activeShiftLocks/{clientId} {
+      allow get: if isValidId(clientId) && isSignedIn();
+      allow list: if isSignedIn() && (isStaffOps() || existing().activeStaffId == request.auth.uid);
+      allow create, update: if isValidId(clientId) && isSignedIn() && isValidActiveShiftLock(incoming()) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        isStateCoordinator() ||
+        incoming().activeStaffId == request.auth.uid
+      );
+      allow delete: if isValidId(clientId) && (isSuperAdmin() || isStateCoordinator() || isRegisteredNurse() || isHrOfficer());
+    }
+
+    match /geo_checkins/{checkInId} {
+      allow get: if isValidId(checkInId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid)
+      );
+      allow list: if isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid);
+      allow create: if isValidId(checkInId) && isSignedIn() && isValidGeoCheckIn(incoming()) && (
+        isSuperAdmin() ||
+        isStateCoordinator() ||
+        incoming().caregiverId == request.auth.uid
+      );
+      allow update: if false;
+      allow delete: if isValidId(checkInId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Safety, Notifications, Cliq & Audit Trails
+    // ------------------------------------------------------------------------
+    match /security_incidents/{incidentId} {
+      allow get: if isValidId(incidentId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().reporterId == request.auth.uid)
+      );
+      allow list: if isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().reporterId == request.auth.uid);
+      allow create: if isValidId(incidentId) && isSignedIn() && isValidSecurityIncident(incoming()) && (
+        isStaffOps() ||
+        incoming().reporterId == request.auth.uid
+      );
+      allow update: if isValidId(incidentId) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing()))
+      );
+      allow delete: if isValidId(incidentId) && isSuperAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        existing().userId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        existing().userId == request.auth.uid
+      );
+      allow create: if isValidId(notificationId) && isValidNotification(incoming()) && (
+        isSignedIn() ||
+        incoming().type in ['CLIENT_ENROLLMENT', 'CAREER_APPLICATION', 'INQUIRY']
+      );
+      allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'synchronizedAt']))
+      );
+      allow delete: if isValidId(notificationId) && isSuperAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isSuperAdmin();
+      allow create: if isValidId(logId) && (isSignedIn() || incoming().action in ['CLIENT_ENROLLMENT', 'CAREER_APPLICATION']);
+      allow update: if false;
+      allow delete: if isValidId(logId) && isSuperAdmin();
+    }
+
+    match /collaboration_messages/{messageId} {
+      allow get, list: if isSignedIn() && (
+        isStaffOps() ||
+        existing().senderUid == request.auth.uid ||
+        existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(messageId) && isSignedIn() && isValidCollabMsg(incoming()) && (
+        isStaffOps() ||
+        incoming().senderUid == request.auth.uid
+      );
+      allow update, delete: if isValidId(messageId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Academy Courses, Exams, Assessments & Certifications
+    // ------------------------------------------------------------------------
+    match /academy_courses/{courseId} {
+      allow get: if isValidId(courseId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(courseId) && isAcademySupervisor();
+    }
+
+    match /academy_questions/{questionId} {
+      allow get: if isValidId(questionId) && isSignedIn();
+      allow list: if isSignedIn() && isCaregiverOrStaff();
+      allow create, update, delete: if isValidId(questionId) && isAcademySupervisor();
+    }
+
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update, delete: if isValidId(examId) && isAcademySupervisor();
+
+      match /assessments/{assessmentId} {
+        allow get, list: if isValidId(examId) && isSignedIn() && (isAcademySupervisor() || existing().studentId == request.auth.uid);
+        allow create: if isValidId(examId) && isValidId(assessmentId) && isSignedIn() && incoming().studentId == request.auth.uid;
+        allow update: if isValidId(examId) && isValidId(assessmentId) && isAcademySupervisor();
+        allow delete: if isValidId(examId) && isValidId(assessmentId) && isSuperAdmin();
+      }
+    }
+
+    match /assessments/{assessmentId} {
+      allow get, list: if isSignedIn() && (isAcademySupervisor() || existing().studentId == request.auth.uid);
+      allow create: if isValidId(assessmentId) && isSignedIn() && incoming().studentId == request.auth.uid;
+      allow update: if isValidId(assessmentId) && isAcademySupervisor();
+      allow delete: if isValidId(assessmentId) && isSuperAdmin();
+    }
+
+    match /user_certifications/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAcademySupervisor() || isHrOfficer());
+      allow list: if isAcademySupervisor() || isHrOfficer() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(userId) && isSignedIn() && isValidUserCert(incoming()) && (
+        isAcademySupervisor() ||
+        (isOwner(userId) && incoming().userId == request.auth.uid)
+      );
+      allow update: if isValidId(userId) && isSignedIn() && isValidUserCert(incoming()) && (
+        isSuperAdmin() ||
+        (
+          isAcademySupervisor() &&
+          !incoming().diff(existing()).affectedKeys().hasAny(['cooldowns', 'cooldownUntilIso'])
+        ) ||
+        (
+          isOwner(userId) &&
+          !incoming().diff(existing()).affectedKeys().hasAny([
+            'tier3PromotionApproved', 'tier4PromotionApproved', 'rnSignOffTier4',
+            'fullTuitionPaid', 'paidLevels', 'currentRank', 'highestCertifiedLevel',
+            'learningPace', 'customDaysPerModule', 'trainingStartDate',
+            'targetCompletionDate', 'assignedInstructorName', 'studyPace'
+          ])
+        )
+      );
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    match /academy_learner_plans/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAcademySupervisor() || isHrOfficer());
+      allow list: if isAcademySupervisor() || isHrOfficer() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(userId) && isSignedIn() && isValidAcademyLearnerPlan(incoming()) && isAcademySupervisor();
+      allow update: if isValidId(userId) && isSignedIn() && isValidAcademyLearnerPlan(incoming()) && (
+        isAcademySupervisor() ||
+        (
+          isOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['paceReviewRequests', 'updatedAtIso'])
+        )
+      );
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    match /academy_class_assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && isSignedIn() && (
+        isAcademySupervisor() || existing().learnerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAcademySupervisor() || existing().learnerId == request.auth.uid
+      );
+      allow create: if isValidId(assignmentId) && isValidAcademyClassAssignment(incoming()) && isAcademySupervisor();
+      allow update: if isValidId(assignmentId) && isValidAcademyClassAssignment(incoming()) && (
+        isAcademySupervisor() ||
+        (
+          isSignedIn() &&
+          existing().learnerId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'bookingConfirmed', 'bookingSlot', 'bookingNotes', 'status', 'completedAtIso', 'updatedAtIso'
+          ])
+        )
+      );
+      allow delete: if isValidId(assignmentId) && isAcademySupervisor();
+    }
+
+    match /academy_scheduled_exams/{scheduleId} {
+      allow get: if isValidId(scheduleId) && isSignedIn() && (
+        isAcademySupervisor() || existing().learnerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAcademySupervisor() || existing().learnerId == request.auth.uid
+      );
+      allow create, update: if isValidId(scheduleId) && isValidAcademyScheduledExam(incoming()) && isAcademySupervisor();
+      allow delete: if isValidId(scheduleId) && isSuperAdmin();
+    }
+
+    match /academy_timeline_events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && (
+        isAcademySupervisor() || existing().learnerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAcademySupervisor() || existing().learnerId == request.auth.uid
+      );
+      allow create: if isValidId(eventId) && isValidAcademyTimelineEvent(incoming()) && isAcademySupervisor();
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isSuperAdmin();
+    }
+
+    match /academy_cohorts/{cohortId} {
+      allow get: if isValidId(cohortId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(cohortId) && isValidAcademyCohort(incoming()) && (
+        isSuperAdmin() || isHeadOfAcademy() || isRegisteredNurse()
+      );
+      allow delete: if isValidId(cohortId) && isSuperAdmin();
+    }
+
+    match /academy_applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        isSuperAdmin() || isHeadOfAcademy() || isRegisteredNurse() || isHrOfficer() ||
+        (isSignedIn() && (existing().applicantUid == request.auth.uid || (request.auth.token.email != null && existing().email == request.auth.token.email)))
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() || isHeadOfAcademy() || isRegisteredNurse() || isHrOfficer() ||
+        existing().applicantUid == request.auth.uid ||
+        (request.auth.token.email != null && existing().email == request.auth.token.email)
+      );
+      allow create: if isValidId(applicationId) && isValidAcademyApplication(incoming()) && (
+        isSuperAdmin() || isHeadOfAcademy() ||
+        (incoming().status in ['PENDING', 'UNDER_REVIEW'] && (!('applicantUid' in incoming()) || incoming().applicantUid == null || (isSignedIn() && incoming().applicantUid == request.auth.uid)))
+      );
+      allow update: if isValidId(applicationId) && isValidAcademyApplication(incoming()) && (
+        isSuperAdmin() || isHeadOfAcademy() || isRegisteredNurse()
+      );
+      allow delete: if isValidId(applicationId) && isSuperAdmin();
+    }
+
+    match /academy_instructors/{instructorId} {
+      allow get: if isValidId(instructorId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(instructorId) && isValidAcademyInstructor(incoming()) && (
+        isSuperAdmin() || isHeadOfAcademy() || isRegisteredNurse()
+      );
+      allow delete: if isValidId(instructorId) && isSuperAdmin();
+    }
+
+    match /academy_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(sessionId) && isValidAcademySession(incoming()) && (
+        isSuperAdmin() || isHeadOfAcademy() || isAcademyInstructor() || isRegisteredNurse()
+      );
+      allow delete: if isValidId(sessionId) && (isSuperAdmin() || isHeadOfAcademy());
+    }
+
+    match /academy_attendance/{attendanceId} {
+      allow get: if isValidId(attendanceId) && isSignedIn() && (
+        isAcademySupervisor() || existing().studentId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAcademySupervisor() || existing().studentId == request.auth.uid
+      );
+      allow create, update: if isValidId(attendanceId) && isValidAcademyAttendance(incoming()) && isAcademySupervisor();
+      allow delete: if isValidId(attendanceId) && isSuperAdmin();
+    }
+
+    match /academy_assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && isSignedIn() && (
+        isAcademySupervisor() ||
+        !('studentId' in existing()) ||
+        existing().studentId == null ||
+        existing().studentId == '' ||
+        existing().studentId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAcademySupervisor() ||
+        !('studentId' in existing()) ||
+        existing().studentId == null ||
+        existing().studentId == '' ||
+        existing().studentId == request.auth.uid
+      );
+      allow create, update: if isValidId(assignmentId) && isValidAcademyAssignment(incoming()) && isAcademySupervisor();
+      allow delete: if isValidId(assignmentId) && (isSuperAdmin() || isHeadOfAcademy());
+    }
+
+    match /academy_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && (
+        isAcademySupervisor() || existing().studentId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAcademySupervisor() || existing().studentId == request.auth.uid
+      );
+      allow create: if isValidId(submissionId) && isValidAcademySubmission(incoming()) && isSignedIn() && (
+        isAcademySupervisor() ||
+        (incoming().studentId == request.auth.uid && incoming().status == 'SUBMITTED')
+      );
+      allow update: if isValidId(submissionId) && isValidAcademySubmission(incoming()) && (
+        isAcademySupervisor() ||
+        (
+          isSignedIn() &&
+          existing().studentId == request.auth.uid &&
+          incoming().status == 'SUBMITTED' &&
+          !incoming().diff(existing()).affectedKeys().hasAny(['scorePct', 'gradedBy', 'instructorFeedback', 'gradedAtIso'])
+        )
+      );
+      allow delete: if isValidId(submissionId) && isSuperAdmin();
+    }
+
+    match /academy_certificates/{certId} {
+      allow get: if isValidId(certId) && isSignedIn() && (
+        isAcademySupervisor() || isHrOfficer() || existing().userId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAcademySupervisor() || isHrOfficer() || existing().userId == request.auth.uid
+      );
+      allow create, update: if isValidId(certId) && isValidAcademyCertificate(incoming()) && (
+        isSuperAdmin() || isHeadOfAcademy() || isRegisteredNurse()
+      );
+      allow delete: if isValidId(certId) && isSuperAdmin();
+    }
+
+    match /academy_announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(announcementId) && isValidAcademyAnnouncement(incoming()) && (
+        isSuperAdmin() || isHeadOfAcademy() || isAcademyInstructor() || isRegisteredNurse()
+      );
+      allow delete: if isValidId(announcementId) && (isSuperAdmin() || isHeadOfAcademy());
+    }
+
+    match /academy_messages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && (
+        isSuperAdmin() || isHeadOfAcademy() || isAcademyInstructor() || isRegisteredNurse() ||
+        existing().senderUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid ||
+        existing().studentId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() || isHeadOfAcademy() || isAcademyInstructor() || isRegisteredNurse() ||
+        existing().senderUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid ||
+        existing().studentId == request.auth.uid
+      );
+      allow create: if isValidId(messageId) && isValidAcademyMessage(incoming()) && isSignedIn() && (
+        incoming().senderUid == request.auth.uid
+      );
+      allow update: if isValidId(messageId) && isValidAcademyMessage(incoming()) && (
+        isSuperAdmin() || isHeadOfAcademy() ||
+        (isSignedIn() && existing().recipientUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+      );
+      allow delete: if isValidId(messageId) && isSuperAdmin();
+    }
+
+    match /academy_audit_logs/{logId} {
+      allow get, list: if isSuperAdmin() || isHeadOfAcademy() || isRegisteredNurse();
+      allow create: if isValidId(logId) && isValidAcademyAuditLog(incoming()) && isSignedIn();
+      allow update: if false;
+      allow delete: if isValidId(logId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Finances, Invoices, Payouts, Payroll, Assets, CRM & Legal
+    // NOTE: Registered Nurses (RN) are strictly excluded from Billing, Invoices,
+    // Payroll Shifts, Payouts, CRM Leads, and Payment Disputes.
+    // ------------------------------------------------------------------------
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid))
+      );
+      allow list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid));
+      allow create: if isValidId(invoiceId) && isValidInvoice(incoming()) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(incoming()))
+      );
+      allow update: if isValidId(invoiceId) && isValidInvoice(incoming()) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing()))
+      );
+      allow delete: if isValidId(invoiceId) && isSuperAdmin();
+    }
+
+    match /payouts/{payoutId} {
+      allow get: if isValidId(payoutId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid)
+      );
+      allow list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid);
+      allow create: if isValidId(payoutId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(incoming()))
+      );
+      allow update: if isValidId(payoutId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing()))
+      );
+      allow delete: if isValidId(payoutId) && isSuperAdmin();
+    }
+
+    match /payroll_shifts/{shiftId} {
+      allow get: if isValidId(shiftId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid)
+      );
+      allow list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid);
+      allow create: if isValidId(shiftId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(incoming()))
+      );
+      allow update: if isValidId(shiftId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing()))
+      );
+      allow delete: if isValidId(shiftId) && isSuperAdmin();
+    }
+
+    match /client_agreements/{agreementId} {
+      allow get: if isValidId(agreementId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid))
+      );
+      allow list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid));
+      allow create: if isValidId(agreementId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(incoming()))
+      );
+      allow update: if isValidId(agreementId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing()))
+      );
+      allow delete: if isValidId(agreementId) && isSuperAdmin();
+    }
+
+    match /assets/{assetId} {
+      allow get, list: if isStaffOps() || isCaregiverOrStaff();
+      allow create, update: if isValidId(assetId) && (isSuperAdmin() || isRegisteredNurse() || isStateCoordinator() || isHrOfficer());
+      allow delete: if isValidId(assetId) && isSuperAdmin();
+    }
+
+    match /crm_leads/{leadId} {
+      allow get, list: if isSuperAdmin() || isHrOfficer() || (isStateCoordinator() && matchesCallerState(existing()));
+      allow create: if isValidId(leadId) && (isSuperAdmin() || isHrOfficer() || (isStateCoordinator() && matchesCallerState(incoming())));
+      allow update: if isValidId(leadId) && (isSuperAdmin() || isHrOfficer() || (isStateCoordinator() && matchesCallerState(existing())));
+      allow delete: if isValidId(leadId) && isSuperAdmin();
+    }
+
+    match /payment_disputes/{disputeId} {
+      allow get, list: if isSuperAdmin() || isHrOfficer() || (isStateCoordinator() && matchesCallerState(existing())) || (isSignedIn() && existing().clientId == request.auth.uid);
+      allow create: if isValidId(disputeId) && (isSuperAdmin() || isHrOfficer() || (isStateCoordinator() && matchesCallerState(incoming())));
+      allow update: if isValidId(disputeId) && (isSuperAdmin() || isHrOfficer() || (isStateCoordinator() && matchesCallerState(existing())));
+      allow delete: if isValidId(disputeId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Referrals & Payouts
+    // ------------------------------------------------------------------------
+    match /referrals/{referralId} {
+      allow get, list: if isSuperAdmin() || (
+        isSignedIn() && (existing().referrer_uid == request.auth.uid || existing().referee_uid == request.auth.uid)
+      );
+      allow create, update, delete: if isValidId(referralId) && isSuperAdmin();
+    }
+
+    match /referral_payouts/{payoutId} {
+      allow get, list: if isSuperAdmin() || (isSignedIn() && existing().user_uid == request.auth.uid);
+      allow create: if isValidId(payoutId) && isSignedIn() && incoming().user_uid == request.auth.uid && incoming().status == 'REQUESTED';
+      allow update, delete: if isValidId(payoutId) && isSuperAdmin();
+    }
+
+    match /referral_audit_logs/{logId} {
+      allow get, list: if isSuperAdmin();
+      allow create: if isValidId(logId) && isSignedIn();
+      allow update: if false;
+      allow delete: if isValidId(logId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Family & Client Care Portal Collections (Beneficiary Isolation)
+    // ------------------------------------------------------------------------
+    match /beneficiaries/{beneficiaryId} {
+      allow get, list: if isValidId(beneficiaryId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        existing().familyManagerUid == request.auth.uid ||
+        existing().recipientUid == request.auth.uid ||
+        existing().assignedCaregiverId == request.auth.uid
+      );
+      allow create: if isValidId(beneficiaryId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(incoming())) ||
+        incoming().familyManagerUid == request.auth.uid
+      );
+      allow update: if isValidId(beneficiaryId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isRegisteredNurse() && incoming().diff(existing()).affectedKeys().hasOnly(['carePlanNotes', 'serviceTier', 'serviceTierLabel', 'requestedActivities', 'carePlanApprovedAt', 'carePlanApprovedBy', 'updatedAt'])) ||
+        (existing().familyManagerUid == request.auth.uid && !incoming().diff(existing()).affectedKeys().hasAny(['creditBalanceNgn', 'status', 'assignedCaregiverId']))
+      );
+      allow delete: if isValidId(beneficiaryId) && isSuperAdmin();
+    }
+
+    match /family_access/{accessId} {
+      allow get, list: if isValidId(accessId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        isStateCoordinator() ||
+        existing().familyManagerUid == request.auth.uid ||
+        existing().memberUid == request.auth.uid ||
+        (request.auth.token.email != null && existing().inviteeEmail == request.auth.token.email)
+      );
+      allow create: if isValidId(accessId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        incoming().familyManagerUid == request.auth.uid
+      );
+      allow update: if isValidId(accessId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        existing().familyManagerUid == request.auth.uid ||
+        (request.auth.token.email != null && existing().inviteeEmail == request.auth.token.email && incoming().status == 'ACCEPTED')
+      );
+      allow delete: if isValidId(accessId) && (isSuperAdmin() || existing().familyManagerUid == request.auth.uid);
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get, list: if isValidId(ticketId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        existing().familyManagerUid == request.auth.uid ||
+        existing().createdByUid == request.auth.uid
+      );
+      allow create: if isValidId(ticketId) && isSignedIn() && (
+        isStaffOps() ||
+        incoming().createdByUid == request.auth.uid ||
+        incoming().familyManagerUid == request.auth.uid
+      );
+      allow update: if isValidId(ticketId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        ((existing().familyManagerUid == request.auth.uid || existing().createdByUid == request.auth.uid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['responses', 'updatedAtIso']))
+      );
+      allow delete: if isValidId(ticketId) && isSuperAdmin();
+    }
+
+    match /client_documents/{docId} {
+      allow get, list: if isValidId(docId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        (existing().clientVisible == true && existing().familyManagerUid == request.auth.uid)
+      );
+      allow create, update: if isValidId(docId) && (isSuperAdmin() || isHrOfficer() || isStateCoordinator() || isRegisteredNurse());
+      allow delete: if isValidId(docId) && isSuperAdmin();
+    }
+
+    match /hospitalisation_cases/{caseId} {
+      allow get, list: if isValidId(caseId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        existing().familyManagerUid == request.auth.uid ||
+        existing().clientId == request.auth.uid
+      );
+      allow create: if isValidId(caseId) && isSignedIn() && (
+        isStaffOps() ||
+        incoming().familyManagerUid == request.auth.uid ||
+        incoming().clientId == request.auth.uid
+      ) && incoming().financialStatus == 'CALCULATED' && incoming().verificationStatus == 'REPORTED';
+      allow update: if isValidId(caseId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        (
+          (isRegisteredNurse() || (isStateCoordinator() && matchesCallerState(existing()))) &&
+          !incoming().diff(existing()).affectedKeys().hasAny(['approvedBy', 'approvedAtIso', 'retentionPaidAtIso', 'refundCompletedAtIso'])
+        )
+      );
+      allow delete: if isValidId(caseId) && isSuperAdmin();
+    }
+
+    match /transport_requests/{reqId} {
+      allow get, list: if isValidId(reqId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        existing().clientId == request.auth.uid
+      );
+      allow create, update: if isValidId(reqId) && isSignedIn() && (
+        isSuperAdmin() || isHrOfficer() || isStateCoordinator() || isRegisteredNurse()
+      );
+      allow delete: if isValidId(reqId) && isSuperAdmin();
+    }
+  }
+}
