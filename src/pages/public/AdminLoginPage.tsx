@@ -10,7 +10,8 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import Logo from "../../components/ui/Logo";
-import { AUTO_USERS, normalizeLoginIdentifier, isValidEmailFormat } from "../../lib/autoUsers";
+import { AUTO_USERS, isValidEmailFormat } from "../../lib/autoUsers";
+import { resolveLoginEmail } from "../../lib/usernameResolver";
 import { resolveAndSyncApprovedStaffOnSignIn } from "../../lib/staffProfileResolver";
 
 interface AdminLoginPageProps {
@@ -30,7 +31,7 @@ export default function AdminLoginPage({ isSuper = false, isHM = false }: AdminL
   const [searchParams] = useSearchParams();
 
   const handlePasswordReset = async () => {
-    const cleanEmail = normalizeLoginIdentifier(email);
+    const cleanEmail = await resolveLoginEmail(email);
     if (!cleanEmail || !isValidEmailFormat(cleanEmail)) {
       setError("Please enter a valid Email address (or username like princewill.iwuoha) to receive a reset link.");
       return;
@@ -52,13 +53,14 @@ export default function AdminLoginPage({ isSuper = false, isHM = false }: AdminL
     e.preventDefault();
     setError("");
 
-    const cleanEmail = normalizeLoginIdentifier(email);
+    setLoading(true);
+
+    const cleanEmail = await resolveLoginEmail(email);
     if (!isValidEmailFormat(cleanEmail)) {
       setError("Please enter a valid email address or username (e.g. princewill.iwuoha or coordinator).");
+      setLoading(false);
       return;
     }
-
-    setLoading(true);
 
     try {
       let user;

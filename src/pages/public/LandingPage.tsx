@@ -88,7 +88,7 @@ export default function LandingPage() {
                   cleanLanding.heroTitle
                 ) : (
                   <>
-                    Dependable Home Care in Nigeria—
+                    Dependable Home Care in Nigeria,{" "}
                     <span className="text-[#86602B]">
                       Without Leaving Familiar Surroundings
                     </span>
@@ -210,7 +210,7 @@ export default function LandingPage() {
                 Honest Daily Support Around Familiar Home Life
               </h2>
               <p className="text-[15px] sm:text-base text-[#667085] leading-relaxed">
-                VACS provides daily home support, companionship, mobility help, and wellness checks—not hospital treatment or medical prescriptions.
+                VACS provides daily home support, companionship, mobility help, and wellness checks. We do not offer hospital care or medical prescriptions.
               </p>
             </div>
             <Link to="/plans" className="shrink-0">
@@ -270,7 +270,7 @@ export default function LandingPage() {
                     Clear Pricing, Live Alerts &amp; Mobile App
                   </h3>
                   <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed">
-                    Follow shift check-ins, daily notes, and nurse reviews from your phone—plus straightforward pricing and instant WhatsApp support when plans change.
+                    Follow shift check-ins, daily notes, and nurse reviews from your phone. Get clear pricing and WhatsApp support when plans change.
                   </p>
                 </div>
                 <div className="pt-4 flex flex-wrap gap-2.5">

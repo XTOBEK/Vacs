@@ -73,7 +73,7 @@ export default function DownloadAppPage() {
   )}`;
 
   const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(
-    `Explore Visiting Angels Caregivers Solutions (VACS) Nigeria — Home Care & Caregiver Training Academy. Get the app here: ${shareUrl}`
+    `Explore Visiting Angels Caregivers Solutions (VACS) Nigeria: Home Care & Caregiver Training Academy. Get the app here: ${shareUrl}`
   )}`;
 
   const handleCopyDownloadLink = async () => {
@@ -94,7 +94,7 @@ export default function DownloadAppPage() {
         canonicalPath="/download"
         schema={{
           "@type": "SoftwareApplication",
-          name: "VACS Mobile App — Visiting Angels Caregivers Solutions",
+          name: "VACS Mobile App | Visiting Angels Caregivers Solutions",
           applicationCategory: "HealthApplication",
           operatingSystem: "Android, iOS, Web",
           description:

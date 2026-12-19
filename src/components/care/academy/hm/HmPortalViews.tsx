@@ -143,7 +143,7 @@ export function HmStudentDirectoryView({
             Student &amp; Staff Training Directory
           </h1>
           <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
-            Track Student, Graduate, Certificate Holder, and Active Staff status. Graduates are never auto-hired—use Transfer to Staff Onboarding when ready.
+            Track Student, Graduate, Certificate Holder, and Active Staff status. Graduates are never auto-hired. Use Transfer to Staff Onboarding when ready.
           </p>
         </div>
       </div>

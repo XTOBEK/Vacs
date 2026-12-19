@@ -24,6 +24,7 @@ import {
   normalizeReferralHandle,
   validateReferralHandleFormat,
 } from "../../lib/referralEngine";
+import CampaignArtifactsPanel from "../../components/referrals/CampaignArtifactsPanel";
 
 const NIGERIAN_BANKS = [
   "United Bank for Africa (UBA)",
@@ -487,7 +488,11 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
         ? `Interested in caregiver certification training? Join VACS Academy using my link for 5% off your first course fee: ${link}`
         : `Book VACS home care or join VACS Academy with 5% off your first payment using my link: ${link}`;
     const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(waUrl, "_blank", "noopener,noreferrer");
+    const anchor = document.createElement("a");
+    anchor.href = waUrl;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    anchor.click();
   };
 
   const handleSubmitPayout = async (e: React.FormEvent) => {
@@ -534,7 +539,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
       setPayoutOpen(false);
       setBanner({
         type: "success",
-        text: "Payout request sent! Super Admin will verify and process your bank transfer shortly.",
+        text: "Payout request sent! HR & Finance will verify and send your bank transfer shortly.",
       });
       await loadDashboard();
     } catch {
@@ -906,6 +911,9 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
           </div>
         </div>
       </div>
+
+      {/* Ready-to-Share Service & School Campaign Artifacts */}
+      <CampaignArtifactsPanel handle={activeHandle} />
 
       {/* Referral History Table */}
       <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">

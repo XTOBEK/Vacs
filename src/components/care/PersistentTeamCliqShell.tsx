@@ -34,16 +34,7 @@ interface ErrorBoundaryProps {
   onReset: () => void;
 }
 
-type ErrorBoundaryBaseConstructor = new (props: ErrorBoundaryProps) => {
-  props: ErrorBoundaryProps;
-  state: ErrorBoundaryState;
-  setState: (
-    nextState: Partial<ErrorBoundaryState> | ((prev: ErrorBoundaryState) => Partial<ErrorBoundaryState>)
-  ) => void;
-  render(): ReactNode;
-};
-
-class CliqErrorBoundary extends (Component as unknown as ErrorBoundaryBaseConstructor) {
+class CliqErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false, errorMessage: "" };

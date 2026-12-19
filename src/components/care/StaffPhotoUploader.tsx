@@ -4,6 +4,7 @@ import { Button } from "../ui/Button";
 import { auth, db } from "../../lib/firebase";
 import { doc, updateDoc } from "firebase/firestore";
 import { cn } from "../../lib/utils";
+import { generateDeterministicStaffId } from "../../lib/staffId";
 
 interface StaffPhotoUploaderProps {
   user: any;
@@ -23,8 +24,13 @@ export default function StaffPhotoUploader({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const staffId = user?.staffId || user?.staff_id || "VACS-STF-0042";
   const targetUid = user?.uid || auth.currentUser?.uid;
+  const staffId =
+    user?.staffId ||
+    user?.staff_id ||
+    (targetUid
+      ? generateDeterministicStaffId(String(targetUid), String(user?.role || "CAREGIVER"), user?.isSuper === true)
+      : "unassigned");
 
   const processAndUploadDataUrl = async (dataUrl: string) => {
     if (!targetUid) return;

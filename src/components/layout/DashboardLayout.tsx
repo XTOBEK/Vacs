@@ -19,8 +19,10 @@ import {
   ShieldCheck,
   Mail,
   Headphones,
+  KeyRound,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
+import { AccountPasswordModal } from "../auth/AccountPasswordModal";
 import { getUserAssignedState, resolveCanonicalRole } from "../../lib/rbac";
 import { auth, db } from "../../lib/firebase";
 import {
@@ -65,8 +67,9 @@ export default function DashboardLayout({
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isQuickFindOpen, setIsQuickFindOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [headerQuery, setHeaderQuery] = useState("");
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean> | null>(null);
   const [expandedSubMenus, setExpandedSubMenus] = useState<Record<string, boolean>>({});
   const quickFindInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -153,39 +156,90 @@ export default function DashboardLayout({
     if (!uid && !isStaffOps) return;
 
     const notifCollection = collection(db, "notifications");
-    const q = isStaffOps
-      ? notifCollection
-      : query(notifCollection, where("userId", "==", uid));
+    const hasGlobalNotifRead =
+      isSuper || normalizedRole === "RN" || normalizedRole === "HR";
+    const isCoordinatorNotifScope = !isSuper && normalizedRole === "ADMIN";
+    const branchId = String(displayUser?.branchId || "owerri").toLowerCase().trim();
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const list = snapshot.docs
-          .map((d) => {
-            const data: any = d.data();
-            return {
-              id: d.id,
-              ...data,
-              text: data.text || data.message || "",
-              title: data.title || data.type || "Care Update",
-              time:
-                data.time ||
-                (data.createdAt
-                  ? formatWatTime(toMs(data.createdAt), false)
-                  : "Now"),
-            };
-          })
-          .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
-          .slice(0, 15);
-        setNotifications(list);
-      },
-      (err) => {
-        console.warn("Notifications listener:", err.message);
-      }
-    );
+    const mapSnapshotDocs = (docs: any[]) =>
+      docs.map((d) => {
+        const data: any = d.data();
+        return {
+          id: d.id,
+          ...data,
+          text: data.text || data.message || "",
+          title: data.title || data.type || "Care Update",
+          time:
+            data.time ||
+            (data.createdAt
+              ? formatWatTime(toMs(data.createdAt), false)
+              : "Now"),
+        };
+      });
 
-    return () => unsubscribe();
-  }, [user?.uid, isStaffOps]);
+    if (hasGlobalNotifRead) {
+      const unsubscribe = onSnapshot(
+        notifCollection,
+        (snapshot) => {
+          const list = mapSnapshotDocs(snapshot.docs)
+            .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
+            .slice(0, 15);
+          setNotifications(list);
+        },
+        (err) => {
+          console.warn("Notifications listener:", err.message);
+        }
+      );
+      return () => unsubscribe();
+    }
+
+    const mergedById = new Map<string, any>();
+    const flushMerged = () => {
+      const list = Array.from(mergedById.values())
+        .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
+        .slice(0, 15);
+      setNotifications(list);
+    };
+
+    const unsubs: Array<() => void> = [];
+    if (uid) {
+      unsubs.push(
+        onSnapshot(
+          query(notifCollection, where("userId", "==", uid)),
+          (snapshot) => {
+            for (const item of mapSnapshotDocs(snapshot.docs)) {
+              mergedById.set(item.id, item);
+            }
+            flushMerged();
+          },
+          (err) => {
+            console.warn("User notifications listener:", err.message);
+          }
+        )
+      );
+    }
+
+    if (isCoordinatorNotifScope && branchId) {
+      unsubs.push(
+        onSnapshot(
+          query(notifCollection, where("branchId", "==", branchId)),
+          (snapshot) => {
+            for (const item of mapSnapshotDocs(snapshot.docs)) {
+              mergedById.set(item.id, item);
+            }
+            flushMerged();
+          },
+          (err) => {
+            console.warn("Branch notifications listener:", err.message);
+          }
+        )
+      );
+    }
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [user?.uid, isStaffOps, isSuper, normalizedRole, displayUser?.branchId]);
 
   const handleMarkAllSynchronized = async () => {
     const unread = notifications.filter((n: any) => !n.read);
@@ -263,6 +317,14 @@ export default function DashboardLayout({
       }
     }
 
+    allNav.push({
+      id: "action-password-security",
+      label: "Change or Reset Password",
+      meta: "Account Security",
+      path: "__OPEN_PASSWORD_MODAL__",
+      keywords: "password change reset security login credentials",
+    });
+
     if (!q) {
       return allNav;
     }
@@ -317,22 +379,55 @@ export default function DashboardLayout({
     return active?.section || "";
   }, [menuItems, location.pathname]);
 
+  const sectionMeta = useMemo(() => {
+    const map: Record<string, { count: number; badgeSum: number }> = {};
+    for (const item of menuItems || []) {
+      const sec = String(item.section || "");
+      if (!sec) continue;
+      if (!map[sec]) map[sec] = { count: 0, badgeSum: 0 };
+      map[sec].count += 1;
+      if (typeof item.badgeCount === "number" && item.badgeCount > 0) {
+        map[sec].badgeSum += item.badgeCount;
+      }
+    }
+    return map;
+  }, [menuItems]);
+
+  const sectionNames = useMemo(() => Object.keys(sectionMeta), [sectionMeta]);
+
+  const effectiveCollapsedSections = useMemo(() => {
+    if (collapsedSections !== null) return collapsedSections;
+    // Default to clean dropdown accordion when sidebar has 3+ categories
+    if (sectionNames.length >= 3) {
+      const initial: Record<string, boolean> = {};
+      for (const sec of sectionNames) {
+        initial[sec] = sec !== activeSectionName;
+      }
+      return initial;
+    }
+    return {};
+  }, [collapsedSections, sectionNames, activeSectionName]);
+
   const prevActiveSectionRef = useRef<string>(activeSectionName);
   useEffect(() => {
     if (activeSectionName && prevActiveSectionRef.current !== activeSectionName) {
-      setCollapsedSections((prev) =>
-        prev[activeSectionName] ? { ...prev, [activeSectionName]: false } : prev
-      );
+      setCollapsedSections((prev) => {
+        if (prev === null) return null;
+        return prev[activeSectionName] ? { ...prev, [activeSectionName]: false } : prev;
+      });
     }
     prevActiveSectionRef.current = activeSectionName;
   }, [activeSectionName]);
 
   const toggleSection = (sectionName: string) => {
     if (!sectionName) return;
-    setCollapsedSections((prev) => ({
-      ...prev,
-      [sectionName]: !prev[sectionName],
-    }));
+    setCollapsedSections((prev) => {
+      const base = prev !== null ? prev : effectiveCollapsedSections;
+      return {
+        ...base,
+        [sectionName]: !base[sectionName],
+      };
+    });
   };
 
   const toggleSubMenu = (itemPath: string) => {
@@ -533,7 +628,9 @@ export default function DashboardLayout({
 
             const sectionKey = String(item.section || "");
             const isSectionCollapsed =
-              Boolean(sectionKey) && Boolean(collapsedSections[sectionKey]);
+              Boolean(sectionKey) && Boolean(effectiveCollapsedSections[sectionKey]);
+            const isSectionActive = Boolean(sectionKey) && activeSectionName === sectionKey;
+            const secStats = sectionKey ? sectionMeta[sectionKey] : undefined;
             const isSubMenuOpen =
               hasSubItems &&
               (expandedSubMenus[item.path] !== undefined
@@ -548,16 +645,33 @@ export default function DashboardLayout({
                     aria-expanded={!isSectionCollapsed}
                     onClick={() => toggleSection(sectionKey)}
                     className={cn(
-                      "w-full pt-4 pb-1 px-3 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#A3C7CF]/85 hover:text-white transition-colors cursor-pointer",
+                      "w-full mt-2 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                      isSectionActive
+                        ? "bg-white/10 text-[#CEA663]"
+                        : isSectionCollapsed
+                        ? "text-[#A3C7CF]/90 hover:bg-white/8 hover:text-white"
+                        : "text-[#A3C7CF] hover:bg-white/8 hover:text-white",
                       isSidebarExpanded ? "flex md:hidden lg:flex" : "hidden"
                     )}
                   >
-                    <span>{item.section}</span>
-                    {isSectionCollapsed ? (
-                      <ChevronRight size={13} className="shrink-0 opacity-75" />
-                    ) : (
-                      <ChevronDown size={13} className="shrink-0 opacity-75" />
-                    )}
+                    <span className="truncate">{item.section}</span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {isSectionCollapsed && (secStats?.badgeSum || 0) > 0 && (
+                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#CEA663] text-[#212E61] text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                          {secStats?.badgeSum}
+                        </span>
+                      )}
+                      {isSectionCollapsed && !(secStats?.badgeSum || 0) && (secStats?.count || 0) > 0 && (
+                        <span className="text-[10px] font-semibold text-[#A3C7CF]/65 tabular-nums">
+                          {secStats?.count}
+                        </span>
+                      )}
+                      {isSectionCollapsed ? (
+                        <ChevronRight size={14} className="shrink-0 opacity-85" />
+                      ) : (
+                        <ChevronDown size={14} className="shrink-0 opacity-85" />
+                      )}
+                    </span>
                   </button>
                 )}
                 {showSectionHeader && !isSidebarExpanded && (
@@ -722,9 +836,32 @@ export default function DashboardLayout({
             </div>
             <button
               type="button"
+              onClick={() => {
+                setIsMobileSidebarOpen(false);
+                setIsPasswordModalOpen(true);
+              }}
+              className={cn(
+                "w-full mt-3 min-h-[38px] px-2.5 rounded-lg text-xs font-semibold text-[#E6EAF0] hover:text-white hover:bg-white/10 flex items-center gap-2 transition-colors cursor-pointer",
+                isSidebarExpanded
+                  ? "justify-start md:justify-center lg:justify-start"
+                  : "justify-center"
+              )}
+              title="Change or Reset Password"
+            >
+              <KeyRound size={15} className="shrink-0 text-[#CEA663]" />
+              <span
+                className={cn(
+                  isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
+                )}
+              >
+                Password &amp; Reset
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => onLogout()}
               className={cn(
-                "w-full mt-3 min-h-[40px] px-2.5 rounded-lg text-xs font-semibold text-[#E6EAF0] hover:text-white hover:bg-white/10 flex items-center gap-2 transition-colors cursor-pointer",
+                "w-full mt-1.5 min-h-[40px] px-2.5 rounded-lg text-xs font-semibold text-[#E6EAF0] hover:text-white hover:bg-white/10 flex items-center gap-2 transition-colors cursor-pointer",
                 isSidebarExpanded
                   ? "justify-start md:justify-center lg:justify-start"
                   : "justify-center"
@@ -833,7 +970,12 @@ export default function DashboardLayout({
               )}
             </button>
 
-            <div className="hidden sm:flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+            <button
+              type="button"
+              onClick={() => setIsPasswordModalOpen(true)}
+              title="Change or Reset Password"
+              className="hidden sm:flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors cursor-pointer text-left"
+            >
               <div className="w-8 h-8 rounded-full bg-[#212E61] text-[#CEA663] flex items-center justify-center text-xs font-bold shrink-0">
                 {initials.slice(0, 2)}
               </div>
@@ -845,7 +987,7 @@ export default function DashboardLayout({
                   {canonicalRoleLabel}
                 </p>
               </div>
-            </div>
+            </button>
           </div>
         </header>
 
@@ -973,7 +1115,7 @@ export default function DashboardLayout({
                               : isSuper
                               ? `/admin/superadmin/enrollments?queue=careers&appId=${app.id}`
                               : displayUser?.role === "RN"
-                              ? `/admin/rm/enrollments?queue=careers&appId=${app.id}`
+                              ? `/admin/rn/assessments?queue=careers&appId=${app.id}`
                               : `/admin/coordinator/enrollments?queue=careers&appId=${app.id}`
                           }
                           onClick={() => setIsNotifOpen(false)}
@@ -1090,7 +1232,11 @@ export default function DashboardLayout({
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && searchResults.length > 0) {
                         e.preventDefault();
-                        navigate(searchResults[0].path);
+                        if (searchResults[0].path === "__OPEN_PASSWORD_MODAL__") {
+                          setIsPasswordModalOpen(true);
+                        } else {
+                          navigate(searchResults[0].path);
+                        }
                         setIsQuickFindOpen(false);
                       }
                     }}
@@ -1125,7 +1271,11 @@ export default function DashboardLayout({
                         key={res.id}
                         type="button"
                         onClick={() => {
-                          navigate(res.path);
+                          if (res.path === "__OPEN_PASSWORD_MODAL__") {
+                            setIsPasswordModalOpen(true);
+                          } else {
+                            navigate(res.path);
+                          }
                           setIsQuickFindOpen(false);
                         }}
                         className={cn(
@@ -1161,6 +1311,12 @@ export default function DashboardLayout({
             </>
           )}
         </AnimatePresence>
+
+        <AccountPasswordModal
+          isOpen={isPasswordModalOpen}
+          user={displayUser}
+          onClose={() => setIsPasswordModalOpen(false)}
+        />
       </main>
     </div>
   );

@@ -67,13 +67,18 @@ import {
   Building2,
   MapPin,
   Phone,
+  Truck,
+  MessageSquare,
 } from "lucide-react";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import SuperAdminReferralsPage from "./SuperAdminReferralsPage";
+import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import SuperAdminEmailCenter, { EmailActivityLogsPanel } from "../../components/admin/SuperAdminEmailCenter";
 import CrmPipelineModule from "../../components/admin/CrmPipelineModule";
 import LegalContractsModule from "../../components/admin/LegalContractsModule";
 import SystemArchitectureModule from "../../components/admin/SystemArchitectureModule";
+import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
+import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
@@ -231,7 +236,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       label: "Clients & Families",
       mobileLabel: "Clients",
       icon: Users,
-      section: "Care Operations",
+      section: "Clients & Care",
       keywords: "clients families active households",
     },
     {
@@ -239,15 +244,34 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       label: "Care Recipients",
       mobileLabel: "Recipients",
       icon: Heart,
-      section: "Care Operations",
+      section: "Clients & Care",
       keywords: "care recipients beneficiaries new requests jobs intake onboarding",
     },
-    { path: "/admin/superadmin/staff", label: "Staff Management", mobileLabel: "Staff", icon: UserCheck, section: "Care Operations", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
-    { path: "/admin/superadmin/rn-oversight", label: "RN Oversight", mobileLabel: "RNs", icon: ShieldCheck, section: "Care Operations", keywords: "registered nurse oversight supervision care quality" },
-    { path: "/admin/superadmin/coordinators", label: "Coordinators", mobileLabel: "States", icon: MapPin, section: "Care Operations", keywords: "state coordinators imo state reports dispatch hub" },
-    { path: "/admin/superadmin/scheduling", label: "Scheduling & Shifts", mobileLabel: "Shifts", icon: Calendar, section: "Care Operations", keywords: "shifts scheduling roster assign calendar" },
-    { path: "/admin/superadmin/attendance", label: "Attendance", mobileLabel: "Attendance", icon: Clock, section: "Care Operations", keywords: "attendance check in out verified hours gps" },
-    { path: "/admin/superadmin/cms", label: "System Settings", mobileLabel: "Settings", icon: BookOpen, section: "System & Governance", keywords: "system settings cms website content courses routines sops rate card edit" },
+    { path: "/admin/superadmin/scheduling", label: "Scheduling & Shifts", mobileLabel: "Shifts", icon: Calendar, section: "Clients & Care", keywords: "shifts scheduling roster assign calendar" },
+    { path: "/admin/superadmin/attendance", label: "Attendance", mobileLabel: "Attendance", icon: Clock, section: "Clients & Care", keywords: "attendance check in out verified hours gps" },
+    { path: "/admin/superadmin/transport", label: "Transport & Logistics", mobileLabel: "Transport", icon: Truck, section: "Clients & Care", keywords: "transport logistics travel requests driver vehicle transfer" },
+    { path: "/admin/superadmin/staff", label: "Staff Management", mobileLabel: "Staff", icon: UserCheck, section: "People & Oversight", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
+    { path: "/admin/superadmin/rn-oversight", label: "RN Oversight", mobileLabel: "RNs", icon: ShieldCheck, section: "People & Oversight", keywords: "registered nurse oversight supervision care quality" },
+    { path: "/admin/superadmin/coordinators", label: "Coordinators", mobileLabel: "States", icon: MapPin, section: "People & Oversight", keywords: "state coordinators imo state reports dispatch hub" },
+    {
+      path: "/admin/superadmin/academy",
+      label: "VACS Academy",
+      mobileLabel: "Academy",
+      icon: GraduationCap,
+      section: "Academy & Credentials",
+      subItems: [
+        { path: "/admin/superadmin/academy/students", label: "Students & School Shifts", icon: GraduationCap },
+        { path: "/admin/superadmin/academy/grades", label: "Grades, Tuition & Promotions", icon: Award },
+        { path: "/admin/superadmin/academy/guide", label: "Manager Guide & Check", icon: BookOpen },
+        { path: "/admin/superadmin/academy/help", label: "Quick Help Contacts", icon: PhoneCall },
+      ],
+      keywords: "academy training students school shifts grades tuition promotions guide help",
+    },
+    { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Academy & Credentials", keywords: "certificates id badge awards" },
+    { path: "/admin/superadmin/tickets", label: "Family Support Tickets", mobileLabel: "Tickets", icon: MessageSquare, section: "Support & Messages", keywords: "support tickets family help complaints requests" },
+    { path: "/admin/superadmin/security", label: "Support & Safety", mobileLabel: "Safety", icon: ShieldAlert, section: "Support & Messages", keywords: "support incidents complaints alerts emergency security desk safety" },
+    { path: "/admin/superadmin/cliq", label: "Team Cliq & Messages", mobileLabel: "Messages", icon: Mail, section: "Support & Messages", keywords: "cliq chat collaboration internal messages client updates" },
+    { path: "/admin/superadmin/email-center", label: "Email & Broadcast Center", mobileLabel: "Emails", icon: Mail, section: "Support & Messages", keywords: "zoho email broadcast center send templates logs hr academy billing info" },
     {
       path: "/admin/superadmin/access",
       label: "Roles & Permissions",
@@ -261,25 +285,9 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       ],
       keywords: "users roles permissions access control accounts state assignment dispatch branches regions app release launch reset",
     },
+    { path: "/admin/superadmin/cms", label: "System Settings", mobileLabel: "Settings", icon: BookOpen, section: "System & Governance", keywords: "system settings cms website content courses routines sops rate card edit" },
+    { path: "/admin/superadmin/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Support & Messages", keywords: "referrals refer earn campaigns flyers share handle" },
     { path: "/admin/superadmin/audit", label: "Audit Logs", mobileLabel: "Audit", icon: FileText, section: "System & Governance", keywords: "audit logs history security actions email delivery" },
-    { path: "/admin/superadmin/security", label: "Support & Safety", mobileLabel: "Support", icon: ShieldAlert, section: "System & Governance", keywords: "support incidents complaints alerts emergency security desk safety" },
-    { path: "/admin/superadmin/cliq", label: "Team Cliq & Messages", mobileLabel: "Messages", icon: Mail, section: "System & Governance", keywords: "cliq chat collaboration internal messages client updates" },
-    { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "System & Governance", keywords: "certificates id badge awards" },
-    {
-      path: "/admin/superadmin/academy",
-      label: "VACS Academy",
-      mobileLabel: "Academy",
-      icon: GraduationCap,
-      section: "System & Governance",
-      subItems: [
-        { path: "/admin/superadmin/academy/students", label: "Students & School Shifts", icon: GraduationCap },
-        { path: "/admin/superadmin/academy/grades", label: "Grades, Tuition & Promotions", icon: Award },
-        { path: "/admin/superadmin/academy/guide", label: "Manager Guide & Check", icon: BookOpen },
-        { path: "/admin/superadmin/academy/help", label: "Quick Help Contacts", icon: PhoneCall },
-      ],
-      keywords: "academy training students school shifts grades tuition promotions guide help",
-    },
-    { path: "/admin/superadmin/email-center", label: "Email & Broadcast Center", mobileLabel: "Emails", icon: Mail, section: "System & Governance", keywords: "zoho email broadcast center send templates logs hr academy billing info" },
     { path: "/admin/superadmin/architecture", label: "System Architecture", mobileLabel: "Rules", icon: ShieldCheck, section: "System & Governance", keywords: "system architecture governance multi-tenant rules prompt boundaries" },
   ];
 
@@ -338,6 +346,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="coordinators" element={<SuperAdminCoordinatorsView user={user} />} />
         <Route path="scheduling" element={<SchedulingManager user={user} isSuper={true} />} />
         <Route path="attendance" element={<AttendanceVerificationView user={user} isSuper={true} backPath="/admin/superadmin" />} />
+        <Route path="transport" element={<TransportOperationsPanel user={user} />} />
+        <Route path="tickets" element={<SupportTicketsAdminView user={user} roleLabel="Super Admin" />} />
         <Route
           path="calculator"
           element={
@@ -391,10 +401,11 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route
           path="referrals"
           element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Referrals &amp; Payouts Moved to HR Portal</h2>
-              <p className="text-sm text-[#667085]">Referral payouts are managed in the HR Dashboard (/admin/hr/referrals). Audit Logs remain Super Admin only.</p>
+            <div className="space-y-4">
+              <div className="rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] px-4 py-3 text-xs text-[#212E61] font-medium">
+                This is your personal link and campaign kit. Referral payout approvals stay in the HR &amp; Finance portal.
+              </div>
+              <ReferralsDashboardPanel user={user} />
             </div>
           }
         />
@@ -434,8 +445,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="roles" element={<Navigate to="/admin/superadmin/access?tab=users" replace />} />
         <Route path="branches" element={<Navigate to="/admin/superadmin/access?tab=branches" replace />} />
         <Route path="release" element={<Navigate to="/admin/superadmin/access?tab=release" replace />} />
-        <Route path="reports" element={<Navigate to="/admin/superadmin/analytics" replace />} />
-        <Route path="service-reports" element={<Navigate to="/admin/superadmin/care-log" replace />} />
+        <Route path="reports" element={<Navigate to="/admin/superadmin/audit" replace />} />
+        <Route path="service-reports" element={<Navigate to="/admin/superadmin/attendance" replace />} />
         <Route path="notifications" element={<Navigate to="/admin/superadmin/audit" replace />} />
         <Route path="email-center" element={<SuperAdminEmailCenter user={user} />} />
         <Route path="audit" element={<SuperAdminAuditLogsViewer />} />
@@ -1254,6 +1265,7 @@ function SuperAdminOverview({ user }: { user: any }) {
           subtext={`${effectivePendingEnrollments.length} pending review`}
           icon={Users}
           tone="navy"
+          to="/admin/superadmin/clients"
         />
         <KpiStatCard
           label="Care Recipients"
@@ -1261,6 +1273,7 @@ function SuperAdminOverview({ user }: { user: any }) {
           subtext="Active & enrolled"
           icon={Heart}
           tone="teal"
+          to="/admin/superadmin/enrollments"
         />
         <KpiStatCard
           label="Active Staff"
@@ -1268,6 +1281,7 @@ function SuperAdminOverview({ user }: { user: any }) {
           subtext={`${opsMetrics.inactiveStaff} inactive / pending`}
           icon={UserCheck}
           tone="mint"
+          to="/admin/superadmin/staff"
         />
         <KpiStatCard
           label="Registered Nurses"
@@ -1275,6 +1289,7 @@ function SuperAdminOverview({ user }: { user: any }) {
           subtext="RN oversight team"
           icon={ShieldCheck}
           tone="gold"
+          to="/admin/superadmin/rn-oversight"
         />
         <KpiStatCard
           label="State Coordinators"
@@ -1282,13 +1297,15 @@ function SuperAdminOverview({ user }: { user: any }) {
           subtext="State dispatch leads"
           icon={MapPin}
           tone="lavender"
+          to="/admin/superadmin/coordinators"
         />
         <KpiStatCard
-          label="Monthly Revenue"
+          label="Monthly Revenue (Audit)"
           value={formatNaira(opsMetrics.monthlyRevenueNgn)}
-          subtext="Billing & invoices (separate)"
+          subtext="Read-only · Managed in HR"
           icon={CreditCard}
           tone="rose"
+          to="/admin/superadmin/audit"
         />
       </div>
 
@@ -1343,9 +1360,9 @@ function SuperAdminOverview({ user }: { user: any }) {
             </div>
             <div className="py-2 flex items-center justify-between">
               <span className="text-[#475569]">Payroll Pending Approval</span>
-              <Link to="/admin/superadmin/payroll" className="font-bold text-[#86602B] hover:underline tabular-nums">
-                {formatNaira(opsMetrics.caregiverPayrollPendingApprovalNgn)}
-              </Link>
+              <span className="font-bold text-[#86602B] tabular-nums">
+                {formatNaira(opsMetrics.caregiverPayrollPendingApprovalNgn)} <span className="font-normal text-[11px] text-[#667085]">(Read-only · HR)</span>
+              </span>
             </div>
           </div>
         </div>
@@ -1400,8 +1417,8 @@ function SuperAdminOverview({ user }: { user: any }) {
             {[
               { label: "Add Client", icon: UserPlus, path: "/admin/superadmin/enrollments" },
               { label: "Assign Care", icon: Calendar, path: "/admin/superadmin/scheduling" },
-              { label: "Review Reports", icon: ClipboardList, path: "/admin/superadmin/care-log" },
-              { label: "Approve Payroll", icon: CreditCard, path: "/admin/superadmin/payroll" },
+              { label: "Verify Attendance", icon: Clock, path: "/admin/superadmin/attendance" },
+              { label: "Support Tickets", icon: MessageSquare, path: "/admin/superadmin/tickets" },
               { label: "Coordinators", icon: MapPin, path: "/admin/superadmin/coordinators" },
               { label: "System Settings", icon: ShieldCheck, path: "/admin/superadmin/cms" },
             ].map((q) => (
@@ -1426,7 +1443,7 @@ function SuperAdminOverview({ user }: { user: any }) {
           description="Live caregiver visits in progress"
           iconBg="bg-[#212E61]/10 text-[#212E61]"
           icon={<Activity size={20} />}
-          onClick={() => navigate("/admin/superadmin/care-log")}
+          onClick={() => navigate("/admin/superadmin/attendance")}
         />
         <OverviewCard
           title="Pending ID Checks"
@@ -1611,10 +1628,10 @@ function SuperAdminOverview({ user }: { user: any }) {
                   <p className="text-xs text-[#667085]">Recent wellness checks and caregiver notes</p>
                 </div>
                 <Link
-                  to="/admin/superadmin/care-log"
+                  to="/admin/superadmin/attendance"
                   className="text-xs font-semibold text-[#212E61] hover:underline inline-flex items-center gap-1"
                 >
-                  Open Care Notes <ArrowRight size={13} />
+                  Open Attendance <ArrowRight size={13} />
                 </Link>
               </div>
               {careLogs.length === 0 ? (
@@ -1732,15 +1749,15 @@ function SuperAdminOverview({ user }: { user: any }) {
                 </span>
               </div>
               <p className="text-sm text-[#475569] leading-relaxed max-w-3xl">
-                Review incoming emergency notifications sent from Client and Caregiver Security Desks, update Nigeria Tier 1 to 5 rates and margins, audit caregiver clearances, or open the Care Plan Bill Calculator.
+                Review incoming emergency notifications sent from Client and Caregiver Security Desks, update Nigeria Tier 1 to 5 rates and margins, audit caregiver clearances, or check transport requests.
               </p>
               <div className="flex flex-wrap gap-2.5 pt-1">
                 <Link
-                  to="/admin/superadmin/calculator"
+                  to="/admin/superadmin/transport"
                   className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550] transition-colors"
                 >
-                  <Calculator size={15} />
-                  Care Plan Bill Calculator
+                  <Truck size={15} />
+                  Transport &amp; Logistics
                 </Link>
                 <Link
                   to="/admin/superadmin/cms?tab=rate_card"

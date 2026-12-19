@@ -71,6 +71,8 @@ import {
   VACS_EMAIL_TEMPLATES,
   ZOHO_SENDERS,
   createZohoMailService,
+  formatWatTimestamp,
+  getDefaultSenderForRoleOrEvent,
   normalizeSenderEmail,
 } from "./server/zohoMail";
 
@@ -611,6 +613,11 @@ async function startServer() {
     "ALTER TABLE applications ADD COLUMN created_at_iso TEXT",
     "ALTER TABLE applications ADD COLUMN created_at TEXT",
     "ALTER TABLE users ADD COLUMN created_at TEXT",
+    "ALTER TABLE users ADD COLUMN username TEXT",
+    "ALTER TABLE users ADD COLUMN must_change_password INTEGER DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN family_manager_uid TEXT",
+    "ALTER TABLE users ADD COLUMN beneficiary_id TEXT",
+    "ALTER TABLE users ADD COLUMN sub_role TEXT",
     "ALTER TABLE invoices ADD COLUMN created_at TEXT",
     "ALTER TABLE payouts ADD COLUMN created_at TEXT",
     "ALTER TABLE dispatch_branches ADD COLUMN created_at TEXT",
@@ -1207,7 +1214,81 @@ async function startServer() {
       created_at_iso TEXT NOT NULL,
       updated_at_iso TEXT NOT NULL
     );
+  `);
 
+  try {
+    const hospCols = new Set(
+      (db.prepare("PRAGMA table_info(hospitalisation_cases)").all() as any[]).map((c) => c.name)
+    );
+    if (!hospCols.has("updated_at_iso")) {
+      const existingCount = Number(
+        (db.prepare("SELECT COUNT(*) as c FROM hospitalisation_cases").get() as any)?.c || 0
+      );
+      if (existingCount === 0) {
+        db.exec(`
+          DROP TABLE IF EXISTS hospitalisation_cases;
+          CREATE TABLE hospitalisation_cases (
+            id TEXT PRIMARY KEY,
+            client_id TEXT NOT NULL,
+            client_name TEXT NOT NULL,
+            beneficiary_id TEXT,
+            beneficiary_name TEXT,
+            agreement_id TEXT,
+            admission_date TEXT NOT NULL,
+            discharge_date TEXT,
+            resumption_date TEXT,
+            remaining_contract_value_ngn REAL NOT NULL DEFAULT 0,
+            caregiver_retention_pct REAL NOT NULL DEFAULT 25,
+            client_credit_pct REAL NOT NULL DEFAULT 75,
+            caregiver_retention_ngn REAL NOT NULL DEFAULT 0,
+            client_credit_ngn REAL NOT NULL DEFAULT 0,
+            payout_status TEXT NOT NULL DEFAULT 'CALCULATED',
+            credit_status TEXT NOT NULL DEFAULT 'CLIENT_CREDIT_AVAILABLE',
+            case_status TEXT NOT NULL DEFAULT 'PAUSED_PENDING_VERIFICATION',
+            notes TEXT,
+            recorded_by TEXT,
+            verified_by TEXT,
+            approved_by TEXT,
+            audit_trail_json TEXT,
+            created_at_iso TEXT NOT NULL,
+            updated_at_iso TEXT NOT NULL
+          );
+        `);
+      } else {
+        const additions: Array<[string, string]> = [
+          ["beneficiary_name", "TEXT"],
+          ["agreement_id", "TEXT"],
+          ["admission_date", "TEXT DEFAULT ''"],
+          ["discharge_date", "TEXT"],
+          ["resumption_date", "TEXT"],
+          ["remaining_contract_value_ngn", "REAL NOT NULL DEFAULT 0"],
+          ["caregiver_retention_pct", "REAL NOT NULL DEFAULT 25"],
+          ["client_credit_pct", "REAL NOT NULL DEFAULT 75"],
+          ["caregiver_retention_ngn", "REAL NOT NULL DEFAULT 0"],
+          ["client_credit_ngn", "REAL NOT NULL DEFAULT 0"],
+          ["payout_status", "TEXT NOT NULL DEFAULT 'CALCULATED'"],
+          ["credit_status", "TEXT NOT NULL DEFAULT 'CLIENT_CREDIT_AVAILABLE'"],
+          ["case_status", "TEXT NOT NULL DEFAULT 'PAUSED_PENDING_VERIFICATION'"],
+          ["notes", "TEXT"],
+          ["recorded_by", "TEXT"],
+          ["verified_by", "TEXT"],
+          ["approved_by", "TEXT"],
+          ["audit_trail_json", "TEXT"],
+          ["created_at_iso", "TEXT DEFAULT ''"],
+          ["updated_at_iso", "TEXT DEFAULT ''"],
+        ];
+        for (const [col, def] of additions) {
+          if (!hospCols.has(col)) {
+            db.exec(`ALTER TABLE hospitalisation_cases ADD COLUMN ${col} ${def}`);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[DB] hospitalisation_cases schema check warning:", err);
+  }
+
+  db.exec(`
     CREATE TABLE IF NOT EXISTS user_referrals_profile (
       uid TEXT PRIMARY KEY,
       email TEXT,
@@ -1418,23 +1499,6 @@ async function startServer() {
       client_visible INTEGER DEFAULT 1,
       payload_json TEXT NOT NULL,
       created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS hospitalisation_cases (
-      id TEXT PRIMARY KEY,
-      case_number TEXT NOT NULL,
-      client_id TEXT NOT NULL,
-      beneficiary_id TEXT NOT NULL,
-      client_name TEXT NOT NULL,
-      family_manager_uid TEXT,
-      verification_status TEXT NOT NULL DEFAULT 'REPORTED',
-      financial_status TEXT NOT NULL DEFAULT 'CALCULATED',
-      status TEXT NOT NULL DEFAULT 'ACTIVE_CASE',
-      branch_id TEXT DEFAULT 'owerri',
-      state TEXT,
-      payload_json TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS transport_requests (
@@ -13576,7 +13640,17 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         return res.status(400).json({ error: "Image size exceeds 5MB limit." });
       }
 
-      const safeStaffId = (staffId || "VACS-STF-0042").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const callerDbRow = db
+        .prepare("SELECT staff_id FROM users WHERE id = ? OR lower(email) = ?")
+        .get(targetUid, String(caller.email || "").toLowerCase()) as any;
+      const fallbackHash = (() => {
+        const cleanId = String(targetUid || "vacs").replace(/[^a-zA-Z0-9]/g, "");
+        let h = 0;
+        for (let i = 0; i < cleanId.length; i++) h = (h * 31 + cleanId.charCodeAt(i)) % 9000;
+        return `VACS-STF-${String(1000 + Math.abs(h))}`;
+      })();
+      const resolvedStaffId = String(callerDbRow?.staff_id || staffId || fallbackHash).trim();
+      const safeStaffId = resolvedStaffId.replace(/[^a-zA-Z0-9_-]/g, "_");
       const photosDir = path.resolve(process.cwd(), "public", "staff-photos", safeStaffId);
       if (!photosDir.startsWith(path.resolve(process.cwd(), "public", "staff-photos"))) {
         return res.status(403).json({ error: "Path traversal violation." });
@@ -13800,7 +13874,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         nextStrikeNum,
         category,
         isSuper ? "SUPERADMIN" : isRN ? "RN" : "COORDINATOR",
-        issuerStaffId || "VACS-CRD-01",
+        issuerStaffId || (caller as any)?.staff_id || caller?.uid || "ID-PENDING",
         issuerName || caller?.email || "Supervisor",
         reason,
         nowIso,
@@ -13932,7 +14006,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     db.transaction(() => {
       db.prepare(`
         INSERT INTO staff_reprimands (strike_id, staff_id, staff_uid, staff_name, strike_number, category, issued_by_role, issued_by_staff_id, issued_by_name, reason, timestamp_iso, timestamp_wat, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'VACS-CRD-01', ?, ?, ?, ?, 'ACTIVE')
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
       `).run(
         strikeId,
         flag.staff_id,
@@ -13941,6 +14015,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         nextStrike,
         flag.flag_type,
         reviewerRole || "ADMIN",
+        (caller as any)?.staff_id || caller?.uid || "ID-PENDING",
         reviewerName || caller?.email || "Supervisor",
         flag.detail,
         nowIso,
@@ -13979,7 +14054,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       .get(normEmail) as any;
 
     const userRow = db
-      .prepare("SELECT id, email, role, full_name, phone, address, tier, status, account_status, assigned_state, branch_id, sub_role FROM users WHERE id = ? OR lower(email) = ? LIMIT 1")
+      .prepare("SELECT id, email, username, role, full_name, phone, address, tier, status, account_status, assigned_state, branch_id, sub_role, must_change_password FROM users WHERE id = ? OR lower(email) = ? LIMIT 1")
       .get(uid, normEmail) as any;
 
     return res.json({
@@ -13988,6 +14063,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         ? {
             uid: userRow.id,
             email: userRow.email,
+            username: userRow.username || undefined,
             role: userRow.role,
             fullName: userRow.full_name,
             phone: userRow.phone,
@@ -13998,31 +14074,241 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
             assignedState: userRow.assigned_state,
             branchId: userRow.branch_id,
             subRole: userRow.sub_role,
+            mustChangePassword: Boolean(Number(userRow.must_change_password || 0)),
           }
         : null,
     });
   });
 
-  app.post("/api/auth/check-provisioned", (req, res) => {
-    const cleanEmail = String(req.body?.email || "").toLowerCase().trim();
-    const candidatePassword = String(req.body?.password || "");
-    if (!cleanEmail || !candidatePassword) {
-      return res.json({ provisioned: false });
+  const hashStoredPassword = (plain: string): string => {
+    const salt = crypto.randomBytes(16).toString("hex");
+    const derived = crypto.scryptSync(plain, salt, 64).toString("hex");
+    return `scrypt:${salt}:${derived}`;
+  };
+
+  const verifyStoredPassword = (stored: string, candidate: string): boolean => {
+    if (!stored || !candidate) return false;
+    if (stored.startsWith("scrypt:")) {
+      const parts = stored.split(":");
+      if (parts.length !== 3) return false;
+      const [, salt, expectedHex] = parts;
+      const actualBuf = crypto.scryptSync(candidate, salt, 64);
+      const expectedBuf = Buffer.from(expectedHex, "hex");
+      if (actualBuf.length !== expectedBuf.length) return false;
+      return crypto.timingSafeEqual(actualBuf, expectedBuf);
+    }
+    return stored === candidate;
+  };
+
+  const generateUniqueFirstNameUsername = (fullName: string): string => {
+    const firstWordRaw = String(fullName || "")
+      .trim()
+      .split(/\s+/)[0] || "care";
+    const base = firstWordRaw
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 14) || "member";
+    for (let attempt = 0; attempt < 15; attempt++) {
+      const num = crypto.randomInt(1000, 9999);
+      const candidate = `${base}.${num}`;
+      const exists = db
+        .prepare("SELECT id FROM users WHERE lower(username) = ? LIMIT 1")
+        .get(candidate) as any;
+      if (!exists) return candidate;
+    }
+    return `${base}.${Date.now().toString().slice(-5)}`;
+  };
+
+  const generateReadableTempPassword = (): string => {
+    const digits = crypto.randomInt(1000, 9999);
+    const suffix = crypto.randomBytes(2).toString("hex").toUpperCase();
+    return `Vacs@${digits}${suffix}`;
+  };
+
+  app.get("/api/auth/resolve-username/:username", (req, res) => {
+    const clean = String(req.params.username || "")
+      .replace(/^@+/, "")
+      .toLowerCase()
+      .trim()
+      .slice(0, 80);
+    if (!clean) {
+      return res.status(400).json({ found: false });
     }
     try {
       const row = db
-        .prepare("SELECT password, status, account_status FROM users WHERE lower(email) = ? LIMIT 1")
-        .get(cleanEmail) as any;
+        .prepare("SELECT email FROM users WHERE lower(username) = ? LIMIT 1")
+        .get(clean) as { email?: string } | undefined;
+      if (row?.email && String(row.email).includes("@")) {
+        return res.json({ found: true, email: String(row.email).toLowerCase().trim() });
+      }
+      return res.json({ found: false });
+    } catch {
+      return res.json({ found: false });
+    }
+  });
+
+  app.post("/api/auth/check-provisioned", (req, res) => {
+    const rawIdentifier = String(req.body?.email || req.body?.username || "").toLowerCase().trim();
+    const candidatePassword = String(req.body?.password || "");
+    if (!rawIdentifier || !candidatePassword) {
+      return res.json({ provisioned: false });
+    }
+    try {
+      const cleanUsername = rawIdentifier.replace(/^@+/, "");
+      const row = db
+        .prepare("SELECT email, password, status, account_status, must_change_password FROM users WHERE lower(email) = ? OR lower(username) = ? LIMIT 1")
+        .get(rawIdentifier, cleanUsername) as any;
       if (!row) {
         return res.json({ provisioned: false });
       }
       const statusUp = String(row.status || row.account_status || "").toUpperCase().trim();
       const isActive = statusUp === "ACTIVE" || statusUp === "PROBATION";
-      const passwordMatches = String(row.password || "") === candidatePassword;
-      return res.json({ provisioned: isActive && passwordMatches });
+      const passwordMatches = verifyStoredPassword(String(row.password || ""), candidatePassword);
+      return res.json({
+        provisioned: isActive && passwordMatches,
+        email: row.email || undefined,
+        mustChangePassword: Boolean(Number(row.must_change_password || 0)),
+      });
     } catch {
       return res.json({ provisioned: false });
     }
+  });
+
+  app.post("/api/auth/mark-password-changed", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Authentication required." });
+    }
+    const normEmail = String(caller.email || "").toLowerCase().trim();
+    const uid = String(caller.uid || "").trim();
+    const reason = String(req.body?.reason || "Password updated by account holder").trim().slice(0, 140);
+
+    try {
+      const userRow = db
+        .prepare("SELECT id, email, username, role, full_name, sub_role FROM users WHERE id = ? OR lower(email) = ? LIMIT 1")
+        .get(uid, normEmail) as any;
+
+      if (userRow) {
+        db.prepare("UPDATE users SET must_change_password = 0 WHERE id = ?").run(userRow.id);
+      }
+
+      if (normEmail) {
+        const effectiveRole =
+          normEmail === "princewill.iwuoha@gmail.com"
+            ? "SUPERADMIN"
+            : String(userRow?.role || req.body?.role || "CLIENT").toUpperCase();
+        const senderEmail = getDefaultSenderForRoleOrEvent("SECURITY", effectiveRole);
+        void zohoMail.sendTemplateEmail({
+          templateId: "password_security_notice",
+          senderEmail,
+          toEmail: normEmail,
+          toName: userRow?.full_name || normEmail,
+          eventType: "PASSWORD_UPDATED",
+          triggeredBy: normEmail || uid,
+          variables: {
+            full_name: userRow?.full_name || normEmail,
+            username: userRow?.username || normEmail,
+            email: normEmail,
+            status_note: reason,
+            timestamp_wat: formatWatTimestamp(),
+            portal_link: `${getAppOrigin(req)}${resolvePortalPathForRole(effectiveRole)}`,
+          },
+        });
+      }
+
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Failed to update security state." });
+    }
+  });
+
+  app.post("/api/client/welcome", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Authentication required." });
+    }
+    const body = req.body || {};
+    const toEmail = String(caller.email || body.email || "").toLowerCase().trim();
+    const fullName = String(body.fullName || "VACS Family Member").trim().slice(0, 120);
+    const branch = inferVacsBranch(body.branchId || body.state || "Owerri");
+    if (!toEmail || !toEmail.includes("@")) {
+      return res.json({ success: false, skipped: true });
+    }
+
+    const safeKey = `client_welcome_${caller.uid.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+    const existing = db.prepare("SELECT value FROM cms_content WHERE key = ?").get(safeKey) as any;
+    if (existing?.value) {
+      return res.json({ success: true, alreadySent: true });
+    }
+
+    db.prepare("INSERT OR REPLACE INTO cms_content (key, value) VALUES (?, ?)").run(safeKey, new Date().toISOString());
+    const result = await zohoMail.sendTemplateEmail({
+      templateId: "client_care_welcome",
+      senderEmail: "info@visitingangels.com.ng",
+      toEmail,
+      toName: fullName,
+      eventType: "CLIENT_PORTAL_WELCOME",
+      triggeredBy: toEmail,
+      variables: {
+        full_name: fullName,
+        staff_id: `VACS-${caller.uid.slice(-6).toUpperCase()}`,
+        rank: String(body.accountType || "Family Care Account").replace(/_/g, " "),
+        branch,
+        portal_link: `${getAppOrigin(req)}/portal/client`,
+      },
+    });
+    res.json({ success: true, result });
+  });
+
+  app.post("/api/notifications/cam-checkin-notify", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Authentication required." });
+    }
+    const body = req.body || {};
+    const caregiverName = String(body.caregiverName || caller.email || "Caregiver").trim();
+    const clientName = String(body.clientName || "Assigned Client").trim();
+    const clientEmail = String(body.clientEmail || "").toLowerCase().trim();
+    const branchLabel = inferVacsBranch(body.branchId || "Owerri");
+    const watTime = String(body.watTime || formatWatTimestamp()).trim();
+    const isException = Boolean(body.isException);
+
+    // Route exception escalations via superadmin@visitingangels.com.ng, routine arrival notices to client via info@visitingangels.com.ng
+    if (isException) {
+      void zohoMail.sendTemplateEmail({
+        templateId: "emergency_alert",
+        senderEmail: "superadmin@visitingangels.com.ng",
+        toEmail: "superadmin@visitingangels.com.ng",
+        toName: "VACS Operations Desk",
+        eventType: "CAM_CHECKIN_EXCEPTION_ALERT",
+        triggeredBy: caller.email || caller.uid,
+        variables: {
+          full_name: caregiverName,
+          rank: "Caregiver Arrival Check",
+          staff_id: String(body.shiftId || "SHIFT-CAM"),
+          branch: branchLabel,
+          course_level: `GPS/Arrival Check Notice (${clientName})`,
+          status_note: String(body.note || `Live arrival logged at ${watTime} for ${clientName}.`),
+          portal_link: `${getAppOrigin(req)}/admin/superadmin`,
+        },
+      });
+    }
+
+    let clientEmailResult: any = null;
+    if (clientEmail && clientEmail.includes("@")) {
+      clientEmailResult = await zohoMail.sendEmail({
+        senderEmail: "info@visitingangels.com.ng",
+        toEmail: clientEmail,
+        toName: clientName,
+        subject: `VACS Visit Started: ${caregiverName} Checked In (${watTime})`,
+        bodyText: `Hello,\n\n${caregiverName} has completed live camera arrival verification for ${clientName} at ${watTime} in ${branchLabel}.\n\nView real-time visit updates and Proof of Service anytime on your VACS Client Portal:\n${getAppOrigin(req)}/portal/client\n\nWarm regards,\nVACS Client Care Desk`,
+        templateId: "cam_checkin_client_notice",
+        eventType: "CAM_CHECKIN_CLIENT_NOTICE",
+        triggeredBy: caller.email || caller.uid,
+      });
+    }
+
+    res.json({ success: true, clientEmailResult });
   });
 
   app.post("/api/superadmin/users/create", async (req, res) => {
@@ -15625,46 +15911,63 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   // =========================================================================
   // HOSPITALISATION & TEMPORARY SERVICE PAUSE WORKFLOW (NO AUTO-TRANSFER)
   // =========================================================================
+  const mapHospitalisationRow = (r: any) => ({
+    id: r.id,
+    clientId: r.client_id,
+    clientName: r.client_name,
+    beneficiaryId: r.beneficiary_id,
+    beneficiaryName: r.beneficiary_name,
+    agreementId: r.agreement_id,
+    admissionDate: r.admission_date,
+    dischargeDate: r.discharge_date,
+    resumptionDate: r.resumption_date,
+    remainingContractValueNgn: Number(r.remaining_contract_value_ngn || 0),
+    caregiverRetentionPct: Number(r.caregiver_retention_pct ?? 25),
+    clientCreditPct: Number(r.client_credit_pct ?? 75),
+    caregiverRetentionNgn: Number(r.caregiver_retention_ngn || 0),
+    clientCreditNgn: Number(r.client_credit_ngn || 0),
+    payoutStatus: r.payout_status,
+    creditStatus: r.credit_status,
+    caseStatus: r.case_status,
+    notes: r.notes || "",
+    recordedBy: r.recorded_by || "",
+    verifiedBy: r.verified_by || "",
+    approvedBy: r.approved_by || "",
+    auditTrail: (() => {
+      try { return JSON.parse(r.audit_trail_json || "[]"); } catch { return []; }
+    })(),
+    createdAtIso: r.created_at_iso,
+    updatedAtIso: r.updated_at_iso,
+  });
+
   app.get("/api/hospitalisation-cases", async (req, res) => {
-    const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.role || headerRole || "";
-    if (!["SUPERADMIN", "HR", "ADMIN", "COORDINATOR"].includes(role)) {
+    try {
+      const caller = await resolveVerifiedStaffContext(req);
+      const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+      const role = caller?.role || headerRole || "";
+      if (["SUPERADMIN", "HR", "ADMIN", "COORDINATOR"].includes(role)) {
+        const rows = db
+          .prepare("SELECT * FROM hospitalisation_cases ORDER BY updated_at_iso DESC LIMIT 200")
+          .all() as any[];
+        return res.json({ cases: rows.map(mapHospitalisationRow) });
+      }
+      if (caller?.uid) {
+        const { managerIds, beneficiaryIds } = resolveFamilyScopeIds(caller.uid, caller.email);
+        const scopedIds = Array.from(new Set([caller.uid, ...managerIds, ...beneficiaryIds].filter(Boolean)));
+        if (scopedIds.length === 0) {
+          return res.json({ cases: [] });
+        }
+        const ph = scopedIds.map(() => "?").join(",");
+        const rows = db
+          .prepare(`SELECT * FROM hospitalisation_cases WHERE client_id IN (${ph}) OR beneficiary_id IN (${ph}) ORDER BY updated_at_iso DESC LIMIT 200`)
+          .all(...scopedIds, ...scopedIds) as any[];
+        return res.json({ cases: rows.map(mapHospitalisationRow) });
+      }
       return res.status(403).json({ error: "Access denied for hospitalisation financial cases." });
+    } catch (err: any) {
+      console.error("[GET /api/hospitalisation-cases]", err);
+      return res.status(500).json({ error: "Could not load hospitalisation cases." });
     }
-    const rows = db
-      .prepare("SELECT * FROM hospitalisation_cases ORDER BY updated_at_iso DESC LIMIT 200")
-      .all() as any[];
-    return res.json({
-      cases: rows.map((r) => ({
-        id: r.id,
-        clientId: r.client_id,
-        clientName: r.client_name,
-        beneficiaryId: r.beneficiary_id,
-        beneficiaryName: r.beneficiary_name,
-        agreementId: r.agreement_id,
-        admissionDate: r.admission_date,
-        dischargeDate: r.discharge_date,
-        resumptionDate: r.resumption_date,
-        remainingContractValueNgn: Number(r.remaining_contract_value_ngn || 0),
-        caregiverRetentionPct: Number(r.caregiver_retention_pct ?? 25),
-        clientCreditPct: Number(r.client_credit_pct ?? 75),
-        caregiverRetentionNgn: Number(r.caregiver_retention_ngn || 0),
-        clientCreditNgn: Number(r.client_credit_ngn || 0),
-        payoutStatus: r.payout_status,
-        creditStatus: r.credit_status,
-        caseStatus: r.case_status,
-        notes: r.notes || "",
-        recordedBy: r.recorded_by || "",
-        verifiedBy: r.verified_by || "",
-        approvedBy: r.approved_by || "",
-        auditTrail: (() => {
-          try { return JSON.parse(r.audit_trail_json || "[]"); } catch { return []; }
-        })(),
-        createdAtIso: r.created_at_iso,
-        updatedAtIso: r.updated_at_iso,
-      })),
-    });
   });
 
   app.post("/api/hospitalisation-cases", async (req, res) => {
@@ -15723,6 +16026,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         id,
         clientId,
         clientName,
+        familyManagerUid: String(body.familyManagerUid || clientId),
         beneficiaryId: String(body.beneficiaryId || ""),
         beneficiaryName: String(body.beneficiaryName || clientName),
         agreementId: String(body.agreementId || ""),
@@ -16832,12 +17136,141 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       return res.json({ beneficiaries: rows.map((r) => JSON.parse(r.payload_json)) });
     }
     const { managerIds, beneficiaryIds } = resolveFamilyScopeIds(actor.uid, actor.email);
-    const mPh = managerIds.map(() => "?").join(",");
-    const bPh = beneficiaryIds.map(() => "?").join(",");
+    const cleanActorEmail = String(actor.email || "").toLowerCase().trim();
     const rows = db
-      .prepare(`SELECT payload_json FROM beneficiaries WHERE family_manager_uid IN (${mPh}) OR id IN (${bPh}) OR recipient_uid = ? ORDER BY created_at DESC`)
-      .all(...managerIds, ...beneficiaryIds, actor.uid) as any[];
-    return res.json({ beneficiaries: rows.map((r) => JSON.parse(r.payload_json)) });
+      .prepare(`SELECT payload_json FROM beneficiaries ORDER BY created_at DESC`)
+      .all() as any[];
+    const managerSet = new Set(managerIds);
+    const beneficiarySet = new Set(beneficiaryIds);
+    const scoped = rows
+      .map((r) => JSON.parse(r.payload_json))
+      .filter((b: any) =>
+        managerSet.has(b.familyManagerUid) ||
+        beneficiarySet.has(b.id) ||
+        b.recipientUid === actor.uid ||
+        b.careRecipientUid === actor.uid ||
+        (cleanActorEmail && String(b.careRecipientEmail || "").toLowerCase().trim() === cleanActorEmail)
+      );
+    return res.json({ beneficiaries: scoped });
+  });
+
+  app.post("/api/family/beneficiaries/provision-account", async (req, res) => {
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required." });
+
+    const body = req.body || {};
+    const fullName = String(body.fullName || "").trim().slice(0, 120);
+    const recipientEmail = String(body.recipientEmail || body.email || "").toLowerCase().trim();
+    const phone = String(body.phone || "").trim().slice(0, 40);
+    const address = String(body.address || "").trim().slice(0, 240);
+    const branchId = String(body.branchId || actor.branchId || "owerri").toLowerCase().trim();
+    const state = normalizeServerState(body.state || branchId, branchId);
+    const managerName = String(body.familyManagerName || actor.fullName || actor.email || "Your Family Care Manager").trim();
+
+    if (!fullName || fullName.length < 2) {
+      return res.status(400).json({ error: "Beneficiary full name is required." });
+    }
+    if (!recipientEmail || !recipientEmail.includes("@") || recipientEmail.length > 200) {
+      return res.status(400).json({ error: "A valid care recipient email address is required." });
+    }
+
+    const existingEmail = db
+      .prepare("SELECT id, email, username, must_change_password FROM users WHERE lower(email) = ? LIMIT 1")
+      .get(recipientEmail) as any;
+
+    const username = existingEmail?.username
+      ? String(existingEmail.username).trim()
+      : generateUniqueFirstNameUsername(fullName);
+    const tempPassword = generateReadableTempPassword();
+    const hashedPassword = hashStoredPassword(tempPassword);
+    const accountId = existingEmail?.id || `rec_${crypto.randomBytes(8).toString("hex")}`;
+    const nowIso = new Date().toISOString();
+
+    if (existingEmail) {
+      db.prepare(`
+        UPDATE users
+        SET username = ?,
+            password = ?,
+            full_name = ?,
+            phone = COALESCE(NULLIF(?, ''), phone),
+            address = COALESCE(NULLIF(?, ''), address),
+            role = 'CLIENT',
+            sub_role = 'CARE_RECIPIENT',
+            status = 'ACTIVE',
+            account_status = 'ACTIVE',
+            branch_id = ?,
+            assigned_state = ?,
+            must_change_password = 1,
+            family_manager_uid = ?
+        WHERE id = ?
+      `).run(
+        username,
+        hashedPassword,
+        fullName,
+        phone,
+        address,
+        branchId,
+        state,
+        actor.uid,
+        existingEmail.id
+      );
+    } else {
+      db.prepare(`
+        INSERT INTO users (
+          id, email, password, role, full_name, phone, address, tier, status, account_status,
+          assigned_state, branch_id, sub_role, username, must_change_password, family_manager_uid, created_at
+        ) VALUES (?, ?, ?, 'CLIENT', ?, ?, ?, 'TIER_1', 'ACTIVE', 'ACTIVE', ?, ?, 'CARE_RECIPIENT', ?, 1, ?, ?)
+      `).run(
+        accountId,
+        recipientEmail,
+        hashedPassword,
+        fullName,
+        phone,
+        address,
+        state,
+        branchId,
+        username,
+        actor.uid,
+        nowIso
+      );
+    }
+
+    const emailResult = await zohoMail.sendTemplateEmail({
+      templateId: "care_recipient_credentials",
+      senderEmail: "info@visitingangels.com.ng",
+      toEmail: recipientEmail,
+      toName: fullName,
+      eventType: "CARE_RECIPIENT_CREDENTIALS_ISSUED",
+      triggeredBy: actor.email || actor.uid,
+      variables: {
+        full_name: fullName,
+        username,
+        email: recipientEmail,
+        temp_password: tempPassword,
+        manager_name: managerName,
+        branch: inferVacsBranch(branchId),
+        portal_link: `${getAppOrigin(req)}/client-login`,
+      },
+    });
+
+    recordServerAuditLog({
+      actor,
+      action: "CARE_RECIPIENT_ACCOUNT_GENERATED",
+      details: `Auto-generated Care Recipient username (${username}) for ${fullName} <${recipientEmail}>; email ${emailResult.status}`,
+      targetId: accountId,
+      state,
+      branchId,
+    });
+
+    return res.status(201).json({
+      success: true,
+      accountId,
+      username,
+      email: recipientEmail,
+      tempPassword,
+      mustChangePassword: true,
+      emailResult,
+    });
   });
 
   app.post("/api/family/beneficiaries", async (req, res) => {
@@ -16854,6 +17287,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const accountRef = String(body.accountRef || `VACS-${id.slice(-6).toUpperCase()}`);
     const branchId = String(body.branchId || actor.branchId || "owerri").toLowerCase().trim();
     const state = normalizeServerState(body.state || body.stateLga || branchId, branchId);
+    const resolvedRecipientUid = String(body.careRecipientUid || body.recipientUid || "").trim();
 
     const record = {
       id,
@@ -16861,7 +17295,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       familyManagerUid,
       familyManagerName: String(body.familyManagerName || actor.fullName || actor.email),
       familyManagerEmail: String(body.familyManagerEmail || actor.email),
-      recipientUid: body.recipientUid ? String(body.recipientUid).trim() : "",
+      recipientUid: resolvedRecipientUid,
+      careRecipientUid: resolvedRecipientUid,
+      careRecipientEmail: String(body.careRecipientEmail || "").toLowerCase().trim(),
+      careRecipientUsername: String(body.careRecipientUsername || "").toLowerCase().trim(),
       fullName,
       relationship: String(body.relationship || "Parent").trim(),
       age: String(body.age || "").trim(),
@@ -16904,6 +17341,15 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       record.assignedRnId, record.assignedRnName, record.creditBalanceNgn, JSON.stringify(record), nowIso, nowIso
     );
 
+    if (resolvedRecipientUid) {
+      try {
+        db.prepare("UPDATE users SET beneficiary_id = ? WHERE id = ? OR lower(email) = ?")
+          .run(id, resolvedRecipientUid, record.careRecipientEmail || "");
+      } catch {
+        // non-blocking link
+      }
+    }
+
     try {
       await adminDb.collection("beneficiaries").doc(id).set(record, { merge: true });
       await adminDb.collection("clients").doc(id).set({
@@ -16911,6 +17357,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         uid: familyManagerUid,
         familyManagerUid,
         recipientUid: record.recipientUid || null,
+        careRecipientUid: record.careRecipientUid || null,
         accountRef,
         fullName,
         name: fullName,
@@ -17392,285 +17839,6 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     res.json({ success: true, logId, clientFeedback: feedbackText, clientFeedbackAt: nowIso });
   });
 
-  // Hospitalisation & Temporary Service Pause Cases (Audited, Non-Automatic Settlement)
-  app.get("/api/hospitalisation-cases", async (req, res) => {
-    const actor = await resolveVerifiedStaffContext(req);
-    if (!actor) return res.status(401).json({ error: "Authentication required." });
-    if (actor.isSuper || ["SUPERADMIN", "HR", "RN"].includes(actor.role)) {
-      const rows = db.prepare("SELECT payload_json FROM hospitalisation_cases ORDER BY updated_at DESC").all() as any[];
-      return res.json({ cases: rows.map((r) => JSON.parse(r.payload_json)) });
-    }
-    if (actor.role === "COORDINATOR") {
-      const rows = db.prepare("SELECT payload_json FROM hospitalisation_cases WHERE lower(branch_id) = ? ORDER BY updated_at DESC").all(actor.branchId) as any[];
-      return res.json({ cases: rows.map((r) => JSON.parse(r.payload_json)) });
-    }
-    const { managerIds, beneficiaryIds } = resolveFamilyScopeIds(actor.uid, actor.email);
-    const mPh = managerIds.map(() => "?").join(",");
-    const bPh = beneficiaryIds.map(() => "?").join(",");
-    const rows = db
-      .prepare(`SELECT payload_json FROM hospitalisation_cases WHERE family_manager_uid IN (${mPh}) OR beneficiary_id IN (${bPh}) OR client_id IN (${bPh}) ORDER BY updated_at DESC`)
-      .all(...managerIds, ...beneficiaryIds, ...beneficiaryIds) as any[];
-    return res.json({ cases: rows.map((r) => JSON.parse(r.payload_json)) });
-  });
-
-  app.post("/api/hospitalisation-cases", async (req, res) => {
-    const actor = await resolveVerifiedStaffContext(req);
-    if (!actor) return res.status(401).json({ error: "Authentication required." });
-    const body = req.body || {};
-    const clientId = String(body.clientId || body.beneficiaryId || "").trim();
-    const clientName = String(body.clientName || "").trim();
-    if (!clientId || !clientName) return res.status(400).json({ error: "Client/Beneficiary ID and name are required." });
-
-    const nowIso = new Date().toISOString();
-    const id = `HOSP-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
-    const caseNumber = `VACS-HOSP-${String(Date.now()).slice(-5)}`;
-    const branchId = String(body.branchId || actor.branchId || "owerri").toLowerCase();
-    const state = normalizeServerState(body.state || branchId, branchId);
-
-    const caregiverRetentionPct = Math.min(100, Math.max(0, Number(body.caregiverRetentionPct ?? 25)));
-    const clientCreditOrRefundPct = Math.max(0, 100 - caregiverRetentionPct);
-    const baseMonthlyAmountNgn = Math.max(0, Number(body.baseMonthlyAmountNgn || 0));
-    const unusedDays = Math.min(31, Math.max(0, Number(body.unusedDays || 0)));
-    const proratedUnusedAmountNgn = Math.round((baseMonthlyAmountNgn / 30) * unusedDays);
-    const calculatedCaregiverRetentionNgn = Math.round((proratedUnusedAmountNgn * caregiverRetentionPct) / 100);
-    const calculatedClientCreditNgn = Math.max(0, proratedUnusedAmountNgn - calculatedCaregiverRetentionNgn);
-
-    const record = {
-      id,
-      caseNumber,
-      clientId,
-      beneficiaryId: String(body.beneficiaryId || clientId),
-      clientName,
-      familyManagerUid: String(body.familyManagerUid || ""),
-      caregiverId: String(body.caregiverId || ""),
-      caregiverName: String(body.caregiverName || ""),
-      agreementId: String(body.agreementId || ""),
-      agreementRef: String(body.agreementRef || ""),
-      reportedDate: String(body.reportedDate || nowIso.slice(0, 10)),
-      admissionDate: String(body.admissionDate || nowIso.slice(0, 10)),
-      hospitalName: String(body.hospitalName || "").trim(),
-      supportingNotes: String(body.supportingNotes || "").trim(),
-      reportedBy: actor.fullName || actor.email,
-      reportedByRole: actor.role,
-      verificationStatus: "REPORTED",
-      billingPauseEnabled: Boolean(body.billingPauseEnabled ?? true),
-      pauseEffectiveDate: String(body.pauseEffectiveDate || body.admissionDate || nowIso.slice(0, 10)),
-      caregiverRetentionPct,
-      clientCreditOrRefundPct,
-      policySource: String(body.policySource || "Signed Service Agreement — Temporary Hospitalisation Clause"),
-      baseMonthlyAmountNgn,
-      unusedDays,
-      proratedUnusedAmountNgn,
-      calculatedCaregiverRetentionNgn,
-      calculatedClientCreditNgn,
-      settlementType: body.settlementType === "REFUND_REQUESTED" ? "REFUND_REQUESTED" : "CLIENT_CREDIT",
-      financialStatus: "CALCULATED",
-      status: "ACTIVE_CASE",
-      branchId,
-      state,
-      auditTrail: [
-        {
-          timestampIso: nowIso,
-          actor: actor.fullName || actor.email,
-          action: "HOSPITALISATION_RECORDED",
-          details: `Recorded hospitalisation for ${clientName}. Calculated amounts require verification and authorised approval before any payout or credit.`,
-        },
-      ],
-      createdAtIso: nowIso,
-      updatedAtIso: nowIso,
-    };
-
-    db.prepare(`
-      INSERT INTO hospitalisation_cases (
-        id, case_number, client_id, beneficiary_id, client_name, family_manager_uid,
-        verification_status, financial_status, status, branch_id, state, payload_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'REPORTED', 'CALCULATED', 'ACTIVE_CASE', ?, ?, ?, ?, ?)
-    `).run(
-      id, caseNumber, clientId, record.beneficiaryId, clientName, record.familyManagerUid,
-      branchId, state, JSON.stringify(record), nowIso, nowIso
-    );
-
-    try {
-      await adminDb.collection("hospitalisation_cases").doc(id).set(record, { merge: true });
-    } catch {}
-
-    recordServerAuditLog({
-      actor,
-      action: "HOSPITALISATION_CASE_CREATED",
-      details: `Created hospitalisation case ${caseNumber} for ${clientName} (no automatic financial transfer).`,
-      targetId: id,
-      state,
-      branchId,
-    });
-
-    res.status(201).json({ success: true, caseRecord: record });
-  });
-
-  app.patch("/api/hospitalisation-cases/:id", async (req, res) => {
-    const actor = await resolveVerifiedStaffContext(req);
-    if (!actor || (!actor.isSuper && !["SUPERADMIN", "COORDINATOR", "RN", "HR"].includes(actor.role))) {
-      return res.status(403).json({ error: "FORBIDDEN: Authorised VACS staff access required." });
-    }
-    const id = String(req.params.id || "").trim();
-    const row = db.prepare("SELECT * FROM hospitalisation_cases WHERE id = ?").get(id) as any;
-    if (!row) return res.status(404).json({ error: "Hospitalisation case not found." });
-
-    const body = req.body || {};
-    const action = String(body.action || "").toUpperCase();
-    const nowIso = new Date().toISOString();
-    const record = JSON.parse(row.payload_json);
-
-    if (action === "VERIFY_EVENT") {
-      record.verificationStatus = body.reject ? "REJECTED" : "VERIFIED";
-      record.verifiedBy = actor.fullName || actor.email;
-      record.verifiedAtIso = nowIso;
-      record.verificationNotes = String(body.verificationNotes || "").trim();
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: record.verificationStatus === "VERIFIED" ? "EVENT_VERIFIED" : "EVENT_REJECTED",
-        details: record.verificationNotes || `Hospitalisation verification marked ${record.verificationStatus}.`,
-      });
-    } else if (action === "RECALCULATE") {
-      record.billingPauseEnabled = body.billingPauseEnabled !== undefined ? Boolean(body.billingPauseEnabled) : record.billingPauseEnabled;
-      record.pauseEffectiveDate = String(body.pauseEffectiveDate || record.pauseEffectiveDate);
-      record.caregiverRetentionPct = Math.min(100, Math.max(0, Number(body.caregiverRetentionPct ?? record.caregiverRetentionPct)));
-      record.clientCreditOrRefundPct = Math.max(0, 100 - record.caregiverRetentionPct);
-      record.baseMonthlyAmountNgn = Math.max(0, Number(body.baseMonthlyAmountNgn ?? record.baseMonthlyAmountNgn));
-      record.unusedDays = Math.min(31, Math.max(0, Number(body.unusedDays ?? record.unusedDays)));
-      record.proratedUnusedAmountNgn = Math.round((record.baseMonthlyAmountNgn / 30) * record.unusedDays);
-      record.calculatedCaregiverRetentionNgn = Math.round((record.proratedUnusedAmountNgn * record.caregiverRetentionPct) / 100);
-      record.calculatedClientCreditNgn = Math.max(0, record.proratedUnusedAmountNgn - record.calculatedCaregiverRetentionNgn);
-      record.settlementType = body.settlementType === "REFUND_REQUESTED" ? "REFUND_REQUESTED" : "CLIENT_CREDIT";
-      record.financialStatus = "CALCULATED";
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: "TERMS_CALCULATED",
-        details: `Updated terms: ${record.unusedDays} unused days, Caregiver Retention ₦${record.calculatedCaregiverRetentionNgn.toLocaleString()}, Client ${record.settlementType === "REFUND_REQUESTED" ? "Refund" : "Credit"} ₦${record.calculatedClientCreditNgn.toLocaleString()}.`,
-      });
-    } else if (action === "SUBMIT_FOR_APPROVAL") {
-      if (record.verificationStatus !== "VERIFIED") {
-        return res.status(400).json({ error: "Event must be verified according to VACS procedure before submitting for financial approval." });
-      }
-      record.financialStatus = "PENDING_APPROVAL";
-      record.approvalSubmittedBy = actor.fullName || actor.email;
-      record.approvalSubmittedAtIso = nowIso;
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: "SUBMITTED_FOR_APPROVAL",
-        details: "Submitted hospitalisation billing pause & retention/credit calculation for Super Admin approval.",
-      });
-    } else if (action === "APPROVE_CALCULATION") {
-      if (!actor.isSuper && actor.role !== "SUPERADMIN" && actor.role !== "HR") {
-        return res.status(403).json({ error: "Only Super Admin or HR Finance may approve hospitalisation financial calculations." });
-      }
-      record.financialStatus = "APPROVED";
-      record.approvedBy = actor.fullName || actor.email;
-      record.approvedAtIso = nowIso;
-      record.approvalNote = String(body.approvalNote || "Approved following agreement & hospitalisation verification.").trim();
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: "FINANCIAL_APPROVED",
-        details: record.approvalNote,
-      });
-    } else if (action === "COMPLETE_RETENTION_PAYOUT") {
-      if (!actor.isSuper && actor.role !== "SUPERADMIN" && actor.role !== "HR") {
-        return res.status(403).json({ error: "Only Super Admin or HR Finance may confirm caregiver retention payout." });
-      }
-      record.financialStatus = "RETENTION_PAID";
-      record.retentionPaidAtIso = nowIso;
-      record.retentionPaymentRef = String(body.reference || `RET-${Date.now()}`);
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: "RETENTION_PAYMENT_COMPLETED",
-        details: `Recorded caregiver retention payment of ₦${record.calculatedCaregiverRetentionNgn.toLocaleString()} (Ref: ${record.retentionPaymentRef}).`,
-      });
-    } else if (action === "APPLY_CLIENT_CREDIT") {
-      if (!actor.isSuper && actor.role !== "SUPERADMIN" && actor.role !== "HR") {
-        return res.status(403).json({ error: "Only Super Admin or HR Finance may issue client credit." });
-      }
-      record.settlementType = "CLIENT_CREDIT";
-      record.financialStatus = "CREDIT_APPLIED";
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: "CLIENT_CREDIT_APPLIED",
-        details: `Issued ₦${record.calculatedClientCreditNgn.toLocaleString()} as Client Credit Available (not a bank refund).`,
-      });
-    } else if (action === "REQUEST_REFUND") {
-      record.settlementType = "REFUND_REQUESTED";
-      record.financialStatus = "REFUND_REQUESTED";
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: "REFUND_REQUESTED",
-        details: `Client refund of ₦${record.calculatedClientCreditNgn.toLocaleString()} requested for Finance disbursement.`,
-      });
-    } else if (action === "COMPLETE_REFUND") {
-      if (!actor.isSuper && actor.role !== "SUPERADMIN" && actor.role !== "HR") {
-        return res.status(403).json({ error: "Only Super Admin or HR Finance may confirm bank refund completion." });
-      }
-      record.settlementType = "REFUND_REQUESTED";
-      record.financialStatus = "REFUND_COMPLETED";
-      record.refundCompletedAtIso = nowIso;
-      record.refundReference = String(body.reference || `RFD-${Date.now()}`);
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: "REFUND_COMPLETED",
-        details: `Completed bank refund of ₦${record.calculatedClientCreditNgn.toLocaleString()} (Ref: ${record.refundReference}).`,
-      });
-    } else if (action === "RECORD_RESUMPTION") {
-      record.status = "RESUMED";
-      record.resumptionDate = String(body.resumptionDate || nowIso.slice(0, 10));
-      record.resumedBy = actor.fullName || actor.email;
-      record.resumedAtIso = nowIso;
-      record.auditTrail.push({
-        timestampIso: nowIso,
-        actor: actor.fullName || actor.email,
-        action: "SERVICE_RESUMED",
-        details: `Recorded return to home care effective ${record.resumptionDate}.`,
-      });
-    }
-
-    record.updatedAtIso = nowIso;
-    db.prepare(`
-      UPDATE hospitalisation_cases
-      SET verification_status = ?, financial_status = ?, status = ?, payload_json = ?, updated_at = ?
-      WHERE id = ?
-    `).run(record.verificationStatus, record.financialStatus, record.status, JSON.stringify(record), nowIso, id);
-
-    try {
-      await adminDb.collection("hospitalisation_cases").doc(id).set(record, { merge: true });
-      if (record.familyManagerUid) {
-        await adminDb.collection("notifications").add({
-          type: "HOSPITALISATION_UPDATE",
-          severity: "MEDIUM",
-          title: `Service Pause Update · ${record.caseNumber}`,
-          message: `Case ${record.caseNumber} for ${record.clientName} updated (${record.financialStatus.replace(/_/g, " ")}).`,
-          userId: record.familyManagerUid,
-          read: false,
-          createdAt: nowIso,
-        });
-      }
-    } catch {}
-
-    recordServerAuditLog({
-      actor,
-      action: `HOSPITALISATION_${action || "UPDATED"}`,
-      details: `Updated hospitalisation case ${record.caseNumber} (${record.clientName})`,
-      targetId: id,
-      state: record.state,
-      branchId: record.branchId,
-    });
-
-    res.json({ success: true, caseRecord: record });
-  });
-
   app.get("/api/transport-requests", async (req, res) => {
     const actor = await resolveVerifiedStaffContext(req);
     if (!actor) return res.status(401).json({ error: "Authentication required." });
@@ -17742,8 +17910,15 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const id = String(req.params.id || "").trim();
     const row = db.prepare("SELECT * FROM transport_requests WHERE id = ?").get(id) as any;
     if (!row) return res.status(404).json({ error: "Transport request not found." });
+    if (actor.role === "COORDINATOR" && String(row.branch_id || "").toLowerCase() !== String(actor.branchId || "").toLowerCase()) {
+      return res.status(403).json({ error: "You can only update transport requests for your assigned state." });
+    }
     const record = JSON.parse(row.payload_json);
+    const allowedStatuses = new Set(["PENDING_REVIEW", "APPROVED", "REJECTED", "IN_TRANSIT", "COMPLETED", "CANCELLED"]);
     const nextStatus = String(req.body?.status || record.status).toUpperCase();
+    if (!allowedStatuses.has(nextStatus)) {
+      return res.status(400).json({ error: "Invalid transport request status." });
+    }
     const nowIso = new Date().toISOString();
     record.status = nextStatus;
     record.reviewedBy = actor.fullName || actor.email;

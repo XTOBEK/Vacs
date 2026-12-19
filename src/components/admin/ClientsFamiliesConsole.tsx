@@ -27,7 +27,7 @@ import {
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
-import { resolveCanonicalRole } from "../../lib/rbac";
+import { getAuthenticatedHeaders, resolveCanonicalRole } from "../../lib/rbac";
 
 type ClientFilterKey =
   | "ALL"
@@ -382,10 +382,11 @@ export default function ClientsFamiliesConsole({ user }: { user?: any }) {
     setBusy(true);
     setNotice(null);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       const res = await fetch("/api/hospitalisation-cases", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
+          ...authHeaders,
           "x-vacs-role": roleHeader,
         },
         body: JSON.stringify({
@@ -415,10 +416,11 @@ export default function ClientsFamiliesConsole({ user }: { user?: any }) {
     setBusy(true);
     setNotice(null);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       const res = await fetch(`/api/hospitalisation-cases/${encodeURIComponent(caseId)}/action`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
+          ...authHeaders,
           "x-vacs-role": roleHeader,
         },
         body: JSON.stringify({

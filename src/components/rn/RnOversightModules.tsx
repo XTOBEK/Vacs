@@ -96,7 +96,7 @@ export function RnAssignedBeneficiariesView({ rnUser }: { rnUser: any }) {
           address: e.address || e.landmark || "",
           status: e.status === "APPROVED" ? "ACTIVE" : e.status,
           assessmentStatus: e.assessmentStatus,
-          assignedRnId: e.assignedRnId,
+          assignedRnId: (e as any).assignedRnId,
           assignedCaregiverId: e.assignedCaregiverId,
           assignedCaregiverName: e.assignedCaregiverName,
           source: "ENROLLMENT",
@@ -129,12 +129,12 @@ export function RnAssignedBeneficiariesView({ rnUser }: { rnUser: any }) {
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            onClick={() => navigate("/admin/rm/observations")}
+            onClick={() => navigate("/admin/rn/observations")}
             className="h-10 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold gap-1.5"
           >
             <Plus size={15} /> Log Care Observation
           </Button>
-          <Link to="/admin/rm/assessments">
+          <Link to="/admin/rn/assessments">
             <Button variant="outline" className="h-10 px-4 rounded-xl text-xs font-semibold">
               Care Plan Reviews
             </Button>
@@ -224,14 +224,14 @@ export function RnAssignedBeneficiariesView({ rnUser }: { rnUser: any }) {
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => navigate(`/admin/rm/observations?beneficiaryId=${encodeURIComponent(b.id)}`)}
+                          onClick={() => navigate(`/admin/rn/observations?beneficiaryId=${encodeURIComponent(b.id)}`)}
                           className="h-8 px-3 rounded-lg text-xs font-semibold"
                         >
                           Log Observation
                         </Button>
                         <Button
                           size="sm"
-                          onClick={() => navigate("/admin/rm/care-log")}
+                          onClick={() => navigate("/admin/rn/care-log")}
                           className="h-8 px-3 rounded-lg text-xs font-semibold bg-[#212E61] text-white"
                         >
                           Reports
@@ -361,7 +361,7 @@ export function RnCareObservationsView({ rnUser }: { rnUser: any }) {
     if (NON_MEDICAL_FORBIDDEN_RE.test(observationNote)) {
       setFeedback({
         type: "err",
-        text: "VACS RN Oversight is non-medical. Do not enter prescriptions, dosages, or medical diagnoses—describe supportive care observations or external doctor referral notes instead.",
+        text: "VACS RN Oversight is non-medical. Do not enter prescriptions, dosages, or diagnoses. Write daily care observations or external doctor referral notes instead.",
       });
       return;
     }

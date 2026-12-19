@@ -1537,8 +1537,16 @@ export interface CareObservationRecord {
     | "NUTRITION_HYDRATION"
     | "HOME_ENVIRONMENT"
     | "CAREGIVER_TECHNIQUE"
-    | "ESCALATION_FOLLOWUP";
-  severity: "LOW" | "MEDIUM" | "HIGH";
+    | "ESCALATION_FOLLOWUP"
+    | "CARE_QUALITY"
+    | "COMFORT_SUPPORT"
+    | "MOBILITY_ASSIST"
+    | "HYDRATION_MEALS"
+    | "CAREGIVER_CONDUCT"
+    | "CARE_PLAN_UPDATE"
+    | "FAMILY_COMMUNICATION"
+    | "SAFETY_CONCERN";
+  severity: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
   observationNote: string;
   correctiveAction?: string;
   correctiveStatus: "OPEN" | "IN_PROGRESS" | "COMPLETED";

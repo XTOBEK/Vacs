@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -8,7 +9,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { CheckCircle2 } from "lucide-react";
+import { ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 export interface DonutSegment {
@@ -288,12 +289,16 @@ export function KpiStatCard({
   subtext,
   icon: Icon,
   tone = "white",
+  to,
+  onClick,
 }: {
   label: string;
   value: string | number;
   subtext?: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   tone?: "navy" | "teal" | "mint" | "gold" | "lavender" | "rose" | "white";
+  to?: string;
+  onClick?: () => void;
 }) {
   const toneStyles: Record<string, string> = {
     navy: "bg-[#212E61] text-white border-[#212E61]",
@@ -306,14 +311,19 @@ export function KpiStatCard({
   };
 
   const isDark = tone === "navy";
+  const isInteractive = Boolean(to || onClick);
 
-  return (
-    <div
-      className={cn(
-        "rounded-2xl border p-4 flex items-center gap-3.5 transition-shadow hover:shadow-sm",
-        toneStyles[tone] || toneStyles.white
-      )}
-    >
+  const cardClasses = cn(
+    "group relative w-full text-left rounded-2xl border p-4 flex items-center gap-3.5 transition-all",
+    toneStyles[tone] || toneStyles.white,
+    isInteractive &&
+      (isDark
+        ? "cursor-pointer hover:border-[#CEA663] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#CEA663]"
+        : "cursor-pointer hover:border-[#212E61]/45 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#212E61]")
+  );
+
+  const inner = (
+    <>
       <div
         className={cn(
           "w-11 h-11 rounded-xl flex items-center justify-center shrink-0",
@@ -358,6 +368,32 @@ export function KpiStatCard({
           </p>
         )}
       </div>
-    </div>
+      {isInteractive && (
+        <ArrowUpRight
+          size={15}
+          className={cn(
+            "absolute top-3 right-3 opacity-0 group-hover:opacity-80 group-focus-visible:opacity-80 transition-opacity shrink-0",
+            isDark ? "text-[#CEA663]" : "text-[#212E61]"
+          )}
+          aria-hidden="true"
+        />
+      )}
+    </>
   );
+
+  if (to) {
+    return (
+      <Link to={to} className={cardClasses} aria-label={`${label}: ${value}`}>
+        {inner}
+      </Link>
+    );
+  }
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={cardClasses} aria-label={`${label}: ${value}`}>
+        {inner}
+      </button>
+    );
+  }
+  return <div className={cardClasses}>{inner}</div>;
 }

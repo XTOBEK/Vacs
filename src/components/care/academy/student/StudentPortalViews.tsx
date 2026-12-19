@@ -524,7 +524,7 @@ export function StudentTrainingPathwayView({ overview }: { overview: StudentOver
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-[#212E61]">My Training Pathway &amp; Eligibility</h1>
         <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
-          Certificates depend on training completion, exam scores, attendance, verified field service, and supervisor approval—not online lessons alone.
+          Certificates depend on training completion, exam scores, attendance, verified field service, and supervisor approval, not online lessons alone.
         </p>
       </div>
 

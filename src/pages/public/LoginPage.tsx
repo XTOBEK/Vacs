@@ -8,8 +8,9 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
 } from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
-import { AUTO_USERS, normalizeLoginIdentifier, isValidEmailFormat } from "../../lib/autoUsers";
+import { doc, getDoc, setDoc, addDoc, collection } from "firebase/firestore";
+import { AUTO_USERS, isValidEmailFormat } from "../../lib/autoUsers";
+import { resolveLoginEmail } from "../../lib/usernameResolver";
 import { resolveAndSyncApprovedStaffOnSignIn } from "../../lib/staffProfileResolver";
 import { loadOrCreateCertRecord } from "../../lib/academyClientStore";
 import Logo from "../../components/ui/Logo";
@@ -122,9 +123,9 @@ export default function LoginPage({
   };
 
   const handlePasswordReset = async () => {
-    const cleanEmail = normalizeLoginIdentifier(email);
+    const cleanEmail = await resolveLoginEmail(email);
     if (!cleanEmail || !isValidEmailFormat(cleanEmail)) {
-      setError("Please enter a valid email address or username (e.g., amaka.okafor or rn.chidinma) to reset your password.");
+      setError("Please enter a valid email address or username (e.g., amaka.okafor or ada.4821) to reset your password.");
       return;
     }
     setResetLoading(true);
@@ -263,15 +264,16 @@ export default function LoginPage({
     e.preventDefault();
     setError("");
 
-    const cleanEmail = normalizeLoginIdentifier(email);
-    if (!isValidEmailFormat(cleanEmail)) {
-      setError("Please enter a valid email address or username (e.g., amaka.okafor or rn.chidinma).");
-      return;
-    }
-
     setLoading(true);
 
     try {
+      const cleanEmail = await resolveLoginEmail(email);
+      if (!isValidEmailFormat(cleanEmail)) {
+        setError("Please enter a valid email address or username (e.g., amaka.okafor or ada.4821).");
+        setLoading(false);
+        return;
+      }
+
       if (portalSlug === "client" && clientAuthMode === "register") {
         if (!regFullName.trim()) {
           setError("Please enter your full name.");
@@ -280,6 +282,7 @@ export default function LoginPage({
         }
         const regCred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         const uid = regCred.user.uid;
+        const nowIso = new Date().toISOString();
         const newProfile = {
           uid,
           email: cleanEmail,
@@ -289,13 +292,42 @@ export default function LoginPage({
           subRole: regAccountType,
           status: "active",
           accountRef: `VACS-${uid.slice(-6).toUpperCase()}`,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          createdAt: nowIso,
+          updatedAt: nowIso,
         };
         await setDoc(doc(db, "users", uid), newProfile, { merge: true });
-        if (regInviteCode.trim()) {
-          const token = await regCred.user.getIdToken().catch(() => null);
-          if (token) {
+
+        try {
+          await addDoc(collection(db, "notifications"), {
+            userId: uid,
+            type: "CLIENT_WELCOME",
+            title: "Welcome to Visiting Angels Caregivers Solutions",
+            message: `Welcome, ${regFullName.trim().split(" ")[0]}! You can add beneficiaries, view visits, and manage invoices right here.`,
+            text: `Welcome to VACS! Add beneficiaries or review your care updates anytime.`,
+            branchId: "owerri",
+            read: false,
+            createdAt: nowIso,
+          });
+        } catch {
+          // non-blocking
+        }
+
+        const token = await regCred.user.getIdToken().catch(() => null);
+        if (token) {
+          fetch("/api/client/welcome", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              email: cleanEmail,
+              fullName: regFullName.trim(),
+              accountType: regAccountType,
+            }),
+          }).catch(() => {});
+
+          if (regInviteCode.trim()) {
             await fetch("/api/family/access/accept", {
               method: "POST",
               headers: {
@@ -317,6 +349,7 @@ export default function LoginPage({
         const isSpecialTestUser =
           cleanEmail.endsWith(".test") || cleanEmail === "princewill.iwuoha@gmail.com";
         let canFirstLoginProvision = isSpecialTestUser;
+        let mustChangeAfterProvision = false;
         if (!canFirstLoginProvision && signInErr.code === "auth/invalid-credential" && password) {
           try {
             const checkRes = await fetch("/api/auth/check-provisioned", {
@@ -327,6 +360,7 @@ export default function LoginPage({
             if (checkRes.ok) {
               const checkData = await checkRes.json();
               canFirstLoginProvision = Boolean(checkData?.provisioned);
+              mustChangeAfterProvision = Boolean(checkData?.mustChangePassword);
             }
           } catch {
             canFirstLoginProvision = false;
@@ -335,6 +369,21 @@ export default function LoginPage({
         if (signInErr.code === "auth/invalid-credential" && canFirstLoginProvision) {
           try {
             const autoReg = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+            if (mustChangeAfterProvision) {
+              await setDoc(
+                doc(db, "users", autoReg.user.uid),
+                {
+                  uid: autoReg.user.uid,
+                  email: cleanEmail,
+                  role: "CLIENT",
+                  subRole: "CARE_RECIPIENT",
+                  status: "active",
+                  mustChangePassword: true,
+                  updatedAt: new Date().toISOString(),
+                },
+                { merge: true }
+              ).catch(() => {});
+            }
             await handleAuthResult(autoReg.user);
             return;
           } catch (regErr: any) {

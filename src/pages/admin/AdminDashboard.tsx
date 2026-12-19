@@ -52,7 +52,12 @@ import {
   MapPin,
   Settings,
   UserCheck,
+  Truck,
+  MessageSquare,
+  Gift,
 } from "lucide-react";
+import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
+import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { CaregiverAssignment } from "../../components/CaregiverAssignment";
@@ -80,6 +85,7 @@ import {
   StateServicePerformanceChart,
 } from "../../components/admin/DashboardCharts";
 import { AttendanceVerificationView } from "../../components/admin/SuperAdminOpsViews";
+import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import {
   CoordinatorStaffAssignmentsView,
   CoordinatorStateOperationsView,
@@ -172,11 +178,19 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       keywords: "intake client requests caregiver applications onboarding",
     },
     {
+      path: `${basePath}/transport`,
+      label: "Transport & Logistics",
+      mobileLabel: "Transport",
+      icon: Truck,
+      section: "State Operations",
+      keywords: "transport logistics travel dispatch request fee",
+    },
+    {
       path: `${basePath}/staff`,
       label: "Care Team",
       mobileLabel: "Care Team",
       icon: Users,
-      section: "Workforce & Visits",
+      section: "Team & Visits",
       keywords: "caregivers care team staff roster",
     },
     {
@@ -184,7 +198,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       label: "Staff Assignments",
       mobileLabel: "Assign",
       icon: UserCheck,
-      section: "Workforce & Visits",
+      section: "Team & Visits",
       keywords: "assign caregiver replacement availability continuity",
     },
     {
@@ -192,7 +206,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       label: "Care Schedule",
       mobileLabel: "Schedule",
       icon: Calendar,
-      section: "Workforce & Visits",
+      section: "Team & Visits",
       keywords: "shifts care schedule calendar geofence",
     },
     {
@@ -200,7 +214,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       label: "Attendance",
       mobileLabel: "Attendance",
       icon: Clock,
-      section: "Workforce & Visits",
+      section: "Team & Visits",
       keywords: "attendance check in check out verified hours missed visits",
     },
     {
@@ -210,6 +224,14 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       icon: ShieldAlert,
       section: "Quality & Reporting",
       keywords: "incidents complaints escalations safety",
+    },
+    {
+      path: `${basePath}/tickets`,
+      label: "Family Support Tickets",
+      mobileLabel: "Tickets",
+      icon: MessageSquare,
+      section: "Quality & Reporting",
+      keywords: "support tickets family feedback questions",
     },
     {
       path: `${basePath}/performance`,
@@ -228,14 +250,6 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       keywords: "weekly monthly state operational reports submit",
     },
     {
-      path: `${basePath}/cliq`,
-      label: "Communications",
-      mobileLabel: "Messages",
-      icon: Activity,
-      section: "Workspace & Support",
-      keywords: "communications cliq chat messages updates",
-    },
-    {
       path: `${basePath}/kyc`,
       label: "ID & Guarantors Check",
       mobileLabel: "IDs",
@@ -252,12 +266,28 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       keywords: "academy training coordinator guide",
     },
     {
+      path: `${basePath}/cliq`,
+      label: "Communications",
+      mobileLabel: "Messages",
+      icon: Activity,
+      section: "Workspace & Support",
+      keywords: "communications cliq chat messages updates",
+    },
+    {
       path: `${basePath}/support`,
       label: "Support",
       mobileLabel: "Support",
       icon: HelpCircle,
       section: "Workspace & Support",
       keywords: "support escalation desk help",
+    },
+    {
+      path: `${basePath}/referrals`,
+      label: "Refer & Earn",
+      mobileLabel: "Refer",
+      icon: Gift,
+      section: "Workspace & Support",
+      keywords: "referrals refer earn campaigns flyers share handle",
     },
     {
       path: `${basePath}/settings`,
@@ -388,6 +418,9 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         <Route path="supervisors" element={<RNSupervisorManager />} />
         <Route path="staff" element={<StaffManager user={user} isSuper={isSuper} branchId={branchId} />} />
         <Route path="certificates" element={<CertificateGeneratorModule viewerRole={isSuper ? "SUPERADMIN" : "COORDINATOR"} currentUserName={user?.email || "State Coordinator"} />} />
+        <Route path="transport" element={<TransportOperationsPanel user={user} />} />
+        <Route path="tickets" element={<SupportTicketsAdminView user={user} roleLabel={isSuper ? "Super Admin" : "State Coordinator"} />} />
+        <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
         <Route path="*" element={<Navigate to={basePath} replace />} />
       </Routes>
     </DashboardLayout>
@@ -599,6 +632,7 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
           subtext={`${opsMetrics.totalClients} total in state`}
           icon={Users}
           tone="teal"
+          to="/admin/coordinator/clients"
         />
         <KpiStatCard
           label="Care Recipients"
@@ -606,6 +640,7 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
           subtext={`${opsMetrics.carePlansAwaitingReview} awaiting plan`}
           icon={Heart}
           tone="rose"
+          to="/admin/coordinator/applicants"
         />
         <KpiStatCard
           label="Assigned Staff"
@@ -613,6 +648,7 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
           subtext={`${opsMetrics.activeStaff} active staff`}
           icon={UserCheck}
           tone="gold"
+          to="/admin/coordinator/staff"
         />
         <KpiStatCard
           label="Completed Visits"
@@ -620,6 +656,7 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
           subtext={`${opsMetrics.verifiedServiceHours} verified hrs`}
           icon={Calendar}
           tone="lavender"
+          to="/admin/coordinator/attendance"
         />
         <KpiStatCard
           label="Service Compliance"
@@ -627,6 +664,7 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
           subtext={`${opsMetrics.missedVisits} missed visits`}
           icon={CheckCircle2}
           tone="mint"
+          to="/admin/coordinator/performance"
         />
       </div>
 
@@ -703,8 +741,8 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
               <span className="font-medium text-[#263044]">
                 {opsMetrics.reportsPendingReview} service reports awaiting coordinator routing or RN review
               </span>
-              <Link to="/admin/coordinator/care-log" className="font-bold text-[#212E61] hover:underline shrink-0 ml-2">
-                Route
+              <Link to="/admin/coordinator/attendance" className="font-bold text-[#212E61] hover:underline shrink-0 ml-2">
+                View Attendance
               </Link>
             </div>
             <div className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between">
@@ -744,11 +782,11 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
               <span className="text-xs font-bold text-[#212E61]">Manage Schedule</span>
             </Link>
             <Link
-              to="/admin/coordinator/care-log"
+              to="/admin/coordinator/performance"
               className="p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:border-[#212E61] flex flex-col items-center justify-center text-center gap-2 transition-colors"
             >
               <Activity size={20} className="text-[#212E61]" />
-              <span className="text-xs font-bold text-[#212E61]">Review Reports</span>
+              <span className="text-xs font-bold text-[#212E61]">Performance</span>
             </Link>
             <Link
               to="/admin/coordinator/state-reports"
@@ -920,7 +958,7 @@ function CMSManager({ user }: any) {
     },
     {
       question: "Do you give injections, IV drips, or hospital treatments?",
-      answer: "No. VACS is strictly a non-medical home care provider—never a hospital, clinic, or medical facility. Caregivers assist with bathing, meals, mobility, medication reminders, laundry, and daily check-ins. Urgent medical issues escalate immediately to your Personal Nurse or Preferred Hospital.",
+      answer: "No. VACS is strictly a non-medical home care provider, not a hospital or clinic. Caregivers help with bathing, meals, safe walking, reminders, laundry, and daily check-ins. Urgent health issues go straight to your nurse or preferred hospital.",
       category: "General",
       sort_order: 3
     },

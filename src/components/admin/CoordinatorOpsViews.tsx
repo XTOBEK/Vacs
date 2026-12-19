@@ -1161,7 +1161,7 @@ export function CoordinatorSupportSettingsView({
           </div>
           <ul className="text-xs text-[#475569] space-y-2 list-disc pl-4">
             <li>Data queries and dispatches are filtered strictly to <strong>{assignedState}</strong>.</li>
-            <li>Service reports must be routed to RN Oversight for formal RN approval—coordinators cannot issue final RN approval or rejection.</li>
+            <li>Service reports must go to RN Oversight for formal approval. Coordinators cannot issue final RN approval or rejection.</li>
             <li>For urgent medical escalations or cross-state client transfers, escalate immediately via Security Desk or State Reports.</li>
           </ul>
           <div className="pt-2 flex flex-wrap gap-2">

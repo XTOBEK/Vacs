@@ -264,7 +264,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
 
         {(isSuperAdmin || roleUpper === "RN") && (
           <Link
-            to={isSuperAdmin ? "/admin/superadmin/cms" : "/admin/rm/cms"}
+            to={isSuperAdmin ? "/admin/superadmin/cms" : "/admin/rn/cms"}
             className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] text-xs font-bold text-[#212E61] whitespace-nowrap transition-colors"
           >
             <BookOpen size={14} />

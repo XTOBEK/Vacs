@@ -1110,6 +1110,47 @@
         "occurredAtIso": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "actorUid", "action", "summary", "occurredAtIso"]
+    },
+    "TransportRequest": {
+      "title": "Transport Request",
+      "description": "Caregiver mobilization and inter-state transport request.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "requestNumber": { "type": "string", "maxLength": 40 },
+        "originState": { "type": "string", "maxLength": 80 },
+        "destinationState": { "type": "string", "maxLength": 80 },
+        "purpose": { "type": "string", "maxLength": 500 },
+        "estimatedFeeNgn": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING_REVIEW", "APPROVED", "REJECTED", "IN_TRANSIT", "COMPLETED", "CANCELLED"] },
+        "branchId": { "type": "string", "maxLength": 60 },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "clientName": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["originState", "destinationState", "purpose", "status"]
+    },
+    "SupportTicket": {
+      "title": "Support Ticket",
+      "description": "Family or client support request routed to VACS staff.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] }
+      },
+      "required": ["ownerUid", "subject", "status"]
+    },
+    "HospitalisationCase": {
+      "title": "Hospitalisation Case",
+      "description": "Audited temporary service pause and hospitalisation tracking record.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "maxLength": 128 },
+        "familyManagerUid": { "type": "string", "maxLength": 128 },
+        "caseStatus": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["clientId"]
     }
   },
   "firestore": {
@@ -1320,6 +1361,18 @@
     "/academy_audit_logs/{logId}": {
       "schema": "AcademyAuditLog",
       "description": "Immutable Academy administrative audit log"
+    },
+    "/transport_requests/{requestId}": {
+      "schema": "TransportRequest",
+      "description": "Caregiver travel and inter-state transport requests"
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": "SupportTicket",
+      "description": "Family and client support tickets"
+    },
+    "/hospitalisation_cases/{caseId}": {
+      "schema": "HospitalisationCase",
+      "description": "Audited hospitalisation and temporary service pause cases"
     }
   }
 }

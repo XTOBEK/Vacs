@@ -33,12 +33,13 @@ export default function NotFound() {
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
-              <Button asChild size="lg" className="h-14 px-10 rounded-full text-xs font-black uppercase tracking-[0.2em] shadow-xl shadow-blue-500/10">
-                <Link to="/">
-                  <Home size={16} className="mr-2" />
-                  Return to Homepage
-                </Link>
-              </Button>
+              <Link
+                to="/"
+                className="inline-flex items-center justify-center h-14 px-10 rounded-full bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-black uppercase tracking-[0.2em] shadow-xl shadow-blue-500/10 transition-colors"
+              >
+                <Home size={16} className="mr-2" />
+                Return to Homepage
+              </Link>
 
               <div className="flex items-center gap-8">
                 <Link 

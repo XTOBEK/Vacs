@@ -4,6 +4,7 @@ import { Button } from "../ui/Button";
 import { auth, db } from "../../lib/firebase";
 import { collection, onSnapshot, query, orderBy } from "firebase/firestore";
 import { cn } from "../../lib/utils";
+import { generateDeterministicStaffId } from "../../lib/staffId";
 
 interface StaffReprimandPanelProps {
   user: any;
@@ -75,7 +76,12 @@ export default function StaffReprimandPanel({
           reason: reason.trim(),
           issuerRole: isSuper ? "SUPERADMIN" : role,
           issuerName: user?.fullName || user?.email || "Supervisor",
-          issuerStaffId: user?.staffId || user?.staff_id || "VACS-CRD-01",
+          issuerStaffId:
+            user?.staffId ||
+            user?.staff_id ||
+            (user?.uid || user?.id
+              ? generateDeterministicStaffId(String(user.uid || user.id), String(role || "ADMIN"), isSuper)
+              : "ID-PENDING"),
         }),
       });
 

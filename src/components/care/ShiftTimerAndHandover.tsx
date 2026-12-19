@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  Camera,
   CheckCircle2,
   Clock,
   Coffee,
@@ -17,9 +18,11 @@ import {
 } from "lucide-react";
 import { addDoc, collection, doc, limit, onSnapshot, query, setDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
+import { getAuthenticatedHeaders } from "../../lib/rbac";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import { GeoFenceMapCard } from "./GeoFenceMapCard";
+import CameraProofModal from "./CameraProofModal";
 import { projectProofOfService } from "../../lib/proofOfService";
 import {
   buildDemoInFenceCoords,
@@ -150,6 +153,13 @@ export function ActiveShiftTimerPanel({
   const [overtimeReason, setOvertimeReason] = useState("");
   const [overtimeSubmitted, setOvertimeSubmitted] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [arrivalCamModalOpen, setArrivalCamModalOpen] = useState(false);
+  const [arrivalCameraUrl, setArrivalCameraUrl] = useState<string>(
+    activeShift?.clockInCameraProofUrl || ""
+  );
+  const [arrivalCameraWat, setArrivalCameraWat] = useState<string>(
+    activeShift?.clockInCameraAtWat || ""
+  );
 
   useEffect(() => {
     refreshShiftLocksFromServer().then((snap) => setLockSnapshot(snap));
@@ -166,6 +176,8 @@ export function ActiveShiftTimerPanel({
     setShowExceptionBox(false);
     setExceptionReason("");
     setExceptionError(null);
+    setArrivalCameraUrl(activeShift?.clockInCameraProofUrl || "");
+    setArrivalCameraWat(activeShift?.clockInCameraAtWat || "");
   }, [activeShift?.id, user?.uid]);
 
   const displayedShift = useMemo(() => {
@@ -423,6 +435,7 @@ export function ActiveShiftTimerPanel({
       geoFenceStatus: geoStatus,
       checkInLocation: { lat, lng },
       checkInGeoValidation: geoRecord,
+      ...(arrivalCameraUrl ? { clockInCameraProofUrl: arrivalCameraUrl, clockInCameraAtWat: arrivalCameraWat } : {}),
     });
 
     // Project read-only Proof of Service (7 fields only — no narrative notes)
@@ -432,9 +445,52 @@ export function ActiveShiftTimerPanel({
       caregiverId: currentStaffId,
       shiftDate: getWatDateKey(nowIso),
       clockIn: nowIso,
-      status: "PENDING",
+      cameraProofUrl: arrivalCameraUrl || "",
+      status: arrivalCameraUrl ? "VERIFIED" : "PENDING",
       branchId: user?.branchId || displayedShift?.branchId || "owerri",
     });
+
+    if (auth.currentUser?.uid) {
+      const targetNotifyUser =
+        assignedClient?.familyManagerUid ||
+        displayedShift?.familyManagerUid ||
+        targetClientId;
+      if (targetNotifyUser && targetNotifyUser !== currentStaffId) {
+        addDoc(collection(db, "notifications"), {
+          userId: targetNotifyUser,
+          type: "CAREGIVER_ARRIVAL",
+          title: `Visit Started: ${clientLabel}`,
+          message: `${currentStaffName} checked in at ${nowWat}${arrivalCameraUrl ? " with live camera verification." : "."}`,
+          text: `${currentStaffName} arrived and clocked in for ${clientLabel} at ${nowWat}.`,
+          branchId: user?.branchId || displayedShift?.branchId || "owerri",
+          read: false,
+          createdAt: nowIso,
+        }).catch(() => {});
+      }
+
+      getAuthenticatedHeaders()
+        .then((headers) =>
+          fetch("/api/notifications/cam-checkin-notify", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              caregiverName: currentStaffName,
+              clientName: clientLabel,
+              clientEmail:
+                assignedClient?.familyManagerEmail ||
+                assignedClient?.email ||
+                displayedShift?.clientEmail ||
+                "",
+              branchId: user?.branchId || displayedShift?.branchId || "owerri",
+              shiftId,
+              watTime: nowWat,
+              isException: isExceptionOverride,
+              note: overrideReasonText?.trim() || undefined,
+            }),
+          })
+        )
+        .catch(() => {});
+    }
 
     setGeoFeedback(null);
     setShowExceptionBox(false);
@@ -1266,6 +1322,15 @@ export function ActiveShiftTimerPanel({
                   <Coffee size={15} />
                   {timing.isOnBreak ? "Resume Shift (End Break)" : "Pause for Break"}
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setArrivalCamModalOpen(true)}
+                  className="gap-1.5"
+                >
+                  <Camera size={15} />
+                  {arrivalCameraUrl ? "Camera Check-In Verified" : "Live Camera Check-In"}
+                </Button>
               </div>
 
               <Button
@@ -1289,22 +1354,34 @@ export function ActiveShiftTimerPanel({
                   ? "Sign-out and Shift Handover completed for this visit."
                   : shiftStatus === "INCOMPLETE_DISCREPANCY"
                   ? "This shift closed early without RN/Admin authorization and is flagged for review."
-                  : `To clock in, stand within ${clientGeoFence.radiusMeters} m of ${clientLabel}'s home and share your GPS location.`}
+                  : `To clock in, stand within ${clientGeoFence.radiusMeters} m of ${clientLabel}'s home and share your GPS location or live arrival camera check.`}
               </p>
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                 {shiftStatus !== "COMPLETED" &&
                   shiftStatus !== "HANDOVER_PENDING" &&
                   !conflictLock && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleVerifyArrivalGps}
-                      disabled={verifyingGps || clockingIn || isHandoverPendingForMe}
-                      className="gap-1.5"
-                    >
-                      <Navigation size={14} />
-                      {verifyingGps ? "Checking GPS..." : "Check My GPS"}
-                    </Button>
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setArrivalCamModalOpen(true)}
+                        disabled={clockingIn || isHandoverPendingForMe}
+                        className="gap-1.5"
+                      >
+                        <Camera size={14} />
+                        {arrivalCameraUrl ? "Camera Check Ready" : "Live Camera Check-In"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleVerifyArrivalGps}
+                        disabled={verifyingGps || clockingIn || isHandoverPendingForMe}
+                        className="gap-1.5"
+                      >
+                        <Navigation size={14} />
+                        {verifyingGps ? "Checking GPS..." : "Check My GPS"}
+                      </Button>
+                    </>
                   )}
                 <Button
                   type="button"
@@ -1323,6 +1400,80 @@ export function ActiveShiftTimerPanel({
             </div>
           )}
         </div>
+
+        <CameraProofModal
+          isOpen={arrivalCamModalOpen}
+          activityKey="Shift Arrival Check-In"
+          activityLabel="Shift Arrival Check-In"
+          shiftId={displayedShift?.id || `SHIFT-${targetClientId}`}
+          caregiverId={currentStaffId}
+          caregiverName={currentStaffName}
+          clientName={clientLabel}
+          onClose={() => setArrivalCamModalOpen(false)}
+          onCaptureConfirmed={async (proof) => {
+            setArrivalCameraUrl(proof.photoDataUrl);
+            setArrivalCameraWat(proof.capturedAtWat);
+            setArrivalCamModalOpen(false);
+            const activeShiftId = displayedShift?.id || `SHIFT-${Date.now()}`;
+            await persistShiftPatch({
+              clockInCameraProofUrl: proof.photoDataUrl,
+              clockInCameraAtWat: proof.capturedAtWat,
+            });
+            void projectProofOfService({
+              shiftId: activeShiftId,
+              clientId: targetClientId,
+              caregiverId: currentStaffId,
+              shiftDate: getWatDateKey(proof.capturedAtIso),
+              clockIn: clockInIso || proof.capturedAtIso,
+              cameraProofUrl: proof.photoDataUrl,
+              status: "VERIFIED",
+              branchId: user?.branchId || displayedShift?.branchId || "owerri",
+            });
+            if (auth.currentUser?.uid) {
+              const targetNotifyUser =
+                assignedClient?.familyManagerUid ||
+                displayedShift?.familyManagerUid ||
+                targetClientId;
+              if (targetNotifyUser && targetNotifyUser !== currentStaffId) {
+                addDoc(collection(db, "notifications"), {
+                  userId: targetNotifyUser,
+                  type: "CAM_CHECKIN_VERIFIED",
+                  title: `Live Camera Arrival Verified: ${clientLabel}`,
+                  message: `${currentStaffName} completed live camera arrival check-in at ${proof.capturedAtWat}.`,
+                  text: `${currentStaffName} verified arrival with live camera at ${proof.capturedAtWat}.`,
+                  branchId: user?.branchId || displayedShift?.branchId || "owerri",
+                  read: false,
+                  createdAt: proof.capturedAtIso,
+                }).catch(() => {});
+              }
+              getAuthenticatedHeaders()
+                .then((headers) =>
+                  fetch("/api/notifications/cam-checkin-notify", {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify({
+                      caregiverName: currentStaffName,
+                      clientName: clientLabel,
+                      clientEmail:
+                        assignedClient?.familyManagerEmail ||
+                        assignedClient?.email ||
+                        displayedShift?.clientEmail ||
+                        "",
+                      branchId: user?.branchId || displayedShift?.branchId || "owerri",
+                      shiftId: activeShiftId,
+                      watTime: proof.capturedAtWat,
+                      isException: false,
+                    }),
+                  })
+                )
+                .catch(() => {});
+            }
+            setActionNotice(
+              `Live camera arrival check-in saved at ${proof.capturedAtWat}. Proof of Service is verified.`
+            );
+            setTimeout(() => setActionNotice(null), 6000);
+          }}
+        />
 
         {/* Anti-Shortchange Early Clock-Out Blocker */}
         {showEarlyWarning && (

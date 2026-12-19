@@ -10,6 +10,7 @@ import AcademyModule from "../../components/care/AcademyModule";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import HmOverviewView from "../../components/care/academy/hm/HmOverviewView";
+import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import {
   HmAdmissionsView,
   HmAnnouncementsView,
@@ -34,6 +35,7 @@ import {
   CheckSquare,
   ClipboardCheck,
   FileText,
+  Gift,
   GraduationCap,
   History,
   Layers,
@@ -98,17 +100,19 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
     { path: `${basePath}/courses`, label: "Courses & Curriculum", mobileLabel: "Courses", icon: BookOpen, section: "Academics & Curriculum", keywords: "courses curriculum modules lessons pca hca sca" },
     { path: `${basePath}/pathways`, label: "Training Pathways", mobileLabel: "Pathways", icon: RouteIcon, section: "Academics & Curriculum", keywords: "training pathways rules eligibility prerequisites hours" },
     { path: `${basePath}/instructors`, label: "Instructor Management", mobileLabel: "Instructors", icon: Users, section: "Academics & Curriculum", keywords: "instructors trainers supervisors staff" },
-    { path: `${basePath}/timetable`, label: "Class Timetable", mobileLabel: "Timetable", icon: Calendar, section: "Operations & Grading", keywords: "class timetable schedule sessions live recorded" },
-    { path: `${basePath}/attendance`, label: "Attendance", mobileLabel: "Attendance", icon: CheckSquare, section: "Operations & Grading", keywords: "attendance register present absent late excused" },
-    { path: `${basePath}/assignments`, label: "Assignments", mobileLabel: "Assignments", icon: FileText, section: "Operations & Grading", keywords: "assignments coursework submissions grading feedback" },
-    { path: `${basePath}/assessments`, label: "Assessments & Examinations", mobileLabel: "Exams", icon: ClipboardCheck, section: "Operations & Grading", keywords: "assessments examinations pass marks schedules retakes" },
-    { path: `${basePath}/results`, label: "Results & Grading", mobileLabel: "Results", icon: UserCheck, section: "Operations & Grading", keywords: "results grading exam scores transcript" },
+    { path: `${basePath}/timetable`, label: "Class Timetable", mobileLabel: "Timetable", icon: Calendar, section: "Schedule & Grading", keywords: "class timetable schedule sessions live recorded" },
+    { path: `${basePath}/attendance`, label: "Attendance", mobileLabel: "Attendance", icon: CheckSquare, section: "Schedule & Grading", keywords: "attendance register present absent late excused" },
+    { path: `${basePath}/assignments`, label: "Assignments", mobileLabel: "Assignments", icon: FileText, section: "Schedule & Grading", keywords: "assignments coursework submissions grading feedback" },
+    { path: `${basePath}/assessments`, label: "Assessments & Examinations", mobileLabel: "Exams", icon: ClipboardCheck, section: "Schedule & Grading", keywords: "assessments examinations pass marks schedules retakes" },
+    { path: `${basePath}/results`, label: "Results & Grading", mobileLabel: "Results", icon: UserCheck, section: "Schedule & Grading", keywords: "results grading exam scores transcript" },
     { path: `${basePath}/certificates`, label: "Certificate Management", mobileLabel: "Certificates", icon: Award, section: "Credentials & Reports", keywords: "certificates eligibility release revoke hca pca sca" },
     { path: `${basePath}/reports`, label: "Academy Reports", mobileLabel: "Reports", icon: BarChart3, section: "Credentials & Reports", keywords: "academy reports csv export completion attendance" },
-    { path: `${basePath}/announcements`, label: "Announcements", mobileLabel: "Notices", icon: Megaphone, section: "Communication", keywords: "announcements notices alerts broadcasts" },
-    { path: `${basePath}/messages`, label: "Messages", mobileLabel: "Messages", icon: Mail, section: "Communication", keywords: "messages inbox communication students instructors" },
-    { path: `${basePath}/settings`, label: "Academy Settings", mobileLabel: "Settings", icon: Settings, section: "Administration", keywords: "academy settings rules at-risk thresholds" },
-    { path: `${basePath}/audit`, label: "Audit History", mobileLabel: "Audit", icon: History, section: "Administration", keywords: "audit history logs activity accountability" },
+    { path: `${basePath}/announcements`, label: "Announcements", mobileLabel: "Notices", icon: Megaphone, section: "Communication & Admin", keywords: "announcements notices alerts broadcasts" },
+    { path: `${basePath}/messages`, label: "Messages", mobileLabel: "Messages", icon: Mail, section: "Communication & Admin", keywords: "messages inbox communication students instructors" },
+    { path: `${basePath}/cliq`, label: "Team Cliq", mobileLabel: "Cliq", icon: Mail, section: "Communication & Admin", keywords: "cliq chat collaboration team messages" },
+    { path: `${basePath}/referrals`, label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Communication & Admin", keywords: "referrals refer earn campaigns flyers share handle" },
+    { path: `${basePath}/settings`, label: "Academy Settings", mobileLabel: "Settings", icon: Settings, section: "Communication & Admin", keywords: "academy settings rules at-risk thresholds" },
+    { path: `${basePath}/audit`, label: "Audit History", mobileLabel: "Audit", icon: History, section: "Communication & Admin", keywords: "audit history logs activity accountability" },
   ];
 
   const handleOpenLearnerPlan = (userId: string) => {
@@ -171,6 +175,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
         <Route path="reports" element={<HmReportsView overview={overview} />} />
         <Route path="announcements" element={<HmAnnouncementsView onRefresh={loadOverview} />} />
         <Route path="messages" element={<HmMessagesView overview={overview} />} />
+        <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
         <Route path="settings" element={<HmSettingsView onRefresh={loadOverview} />} />
         <Route path="audit" element={<HmAuditHistoryView />} />
 

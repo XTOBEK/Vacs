@@ -33,6 +33,7 @@ import {
   UserCheck,
   Home,
   ArrowRight,
+  ArrowUpRight,
   FolderOpen,
 } from "lucide-react";
 import ManualBankPaymentCard from "../../components/common/ManualBankPaymentCard";
@@ -1818,48 +1819,78 @@ function UpgradedClientOverview({
 
       {/* 4 Live KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 space-y-1.5">
+        <Link
+          to={`${basePath}/schedule`}
+          className="group bg-white border border-[#E6EAF0] hover:border-[#212E61] rounded-2xl p-4 sm:p-5 space-y-1.5 transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
+        >
           <div className="flex items-center justify-between text-xs font-semibold text-[#667085]">
             <span>Upcoming Visits</span>
-            <Calendar size={16} className="text-[#212E61]" />
+            <span className="inline-flex items-center gap-1">
+              <Calendar size={16} className="text-[#212E61]" />
+              <ArrowUpRight size={13} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
+            </span>
           </div>
           <p className="text-2xl sm:text-3xl font-bold text-[#212E61] tabular-nums">{upcomingShifts.length}</p>
-        </div>
-        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 space-y-1.5">
+        </Link>
+        <Link
+          to={`${basePath}/schedule`}
+          className="group bg-white border border-[#E6EAF0] hover:border-[#212E61] rounded-2xl p-4 sm:p-5 space-y-1.5 transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
+        >
           <div className="flex items-center justify-between text-xs font-semibold text-[#667085]">
             <span>Completed Visits</span>
-            <CheckCircle2 size={16} className="text-[#065F46]" />
+            <span className="inline-flex items-center gap-1">
+              <CheckCircle2 size={16} className="text-[#065F46]" />
+              <ArrowUpRight size={13} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
+            </span>
           </div>
           <p className="text-2xl sm:text-3xl font-bold text-[#212E61] tabular-nums">{completedShifts.length}</p>
-        </div>
-        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 space-y-1.5">
+        </Link>
+        <Link
+          to={`${basePath}/logs`}
+          className="group bg-white border border-[#E6EAF0] hover:border-[#212E61] rounded-2xl p-4 sm:p-5 space-y-1.5 transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
+        >
           <div className="flex items-center justify-between text-xs font-semibold text-[#667085]">
             <span>Verified Hours</span>
-            <Clock size={16} className="text-[#CEA663]" />
+            <span className="inline-flex items-center gap-1">
+              <Clock size={16} className="text-[#CEA663]" />
+              <ArrowUpRight size={13} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
+            </span>
           </div>
           <p className="text-2xl sm:text-3xl font-bold text-[#212E61] tabular-nums">
             {verifiedHours > 0 ? verifiedHours.toFixed(1) : "0"}
             <span className="text-sm font-semibold text-[#667085] ml-1">hrs</span>
           </p>
-        </div>
+        </Link>
         {isRecipient ? (
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 space-y-1.5">
+          <Link
+            to={`${basePath}/logs`}
+            className="group bg-white border border-[#E6EAF0] hover:border-[#212E61] rounded-2xl p-4 sm:p-5 space-y-1.5 transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
+          >
             <div className="flex items-center justify-between text-xs font-semibold text-[#667085]">
               <span>Approved Reports</span>
-              <FileText size={16} className="text-[#A3C7CF]" />
+              <span className="inline-flex items-center gap-1">
+                <FileText size={16} className="text-[#A3C7CF]" />
+                <ArrowUpRight size={13} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
+              </span>
             </div>
             <p className="text-2xl sm:text-3xl font-bold text-[#212E61] tabular-nums">{approvedLogs.length}</p>
-          </div>
+          </Link>
         ) : (
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 space-y-1.5">
+          <Link
+            to={`${basePath}/billing`}
+            className="group bg-white border border-[#E6EAF0] hover:border-[#212E61] rounded-2xl p-4 sm:p-5 space-y-1.5 transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
+          >
             <div className="flex items-center justify-between text-xs font-semibold text-[#667085]">
               <span>Outstanding Balance</span>
-              <Wallet size={16} className="text-[#86602B]" />
+              <span className="inline-flex items-center gap-1">
+                <Wallet size={16} className="text-[#86602B]" />
+                <ArrowUpRight size={13} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
+              </span>
             </div>
             <p className="text-xl sm:text-2xl font-bold text-[#212E61] tabular-nums">
               ₦{outstandingBalance.toLocaleString("en-NG")}
             </p>
-          </div>
+          </Link>
         )}
       </div>
 

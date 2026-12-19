@@ -18,9 +18,7 @@ import {
   ShieldCheck,
   ArrowRight,
   GraduationCap,
-  Globe,
   Languages,
-  HelpCircle,
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { db, auth, handleFirestoreError, OperationType } from "../../lib/firebase";
@@ -38,7 +36,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openDesktopDropdown, setOpenDesktopDropdown] = useState<string | null>(null);
   const [openMobileSub, setOpenMobileSub] = useState<string | null>(null);
-  const [diasporaModalOpen, setDiasporaModalOpen] = useState(false);
   const [cmsBranding, setCmsBranding] = useState<any>(null);
   const [cmsContact, setCmsContact] = useState<any>(null);
   const [user, setUser] = useState<any>(null);
@@ -200,12 +197,10 @@ export default function MainLayout({ children }: MainLayoutProps) {
     { name: "Level 4: Senior Care II (SCA II)", path: "/portal/student/classroom?tier=TIER_4" },
     { name: "Hands-On Skills Lab", path: "/portal/student/skills-lab" },
     { name: "Nurse Calls & Practice Exams", path: "/portal/student/simulations" },
-    { name: "Verify a Certificate", path: "/verify-certificate" },
   ];
 
   const portalSubLinks = [
     { name: "Staff Login", path: "/staff-login" },
-    { name: "Training Academy", path: "/dashboard/academy" },
     { name: "Download App & WhatsApp", path: "/download" },
     { name: "All Portals Directory", path: "/portals" },
     { name: "Caregiver Login", path: "/login/caregiver" },
@@ -233,15 +228,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
                 <Phone size={12} className="text-[#CEA663]" />
                 <span>{cleanContact.phone}</span>
               </a>
-              <span className="text-white/25" aria-hidden="true">|</span>
-              <button
-                type="button"
-                onClick={() => setDiasporaModalOpen(true)}
-                className="inline-flex items-center gap-1.5 text-[#CEA663] hover:text-white font-bold transition-colors cursor-pointer"
-              >
-                <Globe size={13} />
-                <span>🌍 Diaspora &amp; Global Access</span>
-              </button>
             </div>
             <div className="flex items-center gap-3">
               <div id="google_translate_element" className="hidden" aria-hidden="true" />
@@ -599,28 +585,14 @@ export default function MainLayout({ children }: MainLayoutProps) {
                     customUrl={cleanBranding.logoUrl}
                   />
                 </Link>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setDiasporaModalOpen(true);
-                    }}
-                    title="Diaspora & Global Access"
-                    className="inline-flex items-center justify-center min-h-[40px] px-3 rounded-xl bg-[#F7F0E4] text-[#86602B] text-xs font-bold gap-1 cursor-pointer"
-                  >
-                    <Globe size={14} />
-                    <span>Global</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMobileMenuOpen(false)}
-                    aria-label="Close navigation menu"
-                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-[#212E61] hover:bg-[#F7F8FA] cursor-pointer"
-                  >
-                    <X size={24} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-[#212E61] hover:bg-[#F7F8FA] cursor-pointer"
+                >
+                  <X size={24} />
+                </button>
               </div>
 
               {/* Navy Menu Body + Bottom Preview Card */}
@@ -911,74 +883,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
       <main className="flex-grow">{children}</main>
 
       <SiteFooter cmsBranding={cleanBranding} cmsContact={cleanContact} />
-
-      {/* Diaspora & Global Access Help Modal */}
-      {diasporaModalOpen && (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-[#263044]/70 backdrop-blur-sm overflow-y-auto">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-[#E6EAF0] overflow-hidden my-6">
-            <div className="bg-[#212E61] text-white p-5 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-[#CEA663]">
-                  <Globe size={22} />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold">Global &amp; Diaspora Access Hub</h3>
-                  <p className="text-xs text-[#A3C7CF]">Visiting Angels Caregivers Solutions Worldwide</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDiasporaModalOpen(false)}
-                className="w-9 h-9 rounded-xl hover:bg-white/10 text-white flex items-center justify-center cursor-pointer"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <div className="p-6 space-y-4 text-sm text-[#263044]">
-              <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-[#212E61] space-y-2">
-                <p className="font-bold flex items-center gap-2">
-                  <HelpCircle size={18} className="shrink-0 text-[#86602B]" />
-                  <span>Accessing VACS from outside Nigeria</span>
-                </p>
-                <p className="text-xs leading-relaxed">
-                  If you are in the UK, USA, Canada, Europe, or Diaspora and experiencing connection issues with <strong>visitingangels.com.ng</strong> due to regional DNS lookup or international ISP propagation:
-                </p>
-                <ul className="text-xs list-disc pl-4 space-y-1">
-                  <li>Use Cloudflare Public DNS (<code className="bg-white px-1 rounded font-bold">1.1.1.1</code>) or Google DNS (<code className="bg-white px-1 rounded font-bold">8.8.8.8</code>) on your device or Wi-Fi router.</li>
-                  <li>Use our secure cloud gateway URL: <a href="https://visitingangels.com.ng" className="underline font-bold text-[#212E61]">visitingangels.com.ng</a> or bookmark our app web domain.</li>
-                  <li>Use the Google Translate widget at the top right to instantly view the website in French, Spanish, German, Arabic, or any local language.</li>
-                </ul>
-              </div>
-
-              <div className="space-y-2">
-                <p className="font-bold text-xs uppercase tracking-wider text-[#667085]">International Family Support &amp; Sponsorship</p>
-                <p className="text-xs text-[#667085] leading-relaxed">
-                  We assist diaspora families in coordinating, sponsoring, and paying for professional home care, live-in elderly care, and RN supervision for parents back home in Owerri and across Nigeria.
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <a
-                  href="https://wa.me/2348062146613?text=Hello%20VACS%20Diaspora%20Support%2C%20I%20am%20calling%20from%20abroad%20to%20arrange%20care."
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 h-11 px-4 rounded-xl bg-[#25D366] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm hover:brightness-95 transition-all"
-                >
-                  <span>Chat on WhatsApp (+234 806 214 6613)</span>
-                </a>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDiasporaModalOpen(false)}
-                  className="h-11 px-5 rounded-xl text-xs font-semibold"
-                >
-                  Close
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

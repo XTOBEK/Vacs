@@ -183,6 +183,24 @@ export function useClientPortalData(user: any) {
 
     unsubs.push(
       onSnapshot(
+        query(collection(db, "beneficiaries"), where("careRecipientUid", "==", uid)),
+        (snap) => {
+          const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as BeneficiaryRecord[];
+          if (rows.length > 0) {
+            setBeneficiaries((prev) => {
+              const map = new Map<string, BeneficiaryRecord>();
+              for (const p of prev) map.set(p.id, p);
+              for (const r of rows) map.set(r.id, { ...(map.get(r.id) || {}), ...r });
+              return Array.from(map.values());
+            });
+          }
+        },
+        () => {}
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
         query(collection(db, "clients"), where("uid", "==", uid)),
         (snap) => {
           setClientsFallback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));

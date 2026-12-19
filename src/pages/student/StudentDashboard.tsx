@@ -353,7 +353,7 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
   }, [certification?.certificates]);
 
   const classroomTarget = useMemo(
-    () => resolveClassroomTarget(tiers, certification),
+    () => resolveClassroomTarget(tiers as any, certification),
     [tiers, certification]
   );
 
@@ -1149,8 +1149,12 @@ function StudentOverviewView({
         </div>
 
         {/* Your Overall Progress Donut */}
-        <div className="lg:col-span-3 bg-white border border-[#E6EAF0] rounded-2xl p-5 flex flex-col justify-between gap-3">
-          <p className="text-sm font-bold text-[#212E61]">Your Overall Progress</p>
+        <button
+          type="button"
+          onClick={() => onNavigate("/results")}
+          className="lg:col-span-3 text-left bg-white border border-[#E6EAF0] hover:border-[#212E61] rounded-2xl p-5 flex flex-col justify-between gap-3 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
+        >
+          <p className="text-sm font-bold text-[#212E61]">Your Overall Progress →</p>
           <div className="flex items-center gap-4 tabular-nums">
             <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
               <svg viewBox="0 0 96 96" className="w-24 h-24 -rotate-90">
@@ -1185,7 +1189,7 @@ function StudentOverviewView({
               </div>
             </div>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Middle 3-Column Row: Next Lesson + Training Pathway + Class Timetable */}

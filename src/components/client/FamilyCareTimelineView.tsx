@@ -85,7 +85,7 @@ export function FamilyCareTimelineView({
         createdAtIso: new Date().toISOString(),
       });
       setFeedback("");
-      setFeedbackNotice("Thank you — your feedback has been sent to your care coordinator.");
+      setFeedbackNotice("Thank you. Your feedback has been sent to your care coordinator.");
     } catch (err: any) {
       setFeedbackNotice(err?.message || "Could not send feedback right now.");
     } finally {

@@ -559,14 +559,6 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                   <BookOpen size={15} />
                   <span>Browse 16-Week Syllabus</span>
                 </a>
-                <span className="text-[#CBD5E1]" aria-hidden="true">&middot;</span>
-                <Link
-                  to="/verify-certificate"
-                  className="text-[#475569] hover:text-[#212E61] inline-flex items-center gap-1.5 transition-colors py-1"
-                >
-                  <FileCheck2 size={15} />
-                  <span>Verify a Graduate Certificate</span>
-                </Link>
               </div>
             </div>
 
@@ -1293,12 +1285,9 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                 </form>
               )}
 
-              <div className="pt-4 border-t border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#667085]">
-                <Link to="/verify-certificate" className="font-semibold text-[#212E61] hover:underline">
-                  Verify a Certificate
-                </Link>
+              <div className="pt-4 border-t border-[#E6EAF0] flex flex-wrap items-center justify-end gap-2 text-xs text-[#667085]">
                 <Link to="/portals" className="font-semibold hover:text-[#212E61]">
-                  Caregiver, RN &amp; Coordinator Portals
+                  All Portals Directory
                 </Link>
               </div>
             </div>

@@ -74,24 +74,38 @@ export default function TransportOperationsPanel({
         await setDoc(doc(db, "transport_requests", data.request.id), data.request, { merge: true }).catch(() => {});
         setShowAdd(false);
         setPurpose("");
-        setNotice("Transport request recorded in Operations & Logistics.");
+        setNotice("Transport request saved.");
         loadRequests();
+      } else {
+        setNotice(data?.error || "Could not save request. Please sign in and try again.");
       }
+    } catch {
+      setNotice("Could not reach the server. Please try again.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleDecision = async (reqItem: TransportRequestRecord, status: "APPROVED" | "REJECTED") => {
-    const headers = await getAuthenticatedHeaders();
-    const res = await fetch(`/api/transport-requests/${encodeURIComponent(reqItem.id)}`, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
-      setNotice(`Transport request ${reqItem.requestNumber} marked ${status.toLowerCase()}.`);
-      loadRequests();
+    try {
+      const headers = await getAuthenticatedHeaders();
+      const res = await fetch(`/api/transport-requests/${encodeURIComponent(reqItem.id)}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (data.request?.id) {
+          await setDoc(doc(db, "transport_requests", data.request.id), data.request, { merge: true }).catch(() => {});
+        }
+        setNotice(`Transport request ${reqItem.requestNumber} marked ${status.toLowerCase()}.`);
+        loadRequests();
+      } else {
+        setNotice(data?.error || "Could not update request. Please check your access.");
+      }
+    } catch {
+      setNotice("Could not reach the server. Please try again.");
     }
   };
 

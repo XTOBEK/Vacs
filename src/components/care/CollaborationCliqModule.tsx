@@ -301,7 +301,7 @@ export default function CollaborationCliqModule({
             </p>
             <p>
               {roleMode === "CLIENT"
-                ? "Family accounts only see their own updates thread—internal staff channels stay private."
+                ? "Family accounts only see their own updates thread. Internal staff channels stay private."
                 : "Emergency dispatch messages in #emergency-alerts are restricted exclusively to Super Admin and RN Supervisors."}
             </p>
           </div>
@@ -366,7 +366,7 @@ export default function CollaborationCliqModule({
               disabled={Boolean(activeChannel?.isEmergency && roleMode !== "SUPERADMIN" && roleMode !== "RN")}
               placeholder={
                 activeChannel?.isEmergency && roleMode !== "SUPERADMIN" && roleMode !== "RN"
-                  ? "Read-only feed — only Super Admin and RN can post emergency alerts"
+                  ? "Read-only feed: only Super Admin and RN can post emergency alerts"
                   : `Message ${activeChannel?.label}...`
               }
               className="flex-1 h-11 px-4 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm outline-none focus:border-[#212E61]"

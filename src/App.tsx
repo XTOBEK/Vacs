@@ -11,6 +11,7 @@ import { doc, getDoc, setDoc } from "firebase/firestore";
 import { ShieldAlert, Lock, ArrowRight, Gift, LayoutDashboard } from "lucide-react";
 import { Button } from "./components/ui/Button";
 import DashboardLayout from "./components/layout/DashboardLayout";
+import { ForcePasswordChangeScreen } from "./components/auth/ForcePasswordChangeScreen";
 import LandingPage from "./pages/public/LandingPage";
 import LoginPage from "./pages/public/LoginPage";
 import RegistrationPage from "./pages/public/RegistrationPage";
@@ -272,27 +273,6 @@ function SharedReferralsRoute({
 
   if (!auth.currentUser || !user) {
     return <Navigate to="/portals" replace />;
-  }
-
-  const isUserSuper =
-    user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
-    user?.isSuper === true;
-  const roleUpper = String(user?.role || "").toUpperCase();
-  const isAllowed =
-    roleUpper === "CLIENT" ||
-    roleUpper === "CAREGIVER" ||
-    roleUpper === "ACADEMY_STUDENT";
-
-  if (!isAllowed) {
-    if (isUserSuper) {
-      return <Navigate to="/superadmin/referrals" replace />;
-    }
-    return (
-      <AccessRestrictedView
-        user={user}
-        requiredLabel="Client, Caregiver, or Academy Student"
-      />
-    );
   }
 
   const homePath = getHomePathForUser(user);
@@ -608,6 +588,21 @@ export default function App() {
           </div>
         </div>
       </div>
+    );
+  }
+
+  // Enforce first-login password change when user holds an auto-generated temporary password
+  if (user && user.mustChangePassword === true && !user.needsProfile) {
+    return (
+      <ForcePasswordChangeScreen
+        user={user}
+        onCompleted={() =>
+          setUser((prev: any) =>
+            prev ? { ...prev, mustChangePassword: false } : prev
+          )
+        }
+        onLogout={handleLogout}
+      />
     );
   }
 

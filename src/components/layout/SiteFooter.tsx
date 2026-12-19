@@ -305,7 +305,7 @@ export default function SiteFooter({
         {/* Compact Non-Medical Notice + Copyright Bar */}
         <div className="mt-6 pt-4 border-t border-white/15 flex flex-col md:flex-row items-center justify-between gap-3 text-[11px] text-[#E6EAF0]/80">
           <p className="text-center md:text-left max-w-2xl">
-            <strong className="text-[#CEA663]">Non-Medical Care:</strong> VACS provides daily home support and accredited caregiver training—not hospital or medical diagnosis services.
+            <strong className="text-[#CEA663]">Non-Medical Care:</strong> VACS provides daily home support and caregiver training. We do not provide hospital or medical diagnosis services.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
             <span>&copy; {currentYear} {orgName}</span>

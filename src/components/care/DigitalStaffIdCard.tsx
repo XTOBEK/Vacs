@@ -2,7 +2,7 @@ import React from "react";
 import { ShieldCheck, Award, QrCode, CheckCircle2, Clock } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { formatCaregiverRank } from "../../lib/autoUsers";
-import { getApprovedDisplayPhotoUrl } from "../../lib/staffId";
+import { generateDeterministicStaffId, getApprovedDisplayPhotoUrl } from "../../lib/staffId";
 import { cn } from "../../lib/utils";
 
 interface DigitalStaffIdCardProps {
@@ -18,7 +18,12 @@ export default function DigitalStaffIdCard({
 }: DigitalStaffIdCardProps) {
   if (!user) return null;
 
-  const staffId = user.staffId || user.staff_id || "VACS-STF-0042";
+  const staffId =
+    user.staffId ||
+    user.staff_id ||
+    (user.uid || user.id
+      ? generateDeterministicStaffId(String(user.uid || user.id), String(user.role || "CAREGIVER"), user.isSuper === true)
+      : "ID Pending");
   const fullName = user.fullName || user.full_name || "VACS Professional";
   const role = String(user.role || "CAREGIVER").toUpperCase();
   const rankLabel = formatCaregiverRank(user.rank, user.tier);

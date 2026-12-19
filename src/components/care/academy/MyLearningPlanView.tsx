@@ -898,7 +898,7 @@ export default function MyLearningPlanView({
               {access.unlocked && (
                 <Button
                   type="button"
-                  variant={access.completed ? "outline" : "default"}
+                  variant={access.completed ? "outline" : "primary"}
                   onClick={() => openClassroomForTier(course.tierId)}
                   className="h-8 px-3 rounded-lg text-xs font-bold shrink-0"
                 >

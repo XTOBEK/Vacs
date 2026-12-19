@@ -115,7 +115,7 @@ export default function ServicesPage() {
                 Calm Daily Routines Inside Familiar Nigerian Homes
               </h2>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Every visit matches your loved one&apos;s pace—from mobility walks and warm meals to hygiene help and Registered Nurse quality reviews.
+                Every visit matches your loved one&apos;s pace. Caregivers help with safe walks, warm meals, and daily hygiene, with nurse quality reviews.
               </p>
               <div className="pt-1">
                 <Link to="/enroll">

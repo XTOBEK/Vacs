@@ -24,6 +24,7 @@ import {
   Settings,
   Stethoscope,
   TrendingUp,
+  Gift,
 } from "lucide-react";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import { ApplicantManager } from "../admin/ApplicantManager";
@@ -52,6 +53,8 @@ import EmergencyBroadcastModal from "../../components/care/EmergencyBroadcastMod
 import { KpiStatCard, QualityScoreRing } from "../../components/admin/DashboardCharts";
 import { computeOperationalMetrics } from "../../lib/operationalMetrics";
 import { deriveRecordState, isBeneficiaryUnderRnOversight } from "../../lib/rbac";
+import RnCarePlansView from "../../components/rn/RnCarePlansView";
+import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import {
   RnAssignedBeneficiariesView,
   RnCareObservationsView,
@@ -109,6 +112,14 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "care plans assessments checklists review recommendations",
     },
     {
+      path: `${basePath}/care-plans`,
+      label: "Care Plans & Routines",
+      mobileLabel: "Plans",
+      icon: ClipboardCheck,
+      section: "Care Oversight",
+      keywords: "care plans daily routines tasks publish family",
+    },
+    {
       path: `${basePath}/care-log`,
       label: "Service Report Reviews",
       mobileLabel: "Reports",
@@ -129,15 +140,23 @@ export default function RNDashboard({ user, onLogout }: any) {
       label: "Caregiver Supervision",
       mobileLabel: "Caregivers",
       icon: UserCheck,
-      section: "Supervision",
+      section: "Supervision & Safety",
       keywords: "caregivers supervision kyc credentials standing guarantors",
+    },
+    {
+      path: `${basePath}/audit`,
+      label: "Visit Sign-Off Queue",
+      mobileLabel: "Sign-Off",
+      icon: CheckCircle2,
+      section: "Supervision & Safety",
+      keywords: "visit sign off shift review handover queue",
     },
     {
       path: `${basePath}/security`,
       label: "Incidents & Escalations",
       mobileLabel: "Escalations",
       icon: ShieldAlert,
-      section: "Supervision",
+      section: "Supervision & Safety",
       keywords: "incidents escalations emergency alerts safety",
     },
     {
@@ -145,7 +164,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       label: "Care Quality",
       mobileLabel: "Quality",
       icon: TrendingUp,
-      section: "Quality & Compliance",
+      section: "Quality & Reports",
       keywords: "care quality benchmarks scores oversight",
     },
     {
@@ -153,47 +172,55 @@ export default function RNDashboard({ user, onLogout }: any) {
       label: "Compliance",
       mobileLabel: "Compliance",
       icon: ShieldCheck,
-      section: "Quality & Compliance",
+      section: "Quality & Reports",
       keywords: "compliance vacs standards watchlist audit",
     },
     {
       path: `${basePath}/reports`,
-      label: "Reports",
+      label: "Oversight Reports",
       mobileLabel: "Summary",
       icon: FileText,
-      section: "Quality & Compliance",
+      section: "Quality & Reports",
       keywords: "oversight reports export csv summary",
-    },
-    {
-      path: `${basePath}/cliq`,
-      label: "Messages",
-      mobileLabel: "Messages",
-      icon: MessageSquare,
-      section: "Workspace",
-      keywords: "cliq messages team alerts communications",
-    },
-    {
-      path: `${basePath}/cms`,
-      label: "Care Guides & Routines",
-      mobileLabel: "Guides",
-      icon: BookOpen,
-      section: "Workspace",
-      keywords: "cms routines guides sops",
     },
     {
       path: `${basePath}/academy`,
       label: "Training & Exams",
       mobileLabel: "Training",
       icon: GraduationCap,
-      section: "Workspace",
+      section: "Training & Workspace",
       keywords: "training academy courses certifications",
+    },
+    {
+      path: `${basePath}/cms`,
+      label: "Care Guides & SOPs",
+      mobileLabel: "Guides",
+      icon: BookOpen,
+      section: "Training & Workspace",
+      keywords: "cms routines guides sops",
+    },
+    {
+      path: `${basePath}/cliq`,
+      label: "Messages",
+      mobileLabel: "Messages",
+      icon: MessageSquare,
+      section: "Training & Workspace",
+      keywords: "cliq messages team alerts communications",
+    },
+    {
+      path: `${basePath}/referrals`,
+      label: "Refer & Earn",
+      mobileLabel: "Refer",
+      icon: Gift,
+      section: "Training & Workspace",
+      keywords: "referrals refer earn campaigns flyers share handle rewards",
     },
     {
       path: `${basePath}/settings`,
       label: "Settings",
       mobileLabel: "Settings",
       icon: Settings,
-      section: "Workspace",
+      section: "Training & Workspace",
       keywords: "settings profile scope boundary",
     },
   ];
@@ -201,8 +228,9 @@ export default function RNDashboard({ user, onLogout }: any) {
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
       <Routes>
-        <Route index element={<RNOverview rnUser={user} />} />
+        <Route index element={<RNOverview rnUser={user} basePath={basePath} />} />
         <Route path="beneficiaries" element={<RnAssignedBeneficiariesView rnUser={user} />} />
+        <Route path="care-plans" element={<RnCarePlansView rnUser={user} />} />
         <Route
           path="assessments"
           element={
@@ -213,11 +241,12 @@ export default function RNDashboard({ user, onLogout }: any) {
             />
           }
         />
-        <Route path="care-log" element={<RNCareLogPage rnUser={user} />} />
+        <Route path="care-log" element={<RNCareLogPage rnUser={user} basePath={basePath} />} />
         <Route path="observations" element={<RnCareObservationsView rnUser={user} />} />
         <Route path="quality" element={<RnCareQualityComplianceView rnUser={user} mode="quality" />} />
         <Route path="compliance" element={<RnCareQualityComplianceView rnUser={user} mode="compliance" />} />
         <Route path="reports" element={<RnOversightReportsView />} />
+        <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
         <Route path="settings" element={<RnSettingsView rnUser={user} />} />
         <Route path="cliq" element={<TeamCliqRouteView />} />
         <Route path="academy" element={<AcademyModule user={user} initialTab="tiered" />} />
@@ -227,7 +256,7 @@ export default function RNDashboard({ user, onLogout }: any) {
             <SecurityDeskModule
               user={user}
               roleMode="RN"
-              onInspectKyc={(cgId) => navigate(`/admin/rm/staff?id=${cgId}`)}
+              onInspectKyc={(cgId) => navigate(`${basePath}/staff?id=${cgId}`)}
             />
           }
         />
@@ -245,7 +274,7 @@ export default function RNDashboard({ user, onLogout }: any) {
           }
         />
         <Route path="cms" element={<CmsManagerModule user={user} />} />
-        <Route path="audit" element={<RNVisitSignOffQueuePage rnUser={user} />} />
+        <Route path="audit" element={<RNVisitSignOffQueuePage rnUser={user} basePath={basePath} />} />
 
         {/* Explicitly block financial & payroll controls from RN Oversight */}
         <Route path="payroll-review" element={<RnRestrictedFinanceNotice />} />
@@ -269,7 +298,7 @@ export default function RNDashboard({ user, onLogout }: any) {
   );
 }
 
-function RNCareLogPage({ rnUser }: { rnUser: any }) {
+function RNCareLogPage({ rnUser, basePath = "/admin/rn" }: { rnUser: any; basePath?: string }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -282,12 +311,12 @@ function RNCareLogPage({ rnUser }: { rnUser: any }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
-          <Link to="/admin/rm/cms">
+          <Link to={`${basePath}/care-plans`}>
             <Button className="h-11 px-4 rounded-xl text-xs font-semibold">
-              Manage Client Routines
+              Manage Care Plans
             </Button>
           </Link>
-          <Link to="/admin/rm/audit">
+          <Link to={`${basePath}/audit`}>
             <Button variant="outline" className="h-11 px-4 rounded-xl text-xs font-semibold">
               Shift Sign-Off Queue
             </Button>
@@ -305,7 +334,7 @@ function RNCareLogPage({ rnUser }: { rnUser: any }) {
   );
 }
 
-function RNVisitSignOffQueuePage({ rnUser }: { rnUser: any }) {
+function RNVisitSignOffQueuePage({ rnUser, basePath = "/admin/rn" }: { rnUser: any; basePath?: string }) {
   const [shifts, setShifts] = useState<any[]>([]);
   useEffect(() => {
     const unsub = onSnapshot(
@@ -334,7 +363,7 @@ function RNVisitSignOffQueuePage({ rnUser }: { rnUser: any }) {
             Verify caregiver shift check-in/out logs, handover notes, and care quality adherence.
           </p>
         </div>
-        <Link to="/admin/rm/care-log" className="shrink-0">
+        <Link to={`${basePath}/care-log`} className="shrink-0">
           <Button variant="outline" className="h-10 px-4 rounded-xl text-xs font-semibold">
             Back to Service Reports
           </Button>
@@ -390,7 +419,7 @@ function RNStaffCredentialsView({ rnUser }: { rnUser: any }) {
   );
 }
 
-function RNOverview({ rnUser }: { rnUser: any }) {
+function RNOverview({ rnUser, basePath = "/admin/rn" }: { rnUser: any; basePath?: string }) {
   const navigate = useNavigate();
   const { clientEnrollments } = useVacsData();
   const [caregivers, setCaregivers] = useState<any[]>([]);
@@ -601,7 +630,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Link to="/admin/rm/observations">
+          <Link to={`${basePath}/observations`}>
             <Button variant="outline" className="h-10 px-4 rounded-xl text-xs font-semibold gap-1.5">
               <Stethoscope size={15} /> Log Observation
             </Button>
@@ -620,7 +649,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
       <div className="px-4 py-3 rounded-xl bg-[#EEF6F9] border border-[#CFE0E5] text-xs text-[#212E61] flex items-center gap-2.5">
         <ShieldCheck size={16} className="text-[#0F4C5C] shrink-0" />
         <span>
-          <strong>VACS Non-Medical Care Standard:</strong> RN Oversight supervises care routines, comfort, hydration, service report quality, and external physician/hospital escalation—never diagnosis or prescribing.
+          <strong>VACS Non-Medical Care Standard:</strong> RN Oversight supervises care routines, comfort, hydration, service report quality, and external doctor referrals. We do not diagnose or prescribe.
         </span>
       </div>
 
@@ -639,6 +668,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           subtext={`${ops.activeBeneficiaries} active under oversight`}
           icon={HeartHandshake}
           tone="teal"
+          to={`${basePath}/beneficiaries`}
         />
         <KpiStatCard
           label="Reports to Review"
@@ -646,6 +676,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           subtext={`${ops.totalReports} total submitted`}
           icon={FileText}
           tone="gold"
+          to={`${basePath}/care-log`}
         />
         <KpiStatCard
           label="Care Plans Awaiting Review"
@@ -653,6 +684,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           subtext={`${ops.carePlansApproved} plans approved`}
           icon={ClipboardCheck}
           tone="rose"
+          to={`${basePath}/assessments`}
         />
         <KpiStatCard
           label="Care Compliance"
@@ -660,6 +692,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           subtext={`${ops.completedVisits} verified visits`}
           icon={CheckCircle2}
           tone="mint"
+          to={`${basePath}/compliance`}
         />
       </div>
 
@@ -671,7 +704,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               Reports Requiring Action ({reportsRequiringAction.length})
             </h3>
             <Link
-              to="/admin/rm/care-log"
+              to={`${basePath}/care-log`}
               className="text-xs font-semibold text-[#212E61] hover:underline flex items-center gap-1"
             >
               View All <ChevronRight size={14} />
@@ -724,7 +757,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                       <td className="px-4 py-3 text-right">
                         <Button
                           size="sm"
-                          onClick={() => navigate("/admin/rm/care-log")}
+                          onClick={() => navigate(`${basePath}/care-log`)}
                           className="h-8 px-3 rounded-lg bg-[#212E61] text-white text-xs font-semibold"
                         >
                           Review
@@ -741,7 +774,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
         <div className="lg:col-span-5 bg-white border border-[#E6EAF0] rounded-2xl p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-[#212E61]">Care Quality Overview</h3>
-            <Link to="/admin/rm/quality" className="text-xs font-semibold text-[#212E61] hover:underline">
+            <Link to={`${basePath}/quality`} className="text-xs font-semibold text-[#212E61] hover:underline">
               Details
             </Link>
           </div>
@@ -771,7 +804,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               <ShieldAlert size={18} className="text-[#991B1B]" />
               <span>Active Escalations &amp; Care Concerns ({incomingEmergencies.length + activeAlerts.length})</span>
             </h3>
-            <Link to="/admin/rm/security" className="text-xs font-semibold text-[#212E61] hover:underline">
+            <Link to={`${basePath}/security`} className="text-xs font-semibold text-[#212E61] hover:underline">
               View All
             </Link>
           </div>
@@ -800,7 +833,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                         {deriveRecordState(inc) || "Imo State"} · {inc.watTimestamp || "Active"}
                       </p>
                     </div>
-                    <Link to="/admin/rm/security" className="shrink-0">
+                    <Link to={`${basePath}/security`} className="shrink-0">
                       <Button size="sm" variant="danger" className="h-8 px-3 rounded-lg text-xs">
                         Escalate / Review
                       </Button>
@@ -837,21 +870,21 @@ function RNOverview({ rnUser }: { rnUser: any }) {
           <h3 className="text-base font-bold text-[#212E61]">RN Quick Actions</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <Link
-              to="/admin/rm/care-log"
+              to={`${basePath}/care-log`}
               className="p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:border-[#212E61] flex flex-col items-center justify-center text-center gap-2 transition-colors"
             >
               <ClipboardCheck size={20} className="text-[#212E61]" />
               <span className="text-xs font-bold text-[#212E61]">Review Reports</span>
             </Link>
             <Link
-              to="/admin/rm/assessments"
+              to={`${basePath}/care-plans`}
               className="p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:border-[#212E61] flex flex-col items-center justify-center text-center gap-2 transition-colors"
             >
               <ClipboardList size={20} className="text-[#212E61]" />
               <span className="text-xs font-bold text-[#212E61]">Update Care Plan</span>
             </Link>
             <Link
-              to="/admin/rm/observations"
+              to={`${basePath}/observations`}
               className="p-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:border-[#212E61] flex flex-col items-center justify-center text-center gap-2 transition-colors"
             >
               <Stethoscope size={20} className="text-[#212E61]" />
@@ -912,7 +945,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
                 setActiveDemoCaregiverPersona("CAREGIVER_A");
                 showNotice("Caregiver inspection context switched to Demo Preview A (SCA I).");
               } else if (selectedSwitchCaregiverId) {
-                navigate(`/admin/rm/staff?id=${encodeURIComponent(selectedSwitchCaregiverId)}`);
+                navigate(`${basePath}/staff?id=${encodeURIComponent(selectedSwitchCaregiverId)}`);
               }
             }}
             className="h-10 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold"
@@ -934,7 +967,7 @@ function RNOverview({ rnUser }: { rnUser: any }) {
               <ClipboardCheck className="text-[#212E61] shrink-0" size={18} />
               <span>Pending Visit Quality Sign-Offs ({openAudits.length})</span>
             </h3>
-            <Link to="/admin/rm/audit" className="text-xs font-semibold text-[#212E61] hover:underline">
+            <Link to={`${basePath}/audit`} className="text-xs font-semibold text-[#212E61] hover:underline">
               Open Queue
             </Link>
           </div>

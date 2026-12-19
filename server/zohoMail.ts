@@ -345,6 +345,50 @@ All notified leaders (Super Admin, Branch Coordinator, and RN Supervisor) please
 
 VACS Emergency Command Desk`,
   },
+  {
+    id: "care_recipient_credentials",
+    name: "Care Recipient Login & Temporary Password",
+    category: "CLIENT_CARE",
+    defaultSender: "info@visitingangels.com.ng",
+    description: "Email auto-generated first-name username and temporary password to a Care Recipient added by their Family Care Manager.",
+    subject: "Welcome to VACS — Your Care Portal Username & Temporary Password",
+    body: `Hello {{full_name}},
+
+{{manager_name}} has set up your Visiting Angels Caregivers Solutions (VACS) Care Portal account in {{branch}}.
+
+Your Sign-In Details:
+Username: {{username}}
+Email: {{email}}
+Temporary Password: {{temp_password}}
+
+Open your portal to sign in:
+{{portal_link}}
+
+For your safety, you will be asked to choose your own new password as soon as you sign in.
+
+Warm regards,
+VACS Client Care Desk`,
+  },
+  {
+    id: "password_security_notice",
+    name: "Account Password & Security Update",
+    category: "CLIENT_CARE",
+    defaultSender: "info@visitingangels.com.ng",
+    description: "Confirm password updates or security notifications via the user's assigned VACS department mailbox.",
+    subject: "VACS Account Security Notice — {{status_note}}",
+    body: `Hello {{full_name}},
+
+This is a quick security update for your Visiting Angels Caregivers Solutions (VACS) account ({{username}}).
+
+Update: {{status_note}}
+Account Email: {{email}}
+Time: {{timestamp_wat}}
+
+If you did not make this change, please contact your VACS branch team right away or reset your password on your portal:
+{{portal_link}}
+
+VACS Account Security Desk`,
+  },
 ];
 
 const ALLOWED_ZOHO_REGIONS = new Set(["com", "eu", "in", "com.au", "jp", "uk"]);
@@ -447,6 +491,65 @@ export function normalizeSenderEmail(raw?: string): ZohoSenderEmail {
   const clean = String(raw || "").trim().toLowerCase();
   const found = ZOHO_SENDERS.find((s) => s.email === clean);
   return found ? found.email : "info@visitingangels.com.ng";
+}
+
+export function getDefaultSenderForRoleOrEvent(
+  eventOrCategory?: string,
+  userRole?: string
+): ZohoSenderEmail {
+  const ev = String(eventOrCategory || "").trim().toUpperCase();
+  const role = String(userRole || "").trim().toUpperCase();
+
+  if (
+    ev.includes("CAREER") ||
+    ev.includes("JOB") ||
+    ev.includes("APPLICANT_RECEIPT")
+  ) {
+    return "careers@visitingangels.com.ng";
+  }
+  if (
+    ev.includes("ACADEMY") ||
+    ev.includes("STUDENT") ||
+    ev.includes("TUITION") ||
+    ev.includes("CERT") ||
+    ev.includes("EXAM") ||
+    role === "ACADEMY_STUDENT" ||
+    role === "HM" ||
+    role === "HEAD_MASTER"
+  ) {
+    return "academy@visitingangels.com.ng";
+  }
+  if (
+    ev.includes("BILLING") ||
+    ev.includes("INVOICE") ||
+    ev.includes("PAYOUT") ||
+    ev.includes("REFERRAL") ||
+    ev.includes("PAYMENT")
+  ) {
+    return "billing@visitingangels.com.ng";
+  }
+  if (
+    ev.includes("EMERGENCY") ||
+    ev.includes("DIRECTIVE") ||
+    ev.includes("SECURITY_ESCALATION") ||
+    ev.includes("GEOFENCE") ||
+    ev.includes("CAM_CHECKIN_ALERT") ||
+    role === "SUPERADMIN"
+  ) {
+    return "superadmin@visitingangels.com.ng";
+  }
+  if (
+    ev.includes("HR") ||
+    ev.includes("KYC") ||
+    ev.includes("GUARANTOR") ||
+    ev.includes("INTERVIEW") ||
+    ev.includes("ONBOARD") ||
+    ev.includes("STAFF") ||
+    ["CAREGIVER", "RN", "HR", "ADMIN"].includes(role)
+  ) {
+    return "hr@visitingangels.com.ng";
+  }
+  return "info@visitingangels.com.ng";
 }
 
 export interface SendZohoEmailInput {

@@ -82,7 +82,7 @@ export default function PricingPage() {
               Clear Care Plans for Families in Owerri &amp; Across Nigeria
             </h1>
             <p className="text-[15px] sm:text-base text-[#667085] leading-relaxed">
-              Choose the daily care level that fits your family best—from Gentle Companionship up to Complete Live-In Care, or On-Call Home Standby &amp; Respite.
+              Pick the daily care level that fits your family. Choose Gentle Companionship, Live-In Care, or On-Call Standby &amp; Respite.
             </p>
             <div className="pt-2 flex flex-wrap justify-center gap-3">
               <Link to="/enroll" className="w-full sm:w-auto">
@@ -116,7 +116,7 @@ export default function PricingPage() {
                 Every Plan Starts With a Home Conversation
               </h2>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Our care coordinators walk your family through daily hours, meal preferences, and caregiver rank assignment before billing begins—so everyone at home knows what to expect.
+                Our coordinators walk your family through daily hours, meal preferences, and caregiver rank before billing starts. Everyone knows what to expect.
               </p>
             </div>
           </div>
