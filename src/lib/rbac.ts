@@ -44,11 +44,18 @@ export function resolveCanonicalRole(user: any): VacsCanonicalRole {
   if (roleUpper === "INSTRUCTOR" || roleUpper === "ACADEMY_INSTRUCTOR") return "INSTRUCTOR";
   if (roleUpper === "CAREGIVER") return "CAREGIVER";
   if (roleUpper === "ACADEMY_STUDENT") return "ACADEMY_STUDENT";
-  if (roleUpper === "PATIENT" || subRoleUpper === "CARE_RECIPIENT") {
+  if (roleUpper === "FAMILY_CARE_MANAGER") return "FAMILY_CARE_MANAGER";
+  if (roleUpper === "CARE_RECIPIENT") return "CARE_RECIPIENT";
+  if (roleUpper === "CLIENT" || roleUpper === "PATIENT") {
+    if (
+      subRoleUpper === "FAMILY_CARE_MANAGER" ||
+      user?.patientId ||
+      user?.familyManagerUid ||
+      roleUpper === "CLIENT"
+    ) {
+      return subRoleUpper === "CARE_RECIPIENT" ? "CARE_RECIPIENT" : "FAMILY_CARE_MANAGER";
+    }
     return "CARE_RECIPIENT";
-  }
-  if (roleUpper === "CLIENT") {
-    return "FAMILY_CARE_MANAGER";
   }
   return "CARE_RECIPIENT";
 }

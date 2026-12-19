@@ -68,17 +68,18 @@ import {
   getWatNowIso,
   getWatNowMs,
 } from "../../lib/nigeriaTime";
-import CollaborationCliqModule from "../../components/care/CollaborationCliqModule";
+import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import FinancialManager from "../admin/FinancialManager";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import LegalContractsModule from "../../components/admin/LegalContractsModule";
 import CrmPipelineModule from "../../components/admin/CrmPipelineModule";
 import SchedulingManager from "../admin/SchedulingManager";
-import { AttendanceVerificationView } from "../../components/admin/SuperAdminOpsViews";
-import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
+import { AttendanceVerificationView, SuperAdminAnalyticsView } from "../../components/admin/SuperAdminOpsViews";
 import { ApplicantManager } from "../admin/ApplicantManager";
 import { ClientManager, StaffManager } from "../admin/AdminDashboard";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
+import ProofOfServiceModule from "../../components/hr/ProofOfServiceModule";
+import SuperAdminReferralsPage from "../superadmin/SuperAdminReferralsPage";
 import { useVacsData } from "../../context/VacsDataContext";
 
 interface HRDashboardProps {
@@ -140,11 +141,11 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
     );
 
     const unsubLogs = onSnapshot(
-      collection(db, "care_logs"),
+      collection(db, "proof_of_service"),
       (snap) => {
         setCareLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, "care_logs")
+      () => {}
     );
 
     const parseAppTs = (val: any) => {
@@ -305,18 +306,11 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
   const routineAuditMetrics = useMemo(() => {
     const noonBoundary = getWatLastNoonBoundaryMs();
     const recentNoonArchives = careLogs.filter((l) => {
-      const ts = Date.parse(l.timestamp || l.createdAt || "");
+      const ts = Date.parse(l.shiftDate || "");
       return !Number.isNaN(ts) && ts >= noonBoundary - 24 * 60 * 60 * 1000;
     });
-    const photoLogs = careLogs.filter(
-      (l) => l.proofPhotoUrl || l.evidenceUrl || l.proofMethod
-    );
-    const liveCameraCount = photoLogs.filter(
-      (l) =>
-        l.proofMethod === "LIVE_CAMERA" ||
-        l.evidenceSource === "LIVE_CAMERA" ||
-        !l.proofMethod
-    ).length;
+    const photoLogs = careLogs.filter((l) => Boolean(l.cameraProofUrl));
+    const liveCameraCount = photoLogs.length;
     const activeLocks = shiftLocks.filter((l) => l.lockActive);
 
     return {
@@ -598,20 +592,19 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       keywords: "attendance check in out verified hours gps",
     },
     {
-      path: "/admin/hr/assessments",
-      label: "Care Plan Reviews",
-      mobileLabel: "Assessments",
-      icon: ClipboardList,
-      badgeCount: pendingAssessmentsCount,
+      path: "/admin/hr/proof-of-service",
+      label: "Proof of Service",
+      mobileLabel: "Proof",
+      icon: Camera,
       section: "Staff Routing",
-      keywords: "care plan assessments checklists dispatch billing gate",
+      keywords: "proof of service clock in clock out live camera verified pending",
     },
     {
       path: "/admin/hr/finances",
       label: "Billing & Finance",
       mobileLabel: "Billing",
       icon: CreditCard,
-      section: "Finance & Billing",
+      section: "Finance & Analytics",
       keywords: "billing finance invoices bank proofs ledger agreements",
     },
     {
@@ -619,8 +612,24 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       label: "Payroll & Payouts",
       mobileLabel: "Payroll",
       icon: FileText,
-      section: "Finance & Billing",
+      section: "Finance & Analytics",
       keywords: "payroll payouts caregiver wages disbursements",
+    },
+    {
+      path: "/admin/hr/analytics",
+      label: "Analytics & Reports",
+      mobileLabel: "Analytics",
+      icon: ShieldCheck,
+      section: "Finance & Analytics",
+      keywords: "analytics financial summaries reports kpis compliance",
+    },
+    {
+      path: "/admin/hr/referrals",
+      label: "Referrals & Payouts",
+      mobileLabel: "Referrals",
+      icon: Heart,
+      section: "Finance & Analytics",
+      keywords: "referrals commission payouts attribution",
     },
     {
       path: "/admin/hr/calculator",
@@ -1929,16 +1938,42 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
           {/* Staff Routing sub-routes */}
           <Route path="scheduling" element={<SchedulingManager user={user} isSuper={false} />} />
           <Route path="attendance" element={<AttendanceVerificationView user={user} isSuper={false} backPath="/admin/hr" />} />
-          <Route path="assessments" element={<ClientAssessmentsQueue roleMode="HR" user={user} branchId="global" />} />
+          <Route path="proof-of-service" element={<ProofOfServiceModule roleHeader="HR" />} />
+          <Route
+            path="assessments"
+            element={
+              <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+                <Lock size={32} className="text-[#86602B] mx-auto" />
+                <h2 className="text-xl font-bold text-[#212E61]">Access Restricted — RN Oversight Only</h2>
+                <p className="text-sm text-[#667085]">
+                  Client Assessments are managed exclusively in the Registered Nurse Dashboard (/admin/rn).
+                </p>
+              </div>
+            }
+          />
+          <Route
+            path="care-log"
+            element={
+              <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+                <Lock size={32} className="text-[#86602B] mx-auto" />
+                <h2 className="text-xl font-bold text-[#212E61]">Full Service Reports Restricted</h2>
+                <p className="text-sm text-[#667085]">
+                  Use Proof of Service to confirm clock-in/out times and live camera captures. Full narratives stay restricted to RN Oversight.
+                </p>
+              </div>
+            }
+          />
 
-          {/* Finance, Billing, Contracts & CRM */}
+          {/* Finance, Analytics, Billing, Contracts & CRM */}
           <Route path="finances" element={<FinancialManager isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" />} />
           <Route path="payroll" element={<FinancialManager isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" initialTab="PAYOUTS" />} />
+          <Route path="analytics" element={<SuperAdminAnalyticsView />} />
+          <Route path="referrals" element={<SuperAdminReferralsPage user={user} />} />
           <Route path="calculator" element={<CarePlanBillCalculator />} />
           <Route path="contracts" element={<LegalContractsModule user={user} isSuper={false} branchId="global" />} />
           <Route path="crm" element={<CrmPipelineModule user={user} isSuper={false} branchId="global" />} />
 
-          <Route path="cliq" element={<CollaborationCliqModule user={user} roleMode="HR" />} />
+          <Route path="cliq" element={<TeamCliqRouteView />} />
           <Route path="*" element={<Navigate to="/admin/hr" replace />} />
         </Routes>
       </div>

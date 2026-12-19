@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Routes, Route, Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Routes, Route, Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import {
   Activity,
@@ -47,7 +47,7 @@ import AcademyModule from "../../components/care/AcademyModule";
 import CmsManagerModule from "../../components/care/CmsManagerModule";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
-import CollaborationCliqModule from "../../components/care/CollaborationCliqModule";
+import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import EmergencyBroadcastModal from "../../components/care/EmergencyBroadcastModal";
 import { KpiStatCard, QualityScoreRing } from "../../components/admin/DashboardCharts";
 import { computeOperationalMetrics } from "../../lib/operationalMetrics";
@@ -85,12 +85,14 @@ function toMs(val: any): number {
 
 export default function RNDashboard({ user, onLogout }: any) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const basePath = location.pathname.startsWith("/admin/rn") ? "/admin/rn" : "/admin/rm";
   const { pendingAssessmentsCount } = useVacsData();
 
   const menuItems = [
-    { path: "/admin/rm", label: "RN Overview", mobileLabel: "Overview", icon: LayoutDashboard, keywords: "home overview dashboard rn quality metrics" },
+    { path: basePath, label: "RN Overview", mobileLabel: "Overview", icon: LayoutDashboard, keywords: "home overview dashboard rn quality metrics" },
     {
-      path: "/admin/rm/beneficiaries",
+      path: `${basePath}/beneficiaries`,
       label: "Assigned Beneficiaries",
       mobileLabel: "Recipients",
       icon: HeartHandshake,
@@ -98,16 +100,16 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "beneficiaries recipients clients care plans assigned",
     },
     {
-      path: "/admin/rm/assessments",
-      label: "Care Plan Reviews",
-      mobileLabel: "Care Plans",
+      path: `${basePath}/assessments`,
+      label: "Client Assessments",
+      mobileLabel: "Assessments",
       icon: ClipboardList,
       section: "Care Oversight",
       badgeCount: pendingAssessmentsCount,
       keywords: "care plans assessments checklists review recommendations",
     },
     {
-      path: "/admin/rm/care-log",
+      path: `${basePath}/care-log`,
       label: "Service Report Reviews",
       mobileLabel: "Reports",
       icon: Activity,
@@ -115,7 +117,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "service reports approve reject return care notes wellness",
     },
     {
-      path: "/admin/rm/observations",
+      path: `${basePath}/observations`,
       label: "Care Observations",
       mobileLabel: "Observe",
       icon: Stethoscope,
@@ -123,7 +125,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "observations corrective actions quality check non-medical",
     },
     {
-      path: "/admin/rm/staff",
+      path: `${basePath}/staff`,
       label: "Caregiver Supervision",
       mobileLabel: "Caregivers",
       icon: UserCheck,
@@ -131,7 +133,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "caregivers supervision kyc credentials standing guarantors",
     },
     {
-      path: "/admin/rm/security",
+      path: `${basePath}/security`,
       label: "Incidents & Escalations",
       mobileLabel: "Escalations",
       icon: ShieldAlert,
@@ -139,7 +141,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "incidents escalations emergency alerts safety",
     },
     {
-      path: "/admin/rm/quality",
+      path: `${basePath}/quality`,
       label: "Care Quality",
       mobileLabel: "Quality",
       icon: TrendingUp,
@@ -147,7 +149,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "care quality benchmarks scores oversight",
     },
     {
-      path: "/admin/rm/compliance",
+      path: `${basePath}/compliance`,
       label: "Compliance",
       mobileLabel: "Compliance",
       icon: ShieldCheck,
@@ -155,7 +157,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "compliance vacs standards watchlist audit",
     },
     {
-      path: "/admin/rm/reports",
+      path: `${basePath}/reports`,
       label: "Reports",
       mobileLabel: "Summary",
       icon: FileText,
@@ -163,7 +165,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "oversight reports export csv summary",
     },
     {
-      path: "/admin/rm/cliq",
+      path: `${basePath}/cliq`,
       label: "Messages",
       mobileLabel: "Messages",
       icon: MessageSquare,
@@ -171,7 +173,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "cliq messages team alerts communications",
     },
     {
-      path: "/admin/rm/cms",
+      path: `${basePath}/cms`,
       label: "Care Guides & Routines",
       mobileLabel: "Guides",
       icon: BookOpen,
@@ -179,7 +181,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "cms routines guides sops",
     },
     {
-      path: "/admin/rm/academy",
+      path: `${basePath}/academy`,
       label: "Training & Exams",
       mobileLabel: "Training",
       icon: GraduationCap,
@@ -187,7 +189,7 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "training academy courses certifications",
     },
     {
-      path: "/admin/rm/settings",
+      path: `${basePath}/settings`,
       label: "Settings",
       mobileLabel: "Settings",
       icon: Settings,
@@ -217,7 +219,7 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route path="compliance" element={<RnCareQualityComplianceView rnUser={user} mode="compliance" />} />
         <Route path="reports" element={<RnOversightReportsView />} />
         <Route path="settings" element={<RnSettingsView rnUser={user} />} />
-        <Route path="cliq" element={<CollaborationCliqModule user={user} roleMode="RN" />} />
+        <Route path="cliq" element={<TeamCliqRouteView />} />
         <Route path="academy" element={<AcademyModule user={user} initialTab="tiered" />} />
         <Route
           path="security"

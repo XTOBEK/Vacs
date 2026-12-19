@@ -13,6 +13,7 @@ import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import CameraProofModal from "./CameraProofModal";
+import { projectProofOfService } from "../../lib/proofOfService";
 import {
   formatWatTime,
   getWatLastNoonBoundaryMs,
@@ -321,6 +322,18 @@ export default function ActivityTracker({
       } catch {
         // local cache still retained
       }
+
+      // Project live camera proof to HR read-only Proof of Service (7 fields only)
+      void projectProofOfService({
+        shiftId: activeShift?.id || undefined,
+        clientId,
+        caregiverId: activeUid,
+        clockIn: activeShift?.clockedInAt || proof.capturedAtIso || getWatNowIso(),
+        clockOut: activeShift?.clockedOutAt || "",
+        cameraProofUrl: proof.photoDataUrl,
+        status: "VERIFIED",
+        branchId: user?.branchId || "owerri",
+      });
     }
 
     if (onProofCaptured) onProofCaptured(proof);

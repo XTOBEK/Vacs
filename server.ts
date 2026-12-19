@@ -92,6 +92,27 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  // Content Security Policy & iframe headers allowing VACS Team Cliq, Firebase Auth/Firestore, and payment portals across all dashboards
+  app.use((_req, res, next) => {
+    res.setHeader(
+      "Content-Security-Policy",
+      [
+        "default-src 'self' https: data: blob:",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://js.paystack.co https://checkout.flutterwave.com https://cliq.zoho.com https://*.zoho.com https://*.zohocdn.com https://translate.google.com https://translate.googleapis.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.zohocdn.com https://translate.googleapis.com",
+        "font-src 'self' data: https://fonts.gstatic.com https://*.zohocdn.com",
+        "img-src 'self' data: blob: https:",
+        "media-src 'self' blob: data:",
+        "connect-src 'self' https: wss:",
+        "frame-src 'self' https://*.firebaseapp.com https://*.googleapis.com https://accounts.google.com https://cliq.zoho.com https://*.zoho.com https://*.zohopublic.com https://checkout.paystack.com https://checkout.flutterwave.com",
+        "frame-ancestors 'self' https://*.run.app https://aistudio.google.com https://*.google.com",
+      ].join("; ")
+    );
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+  });
+
   // Initialize DB with resilience against corruption
   let db: any;
   try {
@@ -1143,6 +1164,48 @@ async function startServer() {
       verified_at_iso TEXT,
       rejection_reason TEXT,
       created_at_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS proof_of_service (
+      id TEXT PRIMARY KEY,
+      shift_id TEXT,
+      client_id TEXT NOT NULL,
+      caregiver_id TEXT NOT NULL,
+      shift_date TEXT NOT NULL,
+      clock_in TEXT NOT NULL,
+      clock_out TEXT,
+      camera_proof_url TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      branch_id TEXT,
+      created_at_iso TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS hospitalisation_cases (
+      id TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL,
+      client_name TEXT NOT NULL,
+      beneficiary_id TEXT,
+      beneficiary_name TEXT,
+      agreement_id TEXT,
+      admission_date TEXT NOT NULL,
+      discharge_date TEXT,
+      resumption_date TEXT,
+      remaining_contract_value_ngn REAL NOT NULL DEFAULT 0,
+      caregiver_retention_pct REAL NOT NULL DEFAULT 25,
+      client_credit_pct REAL NOT NULL DEFAULT 75,
+      caregiver_retention_ngn REAL NOT NULL DEFAULT 0,
+      client_credit_ngn REAL NOT NULL DEFAULT 0,
+      payout_status TEXT NOT NULL DEFAULT 'CALCULATED',
+      credit_status TEXT NOT NULL DEFAULT 'CLIENT_CREDIT_AVAILABLE',
+      case_status TEXT NOT NULL DEFAULT 'PAUSED_PENDING_VERIFICATION',
+      notes TEXT,
+      recorded_by TEXT,
+      verified_by TEXT,
+      approved_by TEXT,
+      audit_trail_json TEXT,
+      created_at_iso TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS user_referrals_profile (
@@ -13026,22 +13089,24 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   });
 
   // =========================================================================
-  // SUPER ADMIN REFERRAL CONTROL CENTER ROUTES (STRICTLY SUPERADMIN ONLY)
+  // REFERRAL CONTROL CENTER ROUTES (SUPERADMIN & HR FOR MANAGEMENT; AUDIT SUPERADMIN ONLY)
   // =========================================================================
-  const requireSuperAdminHeader = (req: any, res: any): boolean => {
+  const requireReferralManagerHeader = (req: any, res: any): { allowed: boolean; role: string } => {
     const roleHeader = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").trim().toUpperCase();
-    if (roleHeader !== "SUPERADMIN") {
+    if (roleHeader !== "SUPERADMIN" && roleHeader !== "HR") {
       res.status(403).json({
-        error: "Only Super Admin can access referral payouts and attribution verification.",
-        code: "FORBIDDEN_SUPERADMIN_ONLY",
+        error: "Only HR or Super Admin can manage referral payouts and attribution verification.",
+        code: "FORBIDDEN_FINANCE_ONLY",
       });
-      return false;
+      return { allowed: false, role: roleHeader };
     }
-    return true;
+    return { allowed: true, role: roleHeader };
   };
 
   app.get("/api/superadmin/referrals/overview", (req, res) => {
-    if (!requireSuperAdminHeader(req, res)) return;
+    const guard = requireReferralManagerHeader(req, res);
+    if (!guard.allowed) return;
+    const isSuper = guard.role === "SUPERADMIN";
 
     const profilesRaw = db
       .prepare("SELECT uid, full_name, email, role, referral_handle, previous_handles_json, handle_customized, referral_wallet_balance_ngn, referral_invoice_credit_balance_ngn, total_clicks FROM user_referrals_profile ORDER BY updated_at_iso DESC LIMIT 200")
@@ -13076,9 +13141,11 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       };
     });
 
-    const auditLogsRaw = db
-      .prepare("SELECT * FROM referral_audit_logs ORDER BY created_at_iso DESC LIMIT 200")
-      .all() as any[];
+    const auditLogsRaw = isSuper
+      ? (db
+          .prepare("SELECT * FROM referral_audit_logs ORDER BY created_at_iso DESC LIMIT 200")
+          .all() as any[])
+      : [];
     const auditLogs = auditLogsRaw.map((l) => ({
       ...l,
       target_uid: l.target_id,
@@ -13108,6 +13175,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       referrals,
       payouts,
       auditLogs,
+      auditRestricted: !isSuper,
       profiles,
       summary: {
         pendingAttributionCount: referrals.filter((r) => r.status === "PENDING_PAYMENT").length,
@@ -13121,10 +13189,11 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   });
 
   app.post("/api/superadmin/referrals/:id/action", async (req, res) => {
-    if (!requireSuperAdminHeader(req, res)) return;
+    const guard = requireReferralManagerHeader(req, res);
+    if (!guard.allowed) return;
     const id = String(req.params.id || "").trim();
     const action = String(req.body?.action || "").toUpperCase();
-    const actorUid = String(req.body?.actorUid || req.body?.adminUid || "SUPERADMIN").trim();
+    const actorUid = String(req.body?.actorUid || req.body?.adminUid || guard.role).trim();
     const note = String(req.body?.note || req.body?.reason || "").trim();
     const nowIso = new Date().toISOString();
 
@@ -13137,10 +13206,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       ).run(note || "Voided by Super Admin", nowIso, id);
       writeReferralAuditLog(
         actorUid,
-        "SUPERADMIN",
+        guard.role,
         "REFERRAL_VOIDED",
         id,
-        `Super Admin voided referral ${id}. Reason: ${note || "Policy/Fraud review"}`
+        `${guard.role} voided referral ${id}. Reason: ${note || "Policy/Fraud review"}`
       );
       notifyFraudAlertToSuperAdmin({
         flaggedName: `${refRow.referee_masked_name || refRow.referee_uid} (@${refRow.referrer_handle || "member"})`,
@@ -13183,10 +13252,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       }
       writeReferralAuditLog(
         actorUid,
-        "SUPERADMIN",
+        guard.role,
         "REFERRAL_PAYMENT_VERIFIED",
         id,
-        `Super Admin confirmed cleared payment on referral ${id}. ${note}`
+        `${guard.role} confirmed cleared payment on referral ${id}. ${note}`
       );
       return res.json({ success: true, message: "Payment confirmed and referral reward credited." });
     }
@@ -13195,10 +13264,11 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   });
 
   app.post("/api/superadmin/referral-payouts/:id/action", (req, res) => {
-    if (!requireSuperAdminHeader(req, res)) return;
+    const guard = requireReferralManagerHeader(req, res);
+    if (!guard.allowed) return;
     const id = String(req.params.id || "").trim();
     const action = String(req.body?.action || "").toUpperCase();
-    const actorUid = String(req.body?.actorUid || req.body?.adminUid || "SUPERADMIN").trim();
+    const actorUid = String(req.body?.actorUid || req.body?.adminUid || guard.role).trim();
     const bankReference = String(req.body?.bankReference || "").trim();
     const adminNote = String(req.body?.adminNote || "").trim();
     const nowIso = new Date().toISOString();
@@ -13214,7 +13284,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       `).run(adminNote || "Approved for transfer", actorUid, nowIso, id);
       writeReferralAuditLog(
         actorUid,
-        "SUPERADMIN",
+        guard.role,
         "PAYOUT_APPROVED",
         id,
         `Approved ₦${Number(payout.amount_ngn).toLocaleString()} payout for ${payout.user_name || payout.user_uid}.`
@@ -13256,7 +13326,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       `).run(bankReference, adminNote || "Bank transfer completed", actorUid, nowIso, id);
       writeReferralAuditLog(
         actorUid,
-        "SUPERADMIN",
+        guard.role,
         "PAYOUT_MARKED_PAID",
         id,
         `Marked ₦${Number(payout.amount_ngn).toLocaleString()} paid to ${payout.bank_name} (${payout.account_number}). Bank Ref: ${bankReference}`
@@ -13297,7 +13367,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       `).run(adminNote || "Voided / Rejected by Super Admin", actorUid, nowIso, id);
       writeReferralAuditLog(
         actorUid,
-        "SUPERADMIN",
+        guard.role,
         "PAYOUT_REJECTED",
         id,
         `Rejected payout ${id} and refunded ₦${Number(payout.amount_ngn).toLocaleString()} back to wallet. Note: ${adminNote}`
@@ -15432,13 +15502,335 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     createdAtWat: row.created_at_wat,
   });
 
+  // =========================================================================
+  // PROOF OF SERVICE (READ-ONLY PROJECTION FOR HR — ZERO NARRATIVE FIELDS)
+  // =========================================================================
+  const to12HourWat = (val: unknown): string => {
+    const raw = String(val || "").trim();
+    if (!raw) return "";
+    if (/^\d{1,2}:\d{2}(\s?[AP]M)$/i.test(raw)) return raw.toUpperCase();
+    const parsed = Date.parse(raw);
+    if (!Number.isNaN(parsed)) {
+      return new Intl.DateTimeFormat("en-US", {
+        timeZone: "Africa/Lagos",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }).format(new Date(parsed));
+    }
+    return raw;
+  };
+
+  const mapProofOfServiceRow = (row: any) => ({
+    clientId: String(row.client_id || ""),
+    caregiverId: String(row.caregiver_id || ""),
+    shiftDate: String(row.shift_date || ""),
+    clockIn: to12HourWat(row.clock_in),
+    clockOut: row.clock_out ? to12HourWat(row.clock_out) : "",
+    cameraProofUrl: String(row.camera_proof_url || ""),
+    status: row.status === "VERIFIED" ? "VERIFIED" : "PENDING",
+  });
+
+  app.get("/api/proof-of-service", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.role || headerRole || "";
+    const allowed = ["SUPERADMIN", "HR", "RN", "ADMIN", "COORDINATOR", "CAREGIVER"];
+    if (!allowed.includes(role)) {
+      return res.status(403).json({ error: "Access denied for Proof of Service records." });
+    }
+    let rows: any[] = [];
+    if (role === "CAREGIVER" && caller?.uid) {
+      rows = db
+        .prepare("SELECT * FROM proof_of_service WHERE caregiver_id = ? ORDER BY updated_at_iso DESC LIMIT 200")
+        .all(caller.uid) as any[];
+    } else {
+      rows = db
+        .prepare("SELECT * FROM proof_of_service ORDER BY updated_at_iso DESC LIMIT 300")
+        .all() as any[];
+    }
+    return res.json({ records: rows.map(mapProofOfServiceRow) });
+  });
+
+  app.post("/api/proof-of-service", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const body = req.body || {};
+    const clientId = String(body.clientId || "").trim();
+    const caregiverId = String(body.caregiverId || caller?.uid || "").trim();
+    const shiftDate = String(body.shiftDate || new Date().toISOString().slice(0, 10)).trim();
+    const clockIn = to12HourWat(body.clockIn || new Date().toISOString());
+    const clockOut = body.clockOut ? to12HourWat(body.clockOut) : "";
+    const cameraProofUrl = String(body.cameraProofUrl || "").trim();
+    const rawStatus = String(body.status || "").trim().toUpperCase();
+    const status = rawStatus === "VERIFIED" || (cameraProofUrl && clockIn) ? "VERIFIED" : "PENDING";
+
+    if (!clientId || !caregiverId) {
+      return res.status(400).json({ error: "clientId and caregiverId are required." });
+    }
+    // Enforce live camera capture only (reject generic non-image/non-https URLs)
+    if (
+      cameraProofUrl &&
+      !cameraProofUrl.startsWith("data:image/") &&
+      !cameraProofUrl.startsWith("https://")
+    ) {
+      return res.status(400).json({ error: "Invalid camera proof image format." });
+    }
+
+    const nowIso = new Date().toISOString();
+    const id = String(body.id || body.shiftId || `POS-${clientId}-${caregiverId}-${shiftDate}`).replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 120);
+    const existing = db.prepare("SELECT * FROM proof_of_service WHERE id = ?").get(id) as any;
+
+    if (existing) {
+      db.prepare(`
+        UPDATE proof_of_service
+        SET clock_in = COALESCE(NULLIF(?, ''), clock_in),
+            clock_out = COALESCE(NULLIF(?, ''), clock_out),
+            camera_proof_url = COALESCE(NULLIF(?, ''), camera_proof_url),
+            status = ?,
+            updated_at_iso = ?
+        WHERE id = ?
+      `).run(clockIn, clockOut, cameraProofUrl, status, nowIso, id);
+    } else {
+      db.prepare(`
+        INSERT INTO proof_of_service (
+          id, shift_id, client_id, caregiver_id, shift_date, clock_in, clock_out,
+          camera_proof_url, status, branch_id, created_at_iso, updated_at_iso
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        String(body.shiftId || ""),
+        clientId,
+        caregiverId,
+        shiftDate,
+        clockIn,
+        clockOut,
+        cameraProofUrl,
+        status,
+        String(body.branchId || "owerri").toLowerCase(),
+        nowIso,
+        nowIso
+      );
+    }
+
+    const saved = db.prepare("SELECT * FROM proof_of_service WHERE id = ?").get(id) as any;
+    const projected = mapProofOfServiceRow(saved);
+    try {
+      await adminDb.collection("proof_of_service").doc(id).set(projected, { merge: true });
+    } catch {
+      // non-blocking firestore sync
+    }
+    return res.status(201).json({ success: true, record: projected });
+  });
+
+  // =========================================================================
+  // HOSPITALISATION & TEMPORARY SERVICE PAUSE WORKFLOW (NO AUTO-TRANSFER)
+  // =========================================================================
+  app.get("/api/hospitalisation-cases", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.role || headerRole || "";
+    if (!["SUPERADMIN", "HR", "ADMIN", "COORDINATOR"].includes(role)) {
+      return res.status(403).json({ error: "Access denied for hospitalisation financial cases." });
+    }
+    const rows = db
+      .prepare("SELECT * FROM hospitalisation_cases ORDER BY updated_at_iso DESC LIMIT 200")
+      .all() as any[];
+    return res.json({
+      cases: rows.map((r) => ({
+        id: r.id,
+        clientId: r.client_id,
+        clientName: r.client_name,
+        beneficiaryId: r.beneficiary_id,
+        beneficiaryName: r.beneficiary_name,
+        agreementId: r.agreement_id,
+        admissionDate: r.admission_date,
+        dischargeDate: r.discharge_date,
+        resumptionDate: r.resumption_date,
+        remainingContractValueNgn: Number(r.remaining_contract_value_ngn || 0),
+        caregiverRetentionPct: Number(r.caregiver_retention_pct ?? 25),
+        clientCreditPct: Number(r.client_credit_pct ?? 75),
+        caregiverRetentionNgn: Number(r.caregiver_retention_ngn || 0),
+        clientCreditNgn: Number(r.client_credit_ngn || 0),
+        payoutStatus: r.payout_status,
+        creditStatus: r.credit_status,
+        caseStatus: r.case_status,
+        notes: r.notes || "",
+        recordedBy: r.recorded_by || "",
+        verifiedBy: r.verified_by || "",
+        approvedBy: r.approved_by || "",
+        auditTrail: (() => {
+          try { return JSON.parse(r.audit_trail_json || "[]"); } catch { return []; }
+        })(),
+        createdAtIso: r.created_at_iso,
+        updatedAtIso: r.updated_at_iso,
+      })),
+    });
+  });
+
+  app.post("/api/hospitalisation-cases", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.role || headerRole || "";
+    if (!["SUPERADMIN", "HR", "ADMIN", "COORDINATOR"].includes(role)) {
+      return res.status(403).json({ error: "Access denied." });
+    }
+    const body = req.body || {};
+    const clientId = String(body.clientId || "").trim();
+    const clientName = String(body.clientName || "").trim();
+    const admissionDate = String(body.admissionDate || new Date().toISOString().slice(0, 10)).trim();
+    const remainingValue = Math.max(0, Number(body.remainingContractValueNgn || 0));
+    const retentionPct = Math.min(100, Math.max(0, Number(body.caregiverRetentionPct ?? 25)));
+    const creditPct = Math.max(0, 100 - retentionPct);
+    const caregiverRetentionNgn = Math.round((remainingValue * retentionPct) / 100);
+    const clientCreditNgn = Math.round((remainingValue * creditPct) / 100);
+    if (!clientId || !clientName) {
+      return res.status(400).json({ error: "clientId and clientName are required." });
+    }
+    const nowIso = new Date().toISOString();
+    const id = `HOSP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const actor = String(body.actorName || caller?.email || role).trim();
+    const auditTrail = [
+      { action: "RECORDED", actor, role, atIso: nowIso, note: body.notes || "Temporary pause recorded pending verification." },
+    ];
+    db.prepare(`
+      INSERT INTO hospitalisation_cases (
+        id, client_id, client_name, beneficiary_id, beneficiary_name, agreement_id,
+        admission_date, remaining_contract_value_ngn, caregiver_retention_pct, client_credit_pct,
+        caregiver_retention_ngn, client_credit_ngn, payout_status, credit_status, case_status,
+        notes, recorded_by, audit_trail_json, created_at_iso, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CALCULATED', 'CLIENT_CREDIT_AVAILABLE', 'PAUSED_PENDING_VERIFICATION', ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      clientId,
+      clientName,
+      String(body.beneficiaryId || ""),
+      String(body.beneficiaryName || clientName),
+      String(body.agreementId || ""),
+      admissionDate,
+      remainingValue,
+      retentionPct,
+      creditPct,
+      caregiverRetentionNgn,
+      clientCreditNgn,
+      String(body.notes || "").slice(0, 2000),
+      actor,
+      JSON.stringify(auditTrail),
+      nowIso,
+      nowIso
+    );
+    try {
+      await adminDb.collection("hospitalisation_cases").doc(id).set({
+        id,
+        clientId,
+        clientName,
+        beneficiaryId: String(body.beneficiaryId || ""),
+        beneficiaryName: String(body.beneficiaryName || clientName),
+        agreementId: String(body.agreementId || ""),
+        admissionDate,
+        remainingContractValueNgn: remainingValue,
+        caregiverRetentionPct: retentionPct,
+        clientCreditPct: creditPct,
+        caregiverRetentionNgn,
+        clientCreditNgn,
+        payoutStatus: "CALCULATED",
+        creditStatus: "CLIENT_CREDIT_AVAILABLE",
+        caseStatus: "PAUSED_PENDING_VERIFICATION",
+        notes: String(body.notes || "").slice(0, 2000),
+        recordedBy: actor,
+        auditTrail,
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+      });
+    } catch {
+      // non-blocking firestore sync
+    }
+    return res.status(201).json({ success: true, id });
+  });
+
+  app.post("/api/hospitalisation-cases/:id/action", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.role || headerRole || "";
+    if (!["SUPERADMIN", "HR"].includes(role)) {
+      return res.status(403).json({ error: "Only HR or Super Admin can verify or approve pause calculations." });
+    }
+    const id = String(req.params.id || "").trim();
+    const row = db.prepare("SELECT * FROM hospitalisation_cases WHERE id = ?").get(id) as any;
+    if (!row) return res.status(404).json({ error: "Hospitalisation case not found." });
+
+    const body = req.body || {};
+    const action = String(body.action || "").toUpperCase();
+    const actor = String(body.actorName || caller?.email || role).trim();
+    const nowIso = new Date().toISOString();
+    const trail = (() => {
+      try { return JSON.parse(row.audit_trail_json || "[]"); } catch { return []; }
+    })();
+
+    let payoutStatus = row.payout_status;
+    let creditStatus = row.credit_status;
+    let caseStatus = row.case_status;
+    let verifiedBy = row.verified_by;
+    let approvedBy = row.approved_by;
+    let dischargeDate = row.discharge_date;
+    let resumptionDate = row.resumption_date;
+
+    if (action === "SUBMIT_FOR_APPROVAL") {
+      payoutStatus = "PENDING_APPROVAL";
+      verifiedBy = actor;
+      caseStatus = "PAUSED_VERIFIED";
+    } else if (action === "APPROVE") {
+      payoutStatus = "APPROVED";
+      approvedBy = actor;
+      caseStatus = "APPROVED_AWAITING_PAYOUT";
+    } else if (action === "MARK_PAYMENT_COMPLETED") {
+      payoutStatus = "PAYMENT_COMPLETED";
+    } else if (action === "REQUEST_REFUND") {
+      creditStatus = "REFUND_REQUESTED";
+    } else if (action === "COMPLETE_REFUND") {
+      creditStatus = "REFUND_COMPLETED";
+    } else if (action === "RESUME_SERVICE") {
+      caseStatus = "RESUMED";
+      dischargeDate = String(body.dischargeDate || nowIso.slice(0, 10));
+      resumptionDate = String(body.resumptionDate || nowIso.slice(0, 10));
+    } else {
+      return res.status(400).json({ error: "Unsupported action." });
+    }
+
+    trail.push({ action, actor, role, atIso: nowIso, note: String(body.note || "").slice(0, 500) });
+
+    db.prepare(`
+      UPDATE hospitalisation_cases
+      SET payout_status = ?, credit_status = ?, case_status = ?,
+          verified_by = ?, approved_by = ?, discharge_date = ?, resumption_date = ?,
+          audit_trail_json = ?, updated_at_iso = ?
+      WHERE id = ?
+    `).run(
+      payoutStatus, creditStatus, caseStatus,
+      verifiedBy, approvedBy, dischargeDate, resumptionDate,
+      JSON.stringify(trail), nowIso, id
+    );
+    try {
+      await adminDb.collection("hospitalisation_cases").doc(id).set({
+        payoutStatus, creditStatus, caseStatus,
+        verifiedBy, approvedBy, dischargeDate, resumptionDate,
+        auditTrail: trail, updatedAtIso: nowIso,
+      }, { merge: true });
+    } catch {
+      // non-blocking firestore sync
+    }
+    return res.json({ success: true, payoutStatus, creditStatus, caseStatus });
+  });
+
   const CLIQ_CHANNEL_ACCESS: Record<string, string[]> = {
     "branch-operations": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "HR", "HM", "HEAD_MASTER", "CAREGIVER"],
     "clinical-rn-desk": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "CAREGIVER"],
     "superadmin-command": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "HR", "HM", "HEAD_MASTER"],
-    "client-updates": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "CLIENT"],
+    "client-updates": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"],
     "emergency-alerts": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "HR", "HM", "HEAD_MASTER"],
   };
+
+  const isClientSideCliqRole = (role: string) =>
+    ["CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"].includes(role);
 
   app.get("/api/cliq/messages", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
@@ -15452,7 +15844,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       return res.status(403).json({ error: "Access denied for this Cliq channel." });
     }
 
-    if (role === "CLIENT") {
+    if (isClientSideCliqRole(role)) {
       if (channelId !== "client-updates") {
         return res.status(403).json({ error: "Clients may only access their scoped family updates thread." });
       }
@@ -15494,7 +15886,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const nowWat = formatServerWatTime(nowMs, false);
     const id = `CLIQ-${nowMs}-${Math.floor(Math.random() * 1000)}`;
     const scopedClientId =
-      role === "CLIENT" ? caller?.uid || String(body.clientId || body.senderUid || "") : String(body.clientId || "");
+      isClientSideCliqRole(role) ? caller?.uid || String(body.clientId || body.senderUid || "") : String(body.clientId || "");
 
     db.prepare(`
       INSERT INTO collaboration_messages (

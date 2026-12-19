@@ -22,6 +22,8 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
   const isSuper =
     user?.isSuper === true ||
     String(user?.email || "").toLowerCase().trim() === "princewill.iwuoha@gmail.com";
+  const isHr = String(user?.role || "").toUpperCase().trim() === "HR";
+  const canManageReferrals = isSuper || isHr;
 
   const [activeTab, setActiveTab] = useState<"referrals" | "payouts" | "audit">("referrals");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -50,14 +52,14 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
   const headers = useMemo(
     () => ({
       "Content-Type": "application/json",
-      "x-vacs-role": isSuper ? "SUPERADMIN" : String(user?.role || ""),
+      "x-vacs-role": isSuper ? "SUPERADMIN" : isHr ? "HR" : String(user?.role || ""),
       "x-vacs-uid": String(user?.uid || ""),
     }),
-    [isSuper, user?.role, user?.uid]
+    [isSuper, isHr, user?.role, user?.uid]
   );
 
   const loadOverview = useCallback(async () => {
-    if (!isSuper) {
+    if (!canManageReferrals) {
       setLoading(false);
       return;
     }
@@ -205,15 +207,15 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
     );
   }, [auditLogs, searchQuery]);
 
-  if (!isSuper) {
+  if (!canManageReferrals) {
     return (
       <div className="bg-white border border-[#FECACA] rounded-2xl p-8 max-w-lg mx-auto text-center space-y-4">
         <div className="w-12 h-12 rounded-xl bg-[#FEF2F2] text-[#991B1B] flex items-center justify-center mx-auto">
           <Lock size={22} />
         </div>
-        <h2 className="text-xl font-bold text-[#212E61]">Super Admin Only</h2>
+        <h2 className="text-xl font-bold text-[#212E61]">HR &amp; Finance Only</h2>
         <p className="text-sm text-[#475569]">
-          Referral payout approvals, payment verifications, and fraud logs are restricted strictly to Super Admin accounts.
+          Referral payout approvals and payment verifications are managed by HR &amp; Finance. Fraud audit logs are restricted strictly to Super Admin.
         </p>
         <Link to="/staff-portal" className="inline-block">
           <Button variant="outline" className="h-10 px-4 rounded-xl text-xs font-bold">
@@ -314,7 +316,7 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
             [
               { id: "referrals", label: `Attribution & Payments (${referrals.length})` },
               { id: "payouts", label: `Payout Requests (${payouts.length})` },
-              { id: "audit", label: `Fraud & Handle Audit (${auditLogs.length})` },
+              ...(isSuper ? [{ id: "audit", label: `Fraud & Handle Audit (${auditLogs.length})` }] : []),
             ] as const
           ).map((tab) => (
             <button

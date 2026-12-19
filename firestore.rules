@@ -124,7 +124,7 @@ service cloud.firestore {
     function isValidUser(data) {
       return data.keys().hasAll(['email', 'role']) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
-        data.role is string && data.role in ['ADMIN', 'HR', 'RN', 'HM', 'HEAD_MASTER', 'INSTRUCTOR', 'ACADEMY_INSTRUCTOR', 'CAREGIVER', 'CLIENT', 'PATIENT', 'ACADEMY_STUDENT'] &&
+        data.role is string && data.role in ['ADMIN', 'HR', 'RN', 'HM', 'HEAD_MASTER', 'INSTRUCTOR', 'ACADEMY_INSTRUCTOR', 'CAREGIVER', 'CLIENT', 'PATIENT', 'FAMILY_CARE_MANAGER', 'CARE_RECIPIENT', 'ACADEMY_STUDENT'] &&
         (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
         (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 120)) &&
         (!('full_name' in data) || (data.full_name is string && data.full_name.size() <= 120)) &&
@@ -184,6 +184,35 @@ service cloud.firestore {
         (!('coordinatorNote' in data) || (data.coordinatorNote is string && data.coordinatorNote.size() <= 1000)) &&
         (!('rnNote' in data) || (data.rnNote is string && data.rnNote.size() <= 2000)) &&
         (!('rnCorrectionNote' in data) || (data.rnCorrectionNote is string && data.rnCorrectionNote.size() <= 1000));
+    }
+
+    function isValidProofOfService(data) {
+      return data.keys().hasOnly([
+          'clientId', 'caregiverId', 'shiftDate', 'clockIn', 'clockOut', 'cameraProofUrl', 'status'
+        ]) &&
+        data.keys().hasAll(['clientId', 'caregiverId', 'shiftDate', 'clockIn', 'status']) &&
+        data.clientId is string && data.clientId.size() >= 1 && data.clientId.size() <= 128 &&
+        data.caregiverId is string && data.caregiverId.size() >= 1 && data.caregiverId.size() <= 128 &&
+        data.shiftDate is string && data.shiftDate.size() >= 4 && data.shiftDate.size() <= 32 &&
+        data.clockIn is string && data.clockIn.size() <= 32 &&
+        (!('clockOut' in data) || (data.clockOut is string && data.clockOut.size() <= 32)) &&
+        (!('cameraProofUrl' in data) || (data.cameraProofUrl is string && data.cameraProofUrl.size() <= 1000000)) &&
+        data.status is string && data.status in ['VERIFIED', 'PENDING'];
+    }
+
+    function isValidBeneficiary(data) {
+      return data.keys().hasAll(['fullName', 'familyManagerUid']) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.familyManagerUid is string && data.familyManagerUid.size() <= 128 &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 40)) &&
+        (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 60));
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['ownerUid', 'subject', 'status']) &&
+        data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200 &&
+        data.status is string && data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
     }
 
     function isValidCareObservation(data) {
@@ -619,23 +648,13 @@ service cloud.firestore {
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
         isOwner(clientId) ||
-        (isSignedIn() && (
-          existing().uid == request.auth.uid ||
-          existing().familyManagerUid == request.auth.uid ||
-          existing().recipientUid == request.auth.uid ||
-          existing().assignedCaregiverId == request.auth.uid
-        ))
+        (isSignedIn() && (existing().uid == request.auth.uid || existing().assignedCaregiverId == request.auth.uid))
       );
       allow list: if isSuperAdmin() ||
         isRegisteredNurse() ||
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) || (
-        isSignedIn() && (
-          existing().uid == request.auth.uid ||
-          existing().familyManagerUid == request.auth.uid ||
-          existing().recipientUid == request.auth.uid ||
-          existing().assignedCaregiverId == request.auth.uid
-        )
+        isSignedIn() && (existing().uid == request.auth.uid || existing().assignedCaregiverId == request.auth.uid)
       );
       allow create: if isValidId(clientId) && isValidClientDoc(incoming()) && (
         isSuperAdmin() ||
@@ -657,23 +676,13 @@ service cloud.firestore {
         isRegisteredNurse() ||
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
-        (isSignedIn() && (
-          existing().caregiverId == request.auth.uid ||
-          existing().clientId == request.auth.uid ||
-          existing().familyManagerUid == request.auth.uid ||
-          existing().recipientUid == request.auth.uid
-        ))
+        (isSignedIn() && (existing().caregiverId == request.auth.uid || existing().clientId == request.auth.uid))
       );
       allow list: if isSuperAdmin() ||
         isRegisteredNurse() ||
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) || (
-        isSignedIn() && (
-          existing().caregiverId == request.auth.uid ||
-          existing().clientId == request.auth.uid ||
-          existing().familyManagerUid == request.auth.uid ||
-          existing().recipientUid == request.auth.uid
-        )
+        isSignedIn() && (existing().caregiverId == request.auth.uid || existing().clientId == request.auth.uid)
       );
       allow create: if isValidId(shiftId) && isValidShift(incoming()) && (
         isSuperAdmin() ||
@@ -697,28 +706,22 @@ service cloud.firestore {
     }
 
     match /care_logs/{logId} {
+      // STRICT RBAC: HR is excluded from full Service Report narratives.
+      // HR reads ONLY the projected `proof_of_service` collection (7 fields).
       allow get: if isValidId(logId) && (
         isSuperAdmin() ||
         isRegisteredNurse() ||
-        isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
         (isSignedIn() && existing().caregiverId == request.auth.uid) ||
-        (isSignedIn() && (
-          existing().clientId == request.auth.uid ||
-          existing().familyManagerUid == request.auth.uid ||
-          existing().recipientUid == request.auth.uid
-        ) && (existing().reportStatus == 'RN_APPROVED' || existing().rnReviewed == true))
+        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid) && (
+          !('reportStatus' in existing()) || existing().reportStatus == 'RN_APPROVED'
+        ))
       );
       allow list: if isSuperAdmin() ||
         isRegisteredNurse() ||
-        isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
         (isSignedIn() && existing().caregiverId == request.auth.uid) ||
-        (isSignedIn() && (
-          existing().clientId == request.auth.uid ||
-          existing().familyManagerUid == request.auth.uid ||
-          existing().recipientUid == request.auth.uid
-        ) && (existing().reportStatus == 'RN_APPROVED' || existing().rnReviewed == true));
+        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid));
       allow create: if isValidId(logId) && isSignedIn() && isValidCareLog(incoming()) && (
         isSuperAdmin() ||
         isRegisteredNurse() ||
@@ -735,15 +738,25 @@ service cloud.firestore {
             'reportStatus', 'coordinatorReviewedBy', 'coordinatorReviewedAt', 'coordinatorNote', 'state', 'branchId'
           ]) &&
           (!('reportStatus' in incoming()) || incoming().reportStatus in ['SUBMITTED', 'COORDINATOR_REVIEWED'])
-        ) ||
-        (
-          isSignedIn() &&
-          (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid || existing().recipientUid == request.auth.uid) &&
-          (existing().reportStatus == 'RN_APPROVED' || existing().rnReviewed == true) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['clientFeedback', 'clientFeedbackBy', 'clientFeedbackAt'])
         )
       );
       allow delete: if isValidId(logId) && isSuperAdmin();
+    }
+
+    match /proof_of_service/{proofId} {
+      // Strictly 7 non-narrative fields — read-only for HR verification.
+      allow get, list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        (isSignedIn() && existing().caregiverId == request.auth.uid);
+      allow create, update: if isValidId(proofId) && isSignedIn() && isValidProofOfService(incoming()) && (
+        isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        incoming().caregiverId == request.auth.uid
+      );
+      allow delete: if isValidId(proofId) && isSuperAdmin();
     }
 
     match /care_observations/{observationId} {
@@ -1172,12 +1185,12 @@ service cloud.firestore {
         isSuperAdmin() ||
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
-        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid))
+        (isSignedIn() && existing().clientId == request.auth.uid)
       );
       allow list: if isSuperAdmin() ||
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
-        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid));
+        (isSignedIn() && existing().clientId == request.auth.uid);
       allow create: if isValidId(invoiceId) && isValidInvoice(incoming()) && (
         isSuperAdmin() ||
         isHrOfficer() ||
@@ -1244,12 +1257,12 @@ service cloud.firestore {
         isSuperAdmin() ||
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
-        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid))
+        (isSignedIn() && existing().clientId == request.auth.uid)
       );
       allow list: if isSuperAdmin() ||
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
-        (isSignedIn() && (existing().clientId == request.auth.uid || existing().familyManagerUid == request.auth.uid));
+        (isSignedIn() && existing().clientId == request.auth.uid);
       allow create: if isValidId(agreementId) && (
         isSuperAdmin() ||
         isHrOfficer() ||
@@ -1284,19 +1297,120 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
-    // Referrals & Payouts
+    // Family & Client Care Portal Collections
+    // ------------------------------------------------------------------------
+    match /beneficiaries/{beneficiaryId} {
+      allow get, list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && (
+          existing().familyManagerUid == request.auth.uid ||
+          existing().careRecipientUid == request.auth.uid ||
+          ('authorizedUids' in existing() && request.auth.uid in existing().authorizedUids)
+        ));
+      allow create: if isValidId(beneficiaryId) && isSignedIn() && isValidBeneficiary(incoming()) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        isStateCoordinator() ||
+        incoming().familyManagerUid == request.auth.uid
+      );
+      allow update: if isValidId(beneficiaryId) && isSignedIn() && isValidBeneficiary(incoming()) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        existing().familyManagerUid == request.auth.uid
+      );
+      allow delete: if isValidId(beneficiaryId) && (isSuperAdmin() || isHrOfficer());
+    }
+
+    match /client_relationships/{relId} {
+      allow get, list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        (isSignedIn() && (
+          existing().familyManagerUid == request.auth.uid ||
+          existing().memberUid == request.auth.uid ||
+          (request.auth.token.email != null && existing().invitedEmail == request.auth.token.email)
+        ));
+      allow create: if isValidId(relId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        incoming().familyManagerUid == request.auth.uid
+      );
+      allow update: if isValidId(relId) && isSignedIn() && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        existing().familyManagerUid == request.auth.uid ||
+        existing().memberUid == request.auth.uid
+      );
+      allow delete: if isValidId(relId) && (isSuperAdmin() || isHrOfficer() || existing().familyManagerUid == request.auth.uid);
+    }
+
+    match /hospitalisation_cases/{caseId} {
+      // RN strictly excluded from financial retention/credit payouts.
+      allow get, list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && existing().clientId == request.auth.uid);
+      allow create: if isValidId(caseId) && (
+        isSuperAdmin() || isHrOfficer() || isStateCoordinator()
+      );
+      allow update: if isValidId(caseId) && (isSuperAdmin() || isHrOfficer());
+      allow delete: if isValidId(caseId) && isSuperAdmin();
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get, list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(ticketId) && isSignedIn() && isValidSupportTicket(incoming()) && (
+        isStaffOps() || incoming().ownerUid == request.auth.uid
+      );
+      allow update: if isValidId(ticketId) && isSignedIn() && (
+        isStaffOps() || existing().ownerUid == request.auth.uid
+      );
+      allow delete: if isValidId(ticketId) && isSuperAdmin();
+    }
+
+    match /client_documents/{docId} {
+      allow get, list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
+        (isSignedIn() && (
+          existing().ownerUid == request.auth.uid ||
+          existing().clientId == request.auth.uid ||
+          ('authorizedUids' in existing() && request.auth.uid in existing().authorizedUids)
+        ));
+      allow create, update: if isValidId(docId) && (
+        isSuperAdmin() ||
+        isHrOfficer() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        (isSignedIn() && incoming().ownerUid == request.auth.uid)
+      );
+      allow delete: if isValidId(docId) && (isSuperAdmin() || isHrOfficer());
+    }
+
+    // ------------------------------------------------------------------------
+    // Referrals & Payouts (HR manages finance payouts; audit logs Super Admin only)
     // ------------------------------------------------------------------------
     match /referrals/{referralId} {
-      allow get, list: if isSuperAdmin() || (
+      allow get, list: if isSuperAdmin() || isHrOfficer() || (
         isSignedIn() && (existing().referrer_uid == request.auth.uid || existing().referee_uid == request.auth.uid)
       );
-      allow create, update, delete: if isValidId(referralId) && isSuperAdmin();
+      allow create, update: if isValidId(referralId) && (isSuperAdmin() || isHrOfficer());
+      allow delete: if isValidId(referralId) && isSuperAdmin();
     }
 
     match /referral_payouts/{payoutId} {
-      allow get, list: if isSuperAdmin() || (isSignedIn() && existing().user_uid == request.auth.uid);
+      allow get, list: if isSuperAdmin() || isHrOfficer() || (isSignedIn() && existing().user_uid == request.auth.uid);
       allow create: if isValidId(payoutId) && isSignedIn() && incoming().user_uid == request.auth.uid && incoming().status == 'REQUESTED';
-      allow update, delete: if isValidId(payoutId) && isSuperAdmin();
+      allow update: if isValidId(payoutId) && (isSuperAdmin() || isHrOfficer());
+      allow delete: if isValidId(payoutId) && isSuperAdmin();
     }
 
     match /referral_audit_logs/{logId} {
@@ -1304,134 +1418,6 @@ service cloud.firestore {
       allow create: if isValidId(logId) && isSignedIn();
       allow update: if false;
       allow delete: if isValidId(logId) && isSuperAdmin();
-    }
-
-    // ------------------------------------------------------------------------
-    // Family & Client Care Portal Collections (Beneficiary Isolation)
-    // ------------------------------------------------------------------------
-    match /beneficiaries/{beneficiaryId} {
-      allow get, list: if isValidId(beneficiaryId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isRegisteredNurse() ||
-        isHrOfficer() ||
-        (isStateCoordinator() && matchesCallerState(existing())) ||
-        existing().familyManagerUid == request.auth.uid ||
-        existing().recipientUid == request.auth.uid ||
-        existing().assignedCaregiverId == request.auth.uid
-      );
-      allow create: if isValidId(beneficiaryId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        (isStateCoordinator() && matchesCallerState(incoming())) ||
-        incoming().familyManagerUid == request.auth.uid
-      );
-      allow update: if isValidId(beneficiaryId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        (isStateCoordinator() && matchesCallerState(existing())) ||
-        (isRegisteredNurse() && incoming().diff(existing()).affectedKeys().hasOnly(['carePlanNotes', 'serviceTier', 'serviceTierLabel', 'requestedActivities', 'carePlanApprovedAt', 'carePlanApprovedBy', 'updatedAt'])) ||
-        (existing().familyManagerUid == request.auth.uid && !incoming().diff(existing()).affectedKeys().hasAny(['creditBalanceNgn', 'status', 'assignedCaregiverId']))
-      );
-      allow delete: if isValidId(beneficiaryId) && isSuperAdmin();
-    }
-
-    match /family_access/{accessId} {
-      allow get, list: if isValidId(accessId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        isStateCoordinator() ||
-        existing().familyManagerUid == request.auth.uid ||
-        existing().memberUid == request.auth.uid ||
-        (request.auth.token.email != null && existing().inviteeEmail == request.auth.token.email)
-      );
-      allow create: if isValidId(accessId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        incoming().familyManagerUid == request.auth.uid
-      );
-      allow update: if isValidId(accessId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        existing().familyManagerUid == request.auth.uid ||
-        (request.auth.token.email != null && existing().inviteeEmail == request.auth.token.email && incoming().status == 'ACCEPTED')
-      );
-      allow delete: if isValidId(accessId) && (isSuperAdmin() || existing().familyManagerUid == request.auth.uid);
-    }
-
-    match /support_tickets/{ticketId} {
-      allow get, list: if isValidId(ticketId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isRegisteredNurse() ||
-        isHrOfficer() ||
-        (isStateCoordinator() && matchesCallerState(existing())) ||
-        existing().familyManagerUid == request.auth.uid ||
-        existing().createdByUid == request.auth.uid
-      );
-      allow create: if isValidId(ticketId) && isSignedIn() && (
-        isStaffOps() ||
-        incoming().createdByUid == request.auth.uid ||
-        incoming().familyManagerUid == request.auth.uid
-      );
-      allow update: if isValidId(ticketId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isRegisteredNurse() ||
-        isHrOfficer() ||
-        (isStateCoordinator() && matchesCallerState(existing())) ||
-        ((existing().familyManagerUid == request.auth.uid || existing().createdByUid == request.auth.uid) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['responses', 'updatedAtIso']))
-      );
-      allow delete: if isValidId(ticketId) && isSuperAdmin();
-    }
-
-    match /client_documents/{docId} {
-      allow get, list: if isValidId(docId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        isRegisteredNurse() ||
-        isStateCoordinator() ||
-        (existing().clientVisible == true && existing().familyManagerUid == request.auth.uid)
-      );
-      allow create, update: if isValidId(docId) && (isSuperAdmin() || isHrOfficer() || isStateCoordinator() || isRegisteredNurse());
-      allow delete: if isValidId(docId) && isSuperAdmin();
-    }
-
-    match /hospitalisation_cases/{caseId} {
-      allow get, list: if isValidId(caseId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        isRegisteredNurse() ||
-        (isStateCoordinator() && matchesCallerState(existing())) ||
-        existing().familyManagerUid == request.auth.uid ||
-        existing().clientId == request.auth.uid
-      );
-      allow create: if isValidId(caseId) && isSignedIn() && (
-        isStaffOps() ||
-        incoming().familyManagerUid == request.auth.uid ||
-        incoming().clientId == request.auth.uid
-      ) && incoming().financialStatus == 'CALCULATED' && incoming().verificationStatus == 'REPORTED';
-      allow update: if isValidId(caseId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        (
-          (isRegisteredNurse() || (isStateCoordinator() && matchesCallerState(existing()))) &&
-          !incoming().diff(existing()).affectedKeys().hasAny(['approvedBy', 'approvedAtIso', 'retentionPaidAtIso', 'refundCompletedAtIso'])
-        )
-      );
-      allow delete: if isValidId(caseId) && isSuperAdmin();
-    }
-
-    match /transport_requests/{reqId} {
-      allow get, list: if isValidId(reqId) && isSignedIn() && (
-        isSuperAdmin() ||
-        isHrOfficer() ||
-        isRegisteredNurse() ||
-        isStateCoordinator() ||
-        existing().clientId == request.auth.uid
-      );
-      allow create, update: if isValidId(reqId) && isSignedIn() && (
-        isSuperAdmin() || isHrOfficer() || isStateCoordinator() || isRegisteredNurse()
-      );
-      allow delete: if isValidId(reqId) && isSuperAdmin();
     }
   }
 }

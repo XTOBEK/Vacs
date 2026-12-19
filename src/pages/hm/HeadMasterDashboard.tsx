@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import AcademyModule from "../../components/care/AcademyModule";
-import CollaborationCliqModule from "../../components/care/CollaborationCliqModule";
+import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import HmOverviewView from "../../components/care/academy/hm/HmOverviewView";
 import {
@@ -179,7 +179,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
         <Route path="grades" element={<AcademyModule user={user} initialTab="tiered" />} />
         <Route path="guide" element={<AcademyModule user={user} initialTab="coordinator" />} />
         <Route path="help" element={<AcademyModule user={user} initialTab="pocket-guide" />} />
-        <Route path="cliq" element={<CollaborationCliqModule user={user} roleMode="HM" />} />
+        <Route path="cliq" element={<TeamCliqRouteView />} />
         <Route path="*" element={<Navigate to="/admin/hm" replace />} />
       </Routes>
     </DashboardLayout>

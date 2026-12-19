@@ -23,7 +23,9 @@ export type CliqRoleMode =
   | "HM"
   | "HEAD_MASTER"
   | "CAREGIVER"
-  | "CLIENT";
+  | "CLIENT"
+  | "FAMILY_CARE_MANAGER"
+  | "CARE_RECIPIENT";
 
 interface CliqChannelDef {
   id: string;
@@ -56,7 +58,7 @@ const CLIQ_CHANNELS: CliqChannelDef[] = [
     id: "client-updates",
     label: "#family-updates",
     description: "Direct updates between families, Nurse Supervisors, and Coordinators.",
-    allowedRoles: ["SUPERADMIN", "COORDINATOR", "RN", "CLIENT"],
+    allowedRoles: ["SUPERADMIN", "COORDINATOR", "RN", "CLIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"],
   },
   {
     id: "emergency-alerts",
@@ -135,8 +137,13 @@ export default function CollaborationCliqModule({
   useEffect(() => {
     loadMessages(activeChannelId);
 
+    const isClientScoped =
+      roleMode === "CLIENT" ||
+      roleMode === "FAMILY_CARE_MANAGER" ||
+      roleMode === "CARE_RECIPIENT";
+
     const qRef =
-      roleMode === "CLIENT" && effectiveClientId
+      isClientScoped && effectiveClientId
         ? query(
             collection(db, "collaboration_messages"),
             where("channelId", "==", "client-updates"),

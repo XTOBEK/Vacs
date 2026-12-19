@@ -1,1340 +1,481 @@
-import React, { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  AlertTriangle,
-  ArrowLeft,
-  Calendar,
-  CheckCircle2,
-  ClipboardList,
-  CreditCard,
-  Download,
-  FileText,
-  FolderOpen,
-  Heart,
-  Mail,
-  Phone,
-  Plus,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  Trash2,
-  UserCheck,
-  UserPlus,
   Users,
+  Plus,
+  Download,
+  FileSignature,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  PauseCircle,
+  PlayCircle,
   X,
+  ShieldCheck,
+  Wallet,
+  Calendar,
+  FileText,
+  UserPlus,
 } from "lucide-react";
 import {
   addDoc,
   collection,
-  deleteDoc,
-  doc,
   onSnapshot,
-  setDoc,
-  updateDoc,
+  query,
+  where,
 } from "firebase/firestore";
-import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
-import { getAuthenticatedHeaders, matchesStateJurisdiction } from "../../lib/rbac";
-import { cn } from "../../lib/utils";
+import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
-import { CaregiverAssignment } from "../CaregiverAssignment";
-import HospitalisationPauseSection from "./HospitalisationPauseSection";
-import { logAudit } from "../../lib/audit";
-import { formatWatDateTime, formatWatScheduleRange } from "../../lib/nigeriaTime";
-import { getVerifiedShiftHours, isShiftAttendanceVerified } from "../../lib/operationalMetrics";
-import { DEFAULT_RATE_CARD, SERVICE_TIERS, formatNaira } from "../../lib/vacsTypes";
-import type {
-  BeneficiaryRecord,
-  FamilyAccessRecord,
-  HospitalisationCaseRecord,
-  SupportTicketRecord,
-  TransportRequestRecord,
-} from "../../lib/portalTypes";
+import { cn } from "../../lib/utils";
+import { resolveCanonicalRole } from "../../lib/rbac";
 
-type RegistryFilter =
+type ClientFilterKey =
   | "ALL"
-  | "ACTIVE_CLIENTS"
+  | "ACTIVE"
   | "PENDING_ONBOARDING"
-  | "ACTIVE_CARE"
+  | "ACTIVE_SERVICES"
   | "PAUSED"
   | "COMPLETED"
   | "INACTIVE"
   | "AGREEMENT_EXPIRING"
   | "OUTSTANDING_BALANCE";
 
-type ProfileTab =
-  | "OVERVIEW"
-  | "FAMILY"
-  | "AGREEMENT"
-  | "CARE_TEAM"
-  | "SCHEDULE"
-  | "BILLING"
-  | "DOCUMENTS";
+const FILTER_OPTIONS: { key: ClientFilterKey; label: string }[] = [
+  { key: "ALL", label: "All Accounts" },
+  { key: "ACTIVE", label: "Active Clients" },
+  { key: "PENDING_ONBOARDING", label: "Pending Onboarding" },
+  { key: "ACTIVE_SERVICES", label: "Active Care Services" },
+  { key: "PAUSED", label: "Temporarily Paused" },
+  { key: "COMPLETED", label: "Completed Services" },
+  { key: "INACTIVE", label: "Inactive Accounts" },
+  { key: "AGREEMENT_EXPIRING", label: "Agreement Expiring" },
+  { key: "OUTSTANDING_BALANCE", label: "Outstanding Balances" },
+];
 
-interface UnifiedFamilyRow {
-  accountKey: string;
-  accountRef: string;
-  accountName: string;
-  primaryContactName: string;
-  primaryEmail: string;
-  phone: string;
-  state: string;
-  branchId: string;
-  beneficiaries: BeneficiaryRecord[];
-  beneficiaryCount: number;
-  servicePlanLabel: string;
-  serviceTier: string;
-  assignedCoordinatorName: string;
-  assignedCoordinatorId: string;
-  assignedCaregiverName: string;
-  assignedCaregiverId: string;
-  assignedRnName: string;
-  assignedRnId: string;
-  serviceStatus: "ACTIVE" | "PENDING_ONBOARDING" | "PAUSED" | "COMPLETED" | "INACTIVE";
-  agreementStatus: "EXECUTED" | "PENDING_COUNTERSIGN" | "EXPIRING_SOON" | "NONE";
-  billingStatus: "PAID" | "OUTSTANDING" | "OVERDUE" | "CREDIT_AVAILABLE";
-  outstandingNgn: number;
-  creditBalanceNgn: number;
-  registrationDate: string;
-  commencementDate: string;
-  primaryClientDoc: any;
-  familyManagerUser: any;
-}
-
-export default function ClientsFamiliesConsole({
-  user,
-  isSuper = false,
-  branchId = "owerri",
-  viewerRole,
-}: {
-  user: any;
-  isSuper?: boolean;
-  branchId?: string;
-  viewerRole?: string;
-}) {
-  const isGlobalScope = isSuper || viewerRole === "HR" || String(user?.role || "").toUpperCase() === "HR";
+export default function ClientsFamiliesConsole({ user }: { user?: any }) {
+  const canonicalRole = resolveCanonicalRole(user);
+  const roleHeader =
+    canonicalRole === "SUPER_ADMIN"
+      ? "SUPERADMIN"
+      : canonicalRole === "HR"
+      ? "HR"
+      : "ADMIN";
 
   const [clients, setClients] = useState<any[]>([]);
-  const [beneficiaries, setBeneficiaries] = useState<BeneficiaryRecord[]>([]);
-  const [users, setUsers] = useState<any[]>([]);
+  const [beneficiaries, setBeneficiaries] = useState<any[]>([]);
   const [agreements, setAgreements] = useState<any[]>([]);
   const [shifts, setShifts] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
-  const [hospitalisations, setHospitalisations] = useState<HospitalisationCaseRecord[]>([]);
-  const [familyAccess, setFamilyAccess] = useState<FamilyAccessRecord[]>([]);
-  const [tickets, setTickets] = useState<SupportTicketRecord[]>([]);
-  const [transportRequests, setTransportRequests] = useState<TransportRequestRecord[]>([]);
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [hospCases, setHospCases] = useState<any[]>([]);
 
   const [search, setSearch] = useState("");
-  const [activeFilter, setActiveFilter] = useState<RegistryFilter>("ALL");
-  const [selectedAccountKey, setSelectedAccountKey] = useState<string | null>(null);
-  const [profileTab, setProfileTab] = useState<ProfileTab>("OVERVIEW");
-  const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [activeFilter, setActiveFilter] = useState<ClientFilterKey>("ALL");
+  const [selectedClientId, setSelectedClientId] = useState<string>("");
+  const [profileTab, setProfileTab] = useState<
+    "overview" | "beneficiaries" | "agreement" | "care_team" | "schedule" | "billing" | "documents"
+  >("overview");
+  const [modal, setModal] = useState<null | "client" | "beneficiary" | "agreement" | "pause">(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // Modals
-  const [showAddClientModal, setShowAddClientModal] = useState(false);
-  const [showAddBeneficiaryModal, setShowAddBeneficiaryModal] = useState(false);
-  const [showCreateAgreementModal, setShowCreateAgreementModal] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [savingAction, setSavingAction] = useState(false);
-
-  // Add New Client Form
-  const [newClientName, setNewClientName] = useState("");
-  const [newClientEmail, setNewClientEmail] = useState("");
-  const [newClientPhone, setNewClientPhone] = useState("");
-  const [newClientAddress, setNewClientAddress] = useState("");
-  const [newClientState, setNewClientState] = useState("Imo State");
-  const [newClientBranch, setNewClientBranch] = useState(branchId === "global" ? "owerri" : branchId);
-  const [newClientBeneficiaryName, setNewClientBeneficiaryName] = useState("");
-  const [newClientRelationship, setNewClientRelationship] = useState("Parent");
-  const [newClientTier, setNewClientTier] = useState("TIER_2");
-
-  // Add Beneficiary Form
-  const [benFamilyUid, setBenFamilyUid] = useState("");
-  const [benFullName, setBenFullName] = useState("");
-  const [benRelationship, setBenRelationship] = useState("Parent");
-  const [benPhone, setBenPhone] = useState("");
-  const [benAddress, setBenAddress] = useState("");
-  const [benTier, setBenTier] = useState("TIER_2");
-
-  // Create Agreement Form
-  const [agrClientId, setAgrClientId] = useState("");
-  const [agrType, setAgrType] = useState("COMBINED_CARE_AND_INDEMNITY");
-  const [agrTier, setAgrTier] = useState("TIER_2");
-  const [agrEffectiveDate, setAgrEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
-  const [agrExpiryDate, setAgrExpiryDate] = useState(() => {
-    const d = new Date();
-    d.setFullYear(d.getFullYear() + 1);
-    return d.toISOString().slice(0, 10);
+  const [clientForm, setClientForm] = useState({
+    fullName: "",
+    email: "",
+    phone: "",
+    address: "",
+    branchId: "owerri",
+    accountType: "FAMILY_CARE_MANAGER",
   });
-  const [agrBillingFreq, setAgrBillingFreq] = useState("Monthly in Advance");
-  const [agrPaymentTerms, setAgrPaymentTerms] = useState("Prepaid before service activation / 1st of month");
-  const [agrRetainerNote, setAgrRetainerNote] = useState("25% caregiver retention / 75% client credit during verified hospitalisation where applicable");
-  const [agrClientSigned, setAgrClientSigned] = useState(true);
-  const [agrSuperSigned, setAgrSuperSigned] = useState(isSuper);
-
-  const loadServerData = async () => {
-    try {
-      const headers = await getAuthenticatedHeaders();
-      const [benRes, agrRes, invRes, hospRes, famRes, tktRes, trnRes] = await Promise.all([
-        fetch("/api/family/beneficiaries", { headers }),
-        fetch("/api/agreements", { headers }),
-        fetch("/api/invoices", { headers }),
-        fetch("/api/hospitalisation-cases", { headers }),
-        fetch("/api/family/access", { headers }),
-        fetch("/api/support-tickets", { headers }),
-        fetch("/api/transport-requests", { headers }),
-      ]);
-      if (benRes.ok) {
-        const d = await benRes.json();
-        if (Array.isArray(d.beneficiaries)) setBeneficiaries(d.beneficiaries);
-      }
-      if (agrRes.ok) {
-        const d = await agrRes.json();
-        if (Array.isArray(d.agreements)) setAgreements(d.agreements);
-      }
-      if (invRes.ok) {
-        const d = await invRes.json();
-        if (Array.isArray(d.invoices)) setInvoices(d.invoices);
-      }
-      if (hospRes.ok) {
-        const d = await hospRes.json();
-        if (Array.isArray(d.cases)) setHospitalisations(d.cases);
-      }
-      if (famRes.ok) {
-        const d = await famRes.json();
-        if (Array.isArray(d.accessList)) setFamilyAccess(d.accessList);
-      }
-      if (tktRes.ok) {
-        const d = await tktRes.json();
-        if (Array.isArray(d.tickets)) setTickets(d.tickets);
-      }
-      if (trnRes.ok) {
-        const d = await trnRes.json();
-        if (Array.isArray(d.requests)) setTransportRequests(d.requests);
-      }
-    } catch {
-      // Firestore listeners cover offline/static
-    }
-  };
+  const [benForm, setBenForm] = useState({
+    familyManagerUid: "",
+    fullName: "",
+    relationship: "Parent",
+    address: "",
+    serviceTier: "TIER_1",
+  });
+  const [agreementForm, setAgreementForm] = useState({
+    clientId: "",
+    title: "Home Care Service Agreement",
+    serviceTier: "TIER_1",
+    monthlyAmountNgn: "250000",
+    startDate: new Date().toISOString().slice(0, 10),
+    endDate: "",
+  });
+  const [pauseForm, setPauseForm] = useState({
+    admissionDate: new Date().toISOString().slice(0, 10),
+    remainingContractValueNgn: "",
+    caregiverRetentionPct: "25",
+    notes: "",
+  });
 
   useEffect(() => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
-    loadServerData();
-
-    const unsubs: Array<() => void> = [];
-    unsubs.push(
-      onSnapshot(
-        collection(db, "clients"),
-        (snap) => {
-          setClients(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-          setLoading(false);
-        },
-        (error) => {
-          handleFirestoreError(error, OperationType.LIST, "clients");
-          setLoading(false);
-        }
-      )
-    );
-    unsubs.push(
-      onSnapshot(
+    const unsubUsers = onSnapshot(
+      query(
         collection(db, "users"),
-        (snap) => setUsers(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-        () => {}
-      )
+        where("role", "in", ["CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"])
+      ),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setClients(list);
+      },
+      () => {}
     );
-    unsubs.push(
-      onSnapshot(
-        collection(db, "beneficiaries"),
-        (snap) => {
-          const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as BeneficiaryRecord[];
-          if (rows.length > 0) setBeneficiaries(rows);
-        },
-        () => {}
-      )
+    const unsubBen = onSnapshot(collection(db, "beneficiaries"), (s) =>
+      setBeneficiaries(s.docs.map((d) => ({ id: d.id, ...d.data() })))
     );
-    unsubs.push(
-      onSnapshot(
-        collection(db, "client_agreements"),
-        (snap) => {
-          const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          if (rows.length > 0) setAgreements(rows);
-        },
-        () => {}
-      )
+    const unsubAgr = onSnapshot(collection(db, "client_agreements"), (s) =>
+      setAgreements(s.docs.map((d) => ({ id: d.id, ...d.data() })))
     );
-    unsubs.push(
-      onSnapshot(collection(db, "shifts"), (snap) => setShifts(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {})
+    const unsubShifts = onSnapshot(collection(db, "shifts"), (s) =>
+      setShifts(s.docs.map((d) => ({ id: d.id, ...d.data() })))
     );
-    unsubs.push(
-      onSnapshot(collection(db, "invoices"), (snap) => {
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        if (rows.length > 0) setInvoices(rows);
-      }, () => {})
+    const unsubInv = onSnapshot(
+      collection(db, "invoices"),
+      (s) => setInvoices(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      () => {}
     );
-    unsubs.push(
-      onSnapshot(collection(db, "hospitalisation_cases"), (snap) => {
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as HospitalisationCaseRecord[];
-        if (rows.length > 0) setHospitalisations(rows);
-      }, () => {})
+    const unsubDocs = onSnapshot(
+      collection(db, "client_documents"),
+      (s) => setDocuments(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      () => {}
     );
-    unsubs.push(
-      onSnapshot(collection(db, "family_access"), (snap) => {
-        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() })) as FamilyAccessRecord[];
-        if (rows.length > 0) setFamilyAccess(rows);
-      }, () => {})
-    );
-    unsubs.push(
-      onSnapshot(collection(db, "audit_logs"), (snap) => {
-        setAuditLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      }, () => {})
+    const unsubHosp = onSnapshot(
+      collection(db, "hospitalisation_cases"),
+      (s) => setHospCases(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      () => {}
     );
 
-    return () => unsubs.forEach((u) => u());
-  }, [user]);
+    return () => {
+      unsubUsers();
+      unsubBen();
+      unsubAgr();
+      unsubShifts();
+      unsubInv();
+      unsubDocs();
+      unsubHosp();
+    };
+  }, []);
 
-  const staffList = useMemo(
-    () =>
-      users.filter((u) => {
-        const r = String(u.role || "").toUpperCase();
-        return r === "CAREGIVER" || r === "RN" || r === "ADMIN";
-      }),
-    [users]
-  );
-
-  const coordinators = useMemo(
-    () => users.filter((u) => String(u.role || "").toUpperCase() === "ADMIN" && !u.isSuper),
-    [users]
-  );
-  const rnSupervisors = useMemo(
-    () => users.filter((u) => String(u.role || "").toUpperCase() === "RN"),
-    [users]
-  );
-
-  // Build Unified Client & Family Account rows from clients + beneficiaries + client users
-  const familyRows: UnifiedFamilyRow[] = useMemo(() => {
-    const scopedClients = isGlobalScope ? clients : clients.filter((c) => matchesStateJurisdiction(c, user));
-    const scopedBeneficiaries = isGlobalScope
-      ? beneficiaries
-      : beneficiaries.filter((b) => matchesStateJurisdiction(b, user));
-
-    const clientUsers = users.filter((u) => {
-      const r = String(u.role || "").toUpperCase();
-      return (r === "CLIENT" || r === "PATIENT") && (isGlobalScope || matchesStateJurisdiction(u, user));
-    });
-
-    const grouped = new Map<string, { primary: any; benList: BeneficiaryRecord[]; mgrUser: any }>();
-
-    for (const u of clientUsers) {
-      if (String(u.subRole || "").toUpperCase() === "CARE_RECIPIENT" && u.familyManagerUid) continue;
-      const key = u.uid || u.id;
-      grouped.set(key, { primary: null, benList: [], mgrUser: u });
-    }
-
-    for (const c of scopedClients) {
-      const key = c.familyManagerUid || c.uid || c.id;
-      const existing = grouped.get(key) || { primary: null, benList: [], mgrUser: null };
-      if (!existing.primary) existing.primary = c;
-      const alreadyBen = existing.benList.some((b) => b.id === c.id);
-      if (!alreadyBen) {
-        existing.benList.push({
-          id: c.id,
-          accountRef: c.accountRef || `VACS-${String(c.id).slice(-6).toUpperCase()}`,
-          familyManagerUid: key,
-          familyManagerName: c.familyManagerName || c.fullName || c.name,
-          fullName: c.fullName || c.name || "Care Recipient",
-          relationship: c.relationship || "Care Recipient",
-          phone: c.phone || "",
-          address: c.address || "",
-          state: c.state || "",
-          branchId: c.branchId || "owerri",
-          serviceTier: c.serviceTier || c.tier || "TIER_2",
-          serviceTierLabel: c.serviceTierLabel || c.tier || "Home Care Plan",
-          status: c.status || "ACTIVE",
-          assignedCaregiverId: c.assignedCaregiverId || "",
-          assignedCaregiverName: c.assignedCaregiverName || "",
-          assignedCoordinatorId: c.assignedCoordinatorId || "",
-          assignedCoordinatorName: c.assignedCoordinatorName || "",
-          assignedRnId: c.assignedRnId || "",
-          assignedRnName: c.assignedRnName || "",
-          creditBalanceNgn: Number(c.creditBalanceNgn || 0),
-          createdAt: c.createdAt || "",
-        });
-      }
-      grouped.set(key, existing);
-    }
-
-    for (const b of scopedBeneficiaries) {
-      const key = b.familyManagerUid || b.id;
-      const existing = grouped.get(key) || { primary: null, benList: [], mgrUser: null };
-      const idx = existing.benList.findIndex((x) => x.id === b.id);
-      if (idx >= 0) existing.benList[idx] = { ...existing.benList[idx], ...b };
-      else existing.benList.push(b);
-      grouped.set(key, existing);
-    }
-
-    const nowMs = Date.now();
-    const thirtyDaysMs = 30 * 24 * 3600 * 1000;
-
-    return Array.from(grouped.entries()).map(([key, entry]) => {
-      const p = entry.primary || {};
-      const m = entry.mgrUser || {};
-      const primaryBen = entry.benList[0];
-      const allIds = new Set<string>([key, ...entry.benList.map((b) => b.id)]);
-
-      const acctInvoices = invoices.filter(
-        (inv) => allIds.has(inv.clientId) || allIds.has(inv.clientRecordId) || allIds.has(inv.familyManagerUid)
+  const enrichedClients = useMemo(() => {
+    const now = Date.now();
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    return clients.map((c) => {
+      const uid = c.uid || c.id;
+      const clientBens = beneficiaries.filter((b) => b.familyManagerUid === uid || b.careRecipientUid === uid);
+      const clientAgrs = agreements.filter((a) => a.clientId === uid);
+      const activeAgr = clientAgrs.find((a) => String(a.status || "").toUpperCase() === "ACTIVE") || clientAgrs[0] || null;
+      const clientShifts = shifts.filter((s) => s.clientId === uid);
+      const ongoingShift = clientShifts.find((s) => s.status === "ONGOING");
+      const clientInvs = invoices.filter((i) => i.clientId === uid);
+      const outstanding = clientInvs
+        .filter((i) => ["PENDING", "GRACE_PERIOD", "OVERDUE_SUSPENDED", "PARTIAL"].includes(String(i.status || "").toUpperCase()))
+        .reduce((sum, i) => sum + Number(i.amount || i.totalAmount || 0), 0);
+      const clientCases = hospCases.filter((h) => h.clientId === uid);
+      const pausedCase = clientCases.find((h) => h.caseStatus !== "RESUMED");
+      const expiringSoon = Boolean(
+        activeAgr?.endDate &&
+          Date.parse(activeAgr.endDate) > now &&
+          Date.parse(activeAgr.endDate) - now < thirtyDaysMs
       );
-      const outstandingNgn = acctInvoices
-        .filter((inv) => {
-          const st = String(inv.status || "").toUpperCase();
-          return st !== "PAID" && st !== "VOIDED";
-        })
-        .reduce((acc, inv) => acc + Number(inv.amount || 0), 0);
-      const hasOverdue = acctInvoices.some(
-        (inv) => String(inv.status || "").toUpperCase() === "OVERDUE_SUSPENDED"
-      );
-
-      const acctCredits =
-        entry.benList.reduce((acc, b) => acc + Number(b.creditBalanceNgn || 0), 0) +
-        hospitalisations
-          .filter((h) => allIds.has(h.clientId) || allIds.has(h.beneficiaryId))
-          .filter((h) => h.financialStatus === "CREDIT_APPLIED")
-          .reduce((acc, h) => acc + Number(h.calculatedClientCreditNgn || 0), 0);
-
-      const acctAgreements = agreements.filter(
-        (a) => allIds.has(a.clientId) || allIds.has(a.familyManagerUid)
-      );
-      const hasExecutedAgr = acctAgreements.some((a) => String(a.status || "").toUpperCase() === "EXECUTED");
-      const hasExpiringAgr = acctAgreements.some((a) => {
-        if (!a.expiryDate) return false;
-        const expMs = Date.parse(a.expiryDate);
-        return !Number.isNaN(expMs) && expMs > nowMs && expMs - nowMs <= thirtyDaysMs;
-      });
-      const agreementStatus: UnifiedFamilyRow["agreementStatus"] = hasExpiringAgr
-        ? "EXPIRING_SOON"
-        : hasExecutedAgr
-        ? "EXECUTED"
-        : acctAgreements.length > 0
-        ? "PENDING_COUNTERSIGN"
-        : "NONE";
-
-      const rawStatus = String(
-        primaryBen?.status || p.status || m.status || "ACTIVE"
-      ).toUpperCase();
-      const serviceStatus: UnifiedFamilyRow["serviceStatus"] =
-        rawStatus === "HOSPITALIZED" || rawStatus === "PAUSED"
-          ? "PAUSED"
-          : rawStatus.includes("PENDING")
-          ? "PENDING_ONBOARDING"
-          : rawStatus === "COMPLETED"
-          ? "COMPLETED"
-          : rawStatus === "INACTIVE" || rawStatus === "TERMINATED" || rawStatus === "SUSPENDED"
-          ? "INACTIVE"
-          : "ACTIVE";
-
-      const billingStatus: UnifiedFamilyRow["billingStatus"] = hasOverdue
-        ? "OVERDUE"
-        : outstandingNgn > 0
-        ? "OUTSTANDING"
-        : acctCredits > 0
-        ? "CREDIT_AVAILABLE"
-        : "PAID";
-
-      const tierCode = primaryBen?.serviceTier || p.serviceTier || p.tier || m.serviceTier || "TIER_2";
-      const tierDef = SERVICE_TIERS.find((t) => t.id === tierCode);
+      const status = pausedCase
+        ? "PAUSED"
+        : String(c.status || "ACTIVE").toUpperCase();
 
       return {
-        accountKey: key,
-        accountRef: primaryBen?.accountRef || p.accountRef || m.accountRef || `VACS-${key.slice(-6).toUpperCase()}`,
-        accountName: m.fullName || p.familyManagerName || p.fullName || primaryBen?.fullName || "Family Account",
-        primaryContactName: m.fullName || p.contactName || p.fullName || primaryBen?.familyManagerName || "Primary Contact",
-        primaryEmail: m.email || p.email || primaryBen?.familyManagerEmail || "",
-        phone: m.phone || p.phone || primaryBen?.phone || "Not provided",
-        state: primaryBen?.state || p.state || m.assignedState || "Imo State",
-        branchId: primaryBen?.branchId || p.branchId || m.branchId || "owerri",
-        beneficiaries: entry.benList,
-        beneficiaryCount: entry.benList.length,
-        servicePlanLabel: primaryBen?.serviceTierLabel || (tierDef ? `${tierDef.code}: ${tierDef.shortName}` : tierCode),
-        serviceTier: tierCode,
-        assignedCoordinatorName: primaryBen?.assignedCoordinatorName || p.assignedCoordinatorName || "Unassigned",
-        assignedCoordinatorId: primaryBen?.assignedCoordinatorId || p.assignedCoordinatorId || "",
-        assignedCaregiverName: primaryBen?.assignedCaregiverName || p.assignedCaregiverName || "Unassigned",
-        assignedCaregiverId: primaryBen?.assignedCaregiverId || p.assignedCaregiverId || "",
-        assignedRnName: primaryBen?.assignedRnName || p.assignedRnName || "RN Supervision Desk",
-        assignedRnId: primaryBen?.assignedRnId || p.assignedRnId || "",
-        serviceStatus,
-        agreementStatus,
-        billingStatus,
-        outstandingNgn,
-        creditBalanceNgn: acctCredits,
-        registrationDate: String(m.createdAt || p.createdAt || primaryBen?.createdAt || "").slice(0, 10) || "Registered",
-        commencementDate: String(primaryBen?.commencementDate || p.commencementDate || "").slice(0, 10) || "Pending",
-        primaryClientDoc: p.id ? p : primaryBen || m,
-        familyManagerUser: m.uid || m.id ? m : null,
+        ...c,
+        uid,
+        accountRef: c.accountRef || `VACS-${String(uid).slice(-6).toUpperCase()}`,
+        accountType: c.role === "PATIENT" || c.role === "CARE_RECIPIENT" ? "Care Recipient" : "Family Care Manager",
+        beneficiaries: clientBens,
+        beneficiaryCount: clientBens.length,
+        agreements: clientAgrs,
+        activeAgreement: activeAgr,
+        agreementStatus: activeAgr ? String(activeAgr.status || "ACTIVE") : "NONE",
+        serviceStatus: ongoingShift ? "ACTIVE_SERVICE" : clientShifts.some((s) => s.status === "COMPLETED") ? "COMPLETED" : "SCHEDULED",
+        caregiverName: ongoingShift?.caregiverName || c.assignedCaregiverName || "Unassigned",
+        shifts: clientShifts,
+        invoices: clientInvs,
+        outstandingBalance: outstanding,
+        expiringSoon,
+        pausedCase,
+        cases: clientCases,
+        docs: documents.filter((d) => d.ownerUid === uid || d.clientId === uid),
+        displayStatus: status,
+        needsAttention: Boolean(pausedCase || outstanding > 0 || expiringSoon || status === "PENDING"),
       };
     });
-  }, [clients, beneficiaries, users, invoices, agreements, hospitalisations, isGlobalScope, user]);
+  }, [clients, beneficiaries, agreements, shifts, invoices, hospCases, documents]);
 
-  // 6 Live Summary Metrics
-  const summaryStats = useMemo(() => {
-    const totalClientAccounts = familyRows.length;
-    const activeCareRecipients = familyRows.reduce(
-      (acc, r) => acc + r.beneficiaries.filter((b) => String(b.status || "ACTIVE").toUpperCase() === "ACTIVE").length,
-      0
-    );
-    const activeServiceAgreements = agreements.filter(
-      (a) => String(a.status || "").toUpperCase() === "EXECUTED"
-    ).length;
-    const pendingOnboarding = familyRows.filter((r) => r.serviceStatus === "PENDING_ONBOARDING").length;
-    const activeCareServices = familyRows.filter((r) => r.serviceStatus === "ACTIVE").length;
-    const accountsRequiringAttention = familyRows.filter(
-      (r) =>
-        r.serviceStatus === "PAUSED" ||
-        r.billingStatus === "OVERDUE" ||
-        r.billingStatus === "OUTSTANDING" ||
-        r.agreementStatus === "EXPIRING_SOON" ||
-        r.assignedCaregiverName === "Unassigned"
-    ).length;
-
+  const kpis = useMemo(() => {
     return {
-      totalClientAccounts,
-      activeCareRecipients,
-      activeServiceAgreements,
-      pendingOnboarding,
-      activeCareServices,
-      accountsRequiringAttention,
+      totalAccounts: enrichedClients.length,
+      activeRecipients: beneficiaries.filter((b) => String(b.status || "ACTIVE").includes("ACTIVE")).length,
+      activeAgreements: agreements.filter((a) => String(a.status || "").toUpperCase() === "ACTIVE").length,
+      pendingOnboarding: enrichedClients.filter((c) => c.displayStatus.includes("PENDING")).length,
+      activeServices: enrichedClients.filter((c) => c.serviceStatus === "ACTIVE_SERVICE").length,
+      attention: enrichedClients.filter((c) => c.needsAttention).length,
     };
-  }, [familyRows, agreements]);
+  }, [enrichedClients, beneficiaries, agreements]);
 
-  const filteredRows = useMemo(() => {
+  const filteredClients = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return familyRows.filter((row) => {
-      if (activeFilter === "ACTIVE_CLIENTS" && row.serviceStatus !== "ACTIVE") return false;
-      if (activeFilter === "PENDING_ONBOARDING" && row.serviceStatus !== "PENDING_ONBOARDING") return false;
-      if (activeFilter === "ACTIVE_CARE" && row.serviceStatus !== "ACTIVE") return false;
-      if (activeFilter === "PAUSED" && row.serviceStatus !== "PAUSED") return false;
-      if (activeFilter === "COMPLETED" && row.serviceStatus !== "COMPLETED") return false;
-      if (activeFilter === "INACTIVE" && row.serviceStatus !== "INACTIVE") return false;
-      if (activeFilter === "AGREEMENT_EXPIRING" && row.agreementStatus !== "EXPIRING_SOON") return false;
-      if (activeFilter === "OUTSTANDING_BALANCE" && row.outstandingNgn <= 0) return false;
-
-      if (!q) return true;
-      const hay = `${row.accountName} ${row.accountRef} ${row.primaryContactName} ${row.primaryEmail} ${row.phone} ${row.servicePlanLabel} ${row.assignedCaregiverName} ${row.assignedCoordinatorName} ${row.state} ${row.beneficiaries.map((b) => b.fullName).join(" ")}`.toLowerCase();
-      return hay.includes(q);
+    return enrichedClients.filter((c) => {
+      if (q) {
+        const hay = `${c.fullName || ""} ${c.email || ""} ${c.phone || ""} ${c.accountRef} ${c.branchId || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      switch (activeFilter) {
+        case "ACTIVE":
+          return c.displayStatus === "ACTIVE" || c.displayStatus === "APPROVED";
+        case "PENDING_ONBOARDING":
+          return c.displayStatus.includes("PENDING");
+        case "ACTIVE_SERVICES":
+          return c.serviceStatus === "ACTIVE_SERVICE";
+        case "PAUSED":
+          return c.displayStatus === "PAUSED";
+        case "COMPLETED":
+          return c.serviceStatus === "COMPLETED";
+        case "INACTIVE":
+          return c.displayStatus === "INACTIVE" || c.displayStatus === "SUSPENDED";
+        case "AGREEMENT_EXPIRING":
+          return c.expiringSoon;
+        case "OUTSTANDING_BALANCE":
+          return c.outstandingBalance > 0;
+        default:
+          return true;
+      }
     });
-  }, [familyRows, activeFilter, search]);
+  }, [enrichedClients, search, activeFilter]);
 
-  const selectedProfile = useMemo(
-    () => familyRows.find((r) => r.accountKey === selectedAccountKey) || null,
-    [familyRows, selectedAccountKey]
-  );
+  const selectedClient =
+    enrichedClients.find((c) => c.uid === selectedClientId) || null;
 
-  // Actions
   const handleExportCsv = () => {
     const headers = [
-      "Client / Family Account",
-      "Account Reference",
-      "Primary Contact",
+      "Account Ref",
+      "Client Name",
+      "Account Type",
       "Email",
-      "Phone Number",
-      "Number of Beneficiaries",
-      "Care Service / Plan",
-      "Assigned Coordinator",
-      "Assigned Caregiver",
-      "Service Status",
+      "Phone",
+      "Branch",
+      "Beneficiaries",
       "Agreement Status",
-      "Billing Status",
-      "Outstanding Balance (NGN)",
-      "Registration Date",
+      "Caregiver",
+      "Service Status",
+      "Outstanding NGN",
+      "Status",
     ];
-    const csvRows = [
-      headers,
-      ...filteredRows.map((r) => [
-        r.accountName,
-        r.accountRef,
-        r.primaryContactName,
-        r.primaryEmail,
-        r.phone,
-        String(r.beneficiaryCount),
-        r.servicePlanLabel,
-        r.assignedCoordinatorName,
-        r.assignedCaregiverName,
-        r.serviceStatus,
-        r.agreementStatus,
-        r.billingStatus,
-        String(r.outstandingNgn),
-        r.registrationDate,
-      ]),
-    ]
-      .map((line) => line.map((cell) => `"${String(cell || "").replace(/"/g, '""')}"`).join(","))
+    const rows = filteredClients.map((c) => [
+      c.accountRef,
+      c.fullName || "",
+      c.accountType,
+      c.email || "",
+      c.phone || "",
+      c.branchId || "owerri",
+      c.beneficiaryCount,
+      c.agreementStatus,
+      c.caregiverName,
+      c.serviceStatus,
+      c.outstandingBalance,
+      c.displayStatus,
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
       .join("\n");
-
-    const blob = new Blob([csvRows], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `vacs-clients-families-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `vacs-clients-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
-  const handleAddNewClient = async (e: FormEvent) => {
+  const handleCreateClient = async (e: FormEvent) => {
     e.preventDefault();
-    if (!newClientName.trim() || !newClientEmail.trim()) return;
-    setSavingAction(true);
+    setBusy(true);
     setNotice(null);
     try {
-      const headers = await getAuthenticatedHeaders();
-      const tierDef = SERVICE_TIERS.find((t) => t.id === newClientTier);
-      const res = await fetch("/api/superadmin/clients", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          fullName: newClientName.trim(),
-          email: newClientEmail.trim(),
-          phone: newClientPhone.trim(),
-          address: newClientAddress.trim(),
-          state: newClientState,
-          branchId: newClientBranch,
-          beneficiaryName: newClientBeneficiaryName.trim() || newClientName.trim(),
-          relationship: newClientRelationship,
-          serviceTier: newClientTier,
-          serviceTierLabel: tierDef ? `${tierDef.code}: ${tierDef.shortName}` : newClientTier,
-          serviceStatus: "PENDING_ONBOARDING",
-        }),
+      await addDoc(collection(db, "users"), {
+        fullName: clientForm.fullName.trim(),
+        email: clientForm.email.trim().toLowerCase(),
+        phone: clientForm.phone.trim(),
+        address: clientForm.address.trim(),
+        branchId: clientForm.branchId,
+        role: clientForm.accountType,
+        subRole: clientForm.accountType,
+        status: "PENDING_ONBOARDING",
+        accountRef: `VACS-${Date.now().toString().slice(-6)}`,
+        createdAt: new Date().toISOString(),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Could not create client account.");
-      if (data.user?.uid) {
-        await setDoc(doc(db, "users", data.user.uid), data.user, { merge: true }).catch(() => {});
-      }
-      if (data.beneficiary?.id) {
-        await setDoc(doc(db, "beneficiaries", data.beneficiary.id), data.beneficiary, { merge: true }).catch(() => {});
-        await setDoc(doc(db, "clients", data.beneficiary.id), { ...data.beneficiary, uid: data.user?.uid }, { merge: true }).catch(() => {});
-      }
-      setShowAddClientModal(false);
-      setNewClientName("");
-      setNewClientEmail("");
-      setNewClientPhone("");
-      setNewClientAddress("");
-      setNewClientBeneficiaryName("");
-      setNotice({ type: "ok", text: `Client family account "${data.user?.fullName || newClientName}" created.` });
-      loadServerData();
+      setModal(null);
+      setClientForm({ fullName: "", email: "", phone: "", address: "", branchId: "owerri", accountType: "FAMILY_CARE_MANAGER" });
+      setNotice("New client account created.");
     } catch (err: any) {
-      setNotice({ type: "err", text: err?.message || "Could not create client account." });
+      setNotice(err?.message || "Could not create client account.");
     } finally {
-      setSavingAction(false);
+      setBusy(false);
     }
   };
 
-  const handleAddBeneficiary = async (e: FormEvent) => {
+  const handleCreateBeneficiary = async (e: FormEvent) => {
     e.preventDefault();
-    if (!benFullName.trim() || !benFamilyUid) return;
-    setSavingAction(true);
+    const targetOwner = benForm.familyManagerUid || selectedClient?.uid || auth.currentUser?.uid;
+    if (!targetOwner) return;
+    setBusy(true);
     setNotice(null);
     try {
-      const headers = await getAuthenticatedHeaders();
-      const fam = familyRows.find((r) => r.accountKey === benFamilyUid);
-      const tierDef = SERVICE_TIERS.find((t) => t.id === benTier);
-      const res = await fetch("/api/family/beneficiaries", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          familyManagerUid: benFamilyUid,
-          familyManagerName: fam?.primaryContactName || fam?.accountName || "",
-          familyManagerEmail: fam?.primaryEmail || "",
-          fullName: benFullName.trim(),
-          relationship: benRelationship,
-          phone: benPhone.trim(),
-          address: benAddress.trim(),
-          state: fam?.state || "Imo State",
-          branchId: fam?.branchId || "owerri",
-          serviceTier: benTier,
-          serviceTierLabel: tierDef ? `${tierDef.code}: ${tierDef.shortName}` : benTier,
-          status: "ACTIVE",
-        }),
+      await addDoc(collection(db, "beneficiaries"), {
+        fullName: benForm.fullName.trim(),
+        relationship: benForm.relationship,
+        address: benForm.address.trim(),
+        serviceTier: benForm.serviceTier,
+        status: "ACTIVE_CARE",
+        familyManagerUid: targetOwner,
+        authorizedUids: [targetOwner],
+        branchId: selectedClient?.branchId || "owerri",
+        accountRef: `VACS-BEN-${Date.now().toString().slice(-6)}`,
+        createdAtIso: new Date().toISOString(),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Could not add beneficiary.");
-      if (data.beneficiary?.id) {
-        await setDoc(doc(db, "beneficiaries", data.beneficiary.id), data.beneficiary, { merge: true }).catch(() => {});
-        await setDoc(doc(db, "clients", data.beneficiary.id), { ...data.beneficiary, uid: benFamilyUid }, { merge: true }).catch(() => {});
-      }
-      setShowAddBeneficiaryModal(false);
-      setBenFullName("");
-      setBenPhone("");
-      setBenAddress("");
-      setNotice({ type: "ok", text: `Care recipient "${data.beneficiary?.fullName || benFullName}" linked.` });
-      loadServerData();
+      setModal(null);
+      setBenForm({ familyManagerUid: "", fullName: "", relationship: "Parent", address: "", serviceTier: "TIER_1" });
+      setNotice("Beneficiary added to client account.");
     } catch (err: any) {
-      setNotice({ type: "err", text: err?.message || "Could not add beneficiary." });
+      setNotice(err?.message || "Could not add beneficiary.");
     } finally {
-      setSavingAction(false);
+      setBusy(false);
     }
   };
 
   const handleCreateAgreement = async (e: FormEvent) => {
     e.preventDefault();
-    const fam = familyRows.find((r) => r.accountKey === agrClientId);
-    if (!fam) return;
-    setSavingAction(true);
+    const clientId = agreementForm.clientId || selectedClient?.uid;
+    if (!clientId) return;
+    setBusy(true);
     setNotice(null);
     try {
-      const headers = await getAuthenticatedHeaders();
-      const agrId = `AGR-${Date.now()}`;
-      const tierCfg = DEFAULT_RATE_CARD.tiers[agrTier as keyof typeof DEFAULT_RATE_CARD.tiers];
-      const res = await fetch("/api/agreements", {
+      await addDoc(collection(db, "client_agreements"), {
+        clientId,
+        title: agreementForm.title.trim(),
+        serviceTier: agreementForm.serviceTier,
+        monthlyAmountNgn: Number(agreementForm.monthlyAmountNgn || 0),
+        startDate: agreementForm.startDate,
+        endDate: agreementForm.endDate || null,
+        status: "ACTIVE",
+        createdAtIso: new Date().toISOString(),
+      });
+      setModal(null);
+      setNotice("Service agreement created.");
+    } catch (err: any) {
+      setNotice(err?.message || "Could not create service agreement.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRecordPause = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/hospitalisation-cases", {
         method: "POST",
-        headers,
+        headers: {
+          "Content-Type": "application/json",
+          "x-vacs-role": roleHeader,
+        },
         body: JSON.stringify({
-          id: agrId,
-          clientId: fam.accountKey,
-          familyManagerUid: fam.accountKey,
-          clientName: fam.accountName,
-          clientPhone: fam.phone,
-          serviceAddress: fam.beneficiaries[0]?.address || fam.state,
-          serviceTier: agrTier,
-          agreementType: agrType,
-          effectiveDate: agrEffectiveDate,
-          expiryDate: agrExpiryDate,
-          billingFrequency: agrBillingFreq,
-          paymentTerms: agrPaymentTerms,
-          retainerProvisions: agrRetainerNote,
-          agreedMonthlyRateNgn: tierCfg?.baseMonthlyNgn || 140000,
-          clientSigned: agrClientSigned,
-          superAdminSigned: isSuper && agrSuperSigned,
-          superAdminSignedBy: user?.fullName || user?.email || "Super Admin",
-          notes: `Billing: ${agrBillingFreq}. ${agrPaymentTerms}. ${agrRetainerNote}`,
+          clientId: selectedClient.uid,
+          clientName: selectedClient.fullName || selectedClient.email,
+          agreementId: selectedClient.activeAgreement?.id || "",
+          admissionDate: pauseForm.admissionDate,
+          remainingContractValueNgn: Number(pauseForm.remainingContractValueNgn || 0),
+          caregiverRetentionPct: Number(pauseForm.caregiverRetentionPct || 25),
+          notes: pauseForm.notes,
+          actorName: user?.fullName || user?.email || roleHeader,
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Could not create service agreement.");
-      const fullAgr = {
-        ...(data.agreement || {}),
-        id: agrId,
-        agreementRef: `VACS-AGR-${agrId.slice(-5)}`,
-        clientId: fam.accountKey,
-        familyManagerUid: fam.accountKey,
-        clientName: fam.accountName,
-        expiryDate: agrExpiryDate,
-        billingFrequency: agrBillingFreq,
-        paymentTerms: agrPaymentTerms,
-        retainerProvisions: agrRetainerNote,
-        agreedMonthlyRateNgn: tierCfg?.baseMonthlyNgn || 140000,
-        branchId: fam.branchId,
-        state: fam.state,
-      };
-      await setDoc(doc(db, "client_agreements", agrId), fullAgr, { merge: true }).catch(() => {});
-      setShowCreateAgreementModal(false);
-      setNotice({ type: "ok", text: `Service agreement ${fullAgr.agreementRef} created for ${fam.accountName}.` });
-      loadServerData();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not record pause case.");
+      setModal(null);
+      setPauseForm({ admissionDate: new Date().toISOString().slice(0, 10), remainingContractValueNgn: "", caregiverRetentionPct: "25", notes: "" });
+      setNotice("Temporary pause recorded. Calculations require verification and approval before any payout or refund.");
     } catch (err: any) {
-      setNotice({ type: "err", text: err?.message || "Failed to create agreement." });
+      setNotice(err?.message || "Could not record pause case.");
     } finally {
-      setSavingAction(false);
+      setBusy(false);
     }
   };
 
-  const handleDeleteClient = async (row: UnifiedFamilyRow) => {
-    if (!isSuper) return;
-    setSavingAction(true);
+  const handlePauseAction = async (caseId: string, action: string) => {
+    setBusy(true);
+    setNotice(null);
     try {
-      for (const b of row.beneficiaries) {
-        await deleteDoc(doc(db, "clients", b.id)).catch(() => {});
-        await deleteDoc(doc(db, "beneficiaries", b.id)).catch(() => {});
-      }
-      const idToken = await auth.currentUser?.getIdToken().catch(() => null);
-      if (idToken) {
-        await fetch(`/api/superadmin/clients/${encodeURIComponent(row.accountKey)}`, {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${idToken}` },
-        }).catch(() => {});
-      }
-      await logAudit(
-        user?.email || "superadmin",
-        "CLIENT_RECORD_DELETED",
-        `Deleted client account ${row.accountName} (${row.accountKey})`,
-        row.branchId || branchId
-      ).catch(() => {});
-      setConfirmDeleteId(null);
-      if (selectedAccountKey === row.accountKey) setSelectedAccountKey(null);
-      setNotice({ type: "ok", text: `Removed client account "${row.accountName}".` });
-      loadServerData();
+      const res = await fetch(`/api/hospitalisation-cases/${encodeURIComponent(caseId)}/action`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vacs-role": roleHeader,
+        },
+        body: JSON.stringify({
+          action,
+          actorName: user?.fullName || user?.email || roleHeader,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Action failed.");
+      setNotice(`Case updated: ${data.payoutStatus} / ${data.caseStatus}`);
     } catch (err: any) {
-      setNotice({ type: "err", text: err?.message || "Could not remove client record." });
+      setNotice(err?.message || "Could not update case.");
     } finally {
-      setSavingAction(false);
+      setBusy(false);
     }
   };
 
-  const handleUpdateCareTeamOrStatus = async (
-    row: UnifiedFamilyRow,
-    patch: Record<string, any>,
-    auditDetail: string
-  ) => {
-    try {
-      for (const b of row.beneficiaries) {
-        await setDoc(doc(db, "clients", b.id), { ...patch, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
-        await setDoc(doc(db, "beneficiaries", b.id), { ...patch, updatedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
-      }
-      await logAudit(user?.email || "admin", "CLIENT_PROFILE_UPDATED", auditDetail, row.branchId || branchId).catch(() => {});
-      setNotice({ type: "ok", text: "Client profile updated." });
-      loadServerData();
-    } catch (err: any) {
-      setNotice({ type: "err", text: err?.message || "Could not update client profile." });
-    }
-  };
-
-  if (!user) {
-    return (
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-10 text-center space-y-2">
-        <ShieldAlert size={36} className="mx-auto text-[#86602B]" />
-        <h3 className="text-lg font-bold text-[#212E61]">Sign In Required</h3>
-        <p className="text-sm text-[#667085]">Please sign in with an authorised staff account to view Clients &amp; Families.</p>
-      </div>
-    );
-  }
-
-  /* ========================================================================
-     CLIENT PROFILE DETAIL VIEW (7 TABS)
-     ======================================================================== */
-  if (selectedProfile) {
-    const profileIds = new Set<string>([
-      selectedProfile.accountKey,
-      ...selectedProfile.beneficiaries.map((b) => b.id),
-    ]);
-    const profAgreements = agreements.filter(
-      (a) => profileIds.has(a.clientId) || profileIds.has(a.familyManagerUid)
-    );
-    const profShifts = shifts.filter(
-      (s) => profileIds.has(s.clientId) || profileIds.has(s.beneficiaryId) || profileIds.has(s.familyManagerUid)
-    );
-    const profInvoices = invoices.filter(
-      (inv) => profileIds.has(inv.clientId) || profileIds.has(inv.clientRecordId) || profileIds.has(inv.familyManagerUid)
-    );
-    const profHosp = hospitalisations.filter(
-      (h) => profileIds.has(h.clientId) || profileIds.has(h.beneficiaryId) || profileIds.has(h.familyManagerUid || "")
-    );
-    const profAccess = familyAccess.filter((f) => f.familyManagerUid === selectedProfile.accountKey);
-    const profTickets = tickets.filter(
-      (t) => profileIds.has(t.familyManagerUid) || profileIds.has(t.beneficiaryId)
-    );
-    const profTransport = transportRequests.filter(
-      (tr) => tr.clientId && profileIds.has(tr.clientId)
-    );
-    const profAudit = auditLogs.filter((a) =>
-      String(a.details || "").toLowerCase().includes(selectedProfile.accountName.toLowerCase()) ||
-      String(a.details || "").includes(selectedProfile.accountKey)
-    );
-
-    return (
-      <div className="space-y-6 font-sans text-[#263044]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <button
-              type="button"
-              onClick={() => setSelectedAccountKey(null)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#667085] hover:text-[#212E61] cursor-pointer"
-            >
-              <ArrowLeft size={14} />
-              <span>Back to Clients &amp; Families</span>
-            </button>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-2xl sm:text-[28px] font-bold text-[#212E61] tracking-tight">
-                {selectedProfile.accountName}
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#EEF6F6] border border-[#A3C7CF] text-xs font-bold text-[#212E61]">
-                {selectedProfile.accountRef}
-              </span>
-              <span
-                className={cn(
-                  "px-2.5 py-0.5 rounded-full border text-xs font-semibold",
-                  selectedProfile.serviceStatus === "ACTIVE"
-                    ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                    : selectedProfile.serviceStatus === "PAUSED"
-                    ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                    : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0]"
-                )}
-              >
-                {selectedProfile.serviceStatus.replace(/_/g, " ")}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setBenFamilyUid(selectedProfile.accountKey);
-                setShowAddBeneficiaryModal(true);
-              }}
-              className="h-10 px-4 rounded-xl text-xs font-semibold gap-1.5"
-            >
-              <Plus size={14} /> Add Beneficiary
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                setAgrClientId(selectedProfile.accountKey);
-                setShowCreateAgreementModal(true);
-              }}
-              className="h-10 px-4 rounded-xl bg-[#212E61] text-white text-xs font-bold gap-1.5"
-            >
-              <FileText size={14} /> Create Agreement
-            </Button>
-          </div>
-        </div>
-
-        {notice && (
-          <div
-            className={cn(
-              "p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between",
-              notice.type === "ok"
-                ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
-                : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
-            )}
-          >
-            <span>{notice.text}</span>
-            <button type="button" onClick={() => setNotice(null)} className="underline cursor-pointer">
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* 7 Profile Tabs */}
-        <div className="flex flex-wrap gap-1.5 border-b border-[#E6EAF0] pb-3">
-          {(
-            [
-              { id: "OVERVIEW", label: "A. Overview" },
-              { id: "FAMILY", label: "B. Family & Beneficiaries" },
-              { id: "AGREEMENT", label: "C. Service Agreement" },
-              { id: "CARE_TEAM", label: "D. Care Team" },
-              { id: "SCHEDULE", label: "E. Care Schedule" },
-              { id: "BILLING", label: "F. Billing & Payments" },
-              { id: "DOCUMENTS", label: "G. Documents & History" },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setProfileTab(t.id)}
-              className={cn(
-                "px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer transition-colors",
-                profileTab === t.id
-                  ? "bg-[#212E61] text-white border-[#212E61]"
-                  : "bg-white text-[#475569] border-[#E6EAF0] hover:text-[#212E61]"
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* TAB A: OVERVIEW */}
-        {profileTab === "OVERVIEW" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-              <h3 className="text-base font-bold text-[#212E61]">Account &amp; Family Contact Information</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div><p className="text-[#667085]">Family Account</p><p className="font-bold text-[#212E61] mt-0.5">{selectedProfile.accountName}</p></div>
-                <div><p className="text-[#667085]">Account Reference</p><p className="font-bold text-[#212E61] mt-0.5">{selectedProfile.accountRef}</p></div>
-                <div><p className="text-[#667085]">Primary Contact</p><p className="font-semibold text-[#263044] mt-0.5">{selectedProfile.primaryContactName}</p></div>
-                <div><p className="text-[#667085]">Phone / Email</p><p className="font-semibold text-[#263044] mt-0.5">{selectedProfile.phone} · {selectedProfile.primaryEmail || "N/A"}</p></div>
-                <div><p className="text-[#667085]">Registration Date</p><p className="font-semibold text-[#263044] mt-0.5">{selectedProfile.registrationDate}</p></div>
-                <div><p className="text-[#667085]">Service Commencement Date</p><p className="font-semibold text-[#263044] mt-0.5">{selectedProfile.commencementDate}</p></div>
-                <div><p className="text-[#667085]">Current Service Plan</p><p className="font-bold text-[#212E61] mt-0.5">{selectedProfile.servicePlanLabel}</p></div>
-                <div><p className="text-[#667085]">State / Hub</p><p className="font-semibold text-[#263044] mt-0.5">{selectedProfile.state}</p></div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-5 bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-              <h3 className="text-base font-bold text-[#212E61]">Service Status &amp; Coordinator</h3>
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold text-[#667085] mb-1">Update Service Status</label>
-                  <select
-                    value={selectedProfile.serviceStatus}
-                    onChange={(e) =>
-                      handleUpdateCareTeamOrStatus(
-                        selectedProfile,
-                        { status: e.target.value },
-                        `Changed service status of ${selectedProfile.accountName} to ${e.target.value}`
-                      )
-                    }
-                    className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-bold text-[#212E61]"
-                  >
-                    <option value="ACTIVE">Active Care Service</option>
-                    <option value="PENDING_ONBOARDING">Pending Onboarding</option>
-                    <option value="PAUSED">Temporarily Paused</option>
-                    <option value="COMPLETED">Completed Service</option>
-                    <option value="INACTIVE">Inactive Account</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-[#667085] mb-1">Assigned Coordinator</label>
-                  <select
-                    value={selectedProfile.assignedCoordinatorId}
-                    onChange={(e) => {
-                      const coord = coordinators.find((c) => (c.uid || c.id) === e.target.value);
-                      handleUpdateCareTeamOrStatus(
-                        selectedProfile,
-                        {
-                          assignedCoordinatorId: e.target.value,
-                          assignedCoordinatorName: coord?.fullName || coord?.email || "Coordinator",
-                        },
-                        `Assigned coordinator ${coord?.fullName || e.target.value} to ${selectedProfile.accountName}`
-                      );
-                    }}
-                    className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-semibold text-[#212E61]"
-                  >
-                    <option value="">Select State Coordinator...</option>
-                    {coordinators.map((c) => (
-                      <option key={c.uid || c.id} value={c.uid || c.id}>
-                        {c.fullName || c.email} ({c.assignedState || c.branchId})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB B: FAMILY & BENEFICIARIES */}
-        {profileTab === "FAMILY" && (
-          <div className="space-y-5">
-            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-[#212E61]">Linked Care Recipients (Beneficiaries)</h3>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setBenFamilyUid(selectedProfile.accountKey);
-                    setShowAddBeneficiaryModal(true);
-                  }}
-                  className="h-9 px-3.5 rounded-xl bg-[#212E61] text-white text-xs font-bold gap-1"
-                >
-                  <Plus size={14} /> Add Beneficiary
-                </Button>
-              </div>
-              {selectedProfile.beneficiaries.length === 0 ? (
-                <p className="text-sm text-[#667085]">No beneficiaries linked to this account.</p>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {selectedProfile.beneficiaries.map((b) => (
-                    <div key={b.id} className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between">
-                        <p className="text-sm font-bold text-[#212E61]">{b.fullName}</p>
-                        <span className="px-2 py-0.5 rounded-full bg-white border border-[#E6EAF0] font-semibold">
-                          {b.status}
-                        </span>
-                      </div>
-                      <p className="text-[#667085]">Relationship: {b.relationship || "Care Recipient"} · Ref: {b.accountRef || b.id}</p>
-                      <p className="text-[#475569]">Plan: {b.serviceTierLabel || b.serviceTier} · Address: {b.address || b.state || "Registered"}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-3">
-              <h3 className="text-base font-bold text-[#212E61]">Authorised Family Contacts &amp; Access Permissions</h3>
-              <p className="text-xs text-[#667085]">
-                Primary Family Manager: <strong className="text-[#212E61]">{selectedProfile.primaryContactName}</strong> ({selectedProfile.primaryEmail || selectedProfile.phone})
-              </p>
-              {profAccess.length === 0 ? (
-                <p className="text-xs text-[#667085]">No additional authorised family contacts have been invited yet.</p>
-              ) : (
-                <div className="divide-y divide-[#E6EAF0]">
-                  {profAccess.map((acc) => (
-                    <div key={acc.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div>
-                        <p className="font-bold text-[#212E61]">{acc.inviteeName} ({acc.relationship})</p>
-                        <p className="text-[#667085]">{acc.inviteeEmail} · Role: {acc.accessRole.replace(/_/g, " ")}</p>
-                      </div>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#F7F8FA] border border-[#E6EAF0] font-semibold">
-                        {acc.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB C: SERVICE AGREEMENT */}
-        {profileTab === "AGREEMENT" && (
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-[#212E61]">Service Agreements</h3>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setAgrClientId(selectedProfile.accountKey);
-                  setShowCreateAgreementModal(true);
-                }}
-                className="h-9 px-3.5 rounded-xl bg-[#212E61] text-white text-xs font-bold gap-1"
-              >
-                <Plus size={14} /> Create Service Agreement
-              </Button>
-            </div>
-            {profAgreements.length === 0 ? (
-              <div className="p-8 rounded-xl bg-[#F7F8FA] border border-dashed border-[#E6EAF0] text-center space-y-2">
-                <p className="text-sm font-bold text-[#212E61]">No active agreement found</p>
-                <p className="text-xs text-[#667085]">Create a formal service agreement to document rates, payment terms, and signature status.</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {profAgreements.map((agr) => (
-                  <div key={agr.id} className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-bold text-[#212E61]">
-                        {agr.agreementRef || agr.id} · {agr.agreementType || "Care Service Agreement"}
-                      </p>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] font-semibold">
-                        {agr.status || "DRAFT"}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[#475569]">
-                      <div>Commencement: <strong>{agr.effectiveDate || "Pending"}</strong></div>
-                      <div>Renewal / Expiry: <strong>{agr.expiryDate || "Open"}</strong></div>
-                      <div>Billing Frequency: <strong>{agr.billingFrequency || "Monthly"}</strong></div>
-                      <div>Agreed Rate: <strong>{agr.agreedMonthlyRateNgn ? formatNaira(agr.agreedMonthlyRateNgn) : agr.serviceTier}</strong></div>
-                    </div>
-                    {agr.retainerProvisions && (
-                      <p className="text-[#475569]">Retainer Provisions: {agr.retainerProvisions}</p>
-                    )}
-                    <p className="text-[#667085]">
-                      Signatures: Client {agr.clientSigned ? "Signed" : "Pending"} · VACS Admin {agr.superAdminSigned ? "Countersigned" : "Pending"}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB D: CARE TEAM */}
-        {profileTab === "CARE_TEAM" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-              <h3 className="text-base font-bold text-[#212E61]">Caregiver Assignment</h3>
-              <CaregiverAssignment
-                client={{ uid: selectedProfile.accountKey, ...selectedProfile.primaryClientDoc }}
-                staffList={staffList}
-              />
-            </div>
-
-            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-              <h3 className="text-base font-bold text-[#212E61]">RN Oversight &amp; Coordination</h3>
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-semibold text-[#667085] mb-1">Supervising Registered Nurse (RN)</label>
-                  <select
-                    value={selectedProfile.assignedRnId}
-                    onChange={(e) => {
-                      const rn = rnSupervisors.find((r) => (r.uid || r.id) === e.target.value);
-                      handleUpdateCareTeamOrStatus(
-                        selectedProfile,
-                        { assignedRnId: e.target.value, assignedRnName: rn?.fullName || rn?.email || "RN Supervisor" },
-                        `Assigned RN ${rn?.fullName || e.target.value} to ${selectedProfile.accountName}`
-                      );
-                    }}
-                    className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-semibold text-[#212E61]"
-                  >
-                    <option value="">Select RN Supervisor...</option>
-                    {rnSupervisors.map((r) => (
-                      <option key={r.uid || r.id} value={r.uid || r.id}>
-                        {r.fullName || r.email}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <p className="text-[#667085]">
-                  Assigned Caregiver: <strong className="text-[#212E61]">{selectedProfile.assignedCaregiverName}</strong>
-                </p>
-                <p className="text-[#667085]">
-                  Assigned Coordinator: <strong className="text-[#212E61]">{selectedProfile.assignedCoordinatorName}</strong>
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB E: CARE SCHEDULE */}
-        {profileTab === "SCHEDULE" && (
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-            <h3 className="text-base font-bold text-[#212E61]">Care Visits &amp; Verified Service History</h3>
-            {profShifts.length === 0 ? (
-              <p className="text-sm text-[#667085]">No visits scheduled for this client account yet.</p>
-            ) : (
-              <div className="divide-y divide-[#E6EAF0]">
-                {profShifts.map((s) => {
-                  const verified = isShiftAttendanceVerified(s);
-                  return (
-                    <div key={s.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div>
-                        <p className="font-bold text-[#212E61]">{s.date || "Scheduled"} · {formatWatScheduleRange(s.startTime || "08:00", s.endTime || "16:00")}</p>
-                        <p className="text-[#667085]">Caregiver: {s.caregiverName || "Assigned Caregiver"} {verified ? `· ${getVerifiedShiftHours(s)} verified hrs` : ""}</p>
-                      </div>
-                      <span className={cn("px-2.5 py-0.5 rounded-full border font-semibold", verified ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]" : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0]")}>
-                        {verified ? "Verified Completed" : s.status || "SCHEDULED"}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB F: BILLING & PAYMENTS */}
-        {profileTab === "BILLING" && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4">
-                <p className="text-xs text-[#667085]">Outstanding Balance</p>
-                <p className="text-2xl font-extrabold text-[#212E61] mt-1">{formatNaira(selectedProfile.outstandingNgn)}</p>
-              </div>
-              <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4">
-                <p className="text-xs text-[#667085]">Client Credit Balance</p>
-                <p className="text-2xl font-extrabold text-[#065F46] mt-1">{formatNaira(selectedProfile.creditBalanceNgn)}</p>
-              </div>
-              <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4">
-                <p className="text-xs text-[#667085]">Refund Requests</p>
-                <p className="text-2xl font-extrabold text-[#92400E] mt-1">
-                  {profHosp.filter((h) => h.financialStatus === "REFUND_REQUESTED").length}
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-3">
-              <h3 className="text-base font-bold text-[#212E61]">Invoices &amp; Transactions</h3>
-              {profInvoices.length === 0 ? (
-                <p className="text-sm text-[#667085]">No outstanding billing records.</p>
-              ) : (
-                <div className="divide-y divide-[#E6EAF0]">
-                  {profInvoices.map((inv) => (
-                    <div key={inv.id} className="py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div>
-                        <p className="font-bold text-[#212E61]">{inv.invoiceNumber || inv.id}</p>
-                        <p className="text-[#667085]">{inv.servicePackage || "Care Billing"} · {inv.dueDate || ""}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-bold text-[#212E61]">{formatNaira(Number(inv.amount || 0))}</span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#F7F8FA] border border-[#E6EAF0] font-semibold">
-                          {inv.status}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB G: DOCUMENTS & HISTORY */}
-        {profileTab === "DOCUMENTS" && (
-          <div className="space-y-5">
-            {profTransport.length > 0 && (
-              <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-3">
-                <h3 className="text-base font-bold text-[#212E61]">Client-Linked Transport Service Requests</h3>
-                {profTransport.map((tr) => (
-                  <div key={tr.id} className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between text-xs">
-                    <span>{tr.requestNumber}: {tr.originState} → {tr.destinationState} ({tr.purpose})</span>
-                    <span className="font-semibold">{tr.status}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-3">
-              <h3 className="text-base font-bold text-[#212E61]">Correspondence &amp; Audit History</h3>
-              {profTickets.length === 0 && profAudit.length === 0 ? (
-                <p className="text-sm text-[#667085]">No correspondence or audit events recorded for this account yet.</p>
-              ) : (
-                <div className="space-y-2 text-xs">
-                  {profTickets.map((t) => (
-                    <div key={t.id} className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                      <strong>{t.ticketNumber}</strong> — {t.subject} ({t.status})
-                    </div>
-                  ))}
-                  {profAudit.slice(0, 15).map((a) => (
-                    <div key={a.id} className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                      <strong>{a.action}</strong>: {a.details}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  /* ========================================================================
-     MAIN CLIENTS & FAMILIES WORKSPACE
-     ======================================================================== */
   return (
-    <div className="space-y-6 font-sans text-[#263044]">
-      {/* 1. Page Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-6 font-sans">
+      {/* Header */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl sm:text-[28px] font-bold text-[#212E61] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#212E61] tracking-tight">
             Clients &amp; Families
-          </h2>
+          </h1>
           <p className="text-sm text-[#667085] mt-1">
-            Manage client accounts, family contacts, care recipients, service agreements and ongoing care services from one central workspace.
+            Manage client accounts, beneficiaries, service agreements, and temporary care pauses.
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            onClick={() => setShowAddClientModal(true)}
-            className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-bold gap-1.5"
-          >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button onClick={() => setModal("client")} className="bg-[#212E61] hover:bg-[#18224A] text-white">
             <UserPlus size={15} />
             <span>Add New Client</span>
           </Button>
           <Button
-            type="button"
             variant="outline"
             onClick={() => {
-              setBenFamilyUid(familyRows[0]?.accountKey || "");
-              setShowAddBeneficiaryModal(true);
+              setBenForm((f) => ({ ...f, familyManagerUid: selectedClient?.uid || "" }));
+              setModal("beneficiary");
             }}
-            className="h-10 px-4 rounded-xl text-xs font-semibold gap-1.5"
+            className="border-[#212E61]/20 text-[#212E61]"
           >
             <Plus size={15} />
             <span>Add Beneficiary</span>
           </Button>
           <Button
-            type="button"
             variant="outline"
             onClick={() => {
-              setAgrClientId(familyRows[0]?.accountKey || "");
-              setShowCreateAgreementModal(true);
+              setAgreementForm((f) => ({ ...f, clientId: selectedClient?.uid || "" }));
+              setModal("agreement");
             }}
-            className="h-10 px-4 rounded-xl text-xs font-semibold gap-1.5"
+            className="border-[#CEA663] text-[#86602B] hover:bg-[#F7F0E4]"
           >
-            <FileText size={15} />
+            <FileSignature size={15} />
             <span>Create Service Agreement</span>
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleExportCsv}
-            className="h-10 px-4 rounded-xl text-xs font-semibold gap-1.5"
-          >
+          <Button variant="outline" onClick={handleExportCsv} className="border-[#E6EAF0] text-[#475569]">
             <Download size={15} />
             <span>Export Client Records</span>
           </Button>
@@ -1342,425 +483,542 @@ export default function ClientsFamiliesConsole({
       </div>
 
       {notice && (
-        <div
-          className={cn(
-            "p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3",
-            notice.type === "ok"
-              ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
-              : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
-          )}
-        >
-          <span>{notice.text}</span>
-          <button type="button" onClick={() => setNotice(null)} className="underline cursor-pointer">
-            Dismiss
+        <div className="p-3.5 rounded-xl bg-[#F7F0E4] border border-[#CEA663]/50 text-sm text-[#86602B] font-medium flex items-center justify-between gap-3">
+          <span>{notice}</span>
+          <button onClick={() => setNotice(null)} className="p-1 hover:bg-black/5 rounded-lg">
+            <X size={14} />
           </button>
         </div>
       )}
 
-      {/* 2. Dashboard Summary (6 Live Firebase KPI Cards linking to filtered records) */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
+      {/* 6 Clickable KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {[
-          { label: "Total Client Accounts", value: summaryStats.totalClientAccounts, filter: "ALL" as RegistryFilter, tone: "border-[#E6EAF0]" },
-          { label: "Active Care Recipients", value: summaryStats.activeCareRecipients, filter: "ACTIVE_CARE" as RegistryFilter, tone: "border-[#A7F3D0]" },
-          { label: "Active Service Agreements", value: summaryStats.activeServiceAgreements, filter: "ALL" as RegistryFilter, tone: "border-[#A3C7CF]" },
-          { label: "Pending Onboarding", value: summaryStats.pendingOnboarding, filter: "PENDING_ONBOARDING" as RegistryFilter, tone: "border-[#FDE68A]" },
-          { label: "Active Care Services", value: summaryStats.activeCareServices, filter: "ACTIVE_CLIENTS" as RegistryFilter, tone: "border-[#BFDBFE]" },
-          { label: "Accounts Requiring Attention", value: summaryStats.accountsRequiringAttention, filter: "OUTSTANDING_BALANCE" as RegistryFilter, tone: "border-[#FECACA]" },
-        ].map((card) => (
-          <button
-            key={card.label}
-            type="button"
-            onClick={() => setActiveFilter(card.filter)}
-            className={cn(
-              "bg-white rounded-2xl border p-4 text-left transition-all hover:border-[#212E61] cursor-pointer shadow-xs",
-              card.tone,
-              activeFilter === card.filter && card.filter !== "ALL" ? "ring-2 ring-[#212E61]/20" : ""
-            )}
-          >
-            <p className="text-2xl font-extrabold text-[#212E61] tabular-nums">{card.value}</p>
-            <p className="text-xs font-medium text-[#667085] mt-1">{card.label}</p>
-          </button>
-        ))}
+          { label: "Total Client Accounts", value: kpis.totalAccounts, filter: "ALL" as ClientFilterKey, icon: Users },
+          { label: "Active Care Recipients", value: kpis.activeRecipients, filter: "ACTIVE" as ClientFilterKey, icon: ShieldCheck },
+          { label: "Active Service Agreements", value: kpis.activeAgreements, filter: "ALL" as ClientFilterKey, icon: FileSignature },
+          { label: "Pending Onboarding", value: kpis.pendingOnboarding, filter: "PENDING_ONBOARDING" as ClientFilterKey, icon: Clock },
+          { label: "Active Care Services", value: kpis.activeServices, filter: "ACTIVE_SERVICES" as ClientFilterKey, icon: CheckCircle2 },
+          { label: "Accounts Requiring Attention", value: kpis.attention, filter: "OUTSTANDING_BALANCE" as ClientFilterKey, icon: AlertTriangle },
+        ].map((card) => {
+          const Icon = card.icon;
+          const active = activeFilter === card.filter && card.label !== "Active Service Agreements";
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => setActiveFilter(card.filter)}
+              className={cn(
+                "text-left bg-white rounded-2xl p-4 border transition-all space-y-1.5",
+                active
+                  ? "border-[#CEA663] ring-2 ring-[#CEA663]/20"
+                  : "border-[#E6EAF0] hover:border-[#212E61]/30"
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <Icon size={16} className={card.label.includes("Attention") ? "text-[#B45309]" : "text-[#212E61]"} />
+              </div>
+              <p className="text-2xl font-bold text-[#212E61] tabular-nums">{card.value}</p>
+              <p className="text-[11px] font-semibold text-[#667085] leading-snug">{card.label}</p>
+            </button>
+          );
+        })}
       </div>
 
-      {/* 3. Client Registry Table */}
-      <section className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden shadow-xs">
-        <div className="p-4 sm:p-5 border-b border-[#E6EAF0] space-y-3">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <h3 className="text-base sm:text-lg font-bold text-[#212E61]">Client Registry</h3>
-            <div className="relative w-full md:w-80">
-              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667085]" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search account, contact, phone, caregiver..."
-                className="w-full h-10 pl-9 pr-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs outline-none focus:border-[#212E61]"
-              />
+      {/* Search + 8 Filters */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 space-y-3">
+        <div className="relative">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#667085]" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by client name, email, phone, account ref, or branch..."
+            className="w-full h-11 pl-10 pr-4 rounded-xl border border-[#E6EAF0] text-sm focus:outline-none focus:border-[#212E61]"
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {FILTER_OPTIONS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setActiveFilter(f.key)}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border",
+                activeFilter === f.key
+                  ? "bg-[#212E61] text-white border-[#212E61]"
+                  : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0] hover:bg-white"
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 13-Column Client Registry Table */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs min-w-[1100px]">
+            <thead className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-[#475569] font-bold uppercase tracking-wider text-[10px]">
+              <tr>
+                <th className="py-3.5 px-4">Ref</th>
+                <th className="py-3.5 px-4">Client Name</th>
+                <th className="py-3.5 px-4">Account Type</th>
+                <th className="py-3.5 px-4">Email</th>
+                <th className="py-3.5 px-4">Phone</th>
+                <th className="py-3.5 px-4">Branch</th>
+                <th className="py-3.5 px-4">Beneficiaries</th>
+                <th className="py-3.5 px-4">Agreement</th>
+                <th className="py-3.5 px-4">Caregiver</th>
+                <th className="py-3.5 px-4">Service</th>
+                <th className="py-3.5 px-4">Balance</th>
+                <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E6EAF0]">
+              {filteredClients.length === 0 ? (
+                <tr>
+                  <td colSpan={13} className="py-12 text-center text-sm text-[#667085]">
+                    No client accounts match this filter yet.
+                  </td>
+                </tr>
+              ) : (
+                filteredClients.map((c) => (
+                  <tr
+                    key={c.uid}
+                    onClick={() => setSelectedClientId(c.uid)}
+                    className={cn(
+                      "cursor-pointer transition-colors hover:bg-[#F7F8FA]",
+                      selectedClientId === c.uid && "bg-[#F7F0E4]/40"
+                    )}
+                  >
+                    <td className="py-3.5 px-4 font-bold text-[#212E61] whitespace-nowrap">{c.accountRef}</td>
+                    <td className="py-3.5 px-4 font-bold text-[#212E61] whitespace-nowrap">{c.fullName || "Unnamed Client"}</td>
+                    <td className="py-3.5 px-4 text-[#475569] whitespace-nowrap">{c.accountType}</td>
+                    <td className="py-3.5 px-4 text-[#475569]">{c.email || "—"}</td>
+                    <td className="py-3.5 px-4 text-[#475569] whitespace-nowrap">{c.phone || "—"}</td>
+                    <td className="py-3.5 px-4 capitalize text-[#475569]">{c.branchId || "owerri"}</td>
+                    <td className="py-3.5 px-4 font-bold text-[#212E61] text-center">{c.beneficiaryCount}</td>
+                    <td className="py-3.5 px-4">
+                      <span
+                        className={cn(
+                          "px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap",
+                          c.agreementStatus === "ACTIVE"
+                            ? "bg-[#D1FAE5] text-[#065F46]"
+                            : "bg-[#F7F8FA] text-[#667085]"
+                        )}
+                      >
+                        {c.agreementStatus}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-[#475569] whitespace-nowrap">{c.caregiverName}</td>
+                    <td className="py-3.5 px-4 text-[#475569] whitespace-nowrap">{c.serviceStatus.replace(/_/g, " ")}</td>
+                    <td className="py-3.5 px-4 font-bold text-[#212E61] tabular-nums whitespace-nowrap">
+                      ₦{c.outstandingBalance.toLocaleString("en-NG")}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span
+                        className={cn(
+                          "px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap",
+                          c.displayStatus === "PAUSED"
+                            ? "bg-[#FEF3C7] text-[#92400E]"
+                            : c.displayStatus.includes("PENDING")
+                            ? "bg-[#E0F2FE] text-[#075985]"
+                            : "bg-[#D1FAE5] text-[#065F46]"
+                        )}
+                      >
+                        {c.displayStatus.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedClientId(c.uid);
+                        }}
+                        className="text-[#86602B] font-bold hover:underline whitespace-nowrap"
+                      >
+                        View Profile
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Tabbed Client Profile Drawer / Panel */}
+      {selectedClient && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-5 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E6EAF0] pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-bold text-[#212E61]">{selectedClient.fullName || selectedClient.email}</h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F7F0E4] text-[#86602B] text-[11px] font-bold">
+                  {selectedClient.accountRef}
+                </span>
+              </div>
+              <p className="text-xs text-[#667085] mt-1">
+                {selectedClient.accountType} • {selectedClient.email || "No email"} • {selectedClient.phone || "No phone"}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setModal("pause")}
+                className="border-[#B45309]/40 text-[#92400E] hover:bg-[#FEF3C7]/40"
+              >
+                <PauseCircle size={15} />
+                <span>Record Hospital Pause</span>
+              </Button>
+              <button
+                onClick={() => setSelectedClientId("")}
+                className="p-2 rounded-xl hover:bg-[#F7F8FA] text-[#667085]"
+              >
+                <X size={18} />
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { id: "ALL", label: "All Accounts" },
-                { id: "ACTIVE_CLIENTS", label: "Active Clients" },
-                { id: "PENDING_ONBOARDING", label: "Pending Onboarding" },
-                { id: "ACTIVE_CARE", label: "Active Care Services" },
-                { id: "PAUSED", label: "Temporarily Paused" },
-                { id: "COMPLETED", label: "Completed Services" },
-                { id: "INACTIVE", label: "Inactive Accounts" },
-                { id: "AGREEMENT_EXPIRING", label: "Agreement Expiring" },
-                { id: "OUTSTANDING_BALANCE", label: "Outstanding Balances" },
-              ] as const
-            ).map((f) => (
+          <div className="flex flex-wrap gap-2 border-b border-[#E6EAF0] pb-3">
+            {[
+              { id: "overview", label: "Overview" },
+              { id: "beneficiaries", label: "Family & Beneficiaries" },
+              { id: "agreement", label: "Service Agreement" },
+              { id: "care_team", label: "Care Team" },
+              { id: "schedule", label: "Care Schedule" },
+              { id: "billing", label: "Billing & Payments" },
+              { id: "documents", label: "Documents & History" },
+            ].map((t) => (
               <button
-                key={f.id}
-                type="button"
-                onClick={() => setActiveFilter(f.id)}
+                key={t.id}
+                onClick={() => setProfileTab(t.id as any)}
                 className={cn(
-                  "px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors",
-                  activeFilter === f.id
-                    ? "bg-[#212E61] text-white border-[#212E61]"
-                    : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0] hover:text-[#212E61]"
+                  "px-3.5 py-2 rounded-xl text-xs font-bold transition-colors",
+                  profileTab === t.id
+                    ? "bg-[#212E61] text-white"
+                    : "bg-[#F7F8FA] text-[#475569] hover:text-[#212E61]"
                 )}
               >
-                {f.label}
+                {t.label}
               </button>
             ))}
           </div>
-        </div>
 
-        {loading ? (
-          <div className="p-12 text-center text-sm text-[#667085]">Loading client &amp; family records...</div>
-        ) : filteredRows.length === 0 ? (
-          <div className="p-12 text-center space-y-3">
-            <Users size={36} className="mx-auto text-[#A3C7CF]" />
-            <p className="text-base font-bold text-[#212E61]">
-              {familyRows.length === 0
-                ? "No clients have been registered yet."
-                : "No client accounts match this filter."}
-            </p>
-            <p className="text-sm text-[#667085] max-w-md mx-auto">
-              {familyRows.length === 0
-                ? "Register a family account or approve a client care enrollment to begin managing care services."
-                : "Try clearing your search or switching to All Accounts."}
-            </p>
-            {familyRows.length === 0 && (
-              <Button type="button" onClick={() => setShowAddClientModal(true)} className="h-10 px-5 rounded-xl bg-[#212E61] text-white text-xs font-bold">
-                Add New Client
-              </Button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-[11px] font-bold uppercase tracking-wider text-[#667085]">
-                  <th className="p-3.5 whitespace-nowrap">Client / Family Account</th>
-                  <th className="p-3.5 whitespace-nowrap">Account Ref</th>
-                  <th className="p-3.5 whitespace-nowrap">Primary Contact</th>
-                  <th className="p-3.5 whitespace-nowrap">Phone Number</th>
-                  <th className="p-3.5 whitespace-nowrap text-center">Beneficiaries</th>
-                  <th className="p-3.5 whitespace-nowrap">Care Service / Plan</th>
-                  <th className="p-3.5 whitespace-nowrap">Assigned Coordinator</th>
-                  <th className="p-3.5 whitespace-nowrap">Assigned Caregiver</th>
-                  <th className="p-3.5 whitespace-nowrap">Service Status</th>
-                  <th className="p-3.5 whitespace-nowrap">Agreement</th>
-                  <th className="p-3.5 whitespace-nowrap">Billing Status</th>
-                  <th className="p-3.5 whitespace-nowrap">Registered</th>
-                  <th className="p-3.5 whitespace-nowrap text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E6EAF0]">
-                {filteredRows.map((row) => (
-                  <tr key={row.accountKey} className="hover:bg-[#F7F8FA]/80 transition-colors">
-                    <td className="p-3.5 font-bold text-[#212E61] whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedAccountKey(row.accountKey);
-                          setProfileTab("OVERVIEW");
-                        }}
-                        className="hover:underline text-left cursor-pointer"
-                      >
-                        {row.accountName}
-                      </button>
-                      <p className="text-[11px] font-normal text-[#667085]">{row.state}</p>
-                    </td>
-                    <td className="p-3.5 font-mono font-semibold text-[#475569] whitespace-nowrap">{row.accountRef}</td>
-                    <td className="p-3.5 text-[#263044] whitespace-nowrap">{row.primaryContactName}</td>
-                    <td className="p-3.5 text-[#475569] whitespace-nowrap">{row.phone}</td>
-                    <td className="p-3.5 text-center font-bold text-[#212E61]">{row.beneficiaryCount}</td>
-                    <td className="p-3.5 text-[#263044] whitespace-nowrap">{row.servicePlanLabel}</td>
-                    <td className="p-3.5 text-[#475569] whitespace-nowrap">{row.assignedCoordinatorName}</td>
-                    <td className="p-3.5 text-[#475569] whitespace-nowrap">{row.assignedCaregiverName}</td>
-                    <td className="p-3.5 whitespace-nowrap">
-                      <span
-                        className={cn(
-                          "px-2.5 py-0.5 rounded-full border text-[11px] font-semibold",
-                          row.serviceStatus === "ACTIVE"
-                            ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                            : row.serviceStatus === "PAUSED"
-                            ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                            : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0]"
-                        )}
-                      >
-                        {row.serviceStatus.replace(/_/g, " ")}
-                      </span>
-                    </td>
-                    <td className="p-3.5 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded-md bg-[#F7F8FA] border border-[#E6EAF0] text-[11px] font-semibold text-[#212E61]">
-                        {row.agreementStatus.replace(/_/g, " ")}
-                      </span>
-                    </td>
-                    <td className="p-3.5 whitespace-nowrap">
-                      <span
-                        className={cn(
-                          "px-2.5 py-0.5 rounded-full border text-[11px] font-semibold",
-                          row.billingStatus === "PAID" || row.billingStatus === "CREDIT_AVAILABLE"
-                            ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
-                            : row.billingStatus === "OVERDUE"
-                            ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
-                            : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
-                        )}
-                      >
-                        {row.outstandingNgn > 0 ? formatNaira(row.outstandingNgn) : row.billingStatus.replace(/_/g, " ")}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-[#667085] whitespace-nowrap">{row.registrationDate}</td>
-                    <td className="p-3.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setSelectedAccountKey(row.accountKey);
-                            setProfileTab("OVERVIEW");
-                          }}
-                          className="h-8 px-3 rounded-lg bg-[#212E61] text-white text-[11px] font-semibold"
-                        >
-                          Open Profile
-                        </Button>
-                        {isSuper &&
-                          (confirmDeleteId === row.accountKey ? (
-                            <Button
-                              size="sm"
-                              disabled={savingAction}
-                              onClick={() => handleDeleteClient(row)}
-                              className="h-8 px-2.5 rounded-lg bg-[#991B1B] text-white text-[11px]"
-                            >
-                              Confirm
+          {profileTab === "overview" && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+                  <p className="text-[11px] font-semibold text-[#667085]">Status</p>
+                  <p className="text-sm font-bold text-[#212E61] mt-1">{selectedClient.displayStatus.replace(/_/g, " ")}</p>
+                </div>
+                <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+                  <p className="text-[11px] font-semibold text-[#667085]">Beneficiaries</p>
+                  <p className="text-sm font-bold text-[#212E61] mt-1">{selectedClient.beneficiaryCount}</p>
+                </div>
+                <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+                  <p className="text-[11px] font-semibold text-[#667085]">Outstanding Balance</p>
+                  <p className="text-sm font-bold text-[#212E61] mt-1 tabular-nums">
+                    ₦{selectedClient.outstandingBalance.toLocaleString("en-NG")}
+                  </p>
+                </div>
+                <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+                  <p className="text-[11px] font-semibold text-[#667085]">Branch</p>
+                  <p className="text-sm font-bold text-[#212E61] mt-1 capitalize">{selectedClient.branchId || "owerri"}</p>
+                </div>
+              </div>
+
+              {/* Hospitalisation & Temporary Service Pause Cases */}
+              <div className="border border-[#E6EAF0] rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-[#212E61] flex items-center gap-2">
+                    <PauseCircle size={16} className="text-[#86602B]" />
+                    <span>Hospitalisation &amp; Temporary Service Pause Cases ({selectedClient.cases.length})</span>
+                  </h3>
+                </div>
+                {selectedClient.cases.length === 0 ? (
+                  <p className="text-xs text-[#667085]">
+                    No temporary pauses recorded. Contractual calculations (default 25% caregiver retention / 75% client credit) always require verification and approval before any payout or refund.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {selectedClient.cases.map((hc: any) => (
+                      <div key={hc.id} className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-[#212E61]">
+                              Pause since {hc.admissionDate}
+                            </p>
+                            <p className="text-xs text-[#667085]">
+                              Remaining Value: ₦{Number(hc.remainingContractValueNgn || 0).toLocaleString("en-NG")} • Caregiver Retention ({hc.caregiverRetentionPct}%): ₦{Number(hc.caregiverRetentionNgn || 0).toLocaleString("en-NG")} • Client Credit ({hc.clientCreditPct}%): ₦{Number(hc.clientCreditNgn || 0).toLocaleString("en-NG")}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold">
+                              {hc.payoutStatus}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#E0F2FE] text-[#075985] text-[10px] font-bold">
+                              {hc.creditStatus}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] text-[10px] font-bold">
+                              {hc.caseStatus}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {hc.payoutStatus === "CALCULATED" && (
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => handlePauseAction(hc.id, "SUBMIT_FOR_APPROVAL")}>
+                              Verify &amp; Submit
                             </Button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(row.accountKey)}
-                              className="h-8 w-8 rounded-lg border border-[#FECACA] text-[#991B1B] hover:bg-[#FEE2E2] inline-flex items-center justify-center cursor-pointer"
-                              aria-label={`Delete ${row.accountName}`}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          ))}
+                          )}
+                          {hc.payoutStatus === "PENDING_APPROVAL" && (
+                            <Button size="sm" disabled={busy} onClick={() => handlePauseAction(hc.id, "APPROVE")} className="bg-[#212E61] text-white">
+                              Approve Split
+                            </Button>
+                          )}
+                          {hc.payoutStatus === "APPROVED" && (
+                            <Button size="sm" disabled={busy} onClick={() => handlePauseAction(hc.id, "MARK_PAYMENT_COMPLETED")} className="bg-[#065F46] text-white">
+                              Mark Payment Completed
+                            </Button>
+                          )}
+                          {hc.creditStatus === "CLIENT_CREDIT_AVAILABLE" && (
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => handlePauseAction(hc.id, "REQUEST_REFUND")}>
+                              Request Refund
+                            </Button>
+                          )}
+                          {hc.creditStatus === "REFUND_REQUESTED" && (
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => handlePauseAction(hc.id, "COMPLETE_REFUND")}>
+                              Mark Refund Completed
+                            </Button>
+                          )}
+                          {hc.caseStatus !== "RESUMED" && (
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => handlePauseAction(hc.id, "RESUME_SERVICE")}>
+                              <PlayCircle size={13} />
+                              <span>Resume Service</span>
+                            </Button>
+                          )}
+                        </div>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* 5. Hospitalisation & Temporary Service Pause (Replaces Pulse Clause Trigger) */}
-      <HospitalisationPauseSection
-        user={user}
-        isSuper={isSuper}
-        clients={familyRows.flatMap((r) => r.beneficiaries.map((b) => ({ ...b, fullName: b.fullName })))}
-        agreements={agreements}
-        cases={hospitalisations}
-        onRefresh={loadServerData}
-      />
-
-      {/* MODALS */}
-      {showAddClientModal && (
-        <div className="fixed inset-0 z-[120] bg-[#212E61]/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <form
-            onSubmit={handleAddNewClient}
-            className="bg-white rounded-2xl border border-[#E6EAF0] shadow-xl max-w-lg w-full p-6 sm:p-7 space-y-4 my-8"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-[#212E61]">Add New Client &amp; Family Account</h3>
-              <button type="button" onClick={() => setShowAddClientModal(false)} className="w-8 h-8 rounded-lg hover:bg-[#F7F8FA] flex items-center justify-center cursor-pointer">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Primary Contact Name *</label>
-                <input required type="text" value={newClientName} onChange={(e) => setNewClientName(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Email Address *</label>
-                <input required type="email" value={newClientEmail} onChange={(e) => setNewClientEmail(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Phone Number</label>
-                <input type="tel" value={newClientPhone} onChange={(e) => setNewClientPhone(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">State</label>
-                <input type="text" value={newClientState} onChange={(e) => setNewClientState(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Initial Care Recipient Name</label>
-                <input type="text" value={newClientBeneficiaryName} onChange={(e) => setNewClientBeneficiaryName(e.target.value)} placeholder="Same as primary or loved one" className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Relationship</label>
-                <input type="text" value={newClientRelationship} onChange={(e) => setNewClientRelationship(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Care Service Plan</label>
-                <select value={newClientTier} onChange={(e) => setNewClientTier(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm">
-                  {SERVICE_TIERS.map((t) => <option key={t.id} value={t.id}>{t.code}: {t.shortName}</option>)}
-                </select>
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Home Address</label>
-                <input type="text" value={newClientAddress} onChange={(e) => setNewClientAddress(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setShowAddClientModal(false)} className="h-10 px-4 rounded-xl text-xs">Cancel</Button>
-              <Button type="submit" disabled={savingAction} className="h-10 px-5 rounded-xl bg-[#212E61] text-white text-xs font-bold">
-                {savingAction ? "Creating..." : "Create Client Account"}
-              </Button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {showAddBeneficiaryModal && (
-        <div className="fixed inset-0 z-[120] bg-[#212E61]/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <form
-            onSubmit={handleAddBeneficiary}
-            className="bg-white rounded-2xl border border-[#E6EAF0] shadow-xl max-w-lg w-full p-6 sm:p-7 space-y-4 my-8"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-[#212E61]">Add Beneficiary to Family Account</h3>
-              <button type="button" onClick={() => setShowAddBeneficiaryModal(false)} className="w-8 h-8 rounded-lg hover:bg-[#F7F8FA] flex items-center justify-center cursor-pointer">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Client / Family Account *</label>
-                <select required value={benFamilyUid} onChange={(e) => setBenFamilyUid(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm">
-                  <option value="">Select client account...</option>
-                  {familyRows.map((r) => <option key={r.accountKey} value={r.accountKey}>{r.accountName} ({r.accountRef})</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Care Recipient Full Name *</label>
-                <input required type="text" value={benFullName} onChange={(e) => setBenFullName(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#667085] mb-1">Relationship</label>
-                  <input type="text" value={benRelationship} onChange={(e) => setBenRelationship(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#667085] mb-1">Phone</label>
-                  <input type="tel" value={benPhone} onChange={(e) => setBenPhone(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Care Plan</label>
-                <select value={benTier} onChange={(e) => setBenTier(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm">
-                  {SERVICE_TIERS.map((t) => <option key={t.id} value={t.id}>{t.code}: {t.shortName}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Address</label>
-                <input type="text" value={benAddress} onChange={(e) => setBenAddress(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setShowAddBeneficiaryModal(false)} className="h-10 px-4 rounded-xl text-xs">Cancel</Button>
-              <Button type="submit" disabled={savingAction} className="h-10 px-5 rounded-xl bg-[#212E61] text-white text-xs font-bold">
-                {savingAction ? "Saving..." : "Save Beneficiary"}
-              </Button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {showCreateAgreementModal && (
-        <div className="fixed inset-0 z-[120] bg-[#212E61]/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <form
-            onSubmit={handleCreateAgreement}
-            className="bg-white rounded-2xl border border-[#E6EAF0] shadow-xl max-w-lg w-full p-6 sm:p-7 space-y-4 my-8"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-[#212E61]">Create Service Agreement</h3>
-              <button type="button" onClick={() => setShowCreateAgreementModal(false)} className="w-8 h-8 rounded-lg hover:bg-[#F7F8FA] flex items-center justify-center cursor-pointer">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Client Account *</label>
-                <select required value={agrClientId} onChange={(e) => setAgrClientId(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm">
-                  <option value="">Select client...</option>
-                  {familyRows.map((r) => <option key={r.accountKey} value={r.accountKey}>{r.accountName} ({r.accountRef})</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Service Tier</label>
-                <select value={agrTier} onChange={(e) => setAgrTier(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm">
-                  {SERVICE_TIERS.map((t) => <option key={t.id} value={t.id}>{t.code}: {t.shortName}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Billing Frequency</label>
-                <input type="text" value={agrBillingFreq} onChange={(e) => setAgrBillingFreq(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Commencement Date</label>
-                <input type="date" value={agrEffectiveDate} onChange={(e) => setAgrEffectiveDate(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Renewal / Expiry Date</label>
-                <input type="date" value={agrExpiryDate} onChange={(e) => setAgrExpiryDate(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Payment Terms</label>
-                <input type="text" value={agrPaymentTerms} onChange={(e) => setAgrPaymentTerms(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#667085] mb-1">Retainer Provisions (Contractual)</label>
-                <textarea rows={2} value={agrRetainerNote} onChange={(e) => setAgrRetainerNote(e.target.value)} className="w-full p-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm" />
-              </div>
-              <div className="sm:col-span-2 flex flex-wrap gap-4 text-xs">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={agrClientSigned} onChange={(e) => setAgrClientSigned(e.target.checked)} />
-                  <span>Client Signature Recorded</span>
-                </label>
-                {isSuper && (
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" checked={agrSuperSigned} onChange={(e) => setAgrSuperSigned(e.target.checked)} />
-                    <span>Super Admin Countersign Now</span>
-                  </label>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setShowCreateAgreementModal(false)} className="h-10 px-4 rounded-xl text-xs">Cancel</Button>
-              <Button type="submit" disabled={savingAction} className="h-10 px-5 rounded-xl bg-[#212E61] text-white text-xs font-bold">
-                {savingAction ? "Saving..." : "Save Agreement"}
-              </Button>
+          )}
+
+          {profileTab === "beneficiaries" && (
+            <div className="space-y-3">
+              {selectedClient.beneficiaries.length === 0 ? (
+                <p className="text-sm text-[#667085] py-4">No beneficiaries linked to this account yet.</p>
+              ) : (
+                selectedClient.beneficiaries.map((b: any) => (
+                  <div key={b.id} className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-bold text-[#212E61]">{b.fullName}</p>
+                      <p className="text-xs text-[#667085]">{b.relationship || "Beneficiary"} • {b.address || "—"}</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-[#D1FAE5] text-[#065F46] text-[10px] font-bold">
+                      {b.status || "ACTIVE"}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
-          </form>
+          )}
+
+          {profileTab === "agreement" && (
+            <div className="space-y-3">
+              {selectedClient.agreements.length === 0 ? (
+                <p className="text-sm text-[#667085] py-4">No service agreements recorded yet.</p>
+              ) : (
+                selectedClient.agreements.map((a: any) => (
+                  <div key={a.id} className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-bold text-[#212E61]">{a.title || "Service Agreement"}</p>
+                      <p className="text-xs text-[#667085]">
+                        Tier: {a.serviceTier || "TIER_1"} • ₦{Number(a.monthlyAmountNgn || 0).toLocaleString("en-NG")}/mo • {a.startDate || "—"} to {a.endDate || "Ongoing"}
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-[#D1FAE5] text-[#065F46] text-[10px] font-bold">
+                      {a.status || "ACTIVE"}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {profileTab === "care_team" && (
+            <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044]">
+              Primary Assigned Caregiver: <span className="font-bold text-[#212E61]">{selectedClient.caregiverName}</span>
+            </div>
+          )}
+
+          {profileTab === "schedule" && (
+            <div className="space-y-2.5">
+              {selectedClient.shifts.length === 0 ? (
+                <p className="text-sm text-[#667085] py-4 flex items-center gap-2">
+                  <Calendar size={16} /> No shifts scheduled yet.
+                </p>
+              ) : (
+                selectedClient.shifts.slice(0, 10).map((s: any) => (
+                  <div key={s.id} className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#212E61]">{s.shiftDate || s.startTime || s.id}</span>
+                    <span className="text-[#475569]">{s.caregiverName || "Caregiver"}</span>
+                    <span className="font-bold text-[#065F46]">{s.status}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {profileTab === "billing" && (
+            <div className="space-y-2.5">
+              {selectedClient.invoices.length === 0 ? (
+                <p className="text-sm text-[#667085] py-4 flex items-center gap-2">
+                  <Wallet size={16} /> No invoices recorded for this account.
+                </p>
+              ) : (
+                selectedClient.invoices.map((i: any) => (
+                  <div key={i.id} className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#212E61]">{i.invoiceNumber || i.id}</span>
+                    <span className="font-bold tabular-nums">₦{Number(i.amount || i.totalAmount || 0).toLocaleString("en-NG")}</span>
+                    <span className="font-bold text-[#86602B]">{i.status}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {profileTab === "documents" && (
+            <div className="space-y-2.5">
+              {selectedClient.docs.length === 0 ? (
+                <p className="text-sm text-[#667085] py-4 flex items-center gap-2">
+                  <FileText size={16} /> No uploaded documents yet.
+                </p>
+              ) : (
+                selectedClient.docs.map((d: any) => (
+                  <div key={d.id} className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#212E61]">{d.title || "Document"}</span>
+                    <span className="text-[#667085]">{d.category || "Record"}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Action Modals */}
+      {modal && (
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#E6EAF0] w-full max-w-lg p-6 space-y-5 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-[#212E61]">
+                {modal === "client"
+                  ? "Add New Client"
+                  : modal === "beneficiary"
+                  ? "Add Beneficiary"
+                  : modal === "agreement"
+                  ? "Create Service Agreement"
+                  : "Record Hospitalisation / Temporary Pause"}
+              </h3>
+              <button onClick={() => setModal(null)} className="p-2 hover:bg-[#F7F8FA] rounded-xl">
+                <X size={18} />
+              </button>
+            </div>
+
+            {modal === "client" && (
+              <form onSubmit={handleCreateClient} className="space-y-3.5">
+                <input required placeholder="Full Name" value={clientForm.fullName} onChange={(e) => setClientForm({ ...clientForm, fullName: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <input required type="email" placeholder="Email Address" value={clientForm.email} onChange={(e) => setClientForm({ ...clientForm, email: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <input placeholder="Phone Number" value={clientForm.phone} onChange={(e) => setClientForm({ ...clientForm, phone: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <input placeholder="Home Address" value={clientForm.address} onChange={(e) => setClientForm({ ...clientForm, address: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <div className="grid grid-cols-2 gap-3">
+                  <select value={clientForm.branchId} onChange={(e) => setClientForm({ ...clientForm, branchId: e.target.value })} className="h-11 px-3 rounded-xl border border-[#E6EAF0] text-sm bg-white">
+                    <option value="owerri">Owerri</option>
+                    <option value="lagos">Lagos</option>
+                    <option value="abuja">Abuja</option>
+                    <option value="enugu">Enugu</option>
+                    <option value="portharcourt">Port Harcourt</option>
+                  </select>
+                  <select value={clientForm.accountType} onChange={(e) => setClientForm({ ...clientForm, accountType: e.target.value })} className="h-11 px-3 rounded-xl border border-[#E6EAF0] text-sm bg-white">
+                    <option value="FAMILY_CARE_MANAGER">Family Care Manager</option>
+                    <option value="CARE_RECIPIENT">Care Recipient</option>
+                  </select>
+                </div>
+                <Button type="submit" disabled={busy} className="w-full h-11 bg-[#212E61] text-white">
+                  {busy ? "Saving..." : "Create Client Account"}
+                </Button>
+              </form>
+            )}
+
+            {modal === "beneficiary" && (
+              <form onSubmit={handleCreateBeneficiary} className="space-y-3.5">
+                <select value={benForm.familyManagerUid} onChange={(e) => setBenForm({ ...benForm, familyManagerUid: e.target.value })} className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] text-sm bg-white">
+                  <option value="">Select Client Account</option>
+                  {enrichedClients.map((c) => (
+                    <option key={c.uid} value={c.uid}>{c.fullName || c.email} ({c.accountRef})</option>
+                  ))}
+                </select>
+                <input required placeholder="Beneficiary Full Name" value={benForm.fullName} onChange={(e) => setBenForm({ ...benForm, fullName: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <input placeholder="Relationship (e.g. Parent)" value={benForm.relationship} onChange={(e) => setBenForm({ ...benForm, relationship: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <input placeholder="Home Address" value={benForm.address} onChange={(e) => setBenForm({ ...benForm, address: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <Button type="submit" disabled={busy} className="w-full h-11 bg-[#212E61] text-white">
+                  {busy ? "Saving..." : "Save Beneficiary"}
+                </Button>
+              </form>
+            )}
+
+            {modal === "agreement" && (
+              <form onSubmit={handleCreateAgreement} className="space-y-3.5">
+                <select required value={agreementForm.clientId} onChange={(e) => setAgreementForm({ ...agreementForm, clientId: e.target.value })} className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] text-sm bg-white">
+                  <option value="">Select Client Account</option>
+                  {enrichedClients.map((c) => (
+                    <option key={c.uid} value={c.uid}>{c.fullName || c.email} ({c.accountRef})</option>
+                  ))}
+                </select>
+                <input required placeholder="Agreement Title" value={agreementForm.title} onChange={(e) => setAgreementForm({ ...agreementForm, title: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <div className="grid grid-cols-2 gap-3">
+                  <input type="number" placeholder="Monthly Amount (NGN)" value={agreementForm.monthlyAmountNgn} onChange={(e) => setAgreementForm({ ...agreementForm, monthlyAmountNgn: e.target.value })} className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                  <select value={agreementForm.serviceTier} onChange={(e) => setAgreementForm({ ...agreementForm, serviceTier: e.target.value })} className="h-11 px-3 rounded-xl border border-[#E6EAF0] text-sm bg-white">
+                    <option value="TIER_1">Tier 1</option>
+                    <option value="TIER_2">Tier 2</option>
+                    <option value="TIER_3">Tier 3</option>
+                    <option value="TIER_4">Tier 4</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <input type="date" value={agreementForm.startDate} onChange={(e) => setAgreementForm({ ...agreementForm, startDate: e.target.value })} className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                  <input type="date" value={agreementForm.endDate} onChange={(e) => setAgreementForm({ ...agreementForm, endDate: e.target.value })} className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                </div>
+                <Button type="submit" disabled={busy} className="w-full h-11 bg-[#212E61] text-white">
+                  {busy ? "Creating..." : "Create Agreement"}
+                </Button>
+              </form>
+            )}
+
+            {modal === "pause" && (
+              <form onSubmit={handleRecordPause} className="space-y-3.5">
+                <p className="text-xs text-[#667085]">
+                  Recording a pause calculates the caregiver retention share and client credit using the configurable policy below. No funds are transferred automatically.
+                </p>
+                <input type="date" required value={pauseForm.admissionDate} onChange={(e) => setPauseForm({ ...pauseForm, admissionDate: e.target.value })} className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                <div className="grid grid-cols-2 gap-3">
+                  <input type="number" required min={0} placeholder="Remaining Value (NGN)" value={pauseForm.remainingContractValueNgn} onChange={(e) => setPauseForm({ ...pauseForm, remainingContractValueNgn: e.target.value })} className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                  <input type="number" required min={0} max={100} placeholder="Caregiver Retention %" value={pauseForm.caregiverRetentionPct} onChange={(e) => setPauseForm({ ...pauseForm, caregiverRetentionPct: e.target.value })} className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm" />
+                </div>
+                <textarea rows={3} placeholder="Verification notes..." value={pauseForm.notes} onChange={(e) => setPauseForm({ ...pauseForm, notes: e.target.value })} className="w-full p-3 rounded-xl border border-[#E6EAF0] text-sm" />
+                <Button type="submit" disabled={busy} className="w-full h-11 bg-[#212E61] text-white">
+                  {busy ? "Recording..." : "Record Temporary Pause"}
+                </Button>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>

@@ -20,6 +20,7 @@ import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import { GeoFenceMapCard } from "./GeoFenceMapCard";
+import { projectProofOfService } from "../../lib/proofOfService";
 import {
   buildDemoInFenceCoords,
   getGeoAuditDocId,
@@ -422,6 +423,17 @@ export function ActiveShiftTimerPanel({
       geoFenceStatus: geoStatus,
       checkInLocation: { lat, lng },
       checkInGeoValidation: geoRecord,
+    });
+
+    // Project read-only Proof of Service (7 fields only — no narrative notes)
+    void projectProofOfService({
+      shiftId,
+      clientId: targetClientId,
+      caregiverId: currentStaffId,
+      shiftDate: getWatDateKey(nowIso),
+      clockIn: nowIso,
+      status: "PENDING",
+      branchId: user?.branchId || displayedShift?.branchId || "owerri",
     });
 
     setGeoFeedback(null);
@@ -1701,6 +1713,18 @@ export function ShiftHandoverPanel({
         // non-blocking
       }
     }
+
+    // Project clock-out timestamp to HR read-only Proof of Service
+    void projectProofOfService({
+      shiftId: record.shiftId || undefined,
+      clientId: record.clientId || targetClientId,
+      caregiverId: auth.currentUser?.uid || uid,
+      shiftDate: getWatDateKey(nowIso),
+      clockIn: activeShift?.clockedInAt || activeShift?.clockInTimeIso || nowIso,
+      clockOut: nowIso,
+      status: "PENDING",
+      branchId: user?.branchId || "owerri",
+    });
 
     persistHandovers([record, ...handovers]);
     onHandoverSubmitted?.(hoId, nowIso, nowWat);

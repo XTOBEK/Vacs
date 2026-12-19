@@ -46,6 +46,7 @@ import { AUTO_USERS } from "./lib/autoUsers";
 import { getStoredReferralAttribution } from "./lib/referralEngine";
 import { resolveAndSyncApprovedStaffOnSignIn } from "./lib/staffProfileResolver";
 import { VacsDataProvider } from "./context/VacsDataContext";
+import { PersistentTeamCliqShell } from "./components/care/PersistentTeamCliqShell";
 
 function getHomePathForUser(user: any): string {
   if (!user) return "/staff-login";
@@ -58,7 +59,7 @@ function getHomePathForUser(user: any): string {
   if (role === "ADMIN") return "/admin/coordinator";
   if (role === "HR") return "/admin/hr";
   if (role === "RN") return "/admin/rm";
-  if (role === "CLIENT" || role === "PATIENT") return "/portal/client";
+  if (role === "CLIENT") return "/portal/client";
   if (role === "ACADEMY_STUDENT") return "/portal/student";
   return "/portal/caregiver";
 }
@@ -73,12 +74,7 @@ function getRoleDisplayName(user: any): string {
   if (role === "ADMIN") return "Branch Coordinator";
   if (role === "HR") return "HR & Compliance Manager";
   if (role === "RN") return "Registered Nurse Supervisor (RN)";
-  if (role === "CLIENT") {
-    return String(user?.subRole || "").toUpperCase() === "CARE_RECIPIENT"
-      ? "Care Recipient"
-      : "Family Care Manager";
-  }
-  if (role === "PATIENT") return "Care Recipient";
+  if (role === "CLIENT") return "Client / Family";
   if (role === "ACADEMY_STUDENT") return "Public Academy Student";
   if (role === "CAREGIVER") return "Caregiver";
   return "Signed-In Account";
@@ -182,10 +178,11 @@ function ProtectedRoute({
     return <Navigate to="/dashboard/academy" replace />;
   }
 
-  const isClientPortalMatch =
-    role === "CLIENT" && (userRoleUpper === "CLIENT" || userRoleUpper === "PATIENT");
+  const isAllowedClientRole =
+    role === "CLIENT" &&
+    ["CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"].includes(userRoleUpper);
 
-  if (isUserSuper || !user || (!isClientPortalMatch && userRoleUpper !== role)) {
+  if (isUserSuper || !user || (!isAllowedClientRole && userRoleUpper !== role)) {
     const requiredLabel =
       role === "HR"
         ? "HR & Compliance Manager"
@@ -283,7 +280,6 @@ function SharedReferralsRoute({
   const roleUpper = String(user?.role || "").toUpperCase();
   const isAllowed =
     roleUpper === "CLIENT" ||
-    roleUpper === "PATIENT" ||
     roleUpper === "CAREGIVER" ||
     roleUpper === "ACADEMY_STUDENT";
 
@@ -636,6 +632,7 @@ export default function App() {
       <BrowserRouter>
         <AutoLogoutManager user={user} onLogout={handleLogout} />
         <OfflineIndicator />
+        <PersistentTeamCliqShell user={user} loading={loading}>
         <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/about" element={<AboutPage />} />
@@ -705,7 +702,7 @@ export default function App() {
           }
         />
         <Route path="/staff-interface" element={<Navigate to="/staff-portal" replace />} />
-        <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT", "PATIENT"]} portalSlug="client" currentUser={user} />} />
+        <Route path="/client-login" element={<LoginPage allowedRole={["CLIENT"]} portalSlug="client" currentUser={user} />} />
         <Route path="/register/caregiver" element={<Navigate to="/careers/apply?role=PCA" replace />} />
         <Route path="/register/rn" element={<Navigate to="/careers/apply?role=RN" replace />} />
         <Route path="/register/client" element={<Navigate to="/enroll" replace />} />
@@ -762,7 +759,7 @@ export default function App() {
           }
         />
 
-        {/* Registered Nurse Supervisor Routes (/admin/rm/* primary + legacy /admin/rn/* redirect) */}
+        {/* Registered Nurse Supervisor Routes (/admin/rn/* and /admin/rm/*) */}
         <Route
           path="/admin/rm/*"
           element={
@@ -771,8 +768,14 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/admin/rn/*" element={<Navigate to="/admin/rm" replace />} />
-        <Route path="/admin/rn" element={<Navigate to="/admin/rm" replace />} />
+        <Route
+          path="/admin/rn/*"
+          element={
+            <ProtectedRoute user={user} role="RN">
+              <RNDashboard user={user} onLogout={handleLogout} />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/hr/*" element={<Navigate to="/admin/hr" replace />} />
         <Route path="/hr" element={<Navigate to="/admin/hr" replace />} />
 
@@ -924,6 +927,7 @@ export default function App() {
            <Route path="*" element={<NotFound />} />
         )}
       </Routes>
+      </PersistentTeamCliqShell>
       
       {/* Super Admin View Return Toolbar */}
       {impersonatorUid && (

@@ -74,7 +74,7 @@ import SuperAdminEmailCenter, { EmailActivityLogsPanel } from "../../components/
 import CrmPipelineModule from "../../components/admin/CrmPipelineModule";
 import LegalContractsModule from "../../components/admin/LegalContractsModule";
 import SystemArchitectureModule from "../../components/admin/SystemArchitectureModule";
-import CollaborationCliqModule from "../../components/care/CollaborationCliqModule";
+import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
@@ -242,28 +242,11 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       section: "Care Operations",
       keywords: "care recipients beneficiaries new requests jobs intake onboarding",
     },
-    {
-      path: "/admin/superadmin/assessments",
-      label: "Care Plan Reviews",
-      mobileLabel: "Care Plans",
-      icon: ClipboardList,
-      section: "Care Operations",
-      badgeCount: pendingAssessmentsCount,
-      keywords: "assessments checklists care tier home evaluation matching",
-    },
     { path: "/admin/superadmin/staff", label: "Staff Management", mobileLabel: "Staff", icon: UserCheck, section: "Care Operations", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
     { path: "/admin/superadmin/rn-oversight", label: "RN Oversight", mobileLabel: "RNs", icon: ShieldCheck, section: "Care Operations", keywords: "registered nurse oversight supervision care quality" },
     { path: "/admin/superadmin/coordinators", label: "Coordinators", mobileLabel: "States", icon: MapPin, section: "Care Operations", keywords: "state coordinators imo state reports dispatch hub" },
     { path: "/admin/superadmin/scheduling", label: "Scheduling & Shifts", mobileLabel: "Shifts", icon: Calendar, section: "Care Operations", keywords: "shifts scheduling roster assign calendar" },
     { path: "/admin/superadmin/attendance", label: "Attendance", mobileLabel: "Attendance", icon: Clock, section: "Care Operations", keywords: "attendance check in out verified hours gps" },
-    { path: "/admin/superadmin/care-log", label: "Service Reports", mobileLabel: "Reports", icon: Activity, section: "Care Operations", keywords: "service reports care log notes wellness vitals shift logs" },
-    { path: "/admin/superadmin/finances", label: "Billing & Finance", mobileLabel: "Billing", icon: CreditCard, section: "Finance & Analytics", keywords: "finance billing invoices client payments revenue books ledger" },
-    { path: "/admin/superadmin/payroll", label: "Payroll", mobileLabel: "Payroll", icon: FileText, section: "Finance & Analytics", keywords: "caregiver payroll shift payouts batch disbursement" },
-    { path: "/admin/superadmin/analytics", label: "Analytics & Reports", mobileLabel: "Analytics", icon: Activity, section: "Finance & Analytics", keywords: "analytics reports export kpis compliance state summary" },
-    { path: "/admin/superadmin/contracts", label: "Contracts & Disputes", mobileLabel: "Contracts", icon: FileText, section: "Finance & Analytics", keywords: "legal contracts terms agreements overdue payment disputes" },
-    { path: "/admin/superadmin/referrals", label: "Referrals & Payouts", mobileLabel: "Referrals", icon: Gift, section: "Finance & Analytics", keywords: "referrals affiliate payouts commission fraud handle" },
-    { path: "/admin/superadmin/calculator", label: "Price Quote", mobileLabel: "Quote", icon: Calculator, section: "Finance & Analytics", keywords: "quote estimate bill calculator pricing care plan" },
-    { path: "/admin/superadmin/crm", label: "CRM & Client Leads", mobileLabel: "CRM", icon: Users, section: "Finance & Analytics", keywords: "crm sales marketing leads outreach client pipeline" },
     { path: "/admin/superadmin/cms", label: "System Settings", mobileLabel: "Settings", icon: BookOpen, section: "System & Governance", keywords: "system settings cms website content courses routines sops rate card edit" },
     {
       path: "/admin/superadmin/access",
@@ -317,23 +300,104 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
 
       <Routes>
         <Route index element={<SuperAdminOverview user={user} />} />
-        <Route path="crm" element={<CrmPipelineModule user={user} isSuper={true} branchId="global" />} />
-        <Route path="cliq" element={<CollaborationCliqModule user={user} roleMode="SUPERADMIN" />} />
-        <Route path="contracts" element={<LegalContractsModule user={user} isSuper={true} branchId="global" />} />
+        <Route
+          path="crm"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Finance Portal</h2>
+              <p className="text-sm text-[#667085]">All Finance, Billing, Payroll, CRM, Contracts, Referrals, and Analytics modules now live exclusively in the HR Dashboard (/admin/hr). Audit read access remains Super Admin only.</p>
+            </div>
+          }
+        />
+        <Route path="cliq" element={<TeamCliqRouteView />} />
+        <Route
+          path="contracts"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Finance Portal</h2>
+              <p className="text-sm text-[#667085]">Contracts &amp; Disputes are managed in the HR Dashboard (/admin/hr/contracts).</p>
+            </div>
+          }
+        />
         <Route path="architecture" element={<SystemArchitectureModule />} />
-        <Route path="assessments" element={<ClientAssessmentsQueue roleMode="SUPERADMIN" user={user} />} />
+        <Route
+          path="assessments"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Client Assessments Moved to RN Oversight</h2>
+              <p className="text-sm text-[#667085]">Client Assessments are managed exclusively in the RN Dashboard (/admin/rn/assessments).</p>
+            </div>
+          }
+        />
         <Route path="enrollments" element={<ApplicantManager user={user} isSuper={true} viewerRole="SUPERADMIN" />} />
         <Route path="clients" element={<ClientManager user={user} isSuper={true} branchId="global" />} />
         <Route path="rn-oversight" element={<SuperAdminRnOversightView user={user} />} />
         <Route path="coordinators" element={<SuperAdminCoordinatorsView user={user} />} />
         <Route path="scheduling" element={<SchedulingManager user={user} isSuper={true} />} />
         <Route path="attendance" element={<AttendanceVerificationView user={user} isSuper={true} backPath="/admin/superadmin" />} />
-        <Route path="calculator" element={<CarePlanBillCalculator />} />
-        <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
-        <Route path="finances" element={<FinancialManager isSuper={true} viewerRole="SUPERADMIN" adminEmail={user?.email || ""} branchId="global" />} />
-        <Route path="payroll" element={<FinancialManager isSuper={true} viewerRole="SUPERADMIN" adminEmail={user?.email || ""} branchId="global" initialTab="PAYOUTS" />} />
-        <Route path="analytics" element={<SuperAdminAnalyticsView />} />
-        <Route path="referrals" element={<SuperAdminReferralsPage user={user} />} />
+        <Route
+          path="calculator"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Finance Portal</h2>
+              <p className="text-sm text-[#667085]">Price Quote &amp; Tier Calculations are managed in the HR Dashboard (/admin/hr/calculator).</p>
+            </div>
+          }
+        />
+        <Route
+          path="care-log"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Service Reports Moved to RN Oversight</h2>
+              <p className="text-sm text-[#667085]">Full Service Reports are reviewed exclusively in the RN Dashboard (/admin/rn/care-log).</p>
+            </div>
+          }
+        />
+        <Route
+          path="finances"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Billing &amp; Finance Moved to HR Portal</h2>
+              <p className="text-sm text-[#667085]">Finance, Billing, Invoices, Payroll, and Analytics are managed exclusively in the HR Dashboard (/admin/hr/finances). Audit Logs remain here for Super Admin only.</p>
+            </div>
+          }
+        />
+        <Route
+          path="payroll"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Payroll Moved to HR Portal</h2>
+              <p className="text-sm text-[#667085]">Payroll &amp; Payouts are managed exclusively in the HR Dashboard (/admin/hr/payroll).</p>
+            </div>
+          }
+        />
+        <Route
+          path="analytics"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Analytics &amp; Reports Moved to HR Portal</h2>
+              <p className="text-sm text-[#667085]">Financial Summaries &amp; Analytics are managed exclusively in the HR Dashboard (/admin/hr/analytics).</p>
+            </div>
+          }
+        />
+        <Route
+          path="referrals"
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Referrals &amp; Payouts Moved to HR Portal</h2>
+              <p className="text-sm text-[#667085]">Referral payouts are managed in the HR Dashboard (/admin/hr/referrals). Audit Logs remain Super Admin only.</p>
+            </div>
+          }
+        />
         <Route path="certificates" element={<CertificateGeneratorModule viewerRole="SUPERADMIN" currentUserName={user?.email || "Super Admin"} />} />
         <Route path="academy/students" element={<AcademyModule user={user} initialTab="school-admin" />} />
         <Route path="academy/grades" element={<AcademyModule user={user} initialTab="tiered" />} />

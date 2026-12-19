@@ -38,7 +38,7 @@ import AcademyModule from "../../components/care/AcademyModule";
 import MyLearningPlanView from "../../components/care/academy/MyLearningPlanView";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
-import CollaborationCliqModule from "../../components/care/CollaborationCliqModule";
+import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import {
   AUTO_USERS,
   DEMO_CAREGIVER_IDS,
@@ -810,7 +810,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
         />
         <Route
           path="cliq"
-          element={<CollaborationCliqModule user={effectiveCaregiver} roleMode="CAREGIVER" />}
+          element={<TeamCliqRouteView />}
         />
         <Route
           path="profile"

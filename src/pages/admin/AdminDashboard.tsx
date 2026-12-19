@@ -3,6 +3,7 @@ import { Routes, Route, Link, Navigate, useNavigate, useSearchParams } from "rea
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
+import ClientsFamiliesConsole from "../../components/admin/ClientsFamiliesConsole";
 import {
   auth,
   db,
@@ -73,7 +74,7 @@ import CareLogsFeed from "../../components/care/CareLogsFeed";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
 import CrmPipelineModule from "../../components/admin/CrmPipelineModule";
 import LegalContractsModule from "../../components/admin/LegalContractsModule";
-import CollaborationCliqModule from "../../components/care/CollaborationCliqModule";
+import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import {
   KpiStatCard,
   StateServicePerformanceChart,
@@ -93,7 +94,6 @@ import {
   ShiftOversightQueue,
 } from "../../components/care/ShiftTimerAndHandover";
 import AcademyModule from "../../components/care/AcademyModule";
-import ClientsFamiliesConsole from "../../components/admin/ClientsFamiliesConsole";
 import {
   VACS_CANONICAL_BRANDING,
   sanitizeCmsAbout,
@@ -172,15 +172,6 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       keywords: "intake client requests caregiver applications onboarding",
     },
     {
-      path: `${basePath}/assessments`,
-      label: "Care Plan Coordination",
-      mobileLabel: "Care Plans",
-      icon: ClipboardList,
-      section: "State Operations",
-      badgeCount: pendingAssessmentsCount,
-      keywords: "care plan coordination assessments matching checklists",
-    },
-    {
       path: `${basePath}/staff`,
       label: "Care Team",
       mobileLabel: "Care Team",
@@ -211,14 +202,6 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       icon: Clock,
       section: "Workforce & Visits",
       keywords: "attendance check in check out verified hours missed visits",
-    },
-    {
-      path: `${basePath}/care-log`,
-      label: "Service Reports",
-      mobileLabel: "Reports",
-      icon: Activity,
-      section: "Quality & Reporting",
-      keywords: "service reports route to rn wellness readings",
     },
     {
       path: `${basePath}/security`,
@@ -323,11 +306,13 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         <Route
           path="assessments"
           element={
-            <ClientAssessmentsQueue
-              roleMode={isSuper ? "SUPERADMIN" : "COORDINATOR"}
-              user={user}
-              branchId={branchId}
-            />
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Client Assessments Moved to RN Oversight</h2>
+              <p className="text-sm text-[#667085]">
+                Client assessments are managed exclusively inside the Registered Nurse Dashboard (/admin/rn).
+              </p>
+            </div>
           }
         />
         <Route path="downloads" element={<AppDownloadCenter role="admin" />} />
@@ -346,7 +331,15 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         <Route path="scheduling" element={<SchedulingManager user={user} isSuper={isSuper} />} />
         <Route
           path="care-log"
-          element={<AdminCareLogView user={user} isSuper={isSuper} branchId={branchId} />}
+          element={
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Lock size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Service Reports Moved to RN Oversight</h2>
+              <p className="text-sm text-[#667085]">
+                Full service report narratives are reviewed exclusively inside the Registered Nurse Dashboard (/admin/rn).
+              </p>
+            </div>
+          }
         />
         <Route
           path="security"
@@ -369,7 +362,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
           }
         />
         <Route path="crm" element={<CrmPipelineModule user={user} isSuper={isSuper} branchId={branchId} />} />
-        <Route path="cliq" element={<CollaborationCliqModule user={user} roleMode={isSuper ? "SUPERADMIN" : "COORDINATOR"} />} />
+        <Route path="cliq" element={<TeamCliqRouteView />} />
         <Route path="contracts" element={<LegalContractsModule user={user} isSuper={isSuper} branchId={branchId} />} />
         <Route path="finances" element={<FinancialManager isSuper={isSuper} viewerRole={isSuper ? "SUPERADMIN" : "COORDINATOR"} adminEmail={user?.email || ""} branchId={branchId} />} />
         <Route
@@ -2640,13 +2633,17 @@ function CMSField({ label, defaultValue, type = "text", onChange }: any) {
   );
 }
 
-export function ClientManager(props: {
-  user: any;
-  isSuper?: boolean;
-  branchId?: string;
-  viewerRole?: string;
-}) {
-  return <ClientsFamiliesConsole {...props} />;
+export function ClientManager({ user }: any) {
+  if (!user) {
+    return (
+      <StaffLoginRequired
+        title="Client Records Locked"
+        description="Privacy Protection: Please sign in to your staff account to view client records."
+        icon={ShieldAlert}
+      />
+    );
+  }
+  return <ClientsFamiliesConsole user={user} />;
 }
 
 function AcademyManager({ user }: any) {
