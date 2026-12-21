@@ -39,6 +39,7 @@ import {
   type AcademyTierId,
 } from "../../lib/academyTieredCurriculum";
 import { loadOrCreateCertRecord } from "../../lib/academyClientStore";
+import { detectExistingAcademyUser, type DetectedAcademyUser } from "../../lib/academyUserDetector";
 import {
   COURSE_PROGRAM_SUMMARY,
   STUDY_LIBRARY_UNITS,
@@ -59,13 +60,16 @@ interface AcademyPortalPageProps {
 
 function getStaffPortalHome(user: any): string | null {
   if (!user) return null;
+  const roleUpper = String(user?.role || "").toUpperCase();
   const isSuper =
     user?.isSuper === true ||
     String(user?.email || "").toLowerCase().trim() === "princewill.iwuoha@gmail.com";
   if (isSuper) return "/admin/superadmin";
-  if (user.role === "ADMIN") return "/admin/coordinator";
-  if (user.role === "RN") return "/admin/rm";
-  if (user.role === "CAREGIVER") return "/portal/caregiver";
+  if (roleUpper === "ADMIN" || roleUpper === "COORDINATOR") return "/admin/coordinator";
+  if (roleUpper === "RN") return "/admin/rm";
+  if (roleUpper === "HR") return "/admin/hr";
+  if (roleUpper === "HM" || roleUpper === "HEAD_MASTER") return "/admin/hm";
+  if (roleUpper === "CAREGIVER") return "/portal/caregiver";
   return null;
 }
 
@@ -80,6 +84,9 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const [stateLga, setStateLga] = useState("Imo State: Owerri Municipal");
   const [branchId, setBranchId] = useState("owerri");
   const [emailInput, setEmailInput] = useState("");
+  const [staffIdInput, setStaffIdInput] = useState("");
+  const [existingMatch, setExistingMatch] = useState<DetectedAcademyUser | null>(null);
+  const [checkingExisting, setCheckingExisting] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [referralCode, setReferralCode] = useState<string>(() => {
@@ -97,6 +104,31 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const [error, setError] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
+
+  useEffect(() => {
+    const cleanEmail = emailInput.trim().toLowerCase();
+    const cleanStaffId = staffIdInput.trim().toUpperCase();
+    if (authMode !== "register" || (!cleanStaffId && !cleanEmail.includes("@"))) {
+      setExistingMatch(null);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setCheckingExisting(true);
+      const match = await detectExistingAcademyUser({
+        email: cleanEmail.includes("@") ? cleanEmail : undefined,
+        staffId: cleanStaffId || undefined,
+      });
+      if (active) {
+        setExistingMatch(match.found ? match : null);
+        setCheckingExisting(false);
+      }
+    }, 380);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [emailInput, staffIdInput, authMode]);
 
   useEffect(() => {
     const fromUrl = normalizeReferralHandle(searchParams.get("ref") || "");
@@ -148,7 +180,9 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const isStaff =
     Boolean(user) &&
     (user?.isSuper === true ||
-      ["ADMIN", "RN", "CAREGIVER"].includes(String(user?.role || "").toUpperCase()) ||
+      ["ADMIN", "COORDINATOR", "RN", "HR", "HM", "HEAD_MASTER", "CAREGIVER"].includes(
+        String(user?.role || "").toUpperCase()
+      ) ||
       String(user?.userType || "").toUpperCase() === "STAFF");
   const staffPortalHome = getStaffPortalHome(user);
 
@@ -212,7 +246,20 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
         return;
       }
 
-      if (roleUpper === "ACADEMY_STUDENT" || (!["ADMIN", "HR", "RN", "CAREGIVER", "CLIENT"].includes(roleUpper) && userData?.isSuper !== true)) {
+      if (
+        roleUpper === "ACADEMY_STUDENT" ||
+        (![
+          "ADMIN",
+          "COORDINATOR",
+          "HR",
+          "HM",
+          "HEAD_MASTER",
+          "RN",
+          "CAREGIVER",
+          "CLIENT",
+        ].includes(roleUpper) &&
+          userData?.isSuper !== true)
+      ) {
         navigate("/portal/student", { replace: true });
       }
     } catch (err: any) {
@@ -254,6 +301,22 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
 
     setLoading(true);
     try {
+      // Check for existing staff/user record before creating a new public student account
+      const detected = await detectExistingAcademyUser({
+        email: cleanEmail,
+        staffId: staffIdInput.trim().toUpperCase() || undefined,
+      });
+      if (detected.found) {
+        setExistingMatch(detected);
+        setError(
+          detected.isExistingStaff
+            ? `We found your existing VACS staff record${detected.staffId ? ` (${detected.staffId})` : ""}. Your Academy training is free — please switch to Sign In so we keep your staff account and rank.`
+            : "We found an existing Academy account for this email. Please switch to Sign In above."
+        );
+        setLoading(false);
+        return;
+      }
+
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
       await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
 
@@ -1071,6 +1134,47 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                     <p className="text-xs text-[#667085]">
                       Register your student profile to open the VACS classroom. Already enrolled or a VACS staff member? Switch to Sign In above.
                     </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      VACS Staff ID (Optional — only if you already work at VACS)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. VACS-EMP-2026-000001"
+                      value={staffIdInput}
+                      onChange={(e) => setStaffIdInput(e.target.value)}
+                      className="w-full h-11 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-mono uppercase outline-none"
+                    />
+                    {checkingExisting && (
+                      <p className="text-[11px] text-[#667085] mt-1">Checking VACS records...</p>
+                    )}
+                    {existingMatch?.found && (
+                      <div className="mt-2 p-3 rounded-xl bg-[#ECFDF5] border border-[#6EE7B7] text-xs text-[#065F46] space-y-1">
+                        <p className="font-bold">
+                          {existingMatch.isExistingStaff
+                            ? "Existing VACS Staff Account Found (Free Access Preserved)"
+                            : "Existing Academy Account Found"}
+                        </p>
+                        <p>
+                          {existingMatch.fullName ? `${existingMatch.fullName} · ` : ""}
+                          {existingMatch.staffId ? `${existingMatch.staffId} · ` : ""}
+                          {existingMatch.rank ? `Rank: ${existingMatch.rank}` : ""}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (existingMatch.email) setEmailInput(existingMatch.email);
+                            setAuthMode("login");
+                            setError("");
+                          }}
+                          className="font-bold underline text-[#212E61] cursor-pointer"
+                        >
+                          Switch to Staff &amp; Student Sign In
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>

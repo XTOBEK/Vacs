@@ -39,6 +39,8 @@ import AcademyModule from "../../components/care/AcademyModule";
 import MyLearningPlanView from "../../components/care/academy/MyLearningPlanView";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
+import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
+import DigitalStaffIdCard from "../../components/care/DigitalStaffIdCard";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import {
   AUTO_USERS,
@@ -470,6 +472,20 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
       keywords: "academy training lessons exams",
     },
     {
+      path: `${basePath}/id-card`,
+      label: "My ID Card",
+      mobileLabel: "ID Card",
+      icon: UserCheck,
+      keywords: "staff id card qr barcode verify badge",
+    },
+    {
+      path: `${basePath}/warnings`,
+      label: "My Standing",
+      mobileLabel: "Standing",
+      icon: ShieldAlert,
+      keywords: "warnings strikes standing policy compliance",
+    },
+    {
       path: `${basePath}/cliq`,
       label: "Team Cliq",
       mobileLabel: "Cliq",
@@ -614,6 +630,8 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
           }
         />
         <Route path="route-map" element={<StaffRouteNavigator user={effectiveCaregiver} roleLabel="Caregiver" />} />
+        <Route path="id-card" element={<DigitalStaffIdCard user={effectiveCaregiver} />} />
+        <Route path="warnings" element={<StaffReprimandPanel user={effectiveCaregiver} mode="SELF" />} />
         <Route path="earnings" element={<CaregiverEarningsView user={effectiveCaregiver} basePath={basePath} />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={effectiveCaregiver} />} />
         <Route

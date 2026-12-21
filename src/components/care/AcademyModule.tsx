@@ -147,7 +147,10 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
 
   // Caregivers & Public Students: Personal Learning Plan + Study Library
   if (!isCoordinator && !isSupervisor) {
-    const inferredLearnerType = roleUpper === "PUBLIC" || roleUpper === "STUDENT" ? "PUBLIC" : "STAFF";
+    const inferredLearnerType =
+      roleUpper === "PUBLIC" || roleUpper === "STUDENT" || roleUpper === "ACADEMY_STUDENT"
+        ? "PUBLIC"
+        : "STAFF";
     return (
       <div className="space-y-4">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">

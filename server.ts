@@ -365,6 +365,119 @@ async function startServer() {
       revoke_reason TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS id_sequences (
+      card_type TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      last_number INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (card_type, year)
+    );
+
+    CREATE TABLE IF NOT EXISTS identity_cards (
+      card_id TEXT PRIMARY KEY,
+      card_type TEXT NOT NULL,
+      unique_id TEXT UNIQUE NOT NULL,
+      owner_uid TEXT,
+      email TEXT,
+      full_name TEXT NOT NULL,
+      photo_url TEXT,
+      designation TEXT NOT NULL,
+      department TEXT,
+      programme TEXT,
+      state_of_assignment TEXT,
+      joining_date TEXT NOT NULL,
+      training_start_date TEXT,
+      status TEXT NOT NULL,
+      verification_token TEXT UNIQUE NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      replaced_from_card_id TEXT,
+      issued_by_uid TEXT,
+      issued_by_name TEXT,
+      issued_by_role TEXT,
+      created_at_iso TEXT NOT NULL,
+      created_at_wat TEXT,
+      updated_at_iso TEXT NOT NULL,
+      updated_at_wat TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS identity_card_history (
+      id TEXT PRIMARY KEY,
+      card_id TEXT NOT NULL,
+      unique_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      reason TEXT,
+      actor_uid TEXT,
+      actor_name TEXT,
+      actor_role TEXT,
+      previous_status TEXT,
+      new_status TEXT,
+      occurred_at_iso TEXT NOT NULL,
+      occurred_at_wat TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS reprimand_lift_requests (
+      request_id TEXT PRIMARY KEY,
+      strike_id TEXT NOT NULL,
+      target_id TEXT NOT NULL,
+      target_name TEXT,
+      target_type TEXT NOT NULL DEFAULT 'STAFF',
+      issuer_uid TEXT,
+      issuer_name TEXT,
+      issuer_role TEXT,
+      requested_by_uid TEXT,
+      requested_by_name TEXT,
+      requested_by_role TEXT,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING_SUPERADMIN',
+      decision_by_uid TEXT,
+      decision_by_name TEXT,
+      decision_note TEXT,
+      created_at_iso TEXT NOT NULL,
+      created_at_wat TEXT NOT NULL,
+      decided_at_iso TEXT,
+      decided_at_wat TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS reprimand_audit_logs (
+      id TEXT PRIMARY KEY,
+      strike_id TEXT NOT NULL,
+      target_id TEXT,
+      target_type TEXT,
+      action TEXT NOT NULL,
+      actor_uid TEXT,
+      actor_name TEXT,
+      actor_role TEXT,
+      note TEXT,
+      occurred_at_iso TEXT NOT NULL,
+      occurred_at_wat TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS trip_pings (
+      ping_id TEXT PRIMARY KEY,
+      staff_uid TEXT NOT NULL,
+      staff_id TEXT,
+      staff_name TEXT NOT NULL,
+      shift_id TEXT,
+      client_id TEXT,
+      client_name TEXT,
+      origin_lat REAL,
+      origin_lng REAL,
+      origin_label TEXT,
+      dest_lat REAL,
+      dest_lng REAL,
+      dest_label TEXT,
+      current_lat REAL,
+      current_lng REAL,
+      distance_meters REAL,
+      accuracy_meters REAL,
+      travel_mode TEXT,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      note TEXT,
+      created_at_iso TEXT NOT NULL,
+      created_at_wat TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL,
+      updated_at_wat TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS shift_telemetry_logs (
       id TEXT PRIMARY KEY,
       shift_id TEXT,
@@ -1025,6 +1138,226 @@ async function startServer() {
       year: "numeric",
     }).format(new Date(epochMs));
     return `${dateStr}, ${formatServerWatTime(epochMs, true)}`;
+  };
+
+  // Safe schema migrations for upgraded 3-strike reprimands
+  for (const sql of [
+    "ALTER TABLE staff_reprimands ADD COLUMN target_type TEXT DEFAULT 'STAFF'",
+    "ALTER TABLE staff_reprimands ADD COLUMN issued_by_uid TEXT",
+    "ALTER TABLE staff_reprimands ADD COLUMN revoked_by_uid TEXT",
+    "ALTER TABLE staff_reprimands ADD COLUMN revoked_by_name TEXT",
+    "ALTER TABLE staff_reprimands ADD COLUMN revoked_by_role TEXT",
+    "ALTER TABLE staff_reprimands ADD COLUMN revoked_at_iso TEXT",
+    "ALTER TABLE staff_reprimands ADD COLUMN revoked_at_wat TEXT",
+  ]) {
+    try {
+      db.exec(sql);
+    } catch {
+      // Column already exists
+    }
+  }
+
+  const mapVerificationStatusLabel = (rawStatus: string, cardType: string): string => {
+    const s = String(rawStatus || "").trim().toUpperCase();
+    if (s === "ACTIVE") return "Verified — Active";
+    if (s === "ON_LEAVE") return "Verified — On Leave";
+    if (s === "IN_PROGRESS") return "Verified — In Progress";
+    if (s === "PENDING_VERIFICATION" || s === "PENDING") return "Pending Verification";
+    if (s === "SUSPENDED") return "Suspended";
+    if (s === "REVOKED") return "Revoked";
+    return cardType === "STUDENT" ? "Verified — In Progress" : "Pending Verification";
+  };
+
+  const mintNextPermanentId = db.transaction((cardType: "STAFF" | "STUDENT") => {
+    const year = new Date().getFullYear();
+    db.prepare(`
+      INSERT INTO id_sequences (card_type, year, last_number)
+      VALUES (?, ?, 0)
+      ON CONFLICT(card_type, year) DO NOTHING
+    `).run(cardType, year);
+    db.prepare(`
+      UPDATE id_sequences
+      SET last_number = last_number + 1
+      WHERE card_type = ? AND year = ?
+    `).run(cardType, year);
+    const row = db
+      .prepare("SELECT last_number FROM id_sequences WHERE card_type = ? AND year = ?")
+      .get(cardType, year) as { last_number: number };
+    const seq = String(row.last_number).padStart(6, "0");
+    const prefix = cardType === "STAFF" ? "VACS-EMP" : "VACS-STD";
+    return `${prefix}-${year}-${seq}`;
+  });
+
+  const mapIdentityCardRow = (row: any) => {
+    if (!row) return null;
+    const verificationStatus = mapVerificationStatusLabel(row.status, row.card_type);
+    return {
+      cardId: row.card_id,
+      cardType: row.card_type as "STAFF" | "STUDENT",
+      uniqueId: row.unique_id,
+      ownerUid: row.owner_uid || "",
+      email: row.email || "",
+      fullName: row.full_name,
+      photoUrl: row.photo_url || "",
+      designation: row.designation,
+      department: row.department || "",
+      programme: row.programme || "",
+      stateOfAssignment: row.state_of_assignment || "",
+      joiningDate: row.joining_date,
+      trainingStartDate: row.training_start_date || "",
+      status: row.status,
+      verificationStatus,
+      verificationToken: row.verification_token,
+      version: Number(row.version || 1),
+      replacedFromCardId: row.replaced_from_card_id || null,
+      issuedByUid: row.issued_by_uid || "",
+      issuedByName: row.issued_by_name || "",
+      issuedByRole: row.issued_by_role || "",
+      createdAtIso: row.created_at_iso,
+      createdAtWat: row.created_at_wat || "",
+      updatedAtIso: row.updated_at_iso,
+      updatedAtWat: row.updated_at_wat || "",
+    };
+  };
+
+  const issueOrGetPermanentIdCard = (params: {
+    cardType: "STAFF" | "STUDENT";
+    ownerUid?: string;
+    email?: string;
+    fullName: string;
+    photoUrl?: string;
+    designation: string;
+    department?: string;
+    programme?: string;
+    stateOfAssignment?: string;
+    joiningDate?: string;
+    trainingStartDate?: string;
+    status?: string;
+    actorUid?: string;
+    actorName?: string;
+    actorRole?: string;
+  }) => {
+    const cleanEmail = String(params.email || "").trim().toLowerCase();
+    const cleanUid = String(params.ownerUid || "").trim();
+    const existing = db
+      .prepare(`
+        SELECT * FROM identity_cards
+        WHERE card_type = ?
+          AND (
+            (? != '' AND owner_uid = ?)
+            OR (? != '' AND lower(email) = ?)
+          )
+        ORDER BY version DESC, created_at_iso DESC
+        LIMIT 1
+      `)
+      .get(params.cardType, cleanUid, cleanUid, cleanEmail, cleanEmail) as any;
+
+    if (existing) {
+      return { card: mapIdentityCardRow(existing), created: false };
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatDateTime(nowMs);
+    const uniqueId = mintNextPermanentId(params.cardType);
+    const cardId = `IDC-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
+    const verificationToken = crypto.randomBytes(12).toString("hex");
+    const defaultStatus = params.cardType === "STUDENT" ? "IN_PROGRESS" : "ACTIVE";
+    const status = String(params.status || defaultStatus).toUpperCase();
+    const joiningDate = String(params.joiningDate || nowIso.slice(0, 10));
+
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO identity_cards (
+          card_id, card_type, unique_id, owner_uid, email, full_name, photo_url,
+          designation, department, programme, state_of_assignment, joining_date,
+          training_start_date, status, verification_token, version, replaced_from_card_id,
+          issued_by_uid, issued_by_name, issued_by_role, created_at_iso, created_at_wat,
+          updated_at_iso, updated_at_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        cardId,
+        params.cardType,
+        uniqueId,
+        cleanUid || null,
+        cleanEmail || null,
+        String(params.fullName || "VACS Member").trim(),
+        params.photoUrl || null,
+        String(params.designation || (params.cardType === "STUDENT" ? "Academy Student" : "HCA")).trim(),
+        params.department || (params.cardType === "STAFF" ? "Care Services" : "VACS Academy"),
+        params.programme || (params.cardType === "STUDENT" ? "HCA" : null),
+        params.stateOfAssignment || "Imo State",
+        joiningDate,
+        params.trainingStartDate || (params.cardType === "STUDENT" ? joiningDate : null),
+        status,
+        verificationToken,
+        params.actorUid || "system",
+        params.actorName || "VACS System",
+        params.actorRole || "SUPERADMIN",
+        nowIso,
+        nowWat,
+        nowIso,
+        nowWat
+      );
+
+      db.prepare(`
+        INSERT INTO identity_card_history (
+          id, card_id, unique_id, action, reason, actor_uid, actor_name, actor_role,
+          previous_status, new_status, occurred_at_iso, occurred_at_wat
+        ) VALUES (?, ?, ?, 'ISSUED', 'Initial permanent ID card issued', ?, ?, ?, NULL, ?, ?, ?)
+      `).run(
+        `IDH-${crypto.randomBytes(6).toString("hex").toUpperCase()}`,
+        cardId,
+        uniqueId,
+        params.actorUid || "system",
+        params.actorName || "VACS System",
+        params.actorRole || "SUPERADMIN",
+        status,
+        nowIso,
+        nowWat
+      );
+
+      if (params.cardType === "STAFF" && (cleanUid || cleanEmail)) {
+        try {
+          db.prepare("UPDATE users SET staff_id = ? WHERE id = ? OR lower(email) = ?").run(
+            uniqueId,
+            cleanUid,
+            cleanEmail
+          );
+        } catch {
+          // non-blocking
+        }
+      }
+    })();
+
+    const created = db.prepare("SELECT * FROM identity_cards WHERE card_id = ?").get(cardId);
+    return { card: mapIdentityCardRow(created), created: true };
+  };
+
+  const resolveCertificateUniqueId = (userId: string, userType?: string) => {
+    const cleanUid = String(userId || "").trim();
+    if (!cleanUid) return { uniqueId: "", idLabel: userType === "PUBLIC" ? "Student ID" : "Staff ID" };
+    const cardTypePref = String(userType || "").toUpperCase() === "PUBLIC" ? "STUDENT" : "STAFF";
+    const card = db
+      .prepare("SELECT unique_id, card_type FROM identity_cards WHERE owner_uid = ? OR lower(email) = lower(?) ORDER BY CASE WHEN card_type = ? THEN 0 ELSE 1 END, version DESC LIMIT 1")
+      .get(cleanUid, cleanUid, cardTypePref) as any;
+    if (card?.unique_id) {
+      return {
+        uniqueId: String(card.unique_id),
+        idLabel: card.card_type === "STUDENT" ? "Student ID" : "Staff ID",
+      };
+    }
+    const u = db.prepare("SELECT staff_id, role FROM users WHERE id = ? OR lower(email) = lower(?) LIMIT 1").get(cleanUid, cleanUid) as any;
+    if (u?.staff_id) {
+      return {
+        uniqueId: String(u.staff_id),
+        idLabel: String(u.staff_id).startsWith("VACS-STD-") ? "Student ID" : "Staff ID",
+      };
+    }
+    return {
+      uniqueId: cleanUid,
+      idLabel: cardTypePref === "STUDENT" ? "Student ID" : "Staff ID",
+    };
   };
 
   const mapLockRow = (row: any) =>
@@ -3966,6 +4299,35 @@ async function startServer() {
           });
         } catch {
           // non-blocking referral sync
+        }
+        try {
+          const rankMap: Record<string, string> = {
+            ADMIN: "Coordinator",
+            RN: "RN",
+            HR: "Coordinator",
+            HM: "Coordinator",
+            PCA: "PCA",
+            HCA: "HCA",
+            SCA_I: "SCA I",
+            SCA_II: "SCA II",
+          };
+          const rawRankKey = String(existing.requested_rank || normalizedRole).toUpperCase().replace(/\s+/g, "_");
+          const designation = rankMap[rawRankKey] || rankMap[normalizedRole] || "HCA";
+          issueOrGetPermanentIdCard({
+            cardType: "STAFF",
+            ownerUid: targetUserId,
+            email: cleanEmail,
+            fullName: String(existing.full_name || "VACS Staff"),
+            designation,
+            department: normalizedRole === "RN" ? "Clinical Supervision" : "Care Services",
+            stateOfAssignment: String(existing.state_lga || "Imo State"),
+            status: "ACTIVE",
+            actorUid: verifiedActor?.uid || "system",
+            actorName: verifiedActor?.fullName || "Super Admin",
+            actorRole: actorRole,
+          });
+        } catch {
+          // non-blocking ID card generation
         }
       }
     }
@@ -8894,14 +9256,29 @@ async function startServer() {
       return res.status(404).json({ found: false, error: "Certificate not found" });
     }
     const payload = JSON.parse(row.payload_json) as any;
-    const isReleased = Number(row.super_admin_approved || 0) === 1 || Boolean(payload.superAdminApproved);
+    const idInfo = resolveCertificateUniqueId(String(row.user_id), String(row.user_type));
+    const isHmApproved = Boolean(payload.hmApproved);
+    const isSuperApproved = Number(row.super_admin_approved || 0) === 1 || Boolean(payload.superAdminApproved);
+    const rnApproved = Boolean(payload.rnApproved);
+    const coordinatorApproved = Boolean(payload.coordinatorOrAdminApproved);
     res.json({
       found: true,
       certificate: {
         ...payload,
-        superAdminApproved: isReleased,
+        certId: row.cert_id,
+        userId: row.user_id,
+        uniqueId: payload.uniqueId || payload.staffId || idInfo.uniqueId,
+        staffId: payload.staffId || payload.uniqueId || idInfo.uniqueId,
+        idLabel: payload.idLabel || idInfo.idLabel,
+        rnApproved,
+        rnApprovedTitle: payload.rnApprovedTitle || "RN Supervisor",
+        coordinatorOrAdminApproved: coordinatorApproved,
+        approvedByTitle: payload.approvedByTitle || "Coordinator",
+        hmApproved: isHmApproved,
+        superAdminApproved: isSuperApproved,
         superAdminApprovedBy: row.super_admin_approved_by || payload.superAdminApprovedBy || null,
         superAdminApprovedAtIso: row.super_admin_approved_at_iso || payload.superAdminApprovedAtIso || null,
+        validatedReady: rnApproved && coordinatorApproved && (isHmApproved || isSuperApproved) && !payload.revoked,
       },
     });
   });
@@ -13861,101 +14238,244 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     res.json({ success: true });
   });
 
-  app.get("/api/reprimands", (_req, res) => {
-    const rows = db.prepare("SELECT * FROM staff_reprimands ORDER BY timestamp_iso DESC").all() as any[];
-    const reprimands = rows.map((r) => ({
-      strikeId: r.strike_id,
-      staffId: r.staff_id,
-      staffUid: r.staff_uid,
-      staffName: r.staff_name,
-      strikeNumber: r.strike_number,
-      category: r.category,
-      issuedByRole: r.issued_by_role,
-      issuedByStaffId: r.issued_by_staff_id,
-      issuedByName: r.issued_by_name,
-      reason: r.reason,
-      timestampIso: r.timestamp_iso,
-      timestampWat: r.timestamp_wat,
-      acknowledgedAtIso: r.acknowledged_at_iso,
-      acknowledgedAtWat: r.acknowledged_at_wat,
-      status: r.status,
+  app.get("/api/reprimands", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const effectiveRole = caller?.isSuper
+      ? "SUPERADMIN"
+      : caller?.role || headerRole || "CAREGIVER";
+    const selfOnly = String(req.query.selfOnly || "") === "1";
+    const isAdmin =
+      !selfOnly &&
+      ["SUPERADMIN", "ADMIN", "COORDINATOR", "RN", "HR", "HM", "HEAD_MASTER"].includes(effectiveRole);
+    const callerEmail = String(caller?.email || req.query.email || "").trim().toLowerCase();
+    const callerUid = String(caller?.uid || req.query.uid || "").trim();
+
+    const rows = db
+      .prepare("SELECT * FROM staff_reprimands ORDER BY timestamp_iso DESC")
+      .all() as any[];
+
+    const pendingRequests = db
+      .prepare("SELECT * FROM reprimand_lift_requests ORDER BY created_at_iso DESC")
+      .all() as any[];
+
+    const pendingByStrike = new Map<string, any>();
+    for (const lr of pendingRequests) {
+      if (lr.status === "PENDING_SUPERADMIN") {
+        pendingByStrike.set(String(lr.strike_id), lr);
+      }
+    }
+
+    const filteredRows = isAdmin
+      ? rows
+      : rows.filter((r) => {
+          const matchUid = callerUid && String(r.staff_uid || "") === callerUid;
+          const matchId = callerUid && String(r.staff_id || "").toUpperCase() === callerUid.toUpperCase();
+          const u = callerEmail
+            ? (db.prepare("SELECT id, staff_id FROM users WHERE lower(email) = ? LIMIT 1").get(callerEmail) as any)
+            : null;
+          const matchEmailUid = u && (String(r.staff_uid || "") === String(u.id) || String(r.staff_id || "") === String(u.staff_id));
+          return matchUid || matchId || matchEmailUid;
+        });
+
+    // Strict privacy: staff and students NEVER see who issued the strike!
+    const reprimands = filteredRows.map((r) => {
+      const base = {
+        strikeId: r.strike_id,
+        staffId: r.staff_id,
+        staffUid: r.staff_uid,
+        staffName: r.staff_name,
+        targetType: r.target_type || "STAFF",
+        strikeNumber: Number(r.strike_number || 1),
+        category: r.category,
+        reason: r.reason,
+        timestampIso: r.timestamp_iso,
+        timestampWat: r.timestamp_wat,
+        acknowledgedAtIso: r.acknowledged_at_iso,
+        acknowledgedAtWat: r.acknowledged_at_wat,
+        status: r.status,
+      };
+      if (!isAdmin) return base;
+      const pendingReq = pendingByStrike.get(String(r.strike_id));
+      return {
+        ...base,
+        issuedByUid: r.issued_by_uid || "",
+        issuedByRole: r.issued_by_role,
+        issuedByStaffId: r.issued_by_staff_id,
+        issuedByName: r.issued_by_name,
+        revokedBy: r.revoked_by || "",
+        revokedByName: r.revoked_by_name || r.revoked_by || "",
+        revokedByRole: r.revoked_by_role || "",
+        revokedAtWat: r.revoked_at_wat || "",
+        revokeReason: r.revoke_reason || "",
+        pendingLiftRequest: pendingReq
+          ? {
+              requestId: pendingReq.request_id,
+              requestedByName: pendingReq.requested_by_name,
+              requestedByRole: pendingReq.requested_by_role,
+              reason: pendingReq.reason,
+              createdAtWat: pendingReq.created_at_wat,
+            }
+          : null,
+      };
+    });
+
+    if (!isAdmin) {
+      return res.json({ reprimands, isAdminView: false });
+    }
+
+    const liftRequests = pendingRequests.map((lr) => ({
+      requestId: lr.request_id,
+      strikeId: lr.strike_id,
+      targetId: lr.target_id,
+      targetName: lr.target_name || "",
+      targetType: lr.target_type || "STAFF",
+      issuerName: lr.issuer_name || "",
+      issuerRole: lr.issuer_role || "",
+      requestedByUid: lr.requested_by_uid || "",
+      requestedByName: lr.requested_by_name || "",
+      requestedByRole: lr.requested_by_role || "",
+      reason: lr.reason,
+      status: lr.status,
+      decisionByName: lr.decision_by_name || "",
+      decisionNote: lr.decision_note || "",
+      createdAtWat: lr.created_at_wat,
+      decidedAtWat: lr.decided_at_wat || "",
     }));
-    res.json({ reprimands });
+
+    const auditLogs = (
+      db.prepare("SELECT * FROM reprimand_audit_logs ORDER BY occurred_at_iso DESC LIMIT 100").all() as any[]
+    ).map((a) => ({
+      id: a.id,
+      strikeId: a.strike_id,
+      targetId: a.target_id,
+      targetType: a.target_type || "STAFF",
+      action: a.action,
+      actorName: a.actor_name,
+      actorRole: a.actor_role,
+      note: a.note || "",
+      occurredAtWat: a.occurred_at_wat,
+    }));
+
+    res.json({ reprimands, liftRequests, auditLogs, isAdminView: true });
   });
 
   app.post("/api/reprimands/issue", async (req, res) => {
-    const caller = await verifyFirebaseUserFromReq(req);
-    const { staffId, category, reason, issuerRole, issuerName, issuerStaffId } = req.body || {};
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || req.body?.issuerRole || "").trim().toUpperCase();
+    const actorRole = caller?.isSuper
+      ? "SUPERADMIN"
+      : caller?.role || headerRole || "";
+    const normalizedActorRole =
+      actorRole === "HEAD_MASTER" ? "HM" : actorRole === "ADMIN" ? "COORDINATOR" : actorRole;
 
+    const { staffId, targetType, targetName, category, reason, issuerName, issuerStaffId, issuerUid } = req.body || {};
     if (!staffId || !category || !reason) {
-      return res.status(400).json({ error: "staffId, category, and reason are required." });
+      return res.status(400).json({ error: "Recipient ID, reason category, and short note are required." });
     }
 
-    const callerUser = db.prepare("SELECT role, email FROM users WHERE email = ?").get(caller?.email || "") as any;
-    const isSuper = caller?.email === "princewill.iwuoha@gmail.com" || callerUser?.role === "ADMIN";
-    const isRN = callerUser?.role === "RN";
-    const isCoord = callerUser?.role === "ADMIN" || issuerRole === "COORDINATOR";
+    const cleanTargetType: "STAFF" | "STUDENT" =
+      String(targetType || "").toUpperCase() === "STUDENT" ? "STUDENT" : "STAFF";
 
-    if (!isSuper && !isRN && !isCoord) {
-      return res.status(403).json({ error: "Unauthorized to issue reprimand." });
+    const canIssueStudent = ["SUPERADMIN", "HM"].includes(normalizedActorRole);
+    const canIssueStaff = ["SUPERADMIN", "HR", "COORDINATOR", "RN"].includes(normalizedActorRole);
+    if (cleanTargetType === "STUDENT" && !canIssueStudent) {
+      return res.status(403).json({ error: "Only Head of Academy (HM) or Super Admin can issue Academy student warnings." });
+    }
+    if (cleanTargetType === "STAFF" && !canIssueStaff) {
+      return res.status(403).json({ error: "Only Super Admin, HR, Coordinator, or RN Supervisor can issue staff warnings." });
     }
 
-    // Find target staff
-    const targetUser = db.prepare("SELECT * FROM users WHERE staff_id = ? OR id = ?").get(staffId, staffId) as any;
-    if (!targetUser) {
-      return res.status(404).json({ error: "Staff member not found by staffId." });
-    }
+    const lookup = String(staffId).trim();
+    const idCard = db
+      .prepare("SELECT * FROM identity_cards WHERE UPPER(unique_id) = UPPER(?) OR owner_uid = ? OR lower(email) = lower(?) LIMIT 1")
+      .get(lookup, lookup, lookup) as any;
+    const targetUser = db
+      .prepare("SELECT * FROM users WHERE UPPER(staff_id) = UPPER(?) OR id = ? OR lower(email) = lower(?) LIMIT 1")
+      .get(lookup, lookup, lookup) as any;
 
-    const currentStrikes = Number(targetUser.strike_count || targetUser.compliance_strikes || 0);
-    const nextStrikeNum = Math.min(3, currentStrikes + 1);
+    const resolvedTargetId = String(idCard?.unique_id || targetUser?.staff_id || lookup).toUpperCase();
+    const resolvedTargetUid = String(idCard?.owner_uid || targetUser?.id || resolvedTargetId);
+    const resolvedTargetName = String(
+      targetName || idCard?.full_name || targetUser?.full_name || targetUser?.email || resolvedTargetId
+    );
 
-    if (!isSuper && nextStrikeNum > 2) {
-      return res.status(403).json({ error: "Coordinators and RNs can only issue up to Strike 2. Strike 3 requires Super Admin." });
-    }
-
+    const activeCountRow = db
+      .prepare("SELECT COUNT(*) as cnt FROM staff_reprimands WHERE (UPPER(staff_id) = UPPER(?) OR staff_uid = ?) AND status = 'ACTIVE'")
+      .get(resolvedTargetId, resolvedTargetUid) as { cnt: number };
+    const nextStrikeNum = Math.min(3, Number(activeCountRow?.cnt || 0) + 1);
     const nextAccountStatus = nextStrikeNum >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION";
+
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const nowWat = formatServerWatTime(nowMs, false);
+    const nowWat = formatServerWatDateTime(nowMs);
     const strikeId = `STRK-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+    const finalIssuerUid = String(caller?.uid || issuerUid || caller?.email || `${normalizedActorRole}:${issuerName || "admin"}`);
+    const finalIssuerName = String(caller?.fullName || issuerName || caller?.email || normalizedActorRole);
+    const finalIssuerStaffId = String(issuerStaffId || (caller as any)?.staffId || normalizedActorRole);
 
     db.transaction(() => {
       db.prepare(`
-        INSERT INTO staff_reprimands (strike_id, staff_id, staff_uid, staff_name, strike_number, category, issued_by_role, issued_by_staff_id, issued_by_name, reason, timestamp_iso, timestamp_wat, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
+        INSERT INTO staff_reprimands (
+          strike_id, staff_id, staff_uid, staff_name, target_type, strike_number,
+          category, issued_by_uid, issued_by_role, issued_by_staff_id, issued_by_name,
+          reason, timestamp_iso, timestamp_wat, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
       `).run(
         strikeId,
-        targetUser.staff_id || staffId,
-        targetUser.id,
-        targetUser.full_name || targetUser.email,
+        resolvedTargetId,
+        resolvedTargetUid,
+        resolvedTargetName,
+        cleanTargetType,
         nextStrikeNum,
-        category,
-        isSuper ? "SUPERADMIN" : isRN ? "RN" : "COORDINATOR",
-        issuerStaffId || (caller as any)?.staff_id || caller?.uid || "ID-PENDING",
-        issuerName || caller?.email || "Supervisor",
-        reason,
+        String(category).trim(),
+        finalIssuerUid,
+        normalizedActorRole,
+        finalIssuerStaffId,
+        finalIssuerName,
+        String(reason).trim(),
         nowIso,
         nowWat
       );
 
       db.prepare(`
-        UPDATE users
-        SET strike_count = ?, compliance_strikes = ?, account_status = ?
-        WHERE id = ?
-      `).run(nextStrikeNum, nextStrikeNum, nextAccountStatus, targetUser.id);
+        INSERT INTO reprimand_audit_logs (
+          id, strike_id, target_id, target_type, action, actor_uid, actor_name, actor_role, note, occurred_at_iso, occurred_at_wat
+        ) VALUES (?, ?, ?, ?, 'ISSUED', ?, ?, ?, ?, ?, ?)
+      `).run(
+        `RAL-${crypto.randomBytes(5).toString("hex").toUpperCase()}`,
+        strikeId,
+        resolvedTargetId,
+        cleanTargetType,
+        finalIssuerUid,
+        finalIssuerName,
+        normalizedActorRole,
+        `${category}: ${String(reason).trim()}`,
+        nowIso,
+        nowWat
+      );
+
+      if (targetUser?.id) {
+        db.prepare(`
+          UPDATE users
+          SET strike_count = ?, account_status = ?
+          WHERE id = ?
+        `).run(nextStrikeNum, nextAccountStatus, targetUser.id);
+      }
     })();
 
-    const saved = db.prepare("SELECT * FROM staff_reprimands WHERE strike_id = ?").get(strikeId) as any;
     res.json({
       success: true,
       reprimand: {
-        strikeId: saved.strike_id,
-        staffId: saved.staff_id,
-        strikeNumber: saved.strike_number,
-        category: saved.category,
-        reason: saved.reason,
-        timestampWat: saved.timestamp_wat,
-        status: saved.status,
+        strikeId,
+        staffId: resolvedTargetId,
+        staffName: resolvedTargetName,
+        targetType: cleanTargetType,
+        strikeNumber: nextStrikeNum,
+        category: String(category).trim(),
+        reason: String(reason).trim(),
+        timestampWat: nowWat,
+        status: "ACTIVE",
       },
     });
   });
@@ -13964,7 +14484,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const strikeId = req.params.strikeId;
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const nowWat = formatServerWatTime(nowMs, false);
+    const nowWat = formatServerWatDateTime(nowMs);
 
     db.prepare(`
       UPDATE staff_reprimands
@@ -13972,44 +14492,273 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       WHERE strike_id = ?
     `).run(nowIso, nowWat, strikeId);
 
-    res.json({ success: true });
+    res.json({ success: true, acknowledgedAtWat: nowWat });
   });
 
   app.post("/api/reprimands/:strikeId/revoke", async (req, res) => {
-    const caller = await verifyFirebaseUserFromReq(req);
-    if (!caller || caller.email !== "princewill.iwuoha@gmail.com") {
-      return res.status(403).json({ error: "Only Super Admin can revoke strikes." });
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").trim().toUpperCase();
+    const actorRole = caller?.isSuper
+      ? "SUPERADMIN"
+      : caller?.role || headerRole || "";
+    const normalizedActorRole =
+      actorRole === "HEAD_MASTER" ? "HM" : actorRole === "ADMIN" ? "COORDINATOR" : actorRole;
+
+    if (!["SUPERADMIN", "HR", "HM", "COORDINATOR", "RN"].includes(normalizedActorRole)) {
+      return res.status(403).json({ error: "Not authorized to lift warnings." });
     }
+
     const strikeId = req.params.strikeId;
-    const { revokeReason } = req.body || {};
+    const { revokeReason, actorUid, actorName } = req.body || {};
+    const cleanReason = String(revokeReason || "").trim();
+    if (!cleanReason) {
+      return res.status(400).json({ error: "Please write a reason for lifting this strike." });
+    }
 
     const strike = db.prepare("SELECT * FROM staff_reprimands WHERE strike_id = ?").get(strikeId) as any;
-    if (!strike) return res.status(404).json({ error: "Reprimand not found." });
+    if (!strike) return res.status(404).json({ error: "Strike record not found." });
+
+    const finalActorUid = String(caller?.uid || actorUid || "").trim();
+    const finalActorName = String(caller?.fullName || actorName || caller?.email || normalizedActorRole).trim();
+    const isSuper = Boolean(caller?.isSuper || normalizedActorRole === "SUPERADMIN");
+    const isSameIssuer =
+      (strike.issued_by_uid && finalActorUid && String(strike.issued_by_uid) === finalActorUid) ||
+      (strike.issued_by_name &&
+        finalActorName &&
+        String(strike.issued_by_name).toLowerCase() === finalActorName.toLowerCase() &&
+        String(strike.issued_by_role || "").toUpperCase() === normalizedActorRole);
+
+    if (!isSuper && !isSameIssuer) {
+      return res.status(403).json({
+        error: "CONFLICT_OF_POWER",
+        message: "You cannot lift a strike issued by someone else. Please use 'Ask to Lift' to send a request to the Super Admin.",
+      });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatDateTime(nowMs);
+    const nextStatus = isSuper && !isSameIssuer ? "REVOKED_BY_SUPERADMIN" : "LIFTED_BY_ISSUER";
 
     db.transaction(() => {
       db.prepare(`
         UPDATE staff_reprimands
-        SET status = 'REVOKED_BY_SUPERADMIN', revoked_by = ?, revoke_reason = ?
+        SET status = ?, revoked_by = ?, revoked_by_uid = ?, revoked_by_name = ?, revoked_by_role = ?,
+            revoke_reason = ?, revoked_at_iso = ?, revoked_at_wat = ?
         WHERE strike_id = ?
-      `).run(caller.email, revokeReason || "Revoked by Super Admin", strikeId);
-
-      // Recalculate remaining active strikes for staff
-      const activeStrikes = db.prepare(`
-        SELECT COUNT(*) as cnt FROM staff_reprimands
-        WHERE staff_id = ? AND status = 'ACTIVE'
-      `).get(strike.staff_id) as { cnt: number };
-
-      const newCount = activeStrikes.cnt;
-      const newStatus = newCount === 0 ? "ACTIVE" : "PROBATION";
+      `).run(
+        nextStatus,
+        finalActorName,
+        finalActorUid,
+        finalActorName,
+        normalizedActorRole,
+        cleanReason,
+        nowIso,
+        nowWat,
+        strikeId
+      );
 
       db.prepare(`
+        INSERT INTO reprimand_audit_logs (
+          id, strike_id, target_id, target_type, action, actor_uid, actor_name, actor_role, note, occurred_at_iso, occurred_at_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `RAL-${crypto.randomBytes(5).toString("hex").toUpperCase()}`,
+        strikeId,
+        strike.staff_id,
+        strike.target_type || "STAFF",
+        nextStatus,
+        finalActorUid,
+        finalActorName,
+        normalizedActorRole,
+        cleanReason,
+        nowIso,
+        nowWat
+      );
+
+      const activeStrikes = db
+        .prepare("SELECT COUNT(*) as cnt FROM staff_reprimands WHERE staff_id = ? AND status = 'ACTIVE'")
+        .get(strike.staff_id) as { cnt: number };
+      const newCount = Number(activeStrikes?.cnt || 0);
+      const newAcctStatus = newCount === 0 ? "ACTIVE" : newCount >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION";
+      db.prepare(`
         UPDATE users
-        SET strike_count = ?, compliance_strikes = ?, account_status = ?
-        WHERE staff_id = ? OR id = ?
-      `).run(newCount, newCount, newStatus, strike.staff_id, strike.staff_uid);
+        SET strike_count = ?, account_status = ?
+        WHERE UPPER(staff_id) = UPPER(?) OR id = ?
+      `).run(newCount, newAcctStatus, strike.staff_id, strike.staff_uid);
     })();
 
-    res.json({ success: true });
+    res.json({ success: true, status: nextStatus, liftedAtWat: nowWat });
+  });
+
+  app.post("/api/reprimands/:strikeId/request-lift", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").trim().toUpperCase();
+    const actorRole = caller?.isSuper
+      ? "SUPERADMIN"
+      : caller?.role || headerRole || "";
+    const normalizedActorRole =
+      actorRole === "HEAD_MASTER" ? "HM" : actorRole === "ADMIN" ? "COORDINATOR" : actorRole;
+
+    if (!["SUPERADMIN", "HR", "HM", "COORDINATOR", "RN"].includes(normalizedActorRole)) {
+      return res.status(403).json({ error: "Only authorized admins can submit a lift request." });
+    }
+
+    const strikeId = req.params.strikeId;
+    const reason = String(req.body?.reason || "").trim();
+    if (!reason || reason.length < 5) {
+      return res.status(400).json({ error: "Please enter a clear written reason for your lift request." });
+    }
+
+    const strike = db.prepare("SELECT * FROM staff_reprimands WHERE strike_id = ?").get(strikeId) as any;
+    if (!strike) return res.status(404).json({ error: "Strike record not found." });
+    if (strike.status !== "ACTIVE") {
+      return res.status(400).json({ error: "This strike is already lifted." });
+    }
+
+    const existingPending = db
+      .prepare("SELECT request_id FROM reprimand_lift_requests WHERE strike_id = ? AND status = 'PENDING_SUPERADMIN'")
+      .get(strikeId) as any;
+    if (existingPending) {
+      return res.status(409).json({ error: "A lift request for this strike is already waiting for Super Admin review." });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatDateTime(nowMs);
+    const requestId = `LREQ-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+    const finalActorUid = String(caller?.uid || req.body?.actorUid || normalizedActorRole);
+    const finalActorName = String(caller?.fullName || req.body?.actorName || caller?.email || normalizedActorRole);
+
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO reprimand_lift_requests (
+          request_id, strike_id, target_id, target_name, target_type,
+          issuer_uid, issuer_name, issuer_role,
+          requested_by_uid, requested_by_name, requested_by_role,
+          reason, status, created_at_iso, created_at_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_SUPERADMIN', ?, ?)
+      `).run(
+        requestId,
+        strikeId,
+        strike.staff_id,
+        strike.staff_name,
+        strike.target_type || "STAFF",
+        strike.issued_by_uid || "",
+        strike.issued_by_name,
+        strike.issued_by_role,
+        finalActorUid,
+        finalActorName,
+        normalizedActorRole,
+        reason,
+        nowIso,
+        nowWat
+      );
+
+      db.prepare(`
+        INSERT INTO reprimand_audit_logs (
+          id, strike_id, target_id, target_type, action, actor_uid, actor_name, actor_role, note, occurred_at_iso, occurred_at_wat
+        ) VALUES (?, ?, ?, ?, 'LIFT_REQUESTED', ?, ?, ?, ?, ?, ?)
+      `).run(
+        `RAL-${crypto.randomBytes(5).toString("hex").toUpperCase()}`,
+        strikeId,
+        strike.staff_id,
+        strike.target_type || "STAFF",
+        finalActorUid,
+        finalActorName,
+        normalizedActorRole,
+        reason,
+        nowIso,
+        nowWat
+      );
+    })();
+
+    res.json({ success: true, requestId, status: "PENDING_SUPERADMIN", createdAtWat: nowWat });
+  });
+
+  app.post("/api/reprimands/lift-requests/:requestId/decide", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const isSuper = Boolean(caller?.isSuper || caller?.role === "SUPERADMIN" || headerRole === "SUPERADMIN");
+    if (!isSuper) {
+      return res.status(403).json({ error: "Only Super Admin can approve or reject lift requests." });
+    }
+
+    const requestId = req.params.requestId;
+    const decision = String(req.body?.decision || "").trim().toUpperCase();
+    const note = String(req.body?.note || "").trim();
+    if (!["APPROVE", "REJECT"].includes(decision)) {
+      return res.status(400).json({ error: "Decision must be APPROVE or REJECT." });
+    }
+
+    const lr = db.prepare("SELECT * FROM reprimand_lift_requests WHERE request_id = ?").get(requestId) as any;
+    if (!lr) return res.status(404).json({ error: "Lift request not found." });
+    if (lr.status !== "PENDING_SUPERADMIN") {
+      return res.status(400).json({ error: "This lift request has already been decided." });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatDateTime(nowMs);
+    const deciderUid = String(caller?.uid || "superadmin");
+    const deciderName = String(caller?.fullName || req.body?.deciderName || "Super Admin");
+    const newReqStatus = decision === "APPROVE" ? "APPROVED" : "REJECTED";
+
+    db.transaction(() => {
+      db.prepare(`
+        UPDATE reprimand_lift_requests
+        SET status = ?, decision_by_uid = ?, decision_by_name = ?, decision_note = ?, decided_at_iso = ?, decided_at_wat = ?
+        WHERE request_id = ?
+      `).run(newReqStatus, deciderUid, deciderName, note || newReqStatus, nowIso, nowWat, requestId);
+
+      if (decision === "APPROVE") {
+        db.prepare(`
+          UPDATE staff_reprimands
+          SET status = 'LIFTED_BY_SUPERADMIN_APPROVAL', revoked_by = ?, revoked_by_uid = ?,
+              revoked_by_name = ?, revoked_by_role = 'SUPERADMIN', revoke_reason = ?,
+              revoked_at_iso = ?, revoked_at_wat = ?
+          WHERE strike_id = ?
+        `).run(
+          deciderName,
+          deciderUid,
+          deciderName,
+          note || lr.reason,
+          nowIso,
+          nowWat,
+          lr.strike_id
+        );
+
+        const activeStrikes = db
+          .prepare("SELECT COUNT(*) as cnt FROM staff_reprimands WHERE staff_id = ? AND status = 'ACTIVE'")
+          .get(lr.target_id) as { cnt: number };
+        const newCount = Number(activeStrikes?.cnt || 0);
+        const newAcctStatus = newCount === 0 ? "ACTIVE" : newCount >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION";
+        db.prepare(`
+          UPDATE users
+          SET strike_count = ?, account_status = ?
+          WHERE UPPER(staff_id) = UPPER(?)
+        `).run(newCount, newAcctStatus, lr.target_id);
+      }
+
+      db.prepare(`
+        INSERT INTO reprimand_audit_logs (
+          id, strike_id, target_id, target_type, action, actor_uid, actor_name, actor_role, note, occurred_at_iso, occurred_at_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'SUPERADMIN', ?, ?, ?)
+      `).run(
+        `RAL-${crypto.randomBytes(5).toString("hex").toUpperCase()}`,
+        lr.strike_id,
+        lr.target_id,
+        lr.target_type || "STAFF",
+        decision === "APPROVE" ? "LIFT_APPROVED" : "LIFT_REJECTED",
+        deciderUid,
+        deciderName,
+        note || `Decision: ${newReqStatus} (requested by ${lr.requested_by_name})`,
+        nowIso,
+        nowWat
+      );
+    })();
+
+    res.json({ success: true, status: newReqStatus, decidedAtWat: nowWat });
   });
 
   app.get("/api/violation-flags", (_req, res) => {
@@ -14081,9 +14830,9 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
       db.prepare(`
         UPDATE users
-        SET strike_count = ?, compliance_strikes = ?, account_status = ?
+        SET strike_count = ?, account_status = ?
         WHERE staff_id = ? OR id = ?
-      `).run(nextStrike, nextStrike, nextStrike >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION", flag.staff_id, flag.staff_uid);
+      `).run(nextStrike, nextStrike >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION", flag.staff_id, flag.staff_uid);
 
       db.prepare(`
         UPDATE shift_violation_flags
@@ -15471,11 +16220,16 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       } catch {
         payload = {};
       }
+      const idInfo = resolveCertificateUniqueId(String(row.user_id), String(row.user_type));
       const approved = Number(row.super_admin_approved || 0) === 1 || Boolean(payload.superAdminApproved);
+      const hmApproved = Boolean(payload.hmApproved);
       return {
         ...payload,
         certId: row.cert_id,
         userId: row.user_id,
+        uniqueId: payload.uniqueId || payload.staffId || idInfo.uniqueId,
+        staffId: payload.staffId || payload.uniqueId || idInfo.uniqueId,
+        idLabel: payload.idLabel || idInfo.idLabel,
         tierId: row.tier_id,
         levelNumber: row.level_number,
         tierCode: row.tier_code,
@@ -15484,12 +16238,77 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         scorePct: row.score_pct,
         issuedAtIso: row.issued_at_iso,
         issuedAtWat: row.issued_at_wat,
+        rnApproved: Boolean(payload.rnApproved),
+        rnApprovedTitle: payload.rnApprovedTitle || "RN Supervisor",
+        coordinatorOrAdminApproved: Boolean(payload.coordinatorOrAdminApproved),
+        approvedByTitle: payload.approvedByTitle || "Coordinator",
+        hmApproved,
         superAdminApproved: approved,
         superAdminApprovedBy: row.super_admin_approved_by || payload.superAdminApprovedBy || null,
         superAdminApprovedAtIso: row.super_admin_approved_at_iso || payload.superAdminApprovedAtIso || null,
       };
     });
     res.json({ certificates });
+  });
+
+  app.post("/api/academy/certificates/sign", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    const signatureRole = String(req.body?.signatureRole || "").trim().toUpperCase();
+
+    if (signatureRole === "RN" && !["RN", "SUPERADMIN"].includes(role)) {
+      return res.status(403).json({ error: "Only RN Supervisor or Super Admin can apply the RN signature." });
+    }
+    if (signatureRole === "COORDINATOR" && !["COORDINATOR", "ADMIN", "SUPERADMIN"].includes(role)) {
+      return res.status(403).json({ error: "Only Coordinator or Super Admin can apply the Coordinator signature." });
+    }
+    if (!["RN", "COORDINATOR"].includes(signatureRole)) {
+      return res.status(400).json({ error: "signatureRole must be RN or COORDINATOR." });
+    }
+
+    const certId = String(req.body?.certId || "").trim();
+    if (!certId) return res.status(400).json({ error: "certId is required." });
+
+    const row = db.prepare("SELECT * FROM academy_certificates WHERE cert_id = ?").get(certId) as any;
+    if (!row) return res.status(404).json({ error: "Certificate not found." });
+
+    let payload: any = {};
+    try {
+      payload = JSON.parse(row.payload_json || "{}");
+    } catch {
+      payload = {};
+    }
+
+    const nowMs = Date.now();
+    const nowWat = formatServerWatDateTime(nowMs);
+    const signerName = String(req.body?.signerName || caller?.fullName || caller?.email || signatureRole).trim();
+    const signerTitle = String(
+      req.body?.signerTitle || (signatureRole === "RN" ? "RN Supervisor" : "Coordinator")
+    ).trim();
+    const note = String(req.body?.note || "").trim();
+
+    if (signatureRole === "RN") {
+      payload.rnApproved = true;
+      payload.rnApprovedBy = signerName;
+      payload.rnApprovedTitle = signerTitle;
+      payload.rnApprovedAtWAT = nowWat;
+      if (note) payload.rnNote = note;
+    } else {
+      payload.coordinatorOrAdminApproved = true;
+      payload.approvedByRole = role === "SUPERADMIN" ? "SUPERADMIN" : "COORDINATOR";
+      payload.approvedByName = signerName;
+      payload.approvedByTitle = signerTitle;
+      payload.approvedAtWAT = nowWat;
+      if (note) payload.coordinatorNote = note;
+    }
+    payload.fieldCleared = Boolean(payload.rnApproved && payload.coordinatorOrAdminApproved);
+
+    db.prepare("UPDATE academy_certificates SET payload_json = ? WHERE cert_id = ?").run(
+      JSON.stringify(payload),
+      certId
+    );
+    return res.json({ success: true, certId, certificate: payload });
   });
 
   app.post("/api/academy/certificates/recommend", async (req, res) => {
@@ -15527,11 +16346,21 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   });
 
   app.post("/api/academy/certificates/approve-download", async (req, res) => {
-    const caller = await requireSuperAdminBearer(req, res);
-    if (!caller) return;
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || req.body?.approverRole || "").trim().toUpperCase();
+    const role = caller?.isSuper
+      ? "SUPERADMIN"
+      : caller?.role || headerRole;
+    const isHm = role === "HM" || role === "HEAD_MASTER";
+    const isSuper = role === "SUPERADMIN";
+    if (!isHm && !isSuper) {
+      return res.status(403).json({ error: "Only Head of Academy (HM) or Super Admin can approve certificate download." });
+    }
 
     const certId = String(req.body?.certId || "").trim();
-    const approverName = String(req.body?.approverName || caller.email || "Super Admin").trim();
+    const approverName = String(
+      req.body?.approverName || caller?.fullName || caller?.email || (isHm ? "Head of Academy (HM)" : "Super Admin")
+    ).trim();
     if (!certId) {
       return res.status(400).json({ error: "certId is required." });
     }
@@ -15543,16 +16372,39 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       return res.status(404).json({ error: "Academy certificate record not found." });
     }
 
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatDateTime(nowMs);
     let payload: any = {};
     try {
       payload = JSON.parse(row.payload_json || "{}");
     } catch {
       payload = {};
     }
-    payload.superAdminApproved = true;
-    payload.superAdminApprovedBy = approverName;
-    payload.superAdminApprovedAtIso = nowIso;
+
+    // Require BOTH Coordinator and RN Supervisor signatures before download unlock
+    if (!payload.rnApproved || !payload.coordinatorOrAdminApproved) {
+      return res.status(400).json({
+        error: "Both Coordinator and RN Supervisor signatures are required before approving download.",
+      });
+    }
+
+    const idInfo = resolveCertificateUniqueId(String(row.user_id), String(row.user_type));
+    payload.uniqueId = payload.uniqueId || idInfo.uniqueId;
+    payload.staffId = payload.staffId || idInfo.uniqueId;
+    payload.idLabel = payload.idLabel || idInfo.idLabel;
+    payload.fieldCleared = true;
+    payload.downloadApprovedByRole = isHm ? "HM" : "SUPERADMIN";
+    if (isHm) {
+      payload.hmApproved = true;
+      payload.hmApprovedBy = approverName;
+      payload.hmApprovedAtWAT = nowWat;
+    } else {
+      payload.superAdminApproved = true;
+      payload.superAdminApprovedBy = approverName;
+      payload.superAdminApprovedAtIso = nowIso;
+      payload.superAdminApprovedAtWAT = nowWat;
+    }
 
     db.prepare(`
       UPDATE academy_certificates
@@ -15591,19 +16443,490 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         senderEmail: "academy@visitingangels.com.ng",
         toEmail: resolved.email,
         toName: row.learner_name || resolved.fullName,
-        eventType: "SUPERADMIN_CERTIFICATE_RELEASED",
-        triggeredBy: caller.email,
+        eventType: isHm ? "HM_CERTIFICATE_RELEASED" : "SUPERADMIN_CERTIFICATE_RELEASED",
+        triggeredBy: caller?.email || approverName,
         variables: {
           full_name: row.learner_name || resolved.fullName,
           rank: payload.title || row.tier_code,
-          staff_id: certId,
+          staff_id: payload.uniqueId || certId,
           branch: "Owerri",
-          portal_link: `${getAppOrigin(req)}/verify-certificate?certId=${encodeURIComponent(certId)}`,
+          portal_link: `${getAppOrigin(req)}/verify-certificate?ref=${encodeURIComponent(certId)}`,
         },
       });
     }
 
     res.json({ success: true, certificate: payload });
+  });
+
+  // =========================================================================
+  // OFFICIAL VACS STAFF & STUDENT IDENTITY CARDS (CR80 + LIVE QR VERIFY)
+  // =========================================================================
+  app.get("/api/id-cards", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    const ownerOnly = String(req.query.ownerOnly || "") === "1";
+    const cardTypeFilter = String(req.query.cardType || "").trim().toUpperCase();
+    const q = String(req.query.q || "").trim().toLowerCase();
+
+    const isAdmin = ["SUPERADMIN", "ADMIN", "COORDINATOR", "RN", "HR", "HM", "HEAD_MASTER"].includes(role);
+    let rows = db.prepare("SELECT * FROM identity_cards ORDER BY updated_at_iso DESC").all() as any[];
+
+    if (ownerOnly || !isAdmin) {
+      const uid = String(caller?.uid || req.query.uid || "").trim();
+      const email = String(caller?.email || req.query.email || "").trim().toLowerCase();
+      rows = rows.filter(
+        (r) =>
+          (uid && String(r.owner_uid || "") === uid) ||
+          (email && String(r.email || "").toLowerCase() === email)
+      );
+    } else if (role === "HM" || role === "HEAD_MASTER") {
+      if (cardTypeFilter === "STAFF") {
+        rows = [];
+      } else {
+        rows = rows.filter((r) => r.card_type === "STUDENT");
+      }
+    } else if (cardTypeFilter === "STAFF" || cardTypeFilter === "STUDENT") {
+      rows = rows.filter((r) => r.card_type === cardTypeFilter);
+    }
+
+    if (q) {
+      rows = rows.filter(
+        (r) =>
+          String(r.full_name || "").toLowerCase().includes(q) ||
+          String(r.unique_id || "").toLowerCase().includes(q) ||
+          String(r.email || "").toLowerCase().includes(q) ||
+          String(r.designation || "").toLowerCase().includes(q)
+      );
+    }
+
+    res.json({ cards: rows.map(mapIdentityCardRow) });
+  });
+
+  app.post("/api/id-cards/issue", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    const body = req.body || {};
+    const cardType: "STAFF" | "STUDENT" =
+      String(body.cardType || "STAFF").trim().toUpperCase() === "STUDENT" ? "STUDENT" : "STAFF";
+
+    // Strict RBAC: Only HR/Super Admin issue Staff cards; only HM/Super Admin issue Student cards
+    if (cardType === "STAFF" && !["SUPERADMIN", "HR"].includes(role)) {
+      return res.status(403).json({ error: "Only HR or Super Admin can issue Staff ID cards." });
+    }
+    if (cardType === "STUDENT" && !["SUPERADMIN", "HM", "HEAD_MASTER"].includes(role)) {
+      return res.status(403).json({ error: "Only Head of Academy (HM) or Super Admin can issue Student ID cards." });
+    }
+
+    const fullName = String(body.fullName || "").trim();
+    if (!fullName) {
+      return res.status(400).json({ error: "Full legal name is required." });
+    }
+
+    const result = issueOrGetPermanentIdCard({
+      cardType,
+      ownerUid: body.ownerUid,
+      email: body.email,
+      fullName,
+      photoUrl: body.photoUrl,
+      designation:
+        body.designation ||
+        (cardType === "STUDENT" ? `${body.programme || "HCA"} Training Student` : "HCA"),
+      department: body.department,
+      programme: body.programme,
+      stateOfAssignment: body.stateOfAssignment,
+      joiningDate: body.joiningDate,
+      trainingStartDate: body.trainingStartDate,
+      status: body.status,
+      actorUid: caller?.uid || body.actorUid || role,
+      actorName: caller?.fullName || body.actorName || role,
+      actorRole: role,
+    });
+
+    res.json({ success: true, card: result.card, created: result.created });
+  });
+
+  app.post("/api/id-cards/:cardId/action", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    const cardId = String(req.params.cardId || "").trim();
+    const action = String(req.body?.action || "").trim().toUpperCase();
+    const reason = String(req.body?.reason || "").trim();
+
+    const row = db.prepare("SELECT * FROM identity_cards WHERE card_id = ?").get(cardId) as any;
+    if (!row) return res.status(404).json({ error: "ID card not found." });
+
+    const canManageStaff = ["SUPERADMIN", "HR"].includes(role);
+    const canManageStudent = ["SUPERADMIN", "HM", "HEAD_MASTER"].includes(role);
+    if (row.card_type === "STAFF" && !canManageStaff) {
+      return res.status(403).json({ error: "Only HR or Super Admin can update Staff ID cards." });
+    }
+    if (row.card_type === "STUDENT" && !canManageStudent) {
+      return res.status(403).json({ error: "Only Head of Academy (HM) or Super Admin can update Student ID cards." });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatDateTime(nowMs);
+    const actorUid = caller?.uid || role;
+    const actorName = caller?.fullName || req.body?.actorName || role;
+
+    const statusMap: Record<string, string> = {
+      ACTIVATE: "ACTIVE",
+      RESTORE: "ACTIVE",
+      SET_ON_LEAVE: "ON_LEAVE",
+      SET_IN_PROGRESS: "IN_PROGRESS",
+      SUSPEND: "SUSPENDED",
+      REVOKE: "REVOKED",
+    };
+
+    const prevStatus = String(row.status);
+    let nextStatus = prevStatus;
+    let nextVersion = Number(row.version || 1);
+    let nextPhotoUrl = row.photo_url;
+
+    if (action === "REPLACE_DAMAGED") {
+      nextVersion += 1;
+      if (req.body?.photoUrl) nextPhotoUrl = String(req.body.photoUrl);
+    } else if (action === "UPDATE_PHOTO" && req.body?.photoUrl) {
+      nextPhotoUrl = String(req.body.photoUrl);
+    } else if (statusMap[action]) {
+      nextStatus = statusMap[action];
+    } else if (action !== "REPRINT") {
+      return res.status(400).json({ error: "Unsupported ID card action." });
+    }
+
+    db.transaction(() => {
+      db.prepare(`
+        UPDATE identity_cards
+        SET status = ?, version = ?, photo_url = ?, updated_at_iso = ?, updated_at_wat = ?
+        WHERE card_id = ?
+      `).run(nextStatus, nextVersion, nextPhotoUrl, nowIso, nowWat, cardId);
+
+      db.prepare(`
+        INSERT INTO identity_card_history (
+          id, card_id, unique_id, action, reason, actor_uid, actor_name, actor_role,
+          previous_status, new_status, occurred_at_iso, occurred_at_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        `IDH-${crypto.randomBytes(6).toString("hex").toUpperCase()}`,
+        cardId,
+        row.unique_id,
+        action,
+        reason || `Action: ${action}`,
+        actorUid,
+        actorName,
+        role,
+        prevStatus,
+        nextStatus,
+        nowIso,
+        nowWat
+      );
+    })();
+
+    const updated = db.prepare("SELECT * FROM identity_cards WHERE card_id = ?").get(cardId);
+    res.json({ success: true, card: mapIdentityCardRow(updated) });
+  });
+
+  app.get("/api/id-cards/:cardId/history", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    if (!["SUPERADMIN", "HR", "HM", "HEAD_MASTER", "COORDINATOR", "RN"].includes(role)) {
+      return res.status(403).json({ error: "Not authorized to view card history." });
+    }
+    const cardId = String(req.params.cardId || "").trim();
+    const rows = db
+      .prepare("SELECT * FROM identity_card_history WHERE card_id = ? ORDER BY occurred_at_iso DESC")
+      .all(cardId) as any[];
+    res.json({
+      history: rows.map((h) => ({
+        id: h.id,
+        cardId: h.card_id,
+        uniqueId: h.unique_id,
+        action: h.action,
+        reason: h.reason || "",
+        actorName: h.actor_name || "",
+        actorRole: h.actor_role || "",
+        previousStatus: h.previous_status || "",
+        newStatus: h.new_status || "",
+        occurredAtWat: h.occurred_at_wat,
+      })),
+    });
+  });
+
+  // PUBLIC LIVE QR VERIFICATION — returns ONLY approved public fields!
+  app.get("/api/id-cards/verify/:tokenOrId", (req, res) => {
+    const q = String(req.params.tokenOrId || "").trim();
+    if (!q) {
+      return res.status(400).json({ valid: false, verificationStatus: "Invalid ID" });
+    }
+    const row = db
+      .prepare(`
+        SELECT card_type, unique_id, full_name, photo_url, designation, department,
+               programme, state_of_assignment, joining_date, training_start_date,
+               status, updated_at_wat
+        FROM identity_cards
+        WHERE verification_token = ? OR UPPER(unique_id) = UPPER(?)
+        LIMIT 1
+      `)
+      .get(q, q) as any;
+
+    if (!row) {
+      return res.status(404).json({
+        valid: false,
+        verificationStatus: "Invalid ID",
+        message: "This ID number was not found in the official VACS records.",
+      });
+    }
+
+    const verificationStatus = mapVerificationStatusLabel(row.status, row.card_type);
+    res.json({
+      valid: !["SUSPENDED", "REVOKED"].includes(String(row.status || "").toUpperCase()),
+      verificationStatus,
+      card: {
+        cardType: row.card_type,
+        uniqueId: row.unique_id,
+        fullName: row.full_name,
+        photoUrl: row.photo_url || "",
+        designation: row.designation,
+        department: row.department || "",
+        programme: row.programme || "",
+        stateOfAssignment: row.state_of_assignment || "",
+        joiningDate: row.joining_date,
+        trainingStartDate: row.training_start_date || "",
+        status: row.status,
+        verificationStatus,
+        updatedAtWat: row.updated_at_wat || "",
+      },
+    });
+  });
+
+  // =========================================================================
+  // E-ACADEMY EXISTING STAFF / USER DETECTION
+  // =========================================================================
+  app.post("/api/academy/detect-user", (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const staffId = String(req.body?.staffId || "").trim().toUpperCase();
+    const uid = String(req.body?.uid || "").trim();
+
+    if (!email && !staffId && !uid) {
+      return res.json({ found: false, isExistingStaff: false });
+    }
+
+    const staffRoles = new Set(["ADMIN", "COORDINATOR", "RN", "HR", "HM", "HEAD_MASTER", "CAREGIVER", "SUPERADMIN", "STAFF"]);
+
+    const idCard = db
+      .prepare(`
+        SELECT * FROM identity_cards
+        WHERE (? != '' AND UPPER(unique_id) = ?)
+           OR (? != '' AND lower(email) = ?)
+           OR (? != '' AND owner_uid = ?)
+        ORDER BY CASE WHEN card_type = 'STAFF' THEN 0 ELSE 1 END, version DESC
+        LIMIT 1
+      `)
+      .get(staffId, staffId, email, email, uid, uid) as any;
+
+    const sqlUser = db
+      .prepare(`
+        SELECT id, email, role, full_name, tier, staff_id, branch_id
+        FROM users
+        WHERE (? != '' AND UPPER(staff_id) = ?)
+           OR (? != '' AND lower(email) = ?)
+           OR (? != '' AND id = ?)
+        LIMIT 1
+      `)
+      .get(staffId, staffId, email, email, uid, uid) as any;
+
+    const appRow = email
+      ? (db.prepare("SELECT * FROM applications WHERE lower(email) = ? ORDER BY created_at_iso DESC LIMIT 1").get(email) as any)
+      : null;
+
+    const userRole = String(sqlUser?.role || "").toUpperCase();
+    const isStaffByCard = idCard?.card_type === "STAFF";
+    const isStaffByUser = Boolean(sqlUser && staffRoles.has(userRole));
+    const isStaffByApp = Boolean(appRow && String(appRow.status || "").toUpperCase() === "APPROVED");
+
+    if (isStaffByCard || isStaffByUser || isStaffByApp) {
+      const resolvedUid = String(sqlUser?.id || idCard?.owner_uid || appRow?.applicant_uid || uid || "");
+      const resolvedStaffId = String(idCard?.unique_id || sqlUser?.staff_id || staffId || "");
+      const resolvedName = String(sqlUser?.full_name || idCard?.full_name || appRow?.full_name || "");
+      const resolvedEmail = String(sqlUser?.email || idCard?.email || appRow?.email || email || "");
+      const resolvedRank = String(sqlUser?.tier || idCard?.designation || appRow?.requested_rank || "HCA");
+      const resolvedRole = String(userRole || (isStaffByCard ? "CAREGIVER" : appRow?.role || "CAREGIVER"));
+
+      return res.json({
+        found: true,
+        isExistingStaff: true,
+        userType: "STAFF",
+        feeWaived: true,
+        uid: resolvedUid,
+        staffId: resolvedStaffId,
+        email: resolvedEmail,
+        fullName: resolvedName,
+        role: resolvedRole,
+        rank: resolvedRank,
+        branchId: sqlUser?.branch_id || "owerri",
+        source: isStaffByCard ? "identity_cards" : isStaffByUser ? "users" : "applications",
+        message: "We found your VACS staff record! Your Academy training stays free — please sign in with your staff account.",
+      });
+    }
+
+    if (idCard?.card_type === "STUDENT" || sqlUser) {
+      return res.json({
+        found: true,
+        isExistingStaff: false,
+        userType: "PUBLIC",
+        feeWaived: false,
+        uid: String(sqlUser?.id || idCard?.owner_uid || uid || ""),
+        staffId: String(idCard?.unique_id || sqlUser?.staff_id || ""),
+        email: String(sqlUser?.email || idCard?.email || email || ""),
+        fullName: String(sqlUser?.full_name || idCard?.full_name || ""),
+        role: "ACADEMY_STUDENT",
+        rank: String(idCard?.programme || "PCA"),
+        source: idCard ? "identity_cards" : "users",
+        message: "We found your existing Academy student account. Please sign in to continue.",
+      });
+    }
+
+    return res.json({ found: false, isExistingStaff: false });
+  });
+
+  // =========================================================================
+  // FIELD STAFF ROUTE MAP & TRIP PINGS (SQLite persistent + Admin Live View)
+  // =========================================================================
+  const mapTripPingRow = (r: any) => ({
+    pingId: r.ping_id,
+    staffUid: r.staff_uid,
+    staffId: r.staff_id || "",
+    staffName: r.staff_name,
+    shiftId: r.shift_id || "",
+    clientId: r.client_id || "",
+    clientName: r.client_name || "",
+    originLat: r.origin_lat,
+    originLng: r.origin_lng,
+    originLabel: r.origin_label || "",
+    destLat: r.dest_lat,
+    destLng: r.dest_lng,
+    destLabel: r.dest_label || "",
+    currentLat: r.current_lat,
+    currentLng: r.current_lng,
+    distanceMeters: r.distance_meters,
+    accuracyMeters: r.accuracy_meters,
+    travelMode: r.travel_mode || "DRIVING",
+    status: r.status,
+    note: r.note || "",
+    createdAtIso: r.created_at_iso,
+    createdAtWat: r.created_at_wat,
+    updatedAtIso: r.updated_at_iso,
+    updatedAtWat: r.updated_at_wat,
+  });
+
+  app.get("/api/trip-pings", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    const isAdmin = ["SUPERADMIN", "ADMIN", "COORDINATOR", "RN"].includes(role);
+    const staffUidFilter = String(req.query.staffUid || "").trim();
+
+    let rows = db.prepare("SELECT * FROM trip_pings ORDER BY updated_at_iso DESC LIMIT 100").all() as any[];
+    if (!isAdmin) {
+      const targetUid = String(caller?.uid || staffUidFilter || "").trim();
+      rows = targetUid ? rows.filter((r) => String(r.staff_uid) === targetUid) : [];
+    } else if (staffUidFilter) {
+      rows = rows.filter((r) => String(r.staff_uid) === staffUidFilter);
+    }
+
+    res.json({ pings: rows.map(mapTripPingRow) });
+  });
+
+  app.post("/api/trip-pings", async (req, res) => {
+    const body = req.body || {};
+    const caller = await resolveVerifiedStaffContext(req);
+    const staffUid = String(caller?.uid || body.staffUid || "").trim();
+    const staffName = String(body.staffName || caller?.fullName || "Field Staff").trim();
+    if (!staffUid) {
+      return res.status(400).json({ error: "Staff ID is required to start a trip ping." });
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatDateTime(nowMs);
+    const pingId = `PING-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+
+    const safeNum = (v: any) => (Number.isFinite(Number(v)) ? Number(v) : null);
+
+    db.prepare(`
+      INSERT INTO trip_pings (
+        ping_id, staff_uid, staff_id, staff_name, shift_id, client_id, client_name,
+        origin_lat, origin_lng, origin_label, dest_lat, dest_lng, dest_label,
+        current_lat, current_lng, distance_meters, accuracy_meters, travel_mode,
+        status, note, created_at_iso, created_at_wat, updated_at_iso, updated_at_wat
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      pingId,
+      staffUid,
+      body.staffId || null,
+      staffName,
+      body.shiftId || null,
+      body.clientId || null,
+      body.clientName || null,
+      safeNum(body.originLat),
+      safeNum(body.originLng),
+      body.originLabel || null,
+      safeNum(body.destLat),
+      safeNum(body.destLng),
+      body.destLabel || null,
+      safeNum(body.currentLat ?? body.originLat),
+      safeNum(body.currentLng ?? body.originLng),
+      safeNum(body.distanceMeters),
+      safeNum(body.accuracyMeters),
+      String(body.travelMode || "DRIVING").toUpperCase(),
+      String(body.status || "ACTIVE").toUpperCase(),
+      body.note || null,
+      nowIso,
+      nowWat,
+      nowIso,
+      nowWat
+    );
+
+    const saved = db.prepare("SELECT * FROM trip_pings WHERE ping_id = ?").get(pingId);
+    res.json({ success: true, ping: mapTripPingRow(saved) });
+  });
+
+  app.patch("/api/trip-pings/:pingId", async (req, res) => {
+    const pingId = String(req.params.pingId || "").trim();
+    const existing = db.prepare("SELECT * FROM trip_pings WHERE ping_id = ?").get(pingId) as any;
+    if (!existing) return res.status(404).json({ error: "Trip ping not found." });
+
+    const body = req.body || {};
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const nowWat = formatServerWatDateTime(nowMs);
+    const safeNum = (v: any, fallback: any) =>
+      v === undefined ? fallback : Number.isFinite(Number(v)) ? Number(v) : fallback;
+
+    db.prepare(`
+      UPDATE trip_pings
+      SET current_lat = ?, current_lng = ?, distance_meters = ?, accuracy_meters = ?,
+          status = ?, note = ?, updated_at_iso = ?, updated_at_wat = ?
+      WHERE ping_id = ?
+    `).run(
+      safeNum(body.currentLat, existing.current_lat),
+      safeNum(body.currentLng, existing.current_lng),
+      safeNum(body.distanceMeters, existing.distance_meters),
+      safeNum(body.accuracyMeters, existing.accuracy_meters),
+      String(body.status || existing.status).toUpperCase(),
+      body.note !== undefined ? String(body.note) : existing.note,
+      nowIso,
+      nowWat,
+      pingId
+    );
+
+    const updated = db.prepare("SELECT * FROM trip_pings WHERE ping_id = ?").get(pingId);
+    res.json({ success: true, ping: mapTripPingRow(updated) });
   });
 
   // Sales & Marketing: CRM Leads & Outreach

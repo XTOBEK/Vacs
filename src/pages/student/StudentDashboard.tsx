@@ -23,6 +23,7 @@ import {
   Megaphone,
   PhoneCall,
   Route as RouteIcon,
+  ShieldAlert,
   ShieldCheck,
   Stethoscope,
   Unlock,
@@ -30,6 +31,8 @@ import {
   X,
 } from "lucide-react";
 import ManualBankPaymentCard from "../../components/common/ManualBankPaymentCard";
+import DigitalStaffIdCard from "../../components/care/DigitalStaffIdCard";
+import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import ReferralsDashboardPanel, { ReferAndEarnWidget } from "../shared/ReferralsDashboardView";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
@@ -483,6 +486,22 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
       keywords: "certificates verified id download status",
     },
     {
+      path: `${basePath}/id-card`,
+      label: "Student ID Card",
+      mobileLabel: "ID Card",
+      icon: CreditCard,
+      section: "Credentials",
+      keywords: "student id card cr80 qr barcode verify badge",
+    },
+    {
+      path: `${basePath}/warnings`,
+      label: "My Standing",
+      mobileLabel: "Standing",
+      icon: ShieldAlert,
+      section: "Credentials",
+      keywords: "warnings strikes standing policy conduct",
+    },
+    {
       path: `${basePath}/announcements`,
       label: "Announcements",
       mobileLabel: "Notices",
@@ -857,6 +876,8 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
           }
         />
 
+        <Route path="id-card" element={<DigitalStaffIdCard user={user} />} />
+        <Route path="warnings" element={<StaffReprimandPanel user={user} mode="SELF" />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
 
         <Route

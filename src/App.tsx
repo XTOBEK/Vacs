@@ -38,6 +38,7 @@ import ClientDashboard from "./pages/client/ClientDashboard";
 import StudentDashboard from "./pages/student/StudentDashboard";
 import LegalPage from "./pages/public/LegalPage";
 import VerifyCertificatePage from "./pages/public/VerifyCertificatePage";
+import VerifyIdentityPage from "./pages/public/VerifyIdentityPage";
 import AcademyPortalPage from "./pages/public/AcademyPortalPage";
 import DownloadAppPage from "./pages/public/DownloadAppPage";
 import AutoLogoutManager from "./components/common/AutoLogoutManager";
@@ -653,6 +654,9 @@ export default function App() {
         <Route path="/privacy" element={<LegalPage mode="privacy" />} />
         <Route path="/terms" element={<LegalPage mode="terms" />} />
         <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
+        <Route path="/verify-id" element={<VerifyIdentityPage />} />
+        <Route path="/verify-staff" element={<VerifyIdentityPage />} />
+        <Route path="/verify-student" element={<VerifyIdentityPage />} />
         <Route path="/verify" element={<Navigate to="/verify-certificate" replace />} />
 
         {/* Dedicated Role-Locked Portals, Staff Login & Portal Gateway Directory */}

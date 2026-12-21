@@ -41,6 +41,8 @@ import {
   Wallet,
 } from "lucide-react";
 import DashboardLayout from "../../components/layout/DashboardLayout";
+import IdCardManagementPanel from "../../components/id/IdCardManagementPanel";
+import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import { Button } from "../../components/ui/Button";
 import {
   auth,
@@ -771,6 +773,22 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       icon: Navigation,
       section: "Compliance & Workspace",
       keywords: "route map directions trip ping navigation gps",
+    },
+    {
+      path: "/admin/hr/id-cards",
+      label: "Staff ID Cards",
+      mobileLabel: "ID Cards",
+      icon: CreditCard,
+      section: "Compliance & Workspace",
+      keywords: "staff id cards cr80 qr barcode verify",
+    },
+    {
+      path: "/admin/hr/reprimands",
+      label: "Staff Warnings",
+      mobileLabel: "Warnings",
+      icon: ShieldAlert,
+      section: "Compliance & Workspace",
+      keywords: "3 strike reprimand warnings lift request",
     },
     {
       path: "/admin/hr/my-referrals",
@@ -2132,6 +2150,20 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
           <Route path="proof-of-service" element={<ProofOfServiceModule roleHeader="HR" />} />
           <Route path="transport" element={<TransportOperationsPanel user={user} />} />
           <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel="HR Manager" />} />
+          <Route
+            path="id-cards"
+            element={
+              <IdCardManagementPanel
+                user={user}
+                allowedScope="STAFF"
+                roleLabel="HR Manager"
+              />
+            }
+          />
+          <Route
+            path="reprimands"
+            element={<StaffReprimandPanel user={user} mode="STAFF" />}
+          />
           <Route path="tickets" element={<SupportTicketsAdminView user={user} roleLabel="HR Manager" />} />
           <Route
             path="assessments"

@@ -80,6 +80,8 @@ import LegalContractsModule from "../../components/admin/LegalContractsModule";
 import SystemArchitectureModule from "../../components/admin/SystemArchitectureModule";
 import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
 import StaffRouteNavigator from "../../components/care/StaffRouteNavigator";
+import IdCardManagementPanel from "../../components/id/IdCardManagementPanel";
+import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
@@ -272,6 +274,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       keywords: "academy training students school shifts grades tuition promotions guide help",
     },
     { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Academy & Credentials", keywords: "certificates id badge awards" },
+    { path: "/admin/superadmin/id-cards", label: "ID Cards", mobileLabel: "ID Cards", icon: CreditCard, section: "Academy & Credentials", keywords: "staff student id cards cr80 qr barcode verify" },
+    { path: "/admin/superadmin/reprimands", label: "Warnings & Strikes", mobileLabel: "Strikes", icon: ShieldAlert, section: "People & Oversight", keywords: "3 strike reprimand warnings lift request approval queue" },
     { path: "/admin/superadmin/tickets", label: "Family Support Tickets", mobileLabel: "Tickets", icon: MessageSquare, section: "Support & Messages", keywords: "support tickets family help complaints requests" },
     { path: "/admin/superadmin/security", label: "Support & Safety", mobileLabel: "Safety", icon: ShieldAlert, section: "Support & Messages", keywords: "support incidents complaints alerts emergency security desk safety" },
     { path: "/admin/superadmin/cliq", label: "Team Cliq & Messages", mobileLabel: "Messages", icon: Mail, section: "Support & Messages", keywords: "cliq chat collaboration internal messages client updates" },
@@ -407,6 +411,20 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
           }
         />
         <Route path="certificates" element={<CertificateGeneratorModule viewerRole="SUPERADMIN" currentUserName={user?.email || "Super Admin"} />} />
+        <Route
+          path="id-cards"
+          element={
+            <IdCardManagementPanel
+              user={user}
+              allowedScope="ALL"
+              roleLabel="Super Admin"
+            />
+          }
+        />
+        <Route
+          path="reprimands"
+          element={<StaffReprimandPanel user={user} mode="AUTO" />}
+        />
         <Route path="academy/students" element={<AcademyModule user={user} initialTab="school-admin" />} />
         <Route path="academy/grades" element={<AcademyModule user={user} initialTab="tiered" />} />
         <Route path="academy/guide" element={<AcademyModule user={user} initialTab="coordinator" />} />

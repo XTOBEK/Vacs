@@ -60,6 +60,7 @@ import {
 import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
 import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
+import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
 import { CaregiverAssignment } from "../../components/CaregiverAssignment";
 import { ApplicantManager } from "./ApplicantManager";
@@ -234,6 +235,14 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       icon: ShieldAlert,
       section: "Quality & Reporting",
       keywords: "incidents complaints escalations safety",
+    },
+    {
+      path: `${basePath}/reprimands`,
+      label: "Staff Warnings",
+      mobileLabel: "Warnings",
+      icon: ShieldAlert,
+      section: "Quality & Reporting",
+      keywords: "3 strike reprimand warnings lift request",
     },
     {
       path: `${basePath}/tickets`,
@@ -428,6 +437,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         <Route path="supervisors" element={<RNSupervisorManager />} />
         <Route path="staff" element={<StaffManager user={user} isSuper={isSuper} branchId={branchId} />} />
         <Route path="certificates" element={<CertificateGeneratorModule viewerRole={isSuper ? "SUPERADMIN" : "COORDINATOR"} currentUserName={user?.email || "State Coordinator"} />} />
+        <Route path="reprimands" element={<StaffReprimandPanel user={user} mode="STAFF" />} />
         <Route path="transport" element={<TransportOperationsPanel user={user} />} />
         <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel={isSuper ? "Super Admin" : "Branch Coordinator"} />} />
         <Route path="tickets" element={<SupportTicketsAdminView user={user} roleLabel={isSuper ? "Super Admin" : "State Coordinator"} />} />

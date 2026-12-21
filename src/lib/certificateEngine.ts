@@ -2,11 +2,14 @@
 // Visiting Angels Caregivers Solutions (visitingangels.com.ng)
 // Strictly adhering to VACS Certificate Issuing & Field Clearance Workflow
 
-export type CertificateRank = "HCA" | "PCA" | "SCA_I" | "SCA_II";
+import { formatWatDateTime } from "./nigeriaTime";
+
+export type CertificateRank = "HCA" | "PCA" | "SCA_I" | "SCA_II" | "COORDINATOR";
 
 export interface CaregiverCertificateRecord {
   id: string; // e.g., VACS-CERT-2026-HCA-0842
-  staffId: string;
+  staffId: string; // Permanent Unique Staff ID (VACS-EMP-YYYY-XXXXXX) or Student ID (VACS-STD-YYYY-XXXXXX)
+  idLabel?: "Staff ID" | "Student ID";
   staffName: string;
   rank: CertificateRank;
   rankFullName: string;
@@ -22,19 +25,21 @@ export interface CaregiverCertificateRecord {
   academyCompleted: boolean;
   academyCompletedAtWAT?: string;
 
-  // Step 2: Field Operation Approvals (Requires BOTH RN AND Coordinator/Admin + Field Service)
+  // Step 2: Required Dual Validation Signatures (Coordinator + RN Supervisor)
   rnApproved: boolean;
   rnApprovedBy?: string;
+  rnApprovedTitle?: string;
   rnApprovedAtWAT?: string;
   rnNote?: string;
 
   coordinatorOrAdminApproved: boolean;
   approvedByRole?: "COORDINATOR" | "SUPERADMIN" | "HM";
   approvedByName?: string;
+  approvedByTitle?: string;
   approvedAtWAT?: string;
   coordinatorNote?: string;
 
-  fieldCleared: boolean; // Set true when rnApproved && coordinatorOrAdminApproved && field experience verified
+  fieldCleared: boolean; // True when BOTH Coordinator AND RN Supervisor signatures are applied
 
   // Eligibility & Audit Metrics
   courseCompletionPct?: number;
@@ -46,11 +51,15 @@ export interface CaregiverCertificateRecord {
   eligibilityReviewedBy?: string;
   eligibilityReviewedAtWAT?: string;
 
-  // Step 3: Super Admin / Authorized Management Final Download Release
+  // Step 3: HM (Head of Academy) or Super Admin Download Release
+  hmApproved?: boolean;
+  hmApprovedBy?: string;
+  hmApprovedAtWAT?: string;
   superAdminApproved: boolean;
   superAdminApprovedBy?: string;
   superAdminApprovedAtWAT?: string;
-  canDownload: boolean; // Enabled ONLY when fieldCleared && superAdminApproved && status !== REVOKED
+  downloadApprovedByRole?: "HM" | "SUPERADMIN";
+  canDownload: boolean; // Enabled ONLY when rnApproved && coordinatorOrAdminApproved && (hmApproved || superAdminApproved) && status !== REVOKED
 
   // Revocation History
   revokedBy?: string;
@@ -123,6 +132,17 @@ export const VACS_CERTIFICATE_RANKS: Record<CertificateRank, CertificateRankSpec
     statusDescription: "State Coordinator appointment, certification and award",
     attestation: "This award attests that the holder has attained Senior Care Assistant II rank, conferred by State Coordinator appointment and executive distinction.",
     restriction: "State Coordinator certified award with senior professional privileges.",
+    validityYears: 5,
+  },
+  COORDINATOR: {
+    code: "COORDINATOR",
+    fullName: "Care Coordinator Track",
+    shortLabel: "Coordinator Certificate",
+    badgeColor: "bg-[#212E61] text-white",
+    borderColor: "border-[#CEA663]",
+    statusDescription: "Authorized VACS branch and team coordination track",
+    attestation: "This certificate attests that the holder has completed the VACS Coordinator Track covering care scheduling, family updates, staff supervision, and service standards.",
+    restriction: "Issued for verified VACS coordination duties and branch oversight under executive appointment.",
     validityYears: 5,
   },
 };
@@ -263,6 +283,7 @@ export function saveStoredCertificates(certs: CaregiverCertificateRecord[]): voi
 
 export function issueNewCertificate(params: {
   staffId: string;
+  idLabel?: "Staff ID" | "Student ID";
   staffName: string;
   rank: CertificateRank;
   issuingBranch?: string;
@@ -278,16 +299,22 @@ export function issueNewCertificate(params: {
   const expiryDateObj = new Date(now);
   expiryDateObj.setFullYear(expiryDateObj.getFullYear() + rankSpec.validityYears);
   const expiryDate = expiryDateObj.toISOString().split("T")[0];
+  const nowWat = formatWatDateTime(now);
+  const cleanId = params.staffId.trim().toUpperCase();
+  if (!cleanId) {
+    throw new Error("A valid permanent Staff ID or Student ID is required.");
+  }
 
   const academyDone = params.academyCompleted ?? true;
 
   const newCert: CaregiverCertificateRecord = {
     id: certId,
-    staffId: params.staffId || "STF-NEW-01",
-    staffName: params.staffName || "Caregiver Staff",
+    staffId: cleanId,
+    idLabel: params.idLabel || (cleanId.startsWith("VACS-STD-") ? "Student ID" : "Staff ID"),
+    staffName: params.staffName.trim(),
     rank: params.rank,
     rankFullName: rankSpec.fullName,
-    designation: `${rankSpec.fullName} - Field Operations Clearance`,
+    designation: `${rankSpec.fullName} — VACS Official Certificate`,
     certificationStatus: rankSpec.statusDescription,
     attestationText: rankSpec.attestation,
     restrictionText: rankSpec.restriction,
@@ -296,16 +323,17 @@ export function issueNewCertificate(params: {
     issuingBranch: params.issuingBranch || "Owerri Branch HQ, Imo State",
 
     academyCompleted: academyDone,
-    academyCompletedAtWAT: academyDone ? `${issueDate} 11:00 AM WAT` : undefined,
+    academyCompletedAtWAT: academyDone ? nowWat : undefined,
 
     rnApproved: false,
     coordinatorOrAdminApproved: false,
     fieldCleared: false,
+    hmApproved: false,
     superAdminApproved: false,
     canDownload: false,
 
     status: "PENDING_APPROVALS",
-    issuedAtWAT: `${issueDate} 12:00 PM WAT`,
+    issuedAtWAT: nowWat,
     certificateHash: `SHA256-${certId}-${params.staffName.replace(/\s+/g, "").toUpperCase()}`,
   };
 
@@ -316,19 +344,24 @@ export function issueNewCertificate(params: {
 
 export function signRnApproval(certId: string, rnName: string, note?: string): CaregiverCertificateRecord[] {
   const all = getStoredCertificates();
+  const atWAT = formatWatDateTime(new Date());
   const updated = all.map((c) => {
     if (c.id === certId) {
       const rnApp = true;
       const coordApp = c.coordinatorOrAdminApproved;
       const cleared = rnApp && coordApp;
+      const approved = Boolean(c.superAdminApproved || c.hmApproved);
+      const canDownload = c.status !== "REVOKED" && cleared && approved;
       return {
         ...c,
         rnApproved: rnApp,
         rnApprovedBy: rnName || "RN Supervisor",
-        rnApprovedAtWAT: "Today 02:15 PM WAT",
-        rnNote: note || "RN quality & safety clearance granted.",
+        rnApprovedTitle: "RN Supervisor",
+        rnApprovedAtWAT: atWAT,
+        rnNote: note || "RN quality and safety review complete.",
         fieldCleared: cleared,
-        status: cleared ? ("FIELD_CLEARED" as const) : c.status,
+        canDownload,
+        status: canDownload ? ("ACTIVE" as const) : cleared ? ("FIELD_CLEARED" as const) : c.status,
       };
     }
     return c;
@@ -344,20 +377,57 @@ export function signCoordinatorOrAdminApproval(
   note?: string
 ): CaregiverCertificateRecord[] {
   const all = getStoredCertificates();
+  const atWAT = formatWatDateTime(new Date());
   const updated = all.map((c) => {
     if (c.id === certId) {
       const coordApp = true;
       const rnApp = c.rnApproved;
       const cleared = rnApp && coordApp;
+      const approved = Boolean(c.superAdminApproved || c.hmApproved);
+      const canDownload = c.status !== "REVOKED" && cleared && approved;
       return {
         ...c,
         coordinatorOrAdminApproved: coordApp,
         approvedByRole: role,
         approvedByName: approverName || (role === "SUPERADMIN" ? "Super Admin" : "Branch Coordinator"),
-        approvedAtWAT: "Today 03:00 PM WAT",
-        coordinatorNote: note || "Branch and administrative verification complete.",
+        approvedByTitle: role === "SUPERADMIN" ? "Coordinator / Super Admin" : "Coordinator",
+        approvedAtWAT: atWAT,
+        coordinatorNote: note || "Coordinator verification complete.",
         fieldCleared: cleared,
-        status: cleared ? ("FIELD_CLEARED" as const) : c.status,
+        canDownload,
+        status: canDownload ? ("ACTIVE" as const) : cleared ? ("FIELD_CLEARED" as const) : c.status,
+      };
+    }
+    return c;
+  });
+  saveStoredCertificates(updated);
+  return updated;
+}
+
+export function grantDownloadApproval(
+  certId: string,
+  approverRole: "HM" | "SUPERADMIN",
+  approverName: string
+): CaregiverCertificateRecord[] {
+  const all = getStoredCertificates();
+  const atWAT = formatWatDateTime(new Date());
+  const updated = all.map((c) => {
+    if (c.id === certId) {
+      if (c.status === "REVOKED") return c;
+      const hasBothSigs = Boolean(c.rnApproved && c.coordinatorOrAdminApproved);
+      if (!hasBothSigs) return c;
+      return {
+        ...c,
+        hmApproved: approverRole === "HM" ? true : Boolean(c.hmApproved),
+        hmApprovedBy: approverRole === "HM" ? approverName || "Head of Academy" : c.hmApprovedBy,
+        hmApprovedAtWAT: approverRole === "HM" ? atWAT : c.hmApprovedAtWAT,
+        superAdminApproved: approverRole === "SUPERADMIN" ? true : Boolean(c.superAdminApproved),
+        superAdminApprovedBy: approverRole === "SUPERADMIN" ? approverName || "Super Admin" : c.superAdminApprovedBy,
+        superAdminApprovedAtWAT: approverRole === "SUPERADMIN" ? atWAT : c.superAdminApprovedAtWAT,
+        downloadApprovedByRole: approverRole,
+        fieldCleared: true,
+        canDownload: true,
+        status: "ACTIVE" as const,
       };
     }
     return c;
@@ -367,22 +437,7 @@ export function signCoordinatorOrAdminApproval(
 }
 
 export function grantSuperAdminDownloadApproval(certId: string, adminName: string): CaregiverCertificateRecord[] {
-  const all = getStoredCertificates();
-  const updated = all.map((c) => {
-    if (c.id === certId) {
-      return {
-        ...c,
-        superAdminApproved: true,
-        superAdminApprovedBy: adminName || "Super Admin",
-        superAdminApprovedAtWAT: "Today 03:30 PM WAT",
-        canDownload: true,
-        status: "ACTIVE" as const,
-      };
-    }
-    return c;
-  });
-  saveStoredCertificates(updated);
-  return updated;
+  return grantDownloadApproval(certId, "SUPERADMIN", adminName);
 }
 
 export function verifyCertificateReference(certIdOrHash: string): CaregiverCertificateRecord | null {
@@ -405,14 +460,7 @@ export function revokeCertificate(
   reason = "Certificate revoked pending compliance review"
 ): CaregiverCertificateRecord[] {
   const all = getStoredCertificates();
-  const atWAT = new Date().toLocaleString("en-NG", {
-    timeZone: "Africa/Lagos",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }) + " WAT";
+  const atWAT = formatWatDateTime(new Date());
   const updated = all.map((c) => {
     if (c.id !== certId) return c;
     const prevHistory = Array.isArray(c.revocationHistory) ? c.revocationHistory : [];
@@ -421,6 +469,7 @@ export function revokeCertificate(
       status: "REVOKED" as const,
       eligibilityStatus: "REVOKED" as const,
       canDownload: false,
+      hmApproved: false,
       superAdminApproved: false,
       revokedBy: actorName,
       revokedAtWAT: atWAT,
@@ -442,10 +491,13 @@ export function revokeCertificate(
 
 export function mapMintedAcademyCertToRecord(minted: {
   certId: string;
-  tierCode: "PCA" | "HCA" | "SCA_I" | "SCA_II";
+  tierCode: "PCA" | "HCA" | "SCA_I" | "SCA_II" | "COORDINATOR";
   title?: string;
   learnerName: string;
   userId: string;
+  staffId?: string;
+  uniqueId?: string;
+  idLabel?: "Staff ID" | "Student ID";
   userType?: "STAFF" | "PUBLIC";
   scorePct: number;
   issuedAtIso: string;
@@ -456,14 +508,22 @@ export function mapMintedAcademyCertToRecord(minted: {
   verifiedShiftsCount?: number;
   rnApproved?: boolean;
   rnApprovedBy?: string;
+  rnApprovedTitle?: string;
   rnApprovedAtWAT?: string;
   coordinatorOrAdminApproved?: boolean;
+  approvedByRole?: "COORDINATOR" | "SUPERADMIN" | "HM";
   approvedByName?: string;
+  approvedByTitle?: string;
   approvedAtWAT?: string;
   fieldCleared?: boolean;
+  hmApproved?: boolean;
+  hmApprovedBy?: string;
+  hmApprovedAtWAT?: string;
   superAdminApproved?: boolean;
   superAdminApprovedBy?: string;
+  superAdminApprovedAtWAT?: string;
   superAdminApprovedAtIso?: string;
+  downloadApprovedByRole?: "HM" | "SUPERADMIN";
   revoked?: boolean;
   revocationReason?: string;
   revokedBy?: string;
@@ -479,13 +539,22 @@ export function mapMintedAcademyCertToRecord(minted: {
   const isRevoked = Boolean(minted.revoked);
   const rnApp = Boolean(minted.rnApproved);
   const mgmtApp = Boolean(minted.coordinatorOrAdminApproved);
-  const fieldCleared = Boolean(minted.fieldCleared && rnApp && mgmtApp);
+  const fieldCleared = Boolean(rnApp && mgmtApp);
+  const isHmApproved = Boolean(minted.hmApproved);
   const isSuperAdminApproved = Boolean(minted.superAdminApproved);
-  const canDownload = !isRevoked && fieldCleared && isSuperAdminApproved;
+  const canDownload = !isRevoked && fieldCleared && (isHmApproved || isSuperAdminApproved);
+
+  const resolvedUniqueId = minted.uniqueId || minted.staffId || minted.userId || "ID Pending";
+  const resolvedIdLabel: "Staff ID" | "Student ID" =
+    minted.idLabel ||
+    (String(resolvedUniqueId).startsWith("VACS-STD-") || minted.userType === "PUBLIC"
+      ? "Student ID"
+      : "Staff ID");
 
   return {
     id: minted.certId,
-    staffId: minted.userId,
+    staffId: resolvedUniqueId,
+    idLabel: resolvedIdLabel,
     staffName: minted.learnerName || "VACS Graduate",
     rank,
     rankFullName: spec.fullName,
@@ -514,20 +583,26 @@ export function mapMintedAcademyCertToRecord(minted: {
       ? "APPROVED_FOR_RELEASE"
       : "ELIGIBLE_FOR_REVIEW",
     rnApproved: rnApp,
-    rnApprovedBy: rnApp ? minted.rnApprovedBy || "Supervising Registered Nurse" : undefined,
+    rnApprovedBy: rnApp ? minted.rnApprovedBy || "RN Supervisor" : undefined,
+    rnApprovedTitle: rnApp ? minted.rnApprovedTitle || "RN Supervisor" : "RN Supervisor",
     rnApprovedAtWAT: rnApp ? minted.rnApprovedAtWAT || minted.issuedAtWat : undefined,
     coordinatorOrAdminApproved: mgmtApp,
-    approvedByRole: "SUPERADMIN",
-    approvedByName: mgmtApp ? minted.approvedByName || "Authorised VACS Management Representative" : undefined,
+    approvedByRole: minted.approvedByRole || "COORDINATOR",
+    approvedByName: mgmtApp ? minted.approvedByName || "VACS Coordinator" : undefined,
+    approvedByTitle: mgmtApp ? minted.approvedByTitle || "Coordinator" : "Coordinator",
     approvedAtWAT: mgmtApp ? minted.approvedAtWAT || minted.issuedAtWat : undefined,
     fieldCleared,
+    hmApproved: isHmApproved,
+    hmApprovedBy: isHmApproved ? minted.hmApprovedBy || "Head of Academy (HM)" : undefined,
+    hmApprovedAtWAT: isHmApproved ? minted.hmApprovedAtWAT || minted.issuedAtWat : undefined,
     superAdminApproved: isSuperAdminApproved,
     superAdminApprovedBy: isSuperAdminApproved
-      ? minted.superAdminApprovedBy || "Visiting Angels Super Admin"
+      ? minted.superAdminApprovedBy || "Super Admin"
       : undefined,
     superAdminApprovedAtWAT: isSuperAdminApproved
-      ? minted.superAdminApprovedAtIso || minted.issuedAtWat
+      ? minted.superAdminApprovedAtWAT || minted.superAdminApprovedAtIso || minted.issuedAtWat
       : undefined,
+    downloadApprovedByRole: minted.downloadApprovedByRole || (isSuperAdminApproved ? "SUPERADMIN" : isHmApproved ? "HM" : undefined),
     canDownload,
     revokedBy: minted.revokedBy,
     revokedAtWAT: minted.revokedAtWAT,

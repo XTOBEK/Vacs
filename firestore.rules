@@ -65,6 +65,12 @@ service cloud.firestore {
         callerData().role == 'HR';
     }
 
+    function isHeadMaster() {
+      return isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role in ['HM', 'HEAD_MASTER'];
+    }
+
     function matchesCallerState(data) {
       return isSuperAdmin() || (
         isSignedIn() && userDocExists(request.auth.uid) && (
@@ -1465,6 +1471,92 @@ service cloud.firestore {
       allow create: if isValidId(logId) && isSignedIn();
       allow update: if false;
       allow delete: if isValidId(logId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Official VACS Staff & Student Identity Cards (CR80 + Permanent Numbers)
+    // ------------------------------------------------------------------------
+    match /identity_cards/{cardId} {
+      allow get, list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        isHeadMaster() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update: if isValidId(cardId) && (
+        isSuperAdmin() ||
+        (isHrOfficer() && incoming().cardType == 'STAFF') ||
+        (isHeadMaster() && incoming().cardType == 'STUDENT')
+      );
+      allow delete: if isValidId(cardId) && isSuperAdmin();
+    }
+
+    match /id_counters/{counterId} {
+      allow get, list: if isSuperAdmin() || isHrOfficer() || isHeadMaster();
+      allow create, update: if isValidId(counterId) && (isSuperAdmin() || isHrOfficer() || isHeadMaster());
+      allow delete: if false;
+    }
+
+    match /identity_card_history/{logId} {
+      allow get, list: if isSuperAdmin() || isHrOfficer() || isHeadMaster() || isRegisteredNurse() || isStateCoordinator();
+      allow create: if isValidId(logId) && (isSuperAdmin() || isHrOfficer() || isHeadMaster());
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // 3-Strike Reprimands & Anti-Conflict-of-Power Lift Requests
+    // ------------------------------------------------------------------------
+    match /reprimands/{strikeId} {
+      allow get, list: if isSuperAdmin() ||
+        isHrOfficer() ||
+        isHeadMaster() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        (isSignedIn() && existing().staffUid == request.auth.uid);
+      allow create: if isValidId(strikeId) && (
+        isSuperAdmin() ||
+        (isHeadMaster() && incoming().targetType == 'STUDENT') ||
+        ((isHrOfficer() || isRegisteredNurse() || isStateCoordinator()) && incoming().targetType == 'STAFF')
+      );
+      allow update: if isValidId(strikeId) && (
+        isSuperAdmin() ||
+        (isSignedIn() && existing().issuedByUid == request.auth.uid)
+      );
+      allow delete: if isValidId(strikeId) && isSuperAdmin();
+    }
+
+    match /reprimand_lift_requests/{requestId} {
+      allow get, list: if isSuperAdmin() || isHrOfficer() || isHeadMaster() || isRegisteredNurse() || isStateCoordinator();
+      allow create: if isValidId(requestId) && (
+        isSuperAdmin() || isHrOfficer() || isHeadMaster() || isRegisteredNurse() || isStateCoordinator()
+      );
+      allow update: if isValidId(requestId) && isSuperAdmin();
+      allow delete: if isValidId(requestId) && isSuperAdmin();
+    }
+
+    match /reprimand_audit_logs/{logId} {
+      allow get, list: if isSuperAdmin() || isHrOfficer() || isHeadMaster() || isRegisteredNurse() || isStateCoordinator();
+      allow create: if isValidId(logId) && (
+        isSuperAdmin() || isHrOfficer() || isHeadMaster() || isRegisteredNurse() || isStateCoordinator()
+      );
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Route Map & Field Staff Trip Pings
+    // ------------------------------------------------------------------------
+    match /trip_pings/{pingId} {
+      allow get, list: if isSuperAdmin() ||
+        isRegisteredNurse() ||
+        isStateCoordinator() ||
+        (isSignedIn() && existing().staffUid == request.auth.uid);
+      allow create: if isValidId(pingId) && isSignedIn() && (
+        isSuperAdmin() || isRegisteredNurse() || isStateCoordinator() || incoming().staffUid == request.auth.uid
+      );
+      allow update: if isValidId(pingId) && isSignedIn() && (
+        isSuperAdmin() || isRegisteredNurse() || isStateCoordinator() || existing().staffUid == request.auth.uid
+      );
+      allow delete: if isValidId(pingId) && isSuperAdmin();
     }
   }
 }

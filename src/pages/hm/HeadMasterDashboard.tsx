@@ -9,6 +9,8 @@ import DashboardLayout from "../../components/layout/DashboardLayout";
 import AcademyModule from "../../components/care/AcademyModule";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
+import IdCardManagementPanel from "../../components/id/IdCardManagementPanel";
+import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import HmOverviewView from "../../components/care/academy/hm/HmOverviewView";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import {
@@ -34,6 +36,7 @@ import {
   Calendar,
   CheckSquare,
   ClipboardCheck,
+  CreditCard,
   FileText,
   Gift,
   GraduationCap,
@@ -129,6 +132,8 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
     { path: `${basePath}/assessments`, label: "Assessments & Examinations", mobileLabel: "Exams", icon: ClipboardCheck, section: "Schedule & Grading", keywords: "assessments examinations pass marks schedules retakes" },
     { path: `${basePath}/results`, label: "Results & Grading", mobileLabel: "Results", icon: UserCheck, section: "Schedule & Grading", keywords: "results grading exam scores transcript" },
     { path: `${basePath}/certificates`, label: "Certificate Management", mobileLabel: "Certificates", icon: Award, section: "Credentials & Reports", keywords: "certificates eligibility release revoke hca pca sca" },
+    { path: `${basePath}/id-cards`, label: "Student ID Cards", mobileLabel: "ID Cards", icon: CreditCard, section: "Credentials & Reports", keywords: "student id cards cr80 qr barcode verify badge" },
+    { path: `${basePath}/reprimands`, label: "Student Warnings", mobileLabel: "Warnings", icon: ShieldAlert, section: "Credentials & Reports", keywords: "warnings strikes reprimands discipline academy students" },
     { path: `${basePath}/reports`, label: "Academy Reports", mobileLabel: "Reports", icon: BarChart3, section: "Credentials & Reports", keywords: "academy reports csv export completion attendance" },
     { path: `${basePath}/announcements`, label: "Announcements", mobileLabel: "Notices", icon: Megaphone, section: "Communication & Admin", keywords: "announcements notices alerts broadcasts" },
     { path: `${basePath}/messages`, label: "Messages", mobileLabel: "Messages", icon: Mail, section: "Communication & Admin", keywords: "messages inbox communication students instructors" },
@@ -211,6 +216,20 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
               currentUserName={user?.fullName || user?.email || "Head of Academy"}
             />
           }
+        />
+        <Route
+          path="id-cards"
+          element={
+            <IdCardManagementPanel
+              user={user}
+              allowedScope="STUDENT"
+              roleLabel="Head of Academy (HM)"
+            />
+          }
+        />
+        <Route
+          path="reprimands"
+          element={<StaffReprimandPanel user={user} mode="STUDENT" />}
         />
         <Route path="reports" element={<HmReportsView overview={overview} />} />
         <Route path="announcements" element={<HmAnnouncementsView onRefresh={loadOverview} />} />

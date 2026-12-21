@@ -28,6 +28,7 @@ import {
   Navigation,
 } from "lucide-react";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
+import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import { ApplicantManager } from "../admin/ApplicantManager";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
 import { useVacsData } from "../../context/VacsDataContext";
@@ -218,6 +219,14 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "route map directions trip ping navigation gps",
     },
     {
+      path: `${basePath}/reprimands`,
+      label: "Staff Warnings",
+      mobileLabel: "Warnings",
+      icon: ShieldAlert,
+      section: "Training & Workspace",
+      keywords: "3 strike reprimand warnings lift request",
+    },
+    {
       path: `${basePath}/referrals`,
       label: "Refer & Earn",
       mobileLabel: "Refer",
@@ -257,6 +266,7 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route path="compliance" element={<RnCareQualityComplianceView rnUser={user} mode="compliance" />} />
         <Route path="reports" element={<RnOversightReportsView />} />
         <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel="RN Supervisor" />} />
+        <Route path="reprimands" element={<StaffReprimandPanel user={user} mode="STAFF" />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
         <Route path="settings" element={<RnSettingsView rnUser={user} />} />
         <Route path="cliq" element={<TeamCliqRouteView />} />
