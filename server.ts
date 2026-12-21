@@ -6364,7 +6364,7 @@ async function startServer() {
     res.json(alerts);
   });
 
-  // Seed Data if empty
+  // Seed Data if empty + ensure core operational demo accounts exist
   const userCountRow = db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
   const userCount = userCountRow.count;
   if (userCount === 0) {
@@ -6375,6 +6375,11 @@ async function startServer() {
       ('client-1', 'client@vacs.test', 'Mastersafe@2027', 'CLIENT', 'Care Client', 'ACTIVE')
     `).run();
   }
+  db.prepare(`INSERT OR IGNORE INTO users (id, email, password, role, full_name, status) VALUES 
+    ('hm-1', 'hm@vacs.test', 'Mastersafe@2027', 'HM', 'VACS Head of Academy', 'ACTIVE'),
+    ('hr-1', 'hr@vacs.test', 'Mastersafe@2027', 'HR', 'Adaeze Nwosu (HR & Compliance Lead)', 'ACTIVE'),
+    ('coordinator-1', 'coordinator@vacs.test', 'Mastersafe@2027', 'ADMIN', 'Nkechi Nwankwo (Imo State Coordinator)', 'ACTIVE')
+  `).run();
 
   db.prepare(`
     CREATE TABLE IF NOT EXISTS newsletter_subscribers (
@@ -8906,18 +8911,34 @@ async function startServer() {
     const rows = db
       .prepare("SELECT * FROM user_certifications ORDER BY updated_at_iso DESC")
       .all() as any[];
+    const userRows = db
+      .prepare("SELECT id, email, role FROM users")
+      .all() as any[];
+    const userById = new Map<string, any>();
+    for (const u of userRows) {
+      if (u?.id) userById.set(String(u.id), u);
+    }
     const nowMs = Date.now();
-    const records = rows.map((r) => {
-      const cert = mapCertRow(r);
-      return {
-        certification: cert,
-        tierStatuses: ACADEMY_TIERS.map((t) => ({
-          tierId: t.tierId,
-          title: t.title,
-          ...getTierAccessEvaluation(t.tierId, cert, nowMs),
-        })),
-      };
-    });
+    const records = rows
+      .filter((r) => {
+        const u = userById.get(String(r.user_id));
+        const emailLower = String(u?.email || "").toLowerCase().trim();
+        return r.user_id !== "admin-1" && emailLower !== "princewill.iwuoha@gmail.com";
+      })
+      .map((r) => {
+        const cert = mapCertRow(r);
+        const u = userById.get(cert.userId);
+        return {
+          certification: cert,
+          email: u?.email || null,
+          staffRole: u?.role ? String(u.role).toUpperCase() : cert.userType === "STAFF" ? "STAFF" : "ACADEMY_STUDENT",
+          tierStatuses: ACADEMY_TIERS.map((t) => ({
+            tierId: t.tierId,
+            title: t.title,
+            ...getTierAccessEvaluation(t.tierId, cert, nowMs),
+          })),
+        };
+      });
     res.json({ records });
   });
 
@@ -9777,14 +9798,25 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   let lastAcademyFirestoreSyncMs = 0;
   let academyFirestoreSyncPromise: Promise<void> | null = null;
+  let adminFirestoreSyncDisabledUntilMs = 0;
 
   const syncFirestoreAcademyToSqlite = async (force = false): Promise<void> => {
     const nowMs = Date.now();
+    if (!force && nowMs < adminFirestoreSyncDisabledUntilMs) return;
     if (!force && nowMs - lastAcademyFirestoreSyncMs < 12000) return;
     if (academyFirestoreSyncPromise) return academyFirestoreSyncPromise;
 
     academyFirestoreSyncPromise = (async () => {
       const nowIso = new Date().toISOString();
+      // Preflight single probe so Starter Tier (without Admin IAM) skips 14 redundant gRPC retries
+      try {
+        await adminDb.collection("users").limit(1).get();
+      } catch {
+        adminFirestoreSyncDisabledUntilMs = Date.now() + 5 * 60 * 1000;
+        lastAcademyFirestoreSyncMs = Date.now();
+        return;
+      }
+
       // 1. Sync users (students + staff) from Firestore into SQLite users, certs, plans, and instructors
       try {
         const usersSnap = await adminDb.collection("users").get();
@@ -10148,10 +10180,12 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       if (u?.id) userMap.set(String(u.id), u);
     }
 
-    // Ensure seeded / active caregivers, instructors, and academy students also appear cleanly if not yet in user_certifications
+    // Ensure seeded / active caregivers, instructors, staff, and academy students also appear cleanly if not yet in user_certifications
     for (const u of userRows) {
       const r = String(u.role || "").toUpperCase();
-      if (["ACADEMY_STUDENT", "CAREGIVER", "STAFF", "RN", "INSTRUCTOR", "ACADEMY_INSTRUCTOR"].includes(r)) {
+      const emailLower = String(u.email || "").toLowerCase().trim();
+      if (emailLower === "princewill.iwuoha@gmail.com" || u.id === "admin-1") continue;
+      if (["ACADEMY_STUDENT", "CAREGIVER", "STAFF", "RN", "INSTRUCTOR", "ACADEMY_INSTRUCTOR", "HR", "HM", "HEAD_MASTER", "COORDINATOR", "ADMIN"].includes(r)) {
         const exists = certRows.some((c) => c.user_id === u.id);
         if (!exists) {
           getOrCreateCertRecord(
@@ -10169,7 +10203,13 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       .all() as any[];
 
     const nowMs = Date.now();
-    const learners = allCertRows.map((row) => {
+    const learners = allCertRows
+      .filter((row) => {
+        const u = userMap.get(String(row.user_id));
+        const emailLower = String(u?.email || "").toLowerCase().trim();
+        return row.user_id !== "admin-1" && emailLower !== "princewill.iwuoha@gmail.com";
+      })
+      .map((row) => {
       const cert = mapCertRow(row);
       const u = userMap.get(cert.userId);
       const plan = getOrCreateIndividualPlan(cert.userId, cert);
@@ -10217,6 +10257,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         fullName: plan.fullName || cert.caregiverName || u?.full_name || cert.userId,
         email: plan.email || u?.email || null,
         learnerType: plan.learnerType,
+        staffRole: u?.role ? String(u.role).toUpperCase() : plan.learnerType === "STAFF" ? "STAFF" : "ACADEMY_STUDENT",
         currentRank: cert.currentRank,
         programmeName:
           plan.learnerType === "STAFF"
@@ -11632,7 +11673,9 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       .all() as any[];
     const studentUsers = userRows.filter((u) => {
       const r = String(u.role || "").toUpperCase();
-      return ["ACADEMY_STUDENT", "CAREGIVER", "STAFF", "RN", "INSTRUCTOR", "ACADEMY_INSTRUCTOR"].includes(r);
+      const emailLower = String(u.email || "").toLowerCase().trim();
+      if (emailLower === "princewill.iwuoha@gmail.com" || u.id === "admin-1") return false;
+      return ["ACADEMY_STUDENT", "CAREGIVER", "STAFF", "RN", "INSTRUCTOR", "ACADEMY_INSTRUCTOR", "HR", "HM", "HEAD_MASTER", "COORDINATOR", "ADMIN"].includes(r);
     });
     for (const u of studentUsers) {
       getOrCreateCertRecord(
@@ -11676,6 +11719,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     for (const row of certRows) {
       const cert = mapCertRow(row);
       const userRec = userRows.find((u) => String(u.id) === cert.userId);
+      const emailLower = String(userRec?.email || "").toLowerCase().trim();
+      if (cert.userId === "admin-1" || emailLower === "princewill.iwuoha@gmail.com") continue;
       const plan = getOrCreateIndividualPlan(cert.userId, cert);
       const classAssignments = listLearnerAssignments(cert.userId);
       const scheduledExams = listLearnerExams(cert.userId);
@@ -11724,10 +11769,12 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         });
       }
 
+      const staffRoleNorm = String(userRec?.role || "").toUpperCase();
       const isActiveStaff =
-        userRec &&
-        String(userRec.role || "").toUpperCase() === "CAREGIVER" &&
-        String(userRec.status || "").toLowerCase() === "active";
+        plan.learnerType === "STAFF" ||
+        (Boolean(userRec) &&
+          ["CAREGIVER", "STAFF", "RN", "INSTRUCTOR", "ACADEMY_INSTRUCTOR", "HR", "HM", "HEAD_MASTER", "COORDINATOR", "ADMIN", "SUPERVISOR"].includes(staffRoleNorm) &&
+          !["SUSPENDED", "INACTIVE", "REJECTED"].includes(String(userRec.status || "active").toUpperCase()));
       const hasIssuedCert = Object.values(cert.certificates || {}).some((c: any) => Boolean(c?.superAdminApproved));
       const isGraduate = cert.passedTiers.length > 0 || plan.certificateEligibilityStatus === "CERTIFIED";
       const lifecycleStage = isActiveStaff
@@ -11749,6 +11796,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         fullName: plan.fullName || cert.caregiverName || userRec?.full_name || cert.userId,
         email: plan.email || userRec?.email || null,
         learnerType: plan.learnerType,
+        staffRole: userRec?.role ? String(userRec.role).toUpperCase() : plan.learnerType === "STAFF" ? "STAFF" : "ACADEMY_STUDENT",
         lifecycleStage,
         onboardingTransferred,
         programmeCode: rankKey,

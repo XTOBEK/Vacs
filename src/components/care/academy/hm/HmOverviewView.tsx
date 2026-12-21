@@ -25,6 +25,7 @@ interface HmOverviewViewProps {
   user: any;
   overview: HmOverviewPayload | null;
   loading: boolean;
+  loadError?: string | null;
   onRefresh?: () => void;
   onNavigate: (subPath: string) => void;
   onOpenLearnerPlan: (userId: string) => void;
@@ -41,6 +42,7 @@ export default function HmOverviewView({
   user,
   overview,
   loading,
+  loadError,
   onRefresh,
   onNavigate,
   onOpenLearnerPlan,
@@ -56,6 +58,7 @@ export default function HmOverviewView({
     year: "numeric",
   });
 
+  const kpisUnavailable = loading || !overview;
   const kpis = overview?.kpis || {
     totalStudents: 0,
     activeStudents: 0,
@@ -63,8 +66,8 @@ export default function HmOverviewView({
     pendingApplications: 0,
     activeCohorts: 0,
     availableInstructors: 0,
-    totalCourses: 17,
-    attendanceRatePct: 94,
+    totalCourses: 0,
+    attendanceRatePct: 0,
     courseCompletionRatePct: 0,
     pendingAssignments: 0,
     atRiskCount: 0,
@@ -141,7 +144,7 @@ export default function HmOverviewView({
           </div>
           <div>
             <p className="text-2xl font-extrabold text-white">
-              {loading ? "—" : kpis.totalStudents}
+              {kpisUnavailable ? "—" : kpis.totalStudents}
             </p>
             <p className="text-xs font-medium text-white/80 mt-0.5">Students &amp; Staff</p>
           </div>
@@ -157,12 +160,12 @@ export default function HmOverviewView({
               <Layers size={18} />
             </div>
             <span className="text-[11px] font-bold text-[#212E61]/80">
-              {kpis.pendingApplications} new apps
+              {kpisUnavailable ? "—" : `${kpis.pendingApplications} new apps`}
             </span>
           </div>
           <div>
             <p className="text-2xl font-extrabold text-[#212E61]">
-              {loading ? "—" : kpis.activeCohorts}
+              {kpisUnavailable ? "—" : kpis.activeCohorts}
             </p>
             <p className="text-xs font-semibold text-[#212E61]/85 mt-0.5">Active Cohorts</p>
           </div>
@@ -178,12 +181,12 @@ export default function HmOverviewView({
               <Users size={18} />
             </div>
             <span className="text-[11px] font-bold text-[#212E61]/80">
-              {kpis.totalCourses} courses
+              {kpisUnavailable ? "—" : `${kpis.totalCourses} courses`}
             </span>
           </div>
           <div>
             <p className="text-2xl font-extrabold text-[#212E61]">
-              {loading ? "—" : kpis.availableInstructors}
+              {kpisUnavailable ? "—" : kpis.availableInstructors}
             </p>
             <p className="text-xs font-semibold text-[#212E61]/85 mt-0.5">Instructors</p>
           </div>
@@ -202,7 +205,7 @@ export default function HmOverviewView({
           </div>
           <div>
             <p className="text-2xl font-extrabold text-white">
-              {loading ? "—" : `${kpis.courseCompletionRatePct}%`}
+              {kpisUnavailable ? "—" : `${kpis.courseCompletionRatePct}%`}
             </p>
             <p className="text-xs font-medium text-white/80 mt-0.5">Course Completion</p>
           </div>
@@ -221,7 +224,7 @@ export default function HmOverviewView({
           </div>
           <div>
             <p className="text-2xl font-extrabold text-[#212E61]">
-              {loading ? "—" : `${kpis.attendanceRatePct}%`}
+              {kpisUnavailable ? "—" : `${kpis.attendanceRatePct}%`}
             </p>
             <p className="text-xs font-semibold text-[#212E61]/85 mt-0.5">Attendance Rate</p>
           </div>
@@ -237,12 +240,12 @@ export default function HmOverviewView({
               <ClipboardList size={18} />
             </div>
             <span className="text-[11px] font-bold text-[#212E61]/80">
-              {kpis.pendingCertificates} certs pending
+              {kpisUnavailable ? "—" : `${kpis.pendingCertificates} certs pending`}
             </span>
           </div>
           <div>
             <p className="text-2xl font-extrabold text-[#212E61]">
-              {loading ? "—" : kpis.pendingAssignments}
+              {kpisUnavailable ? "—" : kpis.pendingAssignments}
             </p>
             <p className="text-xs font-semibold text-[#212E61]/85 mt-0.5">Pending Grading</p>
           </div>
@@ -253,19 +256,19 @@ export default function HmOverviewView({
       <div className="bg-white border border-[#E6EAF0] rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 text-xs tabular-nums">
         <div className="flex flex-wrap items-center gap-4 text-[#475569]">
           <span>
-            <strong className="text-[#212E61]">{kpis.activeStudents}</strong> Active Learners
+            <strong className="text-[#212E61]">{kpisUnavailable ? "—" : kpis.activeStudents}</strong> Active Learners
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            <strong className="text-[#212E61]">{kpis.inactiveStudents}</strong> Not Yet Started
+            <strong className="text-[#212E61]">{kpisUnavailable ? "—" : kpis.inactiveStudents}</strong> Not Yet Started
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            <strong className="text-[#212E61]">{kpis.pendingApplications}</strong> Admissions Pending Review
+            <strong className="text-[#212E61]">{kpisUnavailable ? "—" : kpis.pendingApplications}</strong> Admissions Pending Review
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            <strong className="text-[#212E61]">{kpis.pendingCertificates}</strong> Certificates Pending Release
+            <strong className="text-[#212E61]">{kpisUnavailable ? "—" : kpis.pendingCertificates}</strong> Certificates Pending Release
           </span>
         </div>
         <button
@@ -374,15 +377,23 @@ export default function HmOverviewView({
 
           {!overview?.recentEnrollments || overview.recentEnrollments.length === 0 ? (
             <div className="py-8 text-center text-xs text-[#667085] space-y-2">
-              <p>No students enrolled yet.</p>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onNavigate("/admissions")}
-                className="h-9 px-3 rounded-xl text-xs font-bold"
-              >
-                Add First Student
-              </Button>
+              <p>
+                {loading
+                  ? "Loading learners from database..."
+                  : loadError
+                  ? "Could not load recent enrolments right now."
+                  : "No students or staff enrolled yet."}
+              </p>
+              {!loading && !loadError && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onNavigate("/admissions")}
+                  className="h-9 px-3 rounded-xl text-xs font-bold"
+                >
+                  Add First Student
+                </Button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-[#E6EAF0]">

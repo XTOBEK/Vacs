@@ -64,15 +64,18 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedLearnerId, setSelectedLearnerId] = useState<string | null>(null);
   const [authReadyUid, setAuthReadyUid] = useState<string | null>(auth.currentUser?.uid || null);
+  const [authChecked, setAuthChecked] = useState<boolean>(Boolean(auth.currentUser));
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       setAuthReadyUid(fbUser?.uid || null);
+      setAuthChecked(true);
     });
     return () => unsub();
   }, []);
 
   const loadOverview = useCallback(async () => {
+    if (!authChecked) return;
     setLoading(true);
     setLoadError(null);
     try {
@@ -91,11 +94,13 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
     } finally {
       setLoading(false);
     }
-  }, [user?.uid, user?.role, authReadyUid]);
+  }, [authChecked, user?.uid, user?.role, authReadyUid]);
 
   useEffect(() => {
-    loadOverview();
-  }, [loadOverview]);
+    if (authChecked) {
+      loadOverview();
+    }
+  }, [authChecked, loadOverview]);
 
   useEffect(() => {
     if (user) {
@@ -140,7 +145,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
 
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
-      {!auth.currentUser && (
+      {authChecked && !authReadyUid && (
         <div className="mb-5 rounded-xl bg-[#FEF3C7] text-[#92400E] px-4 py-3 text-xs font-semibold flex flex-wrap items-center justify-center gap-3 border border-[#FDE68A]">
           <ShieldAlert size={16} className="shrink-0" />
           <span>Sign in with Head of Academy credentials to save live Academy updates.</span>
@@ -168,6 +173,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
               user={user}
               overview={overview}
               loading={loading}
+              loadError={loadError}
               onRefresh={loadOverview}
               onNavigate={(sub) => navigate(`${basePath}${sub}`)}
               onOpenLearnerPlan={handleOpenLearnerPlan}
@@ -181,6 +187,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
               user={user}
               overview={overview}
               loading={loading}
+              loadError={loadError}
               onRefresh={loadOverview}
               initialSelectedLearnerId={selectedLearnerId}
             />

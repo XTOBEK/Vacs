@@ -75,12 +75,14 @@ export function HmStudentDirectoryView({
   user,
   overview,
   loading = false,
+  loadError = null,
   onRefresh,
   initialSelectedLearnerId,
 }: {
   user: any;
   overview: HmOverviewPayload | null;
   loading?: boolean;
+  loadError?: string | null;
   onRefresh: () => void;
   initialSelectedLearnerId?: string | null;
 }) {
@@ -134,7 +136,8 @@ export function HmStudentDirectoryView({
     if (r === "RN") return "Registered Nurse (Staff)";
     if (r === "INSTRUCTOR" || r === "ACADEMY_INSTRUCTOR") return "Academy Instructor (Staff)";
     if (r === "HR") return "HR Officer (Staff)";
-    if (r === "ADMIN") return "Coordinator / Admin (Staff)";
+    if (r === "ADMIN" || r === "COORDINATOR") return "Coordinator / Admin (Staff)";
+    if (r === "SUPERVISOR") return "Care Supervisor (Staff)";
     if (r === "HM" || r === "HEAD_MASTER") return "Head of Academy (Staff)";
     return `VACS Staff (${r})`;
   };
@@ -193,7 +196,7 @@ export function HmStudentDirectoryView({
           <p className={`text-xs font-semibold ${typeFilter === "ALL" ? "text-white/80" : "text-[#667085]"}`}>
             All Students &amp; Staff
           </p>
-          <p className="text-2xl font-extrabold mt-1">{loading && learners.length === 0 ? "—" : learners.length}</p>
+          <p className="text-2xl font-extrabold mt-1">{(loading || !overview) && learners.length === 0 ? "—" : learners.length}</p>
         </button>
         <button
           type="button"
@@ -207,7 +210,7 @@ export function HmStudentDirectoryView({
           <p className={`text-xs font-semibold ${typeFilter === "STUDENT" ? "text-white/80" : "text-[#667085]"}`}>
             Academy Students
           </p>
-          <p className="text-2xl font-extrabold mt-1">{loading && learners.length === 0 ? "—" : totalStudentsOnly}</p>
+          <p className="text-2xl font-extrabold mt-1">{(loading || !overview) && learners.length === 0 ? "—" : totalStudentsOnly}</p>
         </button>
         <button
           type="button"
@@ -221,7 +224,7 @@ export function HmStudentDirectoryView({
           <p className={`text-xs font-semibold ${typeFilter === "STAFF" ? "text-white/80" : "text-[#667085]"}`}>
             VACS Staff Members
           </p>
-          <p className="text-2xl font-extrabold mt-1">{loading && learners.length === 0 ? "—" : totalStaffOnly}</p>
+          <p className="text-2xl font-extrabold mt-1">{(loading || !overview) && learners.length === 0 ? "—" : totalStaffOnly}</p>
         </button>
       </div>
 
@@ -298,6 +301,12 @@ export function HmStudentDirectoryView({
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-[#667085]">
                     Loading students and staff from database...
+                  </td>
+                </tr>
+              ) : loadError && learners.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-[#991B1B] font-semibold">
+                    {loadError}
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
@@ -386,7 +395,11 @@ export function HmAdmissionsView({ onRefresh }: { onRefresh: () => void }) {
   const loadData = async () => {
     setLoading(true);
     const [appRes, cohRes] = await Promise.all([fetchAcademyApplications(), fetchCohorts()]);
-    if (appRes.ok && appRes.data) setApplications(appRes.data.applications || []);
+    if (appRes.ok && appRes.data) {
+      setApplications(appRes.data.applications || []);
+    } else if (!appRes.ok) {
+      setStatusMsg((appRes.data as any)?.error || (appRes.data as any)?.message || "Could not load applications from database.");
+    }
     if (cohRes.ok && cohRes.data) setCohorts(cohRes.data.cohorts || []);
     setLoading(false);
   };
@@ -589,7 +602,11 @@ export function HmCohortsView({ onRefresh }: { onRefresh: () => void }) {
 
   const load = async () => {
     const [cohortRes, instRes] = await Promise.all([fetchCohorts(), fetchInstructors()]);
-    if (cohortRes.ok && cohortRes.data) setCohorts(cohortRes.data.cohorts || []);
+    if (cohortRes.ok && cohortRes.data) {
+      setCohorts(cohortRes.data.cohorts || []);
+    } else if (!cohortRes.ok) {
+      setMsg((cohortRes.data as any)?.error || (cohortRes.data as any)?.message || "Could not load cohorts from database.");
+    }
     if (instRes.ok && instRes.data) {
       const list = instRes.data.instructors || [];
       setInstructors(list);
@@ -893,7 +910,11 @@ export function HmInstructorsView({ onRefresh }: { onRefresh: () => void }) {
     setLoading(true);
     try {
       const res = await fetchInstructors();
-      if (res.ok && res.data) setInstructors(res.data.instructors || []);
+      if (res.ok && res.data) {
+        setInstructors(res.data.instructors || []);
+      } else if (!res.ok) {
+        setMsg((res.data as any)?.error || (res.data as any)?.message || "Could not load instructors from database.");
+      }
     } finally {
       setLoading(false);
     }
