@@ -10,6 +10,7 @@ import {
   Clock,
   GraduationCap,
   Layers,
+  RefreshCw,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -24,6 +25,7 @@ interface HmOverviewViewProps {
   user: any;
   overview: HmOverviewPayload | null;
   loading: boolean;
+  onRefresh?: () => void;
   onNavigate: (subPath: string) => void;
   onOpenLearnerPlan: (userId: string) => void;
 }
@@ -39,6 +41,7 @@ export default function HmOverviewView({
   user,
   overview,
   loading,
+  onRefresh,
   onNavigate,
   onOpenLearnerPlan,
 }: HmOverviewViewProps) {
@@ -98,6 +101,17 @@ export default function HmOverviewView({
             <Calendar size={14} className="text-[#86602B]" />
             <span>{todayLabel}</span>
           </span>
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={loading}
+              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl bg-white border border-[#E6EAF0] hover:bg-[#F7F8FA] text-xs font-bold text-[#212E61] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin text-[#86602B]" : "text-[#86602B]"} />
+              <span>{loading ? "Loading..." : "Refresh"}</span>
+            </button>
+          )}
           <Button
             type="button"
             variant="gold"
@@ -129,7 +143,7 @@ export default function HmOverviewView({
             <p className="text-2xl font-extrabold text-white">
               {loading ? "—" : kpis.totalStudents}
             </p>
-            <p className="text-xs font-medium text-white/80 mt-0.5">Total Students</p>
+            <p className="text-xs font-medium text-white/80 mt-0.5">Students &amp; Staff</p>
           </div>
         </button>
 

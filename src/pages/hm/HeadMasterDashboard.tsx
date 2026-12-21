@@ -49,6 +49,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../lib/firebase";
 import { logAudit } from "../../lib/audit";
 import {
@@ -60,20 +61,37 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
   const navigate = useNavigate();
   const [overview, setOverview] = useState<HmOverviewPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedLearnerId, setSelectedLearnerId] = useState<string | null>(null);
+  const [authReadyUid, setAuthReadyUid] = useState<string | null>(auth.currentUser?.uid || null);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setAuthReadyUid(fbUser?.uid || null);
+    });
+    return () => unsub();
+  }, []);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const roleHint = String(user?.role || "HM").toUpperCase();
       const res = await fetchHmOverview(roleHint);
       if (res.ok && res.data) {
         setOverview(res.data);
+      } else {
+        setLoadError(
+          (res.data as any)?.message ||
+            "Could not load students and staff right now. Click Refresh to try again."
+        );
       }
+    } catch {
+      setLoadError("Could not reach the database right now. Click Refresh to try again.");
     } finally {
       setLoading(false);
     }
-  }, [user?.role]);
+  }, [user?.uid, user?.role, authReadyUid]);
 
   useEffect(() => {
     loadOverview();
@@ -94,7 +112,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
 
   const menuItems = [
     { path: `${basePath}`, label: "HM Overview", mobileLabel: "Overview", icon: LayoutDashboard, keywords: "home overview dashboard metrics academy kpis" },
-    { path: `${basePath}/students`, label: "Student Management", mobileLabel: "Students", icon: GraduationCap, section: "Learners & Admissions", keywords: "students roster lifecycle pace individual learning plan onboarding" },
+    { path: `${basePath}/students`, label: "Student Management", mobileLabel: "Students", icon: GraduationCap, section: "Learners & Admissions", keywords: "students staff roster lifecycle pace individual learning plan onboarding" },
     { path: `${basePath}/admissions`, label: "Admissions & Enrolment", mobileLabel: "Admissions", icon: UserPlus, section: "Learners & Admissions", keywords: "admissions enrolment register approve decline applications" },
     { path: `${basePath}/cohorts`, label: "Cohorts & Classes", mobileLabel: "Cohorts", icon: Layers, section: "Academics & Curriculum", keywords: "cohorts intake batches groups classes" },
     { path: `${basePath}/courses`, label: "Courses & Curriculum", mobileLabel: "Courses", icon: BookOpen, section: "Academics & Curriculum", keywords: "courses curriculum modules lessons pca hca sca" },
@@ -129,6 +147,19 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
         </div>
       )}
 
+      {loadError && (
+        <div className="mb-5 rounded-xl bg-[#FEF2F2] text-[#991B1B] px-4 py-3 text-xs font-semibold flex flex-wrap items-center justify-between gap-3 border border-[#FECACA]">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={loadOverview}
+            className="px-3 py-1.5 rounded-lg bg-white border border-[#FECACA] text-[#991B1B] font-bold hover:bg-[#FEE2E2] cursor-pointer"
+          >
+            Refresh
+          </button>
+        </div>
+      )}
+
       <Routes>
         <Route
           index
@@ -137,6 +168,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
               user={user}
               overview={overview}
               loading={loading}
+              onRefresh={loadOverview}
               onNavigate={(sub) => navigate(`${basePath}${sub}`)}
               onOpenLearnerPlan={handleOpenLearnerPlan}
             />
@@ -148,6 +180,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
             <HmStudentDirectoryView
               user={user}
               overview={overview}
+              loading={loading}
               onRefresh={loadOverview}
               initialSelectedLearnerId={selectedLearnerId}
             />

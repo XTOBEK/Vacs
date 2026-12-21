@@ -3,7 +3,9 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   setDoc,
+  where,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import {
@@ -1695,62 +1697,156 @@ export function saveProgressWithFallback(
   }).catch(() => {});
 }
 
-export async function loadCertificationQueueWithFallback() {
+type EnrichedCertQueueItem = {
+  certification: UserCertificationRecord;
+  tierStatuses: TierStatusResponseClient[];
+  meta?: {
+    email?: string | null;
+    staffRole?: string | null;
+    dateJoined?: string | null;
+  };
+};
+
+export async function loadCertificationQueueWithFallback(): Promise<EnrichedCertQueueItem[]> {
   const headers = await getBearerHeaders();
   const apiRes = await fetchJsonSafe<{ records?: any[] }>(
     "/api/academy/certifications",
     { cache: "no-store", headers }
   );
-  if (apiRes.ok && Array.isArray(apiRes.data?.records) && apiRes.data.records.length > 0) {
-    return apiRes.data.records;
-  }
+  const apiRecords =
+    apiRes.ok && Array.isArray(apiRes.data?.records) ? apiRes.data.records : [];
 
-  if (!auth.currentUser) return [];
+  if (!auth.currentUser) return apiRecords;
+
   try {
-    const [certSnap, usersSnap] = await Promise.all([
-      getDocs(collection(db, "user_certifications")),
+    const [certSnap, usersSnap, appsSnap] = await Promise.all([
+      getDocs(collection(db, "user_certifications")).catch(() => null),
       getDocs(collection(db, "users")).catch(() => null),
+      getDocs(collection(db, "academy_applications")).catch(() => null),
     ]);
     const nowMs = Date.now();
     const certMap = new Map<string, UserCertificationRecord>();
+    const metaMap = new Map<
+      string,
+      { email?: string | null; staffRole?: string | null; dateJoined?: string | null }
+    >();
+    const emailToCanonicalUid = new Map<string, string>();
 
-    certSnap.docs.forEach((d) => {
-      const cert = mergeCertRecords(d.data() as UserCertificationRecord, null, d.id);
-      certMap.set(d.id, cert);
-    });
-
-    const eligibleRoles = new Set([
-      "ACADEMY_STUDENT",
+    const staffRoles = new Set([
       "CAREGIVER",
       "STAFF",
       "RN",
       "INSTRUCTOR",
       "ACADEMY_INSTRUCTOR",
+      "HR",
+      "ADMIN",
+      "HM",
+      "HEAD_MASTER",
+    ]);
+    const eligibleRoles = new Set([
+      "ACADEMY_STUDENT",
+      "STUDENT",
+      "PUBLIC",
+      ...staffRoles,
     ]);
 
+    // 1. Seed canonical UIDs and user metadata from Firestore `users`
     if (usersSnap) {
       usersSnap.docs.forEach((d) => {
         const u = d.data() as any;
-        const role = String(u.role || "").toUpperCase();
+        const role = String(u.role || "").toUpperCase().trim();
         if (!eligibleRoles.has(role)) return;
-        const uid = String(u.uid || d.id);
-        const isStaff = role !== "ACADEMY_STUDENT";
-        const fullName = String(u.fullName || u.full_name || u.email || uid);
-        const existing = certMap.get(uid);
-        if (existing) {
-          if (!existing.caregiverName || existing.caregiverName === uid) {
-            existing.caregiverName = fullName;
-          }
-          if (isStaff && existing.userType !== "STAFF") {
-            existing.userType = "STAFF";
-          }
-        } else {
+        const uid = String(u.uid || d.id).trim();
+        if (!uid) return;
+        const cleanEmail = String(u.email || "").trim().toLowerCase();
+        if (cleanEmail) emailToCanonicalUid.set(cleanEmail, uid);
+
+        const isStaff = staffRoles.has(role);
+        const fullName = String(u.fullName || u.full_name || cleanEmail || uid).trim();
+        metaMap.set(uid, {
+          email: cleanEmail || null,
+          staffRole: role,
+          dateJoined: String(u.createdAt || "").slice(0, 10) || null,
+        });
+
+        certMap.set(
+          uid,
+          createStarterCertRecord(uid, {
+            name: fullName,
+            rank: u.rank || u.requestedRank || u.tier || "NCA",
+            userType: isStaff ? "STAFF" : "PUBLIC",
+          })
+        );
+      });
+    }
+
+    // 2. Overlay SQLite API certification records (deduping email matches into canonical UID)
+    for (const rec of apiRecords) {
+      const apiCert = rec?.certification as UserCertificationRecord | undefined;
+      if (!apiCert?.userId) continue;
+      const apiEmail = String((rec as any)?.email || "")
+        .trim()
+        .toLowerCase();
+      const targetUid =
+        (apiEmail && emailToCanonicalUid.get(apiEmail)) || apiCert.userId;
+      const existing = certMap.get(targetUid) || null;
+      certMap.set(
+        targetUid,
+        mergeCertRecords({ ...apiCert, userId: targetUid }, existing, targetUid, {
+          name:
+            existing?.caregiverName && existing.caregiverName !== targetUid
+              ? existing.caregiverName
+              : apiCert.caregiverName,
+          userType: existing?.userType || apiCert.userType,
+        })
+      );
+    }
+
+    // 3. Overlay authoritative Firestore `user_certifications`
+    if (certSnap) {
+      certSnap.docs.forEach((d) => {
+        const raw = d.data() as UserCertificationRecord;
+        const uid = String(raw.userId || d.id).trim();
+        if (!uid) return;
+        const existing = certMap.get(uid) || null;
+        certMap.set(
+          uid,
+          mergeCertRecords({ ...raw, userId: uid }, existing, uid, {
+            name:
+              existing?.caregiverName && existing.caregiverName !== uid
+                ? existing.caregiverName
+                : raw.caregiverName,
+            userType: existing?.userType || raw.userType,
+          })
+        );
+      });
+    }
+
+    // 4. Include enrolled/approved Academy applicants even if no `users` doc exists yet
+    if (appsSnap) {
+      appsSnap.docs.forEach((d) => {
+        const app = d.data() as any;
+        const status = String(app.status || "").toUpperCase();
+        if (!["ENROLLED", "APPROVED"].includes(status)) return;
+        const cleanEmail = String(app.email || "").trim().toLowerCase();
+        const uid =
+          (cleanEmail && emailToCanonicalUid.get(cleanEmail)) ||
+          String(app.applicantUid || d.id).trim();
+        if (!uid) return;
+        if (!metaMap.has(uid)) {
+          metaMap.set(uid, {
+            email: cleanEmail || null,
+            staffRole: "ACADEMY_STUDENT",
+            dateJoined: String(app.submittedAtIso || "").slice(0, 10) || null,
+          });
+        }
+        if (!certMap.has(uid)) {
           certMap.set(
             uid,
             createStarterCertRecord(uid, {
-              name: fullName,
-              rank: u.rank || "NCA",
-              userType: isStaff ? "STAFF" : "PUBLIC",
+              name: String(app.fullName || cleanEmail || uid),
+              rank: String(app.programmeCode || "PCA"),
+              userType: "PUBLIC",
             })
           );
         }
@@ -1760,13 +1856,13 @@ export async function loadCertificationQueueWithFallback() {
     return Array.from(certMap.values()).map((cert) => ({
       certification: cert,
       tierStatuses: ACADEMY_TIERS.map((t) => ({
-        tierId: t.tierId,
-        title: t.title,
+        ...t,
         ...getTierAccessEvaluation(t.tierId, cert, nowMs),
       })),
+      meta: metaMap.get(cert.userId),
     }));
   } catch {
-    return Array.isArray(apiRes.data?.records) ? apiRes.data.records : [];
+    return apiRecords;
   }
 }
 
@@ -2169,7 +2265,7 @@ function appendPreviewTimeline(evt: Omit<AcademyTimelineEvent, "id">): AcademyTi
 export async function fetchAcademyTrackerWithFallback(): Promise<{
   ok: boolean;
   status: number;
-  learners: AcademyTrackerLearnerRow[];
+  learners: (AcademyTrackerLearnerRow & { staffRole?: string | null })[];
   errorMessage?: string;
 }> {
   const headers = await getBearerHeaders();
@@ -2177,77 +2273,126 @@ export async function fetchAcademyTrackerWithFallback(): Promise<{
     "/api/academy/tracker",
     { cache: "no-store", headers }
   );
-  if (apiRes.ok && Array.isArray(apiRes.data?.learners)) {
-    return { ok: true, status: 200, learners: apiRes.data.learners };
-  }
-  if (!apiRes.networkOrHtmlFallback && apiRes.status === 403 && auth.currentUser) {
+  const apiLearners =
+    apiRes.ok && Array.isArray(apiRes.data?.learners) ? apiRes.data.learners : [];
+
+  if (!auth.currentUser) {
+    if (apiRes.ok && Array.isArray(apiRes.data?.learners)) {
+      return { ok: true, status: 200, learners: apiLearners };
+    }
     return {
       ok: false,
-      status: 403,
+      status: apiRes.status || 401,
       learners: [],
-      errorMessage: apiRes.data?.message || "Access restricted to authorized Academy leaders.",
+      errorMessage: apiRes.data?.message || "Please sign in to access Academy records.",
     };
   }
 
-  // Fallback for Firestore sync when server API is unavailable
+  // Merge API SQLite rows with live Firestore collections when authenticated
   const queue = await loadCertificationQueueWithFallback();
   const classesMap = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
   const examsMap = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
   const timelineMap = readLocalMap<AcademyTimelineEvent[]>(INDIVIDUAL_TIMELINE_KEY);
   const remotePlansMap: Record<string, LearnerIndividualPlanProfile> = {};
 
-  if (auth.currentUser) {
-    try {
-      const [plansSnap, classesSnap, examsSnap] = await Promise.all([
-        getDocs(collection(db, "academy_learner_plans")).catch(() => null),
-        getDocs(collection(db, "academy_class_assignments")).catch(() => null),
-        getDocs(collection(db, "academy_scheduled_exams")).catch(() => null),
-      ]);
-      if (plansSnap) {
-        plansSnap.docs.forEach((d) => {
-          const p = d.data() as LearnerIndividualPlanProfile;
-          remotePlansMap[p.userId || d.id] = p;
-        });
-      }
-      if (classesSnap) {
-        const grouped: Record<string, IndividualClassAssignment[]> = {};
-        classesSnap.docs.forEach((d) => {
-          const c = d.data() as IndividualClassAssignment;
-          if (!grouped[c.learnerId]) grouped[c.learnerId] = [];
-          grouped[c.learnerId].push(c);
-        });
-        Object.entries(grouped).forEach(([lid, list]) => {
-          classesMap[lid] = list;
-        });
-      }
-      if (examsSnap) {
-        const grouped: Record<string, IndividualScheduledExam[]> = {};
-        examsSnap.docs.forEach((d) => {
-          const ex = d.data() as IndividualScheduledExam;
-          if (!grouped[ex.learnerId]) grouped[ex.learnerId] = [];
-          grouped[ex.learnerId].push(ex);
-        });
-        Object.entries(grouped).forEach(([lid, list]) => {
-          examsMap[lid] = list;
-        });
-      }
-    } catch {
-      // keep local fallback maps if Firestore read fails
+  try {
+    const [plansSnap, classesSnap, examsSnap, timelineSnap] = await Promise.all([
+      getDocs(collection(db, "academy_learner_plans")).catch(() => null),
+      getDocs(collection(db, "academy_class_assignments")).catch(() => null),
+      getDocs(collection(db, "academy_scheduled_exams")).catch(() => null),
+      getDocs(collection(db, "academy_timeline_events")).catch(() => null),
+    ]);
+    if (plansSnap) {
+      plansSnap.docs.forEach((d) => {
+        const p = d.data() as LearnerIndividualPlanProfile;
+        remotePlansMap[p.userId || d.id] = p;
+      });
     }
+    if (classesSnap) {
+      const grouped: Record<string, IndividualClassAssignment[]> = {};
+      classesSnap.docs.forEach((d) => {
+        const c = d.data() as IndividualClassAssignment;
+        if (!grouped[c.learnerId]) grouped[c.learnerId] = [];
+        grouped[c.learnerId].push(c);
+      });
+      Object.entries(grouped).forEach(([lid, list]) => {
+        classesMap[lid] = list;
+      });
+    }
+    if (examsSnap) {
+      const grouped: Record<string, IndividualScheduledExam[]> = {};
+      examsSnap.docs.forEach((d) => {
+        const ex = d.data() as IndividualScheduledExam;
+        if (!grouped[ex.learnerId]) grouped[ex.learnerId] = [];
+        grouped[ex.learnerId].push(ex);
+      });
+      Object.entries(grouped).forEach(([lid, list]) => {
+        examsMap[lid] = list;
+      });
+    }
+    if (timelineSnap) {
+      const grouped: Record<string, AcademyTimelineEvent[]> = {};
+      timelineSnap.docs.forEach((d) => {
+        const evt = { id: d.id, ...(d.data() as any) } as AcademyTimelineEvent;
+        if (!grouped[evt.learnerId]) grouped[evt.learnerId] = [];
+        grouped[evt.learnerId].push(evt);
+      });
+      Object.entries(grouped).forEach(([lid, list]) => {
+        timelineMap[lid] = list.sort((a, b) =>
+          (b.occurredAtIso || "").localeCompare(a.occurredAtIso || "")
+        );
+      });
+    }
+  } catch {
+    // keep local fallback maps if Firestore read fails
   }
 
   const nowMs = Date.now();
+  const apiById = new Map<string, AcademyTrackerLearnerRow>();
+  const apiByEmail = new Map<string, AcademyTrackerLearnerRow>();
+  for (const row of apiLearners) {
+    apiById.set(row.userId, row);
+    if (row.email) apiByEmail.set(row.email.trim().toLowerCase(), row);
+  }
 
-  const learners: AcademyTrackerLearnerRow[] = queue.map(({ certification: cert }) => {
+  const mergedRowsMap = new Map<string, AcademyTrackerLearnerRow & { staffRole?: string | null }>();
+
+  for (const qItem of queue) {
+    const cert = qItem.certification;
+    const meta = qItem.meta;
+    const normEmail = String(meta?.email || "").trim().toLowerCase();
+    const apiMatch = apiById.get(cert.userId) || (normEmail ? apiByEmail.get(normEmail) : undefined);
+
     const plan =
       remotePlansMap[cert.userId] ||
+      apiMatch?.plan ||
       getPreviewPlan(cert.userId, {
         fullName: cert.caregiverName,
+        email: meta?.email || null,
         learnerType: cert.userType,
       });
-    const classAssignments = classesMap[cert.userId] || [];
-    const scheduledExams = examsMap[cert.userId] || [];
-    const timelineEvents = timelineMap[cert.userId] || [];
+
+    if (meta?.dateJoined) {
+      if (plan.learnerType === "STAFF" && !plan.staffDates.vacsEmploymentJoiningDate) {
+        plan.staffDates.vacsEmploymentJoiningDate = meta.dateJoined;
+      } else if (plan.learnerType !== "STAFF" && !plan.studentDates.academyRegistrationDate) {
+        plan.studentDates.academyRegistrationDate = meta.dateJoined;
+      }
+    }
+
+    const classAssignments =
+      (classesMap[cert.userId]?.length || 0) > 0
+        ? classesMap[cert.userId]
+        : apiMatch?.classAssignments || [];
+    const scheduledExams =
+      (examsMap[cert.userId]?.length || 0) > 0
+        ? examsMap[cert.userId]
+        : apiMatch?.scheduledExams || [];
+    const timelineEvents =
+      (timelineMap[cert.userId]?.length || 0) > 0
+        ? timelineMap[cert.userId]
+        : apiMatch?.timelineEvents || [];
+
     const progressPct = deriveIndividualProgressPct({
       cert,
       classAssignments,
@@ -2263,7 +2408,9 @@ export async function fetchAcademyTrackerWithFallback(): Promise<{
     const nextClass =
       classAssignments
         .filter((a) => a.status !== "COMPLETED" && a.status !== "CANCELLED")
-        .sort((a, b) => (a.startDateIso || a.availableDateIso).localeCompare(b.startDateIso || b.availableDateIso))[0] || null;
+        .sort((a, b) =>
+          (a.startDateIso || a.availableDateIso).localeCompare(b.startDateIso || b.availableDateIso)
+        )[0] || null;
     const nextExam =
       scheduledExams
         .filter((e) => ["SCHEDULED", "OPEN", "RESCHEDULED"].includes(e.status))
@@ -2275,20 +2422,28 @@ export async function fetchAcademyTrackerWithFallback(): Promise<{
       practicalAttendedCount: 0,
     });
 
-    return {
+    const fullName =
+      (cert.caregiverName && cert.caregiverName !== cert.userId ? cert.caregiverName : null) ||
+      (plan.fullName && plan.fullName !== cert.userId ? plan.fullName : null) ||
+      apiMatch?.fullName ||
+      meta?.email ||
+      cert.userId;
+
+    mergedRowsMap.set(cert.userId, {
       userId: cert.userId,
-      fullName: plan.fullName || cert.caregiverName || cert.userId,
-      email: plan.email || null,
-      learnerType: plan.learnerType,
+      fullName,
+      email: meta?.email || plan.email || apiMatch?.email || null,
+      learnerType: plan.learnerType || cert.userType,
+      staffRole: meta?.staffRole || (plan.learnerType === "STAFF" ? "STAFF" : "ACADEMY_STUDENT"),
       currentRank: cert.currentRank,
       programmeName:
         plan.learnerType === "STAFF"
           ? plan.staffDates.currentTrainingProgramme || plan.programmeName
           : plan.programmeName,
-      dateJoined: getPrimaryJoiningDate(plan),
+      dateJoined: meta?.dateJoined || getPrimaryJoiningDate(plan),
       trainingStartDate: getTrainingStartDate(plan),
       learningPace: plan.learningPace,
-      assignedInstructorName: plan.assignedInstructorName,
+      assignedInstructorName: plan.assignedInstructorName || apiMatch?.assignedInstructorName || null,
       progressPct,
       nextClass: nextClass
         ? {
@@ -2313,12 +2468,26 @@ export async function fetchAcademyTrackerWithFallback(): Promise<{
       classAssignments,
       scheduledExams,
       timelineEvents,
-      practicalBookings: [],
+      practicalBookings: apiMatch?.practicalBookings || [],
       fastTrackGate,
-    };
-  });
+    });
+  }
 
-  return { ok: true, status: 200, learners };
+  // Keep any remaining SQLite-only rows that did not collide with Firestore email/uid
+  const includedEmails = new Set<string>();
+  mergedRowsMap.forEach((r) => {
+    if (r.email) includedEmails.add(r.email.trim().toLowerCase());
+  });
+  for (const row of apiLearners) {
+    const emailKey = (row.email || "").trim().toLowerCase();
+    if (mergedRowsMap.has(row.userId) || (emailKey && includedEmails.has(emailKey))) continue;
+    mergedRowsMap.set(row.userId, {
+      ...row,
+      staffRole: row.learnerType === "STAFF" ? "STAFF" : "ACADEMY_STUDENT",
+    });
+  }
+
+  return { ok: true, status: 200, learners: Array.from(mergedRowsMap.values()) };
 }
 
 export async function fetchIndividualPlanWithFallback(
@@ -2348,13 +2517,39 @@ export async function fetchIndividualPlanWithFallback(
     writeLocalMap(INDIVIDUAL_TIMELINE_KEY, tMap);
     return { ok: true, status: 200, data: apiRes.data };
   }
-  if (!apiRes.networkOrHtmlFallback && apiRes.status === 403 && auth.currentUser) {
-    return {
-      ok: false,
-      status: 403,
-      data: null,
-      errorMessage: apiRes.data?.message || "You can only view your own learning plan.",
-    };
+
+  let remotePlan: LearnerIndividualPlanProfile | null = null;
+  let remoteClasses: IndividualClassAssignment[] | null = null;
+  let remoteExams: IndividualScheduledExam[] | null = null;
+  let remoteTimeline: AcademyTimelineEvent[] | null = null;
+
+  if (auth.currentUser) {
+    try {
+      const [planDoc, classesSnap, examsSnap, timelineSnap] = await Promise.all([
+        isValidFirestoreDocId(userId)
+          ? getDoc(doc(db, "academy_learner_plans", userId)).catch(() => null)
+          : Promise.resolve(null),
+        getDocs(query(collection(db, "academy_class_assignments"), where("learnerId", "==", userId))).catch(() => null),
+        getDocs(query(collection(db, "academy_scheduled_exams"), where("learnerId", "==", userId))).catch(() => null),
+        getDocs(query(collection(db, "academy_timeline_events"), where("learnerId", "==", userId))).catch(() => null),
+      ]);
+      if (planDoc?.exists()) {
+        remotePlan = { userId, ...(planDoc.data() as any) } as LearnerIndividualPlanProfile;
+      }
+      if (classesSnap) {
+        remoteClasses = classesSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as IndividualClassAssignment));
+      }
+      if (examsSnap) {
+        remoteExams = examsSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as IndividualScheduledExam));
+      }
+      if (timelineSnap) {
+        remoteTimeline = timelineSnap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyTimelineEvent))
+          .sort((a, b) => (b.occurredAtIso || "").localeCompare(a.occurredAtIso || ""));
+      }
+    } catch {
+      // ignore Firestore read error
+    }
   }
 
   const cert = await loadOrCreateCertRecord(userId, {
@@ -2362,17 +2557,19 @@ export async function fetchIndividualPlanWithFallback(
     userType: hints?.learnerType,
     rank: hints?.rank,
   });
-  const plan = getPreviewPlan(userId, {
-    fullName: hints?.fullName || cert.caregiverName,
-    email: hints?.email,
-    learnerType: hints?.learnerType || cert.userType,
-  });
+  const plan =
+    remotePlan ||
+    getPreviewPlan(userId, {
+      fullName: hints?.fullName || cert.caregiverName,
+      email: hints?.email,
+      learnerType: hints?.learnerType || cert.userType,
+    });
   const classesMap = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
   const examsMap = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
   const timelineMap = readLocalMap<AcademyTimelineEvent[]>(INDIVIDUAL_TIMELINE_KEY);
-  const classAssignments = classesMap[userId] || [];
-  const scheduledExams = examsMap[userId] || [];
-  const timelineEvents = timelineMap[userId] || [];
+  const classAssignments = remoteClasses ?? classesMap[userId] ?? [];
+  const scheduledExams = remoteExams ?? examsMap[userId] ?? [];
+  const timelineEvents = remoteTimeline ?? timelineMap[userId] ?? [];
   const practicalBookings = await loadPracticalShiftsWithFallback(userId);
   const attendedPracticals = practicalBookings.filter((b: any) => b.status === "ATTENDED").length;
 
@@ -2450,17 +2647,9 @@ export async function assignLearningPaceWithFallback(
       body: JSON.stringify(payload),
     }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
-    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
     return apiRes;
-  }
-  if (auth.currentUser) {
-    return {
-      ok: false,
-      status: apiRes.status || 403,
-      data: { message: apiRes.data?.message || "Server verification required to assign learning pace." },
-      networkOrHtmlFallback: false,
-    };
   }
 
   const plan = getPreviewPlan(userId);
@@ -2589,17 +2778,9 @@ export async function updateIndividualDatesWithFallback(
     `/api/academy/individual/${encodeURIComponent(userId)}/dates`,
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
-    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
     return apiRes;
-  }
-  if (auth.currentUser) {
-    return {
-      ok: false,
-      status: apiRes.status || 403,
-      data: { message: apiRes.data?.message || "Server verification required." },
-      networkOrHtmlFallback: false,
-    };
   }
 
   const plan = getPreviewPlan(userId);
@@ -2632,16 +2813,11 @@ export async function assignIndividualClassWithFallback(
     `/api/academy/individual/${encodeURIComponent(userId)}/classes`,
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.assignment && auth.currentUser) {
+      void setDoc(doc(db, "academy_class_assignments", apiRes.data.assignment.id), apiRes.data.assignment, { merge: true }).catch(() => {});
+    }
     return apiRes;
-  }
-  if (auth.currentUser) {
-    return {
-      ok: false,
-      status: apiRes.status || 403,
-      data: { message: apiRes.data?.message || "Server verification required." },
-      networkOrHtmlFallback: false,
-    };
   }
 
   const plan = getPreviewPlan(userId);
@@ -2702,12 +2878,15 @@ export async function assignIndividualClassWithFallback(
   const map = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
   map[userId] = [...(map[userId] || []), assignment];
   writeLocalMap(INDIVIDUAL_CLASSES_KEY, map);
+  if (auth.currentUser) {
+    void setDoc(doc(db, "academy_class_assignments", assignment.id), assignment, { merge: true }).catch(() => {});
+  }
   appendPreviewTimeline({
     learnerId: userId,
     eventType: "CLASS_ASSIGNED",
     title: `Class Assigned: ${assignment.lessonTitle}`,
     description: `${assignment.classFormat} · Opens ${assignment.availableDateIso}`,
-    actorUid: "preview-supervisor",
+    actorUid: auth.currentUser?.uid || "preview-supervisor",
     actorName: assignment.assignedByName,
     actorRole: "HM",
     occurredAtIso: nowIso,
@@ -2725,17 +2904,29 @@ export async function updateIndividualClassWithFallback(
     `/api/academy/individual/classes/${encodeURIComponent(assignmentId)}`,
     { method: "PATCH", headers, body: JSON.stringify(payload) }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.assignment && auth.currentUser) {
+      void setDoc(doc(db, "academy_class_assignments", apiRes.data.assignment.id), apiRes.data.assignment, { merge: true }).catch(() => {});
+    }
     return apiRes;
   }
 
   const map = readLocalMap<IndividualClassAssignment[]>(INDIVIDUAL_CLASSES_KEY);
   const list = map[userId] || [];
-  const idx = list.findIndex((a) => a.id === assignmentId);
-  if (idx === -1) {
+  let idx = list.findIndex((a) => a.id === assignmentId);
+  let remoteDoc: IndividualClassAssignment | null = null;
+  if (idx === -1 && auth.currentUser && isValidFirestoreDocId(assignmentId)) {
+    try {
+      const snap = await getDoc(doc(db, "academy_class_assignments", assignmentId));
+      if (snap.exists()) remoteDoc = { id: snap.id, ...(snap.data() as any) } as IndividualClassAssignment;
+    } catch {
+      // ignore
+    }
+  }
+  if (idx === -1 && !remoteDoc) {
     return { ok: false, status: 404, data: { message: "Class assignment not found." }, networkOrHtmlFallback: true };
   }
-  const existing = { ...list[idx] };
+  const existing = { ...(remoteDoc || list[idx]) };
   const nowIso = new Date().toISOString();
   const action = String(payload.action || "RESCHEDULE").toUpperCase();
   if (action === "CONFIRM_BOOKING") {
@@ -2765,9 +2956,13 @@ export async function updateIndividualClassWithFallback(
     existing.status = "RESCHEDULED";
   }
   existing.updatedAtIso = nowIso;
-  list[idx] = existing;
+  if (idx !== -1) list[idx] = existing;
+  else list.push(existing);
   map[userId] = list;
   writeLocalMap(INDIVIDUAL_CLASSES_KEY, map);
+  if (auth.currentUser && isValidFirestoreDocId(existing.id)) {
+    void setDoc(doc(db, "academy_class_assignments", existing.id), existing, { merge: true }).catch(() => {});
+  }
   return { ok: true, status: 200, data: { success: true, assignment: existing }, networkOrHtmlFallback: true };
 }
 
@@ -2780,16 +2975,11 @@ export async function scheduleIndividualExamWithFallback(
     `/api/academy/individual/${encodeURIComponent(userId)}/exams`,
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.exam && auth.currentUser) {
+      void setDoc(doc(db, "academy_scheduled_exams", apiRes.data.exam.id), apiRes.data.exam, { merge: true }).catch(() => {});
+    }
     return apiRes;
-  }
-  if (auth.currentUser) {
-    return {
-      ok: false,
-      status: apiRes.status || 403,
-      data: { message: apiRes.data?.message || "Server verification required." },
-      networkOrHtmlFallback: false,
-    };
   }
 
   const plan = getPreviewPlan(userId);
@@ -2831,12 +3021,15 @@ export async function scheduleIndividualExamWithFallback(
   const map = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
   map[userId] = [...(map[userId] || []), exam];
   writeLocalMap(INDIVIDUAL_EXAMS_KEY, map);
+  if (auth.currentUser) {
+    void setDoc(doc(db, "academy_scheduled_exams", exam.id), exam, { merge: true }).catch(() => {});
+  }
   appendPreviewTimeline({
     learnerId: userId,
     eventType: "EXAM_SCHEDULED",
     title: `Examination Scheduled: ${exam.examTitle}`,
     description: `${exam.examDate} · Examiner: ${exam.examinerName}`,
-    actorUid: "preview-supervisor",
+    actorUid: auth.currentUser?.uid || "preview-supervisor",
     actorName: exam.assignedByName,
     actorRole: "HM",
     occurredAtIso: nowIso,
@@ -2854,16 +3047,11 @@ export async function updateIndividualExamWithFallback(
     `/api/academy/individual/exams/${encodeURIComponent(scheduleId)}`,
     { method: "PATCH", headers, body: JSON.stringify(payload) }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.exam && auth.currentUser) {
+      void setDoc(doc(db, "academy_scheduled_exams", apiRes.data.exam.id), apiRes.data.exam, { merge: true }).catch(() => {});
+    }
     return apiRes;
-  }
-  if (auth.currentUser) {
-    return {
-      ok: false,
-      status: apiRes.status || 403,
-      data: { message: apiRes.data?.message || "Server verification required." },
-      networkOrHtmlFallback: false,
-    };
   }
 
   const map = readLocalMap<IndividualScheduledExam[]>(INDIVIDUAL_EXAMS_KEY);
@@ -2894,6 +3082,9 @@ export async function updateIndividualExamWithFallback(
   list[idx] = existing;
   map[userId] = list;
   writeLocalMap(INDIVIDUAL_EXAMS_KEY, map);
+  if (auth.currentUser) {
+    void setDoc(doc(db, "academy_scheduled_exams", existing.id), existing, { merge: true }).catch(() => {});
+  }
   return { ok: true, status: 200, data: { success: true, exam: existing }, networkOrHtmlFallback: true };
 }
 
@@ -2907,7 +3098,10 @@ export async function submitIndividualExamWithFallback(
     `/api/academy/individual/exams/${encodeURIComponent(scheduleId)}/submit`,
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.exam && auth.currentUser) {
+      void setDoc(doc(db, "academy_scheduled_exams", apiRes.data.exam.id), apiRes.data.exam, { merge: true }).catch(() => {});
+    }
     return apiRes;
   }
 
@@ -2951,6 +3145,9 @@ export async function submitIndividualExamWithFallback(
   list[idx] = existing;
   map[userId] = list;
   writeLocalMap(INDIVIDUAL_EXAMS_KEY, map);
+  if (auth.currentUser) {
+    void setDoc(doc(db, "academy_scheduled_exams", existing.id), existing, { merge: true }).catch(() => {});
+  }
   return {
     ok: true,
     status: 200,
@@ -2972,17 +3169,9 @@ export async function enrollFastTrackStaffWithFallback(
     `/api/academy/individual/${encodeURIComponent(userId)}/fast-track-enroll`,
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
-    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
     return apiRes;
-  }
-  if (auth.currentUser) {
-    return {
-      ok: false,
-      status: apiRes.status || 403,
-      data: { message: apiRes.data?.message || "Server verification required." },
-      networkOrHtmlFallback: false,
-    };
   }
 
   const cert = await loadOrCreateCertRecord(userId, { name: payload.fullName, userType: "STAFF" });
@@ -3011,17 +3200,9 @@ export async function submitDeploymentClearanceWithFallback(
     `/api/academy/individual/${encodeURIComponent(userId)}/deployment-clearance`,
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
-  if (!apiRes.networkOrHtmlFallback && apiRes.data) {
-    if (apiRes.ok && apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
+  if (apiRes.ok && apiRes.data) {
+    if (apiRes.data.plan) savePreviewPlan(apiRes.data.plan);
     return apiRes;
-  }
-  if (auth.currentUser) {
-    return {
-      ok: false,
-      status: apiRes.status || 403,
-      data: { message: apiRes.data?.message || "Server verification required." },
-      networkOrHtmlFallback: false,
-    };
   }
 
   const plan = getPreviewPlan(userId);
@@ -3084,6 +3265,7 @@ export interface HmLearnerSummary {
   fullName: string;
   email: string | null;
   learnerType: "STUDENT" | "STAFF" | "PUBLIC";
+  staffRole?: string | null;
   lifecycleStage: LearnerLifecycleStage;
   onboardingTransferred: boolean;
   programmeCode: ProgrammeCode;
@@ -3147,8 +3329,33 @@ function shouldFallbackToFirestore(apiRes: {
 }): boolean {
   if (!auth.currentUser) return false;
   if (apiRes.networkOrHtmlFallback) return true;
-  if (!apiRes.ok && (apiRes.status >= 500 || apiRes.status === 404)) return true;
+  if (!apiRes.ok && (apiRes.status >= 400 || apiRes.status === 0)) return true;
   return false;
+}
+
+function mergeById<T extends { id?: string }>(primary: T[], secondary: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of secondary) {
+    if (item?.id) map.set(item.id, item);
+  }
+  for (const item of primary) {
+    if (item?.id) {
+      map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+    }
+  }
+  return Array.from(map.values());
+}
+
+const POLICY_STORAGE_KEY = "vacs_academy_policy_settings_v1";
+
+function readLocalPolicySettings(): AcademyPolicySettings {
+  try {
+    const raw = localStorage.getItem(POLICY_STORAGE_KEY);
+    if (!raw) return DEFAULT_ACADEMY_POLICY_SETTINGS;
+    return { ...DEFAULT_ACADEMY_POLICY_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_ACADEMY_POLICY_SETTINGS;
+  }
 }
 
 export async function fetchAcademyApplications() {
@@ -3157,20 +3364,19 @@ export async function fetchAcademyApplications() {
     "/api/academy/applications",
     { headers, cache: "no-store" }
   );
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.applications.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiApps = apiRes.ok && Array.isArray(apiRes.data?.applications) ? apiRes.data.applications : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const snap = await getDocs(collection(db, "academy_applications"));
-    const applications = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyApplication))
-      .sort((a, b) => (b.submittedAtIso || "").localeCompare(a.submittedAtIso || ""));
-    return { ok: true, status: 200, data: { applications }, networkOrHtmlFallback: true };
+    const fsApps = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyApplication));
+    const applications = mergeById(fsApps, apiApps).sort((a, b) =>
+      (b.submittedAtIso || "").localeCompare(a.submittedAtIso || "")
+    );
+    return { ok: true, status: 200, data: { applications }, networkOrHtmlFallback: !apiRes.ok };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return { ok: true, status: 200, data: { applications: apiApps }, networkOrHtmlFallback: true };
   }
 }
 
@@ -3185,10 +3391,64 @@ export async function createAcademyApplication(payload: {
   autoEnroll?: boolean;
 }) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; application: AcademyApplication }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; application: AcademyApplication }>(
     "/api/academy/applications",
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
+  const nowIso = new Date().toISOString();
+  const appId = apiRes.ok && apiRes.data?.application?.id
+    ? apiRes.data.application.id
+    : `APP-${Date.now()}`;
+  const status: AcademyApplication["status"] = payload.autoEnroll ? "ENROLLED" : "PENDING";
+  const application: AcademyApplication = apiRes.ok && apiRes.data?.application
+    ? apiRes.data.application
+    : {
+        id: appId,
+        applicantUid: null,
+        fullName: payload.fullName.trim(),
+        email: payload.email.trim().toLowerCase(),
+        phone: payload.phone.trim(),
+        stateLga: payload.stateLga || "Imo State",
+        programmeCode: payload.programmeCode,
+        cohortId: payload.cohortId || null,
+        priorExperience: payload.priorExperience || "",
+        status,
+        submittedAtIso: nowIso,
+        reviewedAtIso: payload.autoEnroll ? nowIso : null,
+        reviewedBy: payload.autoEnroll ? (auth.currentUser?.displayName || auth.currentUser?.email || "Head of Academy") : null,
+        reviewerNote: null,
+      };
+
+  if (auth.currentUser && isValidFirestoreDocId(application.id)) {
+    try {
+      await setDoc(doc(db, "academy_applications", application.id), application, { merge: true });
+      if (application.status === "ENROLLED") {
+        const learnerId = application.applicantUid || application.id;
+        if (isValidFirestoreDocId(learnerId)) {
+          const cert = createStarterCertRecord(learnerId, {
+            name: application.fullName,
+            rank: application.programmeCode,
+            userType: "PUBLIC",
+          });
+          await syncCertRecordToFirestore(cert);
+          const plan = createDefaultIndividualPlan({
+            userId: learnerId,
+            fullName: application.fullName,
+            email: application.email,
+            learnerType: "PUBLIC",
+          });
+          plan.programmeName = DEFAULT_PROGRAMME_POLICIES[application.programmeCode]?.name || plan.programmeName;
+          await setDoc(doc(db, "academy_learner_plans", learnerId), plan, { merge: true }).catch(() => {});
+        }
+      }
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, application }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // return apiRes below
+    }
+  }
+  return apiRes;
 }
 
 export async function reviewAcademyApplication(
@@ -3200,10 +3460,61 @@ export async function reviewAcademyApplication(
   }
 ) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; application: AcademyApplication }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; application: AcademyApplication }>(
     `/api/academy/applications/${encodeURIComponent(id)}`,
     { method: "PATCH", headers, body: JSON.stringify(payload) }
   );
+
+  if (auth.currentUser && isValidFirestoreDocId(id)) {
+    try {
+      const ref = doc(db, "academy_applications", id);
+      const snap = await getDoc(ref).catch(() => null);
+      const existing = snap?.exists() ? (snap.data() as AcademyApplication) : null;
+      const nowIso = new Date().toISOString();
+      const updated: AcademyApplication = {
+        ...(existing || {
+          id,
+          applicantUid: null,
+          fullName: id,
+          email: "student@vacs.local",
+          phone: "",
+          programmeCode: "PCA" as ProgrammeCode,
+          submittedAtIso: nowIso,
+        }),
+        ...(apiRes.data?.application || {}),
+        id,
+        status: payload.status,
+        reviewerNote: payload.reviewerNote ?? existing?.reviewerNote ?? null,
+        cohortId: payload.cohortId !== undefined ? payload.cohortId : existing?.cohortId ?? null,
+        reviewedAtIso: nowIso,
+        reviewedBy: auth.currentUser.displayName || auth.currentUser.email || "Head of Academy",
+      };
+      await setDoc(ref, updated, { merge: true });
+      if (updated.status === "ENROLLED" || updated.status === "APPROVED") {
+        const learnerId = updated.applicantUid || updated.id;
+        if (isValidFirestoreDocId(learnerId)) {
+          const cert = await loadOrCreateCertRecord(learnerId, {
+            name: updated.fullName,
+            rank: updated.programmeCode,
+            userType: "PUBLIC",
+          });
+          await syncCertRecordToFirestore(cert);
+          const plan = getPreviewPlan(learnerId, {
+            fullName: updated.fullName,
+            email: updated.email,
+            learnerType: "PUBLIC",
+          });
+          savePreviewPlan(plan);
+        }
+      }
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, application: updated }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // return apiRes below
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchCohorts() {
@@ -3212,30 +3523,55 @@ export async function fetchCohorts() {
     headers,
     cache: "no-store",
   });
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.cohorts.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiCohorts = apiRes.ok && Array.isArray(apiRes.data?.cohorts) ? apiRes.data.cohorts : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const snap = await getDocs(collection(db, "academy_cohorts"));
-    const cohorts = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyCohort))
-      .sort((a, b) => (b.startDateIso || "").localeCompare(a.startDateIso || ""));
-    return { ok: true, status: 200, data: { cohorts }, networkOrHtmlFallback: true };
+    const fsCohorts = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyCohort));
+    const cohorts = mergeById(fsCohorts, apiCohorts).sort((a, b) =>
+      (b.startDateIso || "").localeCompare(a.startDateIso || "")
+    );
+    return { ok: true, status: 200, data: { cohorts }, networkOrHtmlFallback: !apiRes.ok };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return { ok: true, status: 200, data: { cohorts: apiCohorts }, networkOrHtmlFallback: true };
   }
 }
 
 export async function createCohort(payload: Partial<AcademyCohort>) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; cohort: AcademyCohort }>("/api/academy/cohorts", {
+  const apiRes = await fetchJsonSafe<{ success: boolean; cohort: AcademyCohort }>("/api/academy/cohorts", {
     method: "POST",
     headers,
     body: JSON.stringify(payload),
   });
+  const nowIso = new Date().toISOString();
+  const cohort: AcademyCohort = apiRes.ok && apiRes.data?.cohort
+    ? apiRes.data.cohort
+    : {
+        id: payload.id || `COH-${Date.now()}`,
+        name: String(payload.name || "New Cohort").trim(),
+        programmeCode: (payload.programmeCode || "PCA") as ProgrammeCode,
+        instructorId: payload.instructorId || null,
+        instructorName: String(payload.instructorName || "VACS Academy Faculty"),
+        startDateIso: String(payload.startDateIso || nowIso.slice(0, 10)),
+        endDateIso: payload.endDateIso || null,
+        status: (payload.status || "ACTIVE") as AcademyCohort["status"],
+        studentCount: Number(payload.studentCount || 0),
+        createdAtIso: nowIso,
+      };
+  if (auth.currentUser && isValidFirestoreDocId(cohort.id)) {
+    try {
+      await setDoc(doc(db, "academy_cohorts", cohort.id), cohort, { merge: true });
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, cohort }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchInstructors() {
@@ -3244,11 +3580,9 @@ export async function fetchInstructors() {
     "/api/academy/instructors",
     { headers, cache: "no-store" }
   );
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.instructors.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiInstructors =
+    apiRes.ok && Array.isArray(apiRes.data?.instructors) ? apiRes.data.instructors : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const [instSnap, usersSnap] = await Promise.all([
@@ -3256,22 +3590,35 @@ export async function fetchInstructors() {
       getDocs(collection(db, "users")).catch(() => null),
     ]);
     const instMap = new Map<string, AcademyInstructor>();
+    const byEmail = new Map<string, string>();
+
+    const upsert = (inst: AcademyInstructor) => {
+      const emailKey = String(inst.email || "").trim().toLowerCase();
+      const existingKey = (emailKey && byEmail.get(emailKey)) || inst.userId || inst.id;
+      const prev = instMap.get(existingKey);
+      const merged = prev ? { ...prev, ...inst } : inst;
+      const key = merged.userId || merged.id;
+      instMap.set(key, merged);
+      if (emailKey) byEmail.set(emailKey, key);
+    };
+
+    apiInstructors.forEach(upsert);
     if (instSnap) {
       instSnap.docs.forEach((d) => {
-        const inst = { id: d.id, ...(d.data() as any) } as AcademyInstructor;
-        instMap.set(inst.userId || inst.id, inst);
+        upsert({ id: d.id, ...(d.data() as any) } as AcademyInstructor);
       });
     }
     if (usersSnap) {
       usersSnap.docs.forEach((d) => {
         const u = d.data() as any;
-        const role = String(u.role || "").toUpperCase();
+        const role = String(u.role || "").toUpperCase().trim();
         if (!["INSTRUCTOR", "ACADEMY_INSTRUCTOR", "RN", "HM", "HEAD_MASTER"].includes(role)) {
           return;
         }
-        const uid = String(u.uid || d.id);
-        if (instMap.has(uid)) return;
-        instMap.set(uid, {
+        const uid = String(u.uid || d.id).trim();
+        const emailKey = String(u.email || "").trim().toLowerCase();
+        if (instMap.has(uid) || (emailKey && byEmail.has(emailKey))) return;
+        upsert({
           id: uid,
           userId: uid,
           fullName: String(u.fullName || u.full_name || u.email || uid),
@@ -3294,36 +3641,109 @@ export async function fetchInstructors() {
       ok: true,
       status: 200,
       data: { instructors: Array.from(instMap.values()) },
-      networkOrHtmlFallback: true,
+      networkOrHtmlFallback: !apiRes.ok,
     };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return { ok: true, status: 200, data: { instructors: apiInstructors }, networkOrHtmlFallback: true };
   }
 }
 
 export async function createInstructor(payload: Partial<AcademyInstructor>) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; instructor: AcademyInstructor }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; instructor: AcademyInstructor }>(
     "/api/academy/instructors",
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
+  const nowIso = new Date().toISOString();
+  const instructor: AcademyInstructor = apiRes.ok && apiRes.data?.instructor
+    ? apiRes.data.instructor
+    : {
+        id: payload.id || `INST-${Date.now()}`,
+        userId: payload.userId || null,
+        fullName: String(payload.fullName || "Academy Instructor").trim(),
+        email: String(payload.email || "").trim().toLowerCase(),
+        phone: String(payload.phone || ""),
+        specialty: String(payload.specialty || "Personal Care & Safety"),
+        rankTitle: String(payload.rankTitle || "Academy Instructor"),
+        assignedCourses: Array.isArray(payload.assignedCourses) ? payload.assignedCourses : [],
+        status: (payload.status || "ACTIVE") as AcademyInstructor["status"],
+        createdAtIso: nowIso,
+      };
+  if (auth.currentUser && isValidFirestoreDocId(instructor.id)) {
+    try {
+      await setDoc(doc(db, "academy_instructors", instructor.id), instructor, { merge: true });
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, instructor }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchAcademyCourses() {
   const headers = await getBearerHeaders();
-  return fetchJsonSafe<{ courses: TieredAcademyCourse[] }>("/api/academy/courses", {
+  const apiRes = await fetchJsonSafe<{ courses: TieredAcademyCourse[] }>("/api/academy/courses", {
     headers,
     cache: "no-store",
   });
+  const apiCourses = apiRes.ok && Array.isArray(apiRes.data?.courses) ? apiRes.data.courses : [];
+  try {
+    const snap = await getDocs(collection(db, "academy_courses")).catch(() => null);
+    const fsCourses = snap
+      ? snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as TieredAcademyCourse))
+      : [];
+    const base = apiCourses.length > 0 ? apiCourses : (TIERED_ACADEMY_COURSES as TieredAcademyCourse[]);
+    const courses = mergeById(fsCourses, base);
+    return { ok: true, status: 200, data: { courses }, networkOrHtmlFallback: !apiRes.ok };
+  } catch {
+    return apiRes.ok
+      ? apiRes
+      : { ok: true, status: 200, data: { courses: TIERED_ACADEMY_COURSES as TieredAcademyCourse[] }, networkOrHtmlFallback: true };
+  }
 }
 
 export async function saveAcademyCourse(payload: Partial<TieredAcademyCourse> & { isPublished?: boolean }) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; course: TieredAcademyCourse }>("/api/academy/courses", {
+  const apiRes = await fetchJsonSafe<{ success: boolean; course: TieredAcademyCourse }>("/api/academy/courses", {
     method: "POST",
     headers,
     body: JSON.stringify(payload),
   });
+  const tierId = (payload.tierId || "TIER_1") as AcademyTierId;
+  const tierDef = ACADEMY_TIERS.find((t) => t.tierId === tierId) || ACADEMY_TIERS[0];
+  const course: TieredAcademyCourse = apiRes.ok && apiRes.data?.course
+    ? apiRes.data.course
+    : {
+        id: payload.id || `CRS-${Date.now()}`,
+        tierId,
+        tierNumber: tierDef.tierNumber,
+        orderIndex: Number(payload.orderIndex || 1),
+        requiredRankLabel: payload.requiredRankLabel || tierDef.targetRankLabel,
+        title: String(payload.title || "Academy Course Module").trim(),
+        summary: String(payload.summary || ""),
+        content: String(payload.content || payload.summary || ""),
+        durationMins: Number(payload.durationMins || 25),
+        nonMedicalGuardrail: String(
+          payload.nonMedicalGuardrail ||
+            "Non-medical assistive care only. Escalate clinical symptoms or vital changes to the supervising Registered Nurse immediately."
+        ),
+        keyChecklist: Array.isArray(payload.keyChecklist) ? payload.keyChecklist : [],
+        isPublished: payload.isPublished !== false,
+      };
+  if (auth.currentUser && isValidFirestoreDocId(course.id)) {
+    try {
+      await setDoc(doc(db, "academy_courses", course.id), { ...course, isPublished: payload.isPublished !== false }, { merge: true });
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, course }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchAcademySessions() {
@@ -3332,30 +3752,58 @@ export async function fetchAcademySessions() {
     headers,
     cache: "no-store",
   });
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.sessions.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiSessions = apiRes.ok && Array.isArray(apiRes.data?.sessions) ? apiRes.data.sessions : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const snap = await getDocs(collection(db, "academy_sessions"));
-    const sessions = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademySession))
-      .sort((a, b) => (a.sessionDate || "").localeCompare(b.sessionDate || ""));
-    return { ok: true, status: 200, data: { sessions }, networkOrHtmlFallback: true };
+    const fsSessions = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademySession));
+    const sessions = mergeById(fsSessions, apiSessions).sort((a, b) =>
+      (a.sessionDate || "").localeCompare(b.sessionDate || "")
+    );
+    return { ok: true, status: 200, data: { sessions }, networkOrHtmlFallback: !apiRes.ok };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return { ok: true, status: 200, data: { sessions: apiSessions }, networkOrHtmlFallback: true };
   }
 }
 
 export async function createAcademySession(payload: Partial<AcademySession>) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; session: AcademySession }>("/api/academy/sessions", {
+  const apiRes = await fetchJsonSafe<{ success: boolean; session: AcademySession }>("/api/academy/sessions", {
     method: "POST",
     headers,
     body: JSON.stringify(payload),
   });
+  const nowIso = new Date().toISOString();
+  const session: AcademySession = apiRes.ok && apiRes.data?.session
+    ? apiRes.data.session
+    : {
+        id: payload.id || `SES-${Date.now()}`,
+        title: String(payload.title || "Academy Session").trim(),
+        programmeCode: (payload.programmeCode || "PCA") as ProgrammeCode,
+        cohortId: payload.cohortId || null,
+        courseId: payload.courseId || null,
+        instructorName: String(payload.instructorName || "VACS Academy Faculty"),
+        sessionDate: String(payload.sessionDate || nowIso.slice(0, 10)),
+        startTime: String(payload.startTime || "10:00 AM"),
+        endTime: String(payload.endTime || "12:00 PM"),
+        format: (payload.format || "INSTRUCTOR_LED") as AcademySession["format"],
+        locationOrLink: String(payload.locationOrLink || "Training Hub"),
+        status: (payload.status || "SCHEDULED") as AcademySession["status"],
+        createdAtIso: nowIso,
+      };
+  if (auth.currentUser && isValidFirestoreDocId(session.id)) {
+    try {
+      await setDoc(doc(db, "academy_sessions", session.id), session, { merge: true });
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, session }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchAcademyAttendance() {
@@ -3364,20 +3812,19 @@ export async function fetchAcademyAttendance() {
     "/api/academy/attendance",
     { headers, cache: "no-store" }
   );
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.attendance.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiAtt = apiRes.ok && Array.isArray(apiRes.data?.attendance) ? apiRes.data.attendance : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const snap = await getDocs(collection(db, "academy_attendance"));
-    const attendance = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAttendanceRecord))
-      .sort((a, b) => (b.markedAtIso || "").localeCompare(a.markedAtIso || ""));
-    return { ok: true, status: 200, data: { attendance }, networkOrHtmlFallback: true };
+    const fsAtt = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAttendanceRecord));
+    const attendance = mergeById(fsAtt, apiAtt).sort((a, b) =>
+      (b.markedAtIso || "").localeCompare(a.markedAtIso || "")
+    );
+    return { ok: true, status: 200, data: { attendance }, networkOrHtmlFallback: !apiRes.ok };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return { ok: true, status: 200, data: { attendance: apiAtt }, networkOrHtmlFallback: true };
   }
 }
 
@@ -3392,10 +3839,38 @@ export async function markAcademyAttendance(payload: {
   note?: string;
 }) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; record: AcademyAttendanceRecord }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; record: AcademyAttendanceRecord }>(
     "/api/academy/attendance",
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
+  const nowIso = new Date().toISOString();
+  const cleanKey = `${payload.sessionId}_${payload.studentId}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128);
+  const record: AcademyAttendanceRecord = apiRes.ok && apiRes.data?.record
+    ? apiRes.data.record
+    : {
+        id: cleanKey || `ATT-${Date.now()}`,
+        sessionId: payload.sessionId,
+        sessionTitle: payload.sessionTitle || payload.sessionId,
+        sessionDate: payload.sessionDate || nowIso.slice(0, 10),
+        studentId: payload.studentId,
+        studentName: payload.studentName || payload.studentId,
+        programmeCode: payload.programmeCode || "PCA",
+        status: payload.status,
+        note: payload.note || "",
+        markedBy: auth.currentUser?.displayName || auth.currentUser?.email || "Head of Academy",
+        markedAtIso: nowIso,
+      };
+  if (auth.currentUser && isValidFirestoreDocId(record.id)) {
+    try {
+      await setDoc(doc(db, "academy_attendance", record.id), record, { merge: true });
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, record }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchAcademyAssignments() {
@@ -3404,40 +3879,75 @@ export async function fetchAcademyAssignments() {
     "/api/academy/assignments",
     { headers, cache: "no-store" }
   );
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.assignments.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiAssignments = apiRes.ok && Array.isArray(apiRes.data?.assignments) ? apiRes.data.assignments : [];
+  const apiSubmissions = apiRes.ok && Array.isArray(apiRes.data?.submissions) ? apiRes.data.submissions : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const [aSnap, sSnap] = await Promise.all([
       getDocs(collection(db, "academy_assignments")).catch(() => null),
       getDocs(collection(db, "academy_submissions")).catch(() => null),
     ]);
-    const assignments = aSnap
+    const fsAssignments = aSnap
       ? aSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAssignment))
       : [];
-    const submissions = sSnap
+    const fsSubmissions = sSnap
       ? sSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademySubmission))
       : [];
     return {
       ok: true,
       status: 200,
-      data: { assignments, submissions },
-      networkOrHtmlFallback: true,
+      data: {
+        assignments: mergeById(fsAssignments, apiAssignments),
+        submissions: mergeById(fsSubmissions, apiSubmissions),
+      },
+      networkOrHtmlFallback: !apiRes.ok,
     };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return {
+      ok: true,
+      status: 200,
+      data: { assignments: apiAssignments, submissions: apiSubmissions },
+      networkOrHtmlFallback: true,
+    };
   }
 }
 
 export async function createAcademyAssignment(payload: Partial<AcademyAssignment>) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; assignment: AcademyAssignment }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; assignment: AcademyAssignment }>(
     "/api/academy/assignments",
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
+  const nowIso = new Date().toISOString();
+  const assignment: AcademyAssignment = apiRes.ok && apiRes.data?.assignment
+    ? apiRes.data.assignment
+    : {
+        id: payload.id || `ASN-${Date.now()}`,
+        title: String(payload.title || "Practical Assignment").trim(),
+        programmeCode: (payload.programmeCode || "PCA") as ProgrammeCode,
+        courseId: payload.courseId || null,
+        cohortId: payload.cohortId || null,
+        studentId: payload.studentId || null,
+        dueDateIso: String(payload.dueDateIso || nowIso.slice(0, 10)),
+        instructions: String(payload.instructions || ""),
+        maxScore: Number(payload.maxScore || 100),
+        status: (payload.status || "OPEN") as AcademyAssignment["status"],
+        createdBy: auth.currentUser?.displayName || auth.currentUser?.email || "Head of Academy",
+        createdAtIso: nowIso,
+      };
+  if (auth.currentUser && isValidFirestoreDocId(assignment.id)) {
+    try {
+      await setDoc(doc(db, "academy_assignments", assignment.id), assignment, { merge: true });
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, assignment }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return apiRes;
 }
 
 export async function submitAcademyAssignment(payload: {
@@ -3447,10 +3957,37 @@ export async function submitAcademyAssignment(payload: {
   attachmentNote?: string;
 }) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; submission: AcademySubmission }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; submission: AcademySubmission }>(
     "/api/academy/submissions",
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
+  if (auth.currentUser) {
+    const nowIso = new Date().toISOString();
+    const submission: AcademySubmission = apiRes.ok && apiRes.data?.submission
+      ? apiRes.data.submission
+      : {
+          id: `SUB-${Date.now()}`,
+          assignmentId: payload.assignmentId,
+          assignmentTitle: payload.assignmentTitle,
+          studentId: auth.currentUser.uid,
+          studentName: auth.currentUser.displayName || auth.currentUser.email || auth.currentUser.uid,
+          submissionText: payload.submissionText,
+          attachmentNote: payload.attachmentNote || null,
+          status: "SUBMITTED",
+          scorePct: null,
+          instructorFeedback: null,
+          gradedBy: null,
+          submittedAtIso: nowIso,
+          gradedAtIso: null,
+        };
+    if (isValidFirestoreDocId(submission.id)) {
+      await setDoc(doc(db, "academy_submissions", submission.id), submission, { merge: true }).catch(() => {});
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, submission }, networkOrHtmlFallback: true };
+      }
+    }
+  }
+  return apiRes;
 }
 
 export async function gradeAcademySubmission(
@@ -3458,10 +3995,35 @@ export async function gradeAcademySubmission(
   payload: { scorePct: number; instructorFeedback: string; status?: "GRADED" | "RETURNED" }
 ) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; submission: AcademySubmission }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; submission: AcademySubmission }>(
     `/api/academy/submissions/${encodeURIComponent(submissionId)}`,
     { method: "PATCH", headers, body: JSON.stringify(payload) }
   );
+  if (auth.currentUser && isValidFirestoreDocId(submissionId)) {
+    try {
+      const ref = doc(db, "academy_submissions", submissionId);
+      const snap = await getDoc(ref).catch(() => null);
+      if (snap?.exists()) {
+        const nowIso = new Date().toISOString();
+        const updated: AcademySubmission = {
+          ...(snap.data() as AcademySubmission),
+          id: submissionId,
+          scorePct: payload.scorePct,
+          instructorFeedback: payload.instructorFeedback,
+          status: payload.status || "GRADED",
+          gradedBy: auth.currentUser.displayName || auth.currentUser.email || "Head of Academy",
+          gradedAtIso: nowIso,
+        };
+        await setDoc(ref, updated, { merge: true });
+        if (!apiRes.ok) {
+          return { ok: true, status: 200, data: { success: true, submission: updated }, networkOrHtmlFallback: true };
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchAcademyAnnouncements() {
@@ -3470,20 +4032,20 @@ export async function fetchAcademyAnnouncements() {
     "/api/academy/announcements",
     { headers, cache: "no-store" }
   );
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.announcements.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiAnns =
+    apiRes.ok && Array.isArray(apiRes.data?.announcements) ? apiRes.data.announcements : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const snap = await getDocs(collection(db, "academy_announcements"));
-    const announcements = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAnnouncement))
-      .sort((a, b) => (b.createdAtIso || "").localeCompare(a.createdAtIso || ""));
-    return { ok: true, status: 200, data: { announcements }, networkOrHtmlFallback: true };
+    const fsAnns = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAnnouncement));
+    const announcements = mergeById(fsAnns, apiAnns).sort((a, b) =>
+      (b.createdAtIso || "").localeCompare(a.createdAtIso || "")
+    );
+    return { ok: true, status: 200, data: { announcements }, networkOrHtmlFallback: !apiRes.ok };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return { ok: true, status: 200, data: { announcements: apiAnns }, networkOrHtmlFallback: true };
   }
 }
 
@@ -3494,10 +4056,33 @@ export async function publishAcademyAnnouncement(payload: {
   priority?: "NORMAL" | "IMPORTANT";
 }) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; announcement: AcademyAnnouncement }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; announcement: AcademyAnnouncement }>(
     "/api/academy/announcements",
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
+  const nowIso = new Date().toISOString();
+  const announcement: AcademyAnnouncement = apiRes.ok && apiRes.data?.announcement
+    ? apiRes.data.announcement
+    : {
+        id: `ANN-${Date.now()}`,
+        title: payload.title.trim(),
+        body: payload.body.trim(),
+        targetAudience: payload.targetAudience,
+        priority: payload.priority || "NORMAL",
+        authorName: auth.currentUser?.displayName || auth.currentUser?.email || "Head of Academy",
+        createdAtIso: nowIso,
+      };
+  if (auth.currentUser && isValidFirestoreDocId(announcement.id)) {
+    try {
+      await setDoc(doc(db, "academy_announcements", announcement.id), announcement, { merge: true });
+      if (!apiRes.ok) {
+        return { ok: true, status: 200, data: { success: true, announcement }, networkOrHtmlFallback: true };
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchAcademyMessages() {
@@ -3506,20 +4091,19 @@ export async function fetchAcademyMessages() {
     headers,
     cache: "no-store",
   });
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.messages.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiMsgs = apiRes.ok && Array.isArray(apiRes.data?.messages) ? apiRes.data.messages : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const snap = await getDocs(collection(db, "academy_messages"));
-    const messages = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyMessage))
-      .sort((a, b) => (b.createdAtIso || "").localeCompare(a.createdAtIso || ""));
-    return { ok: true, status: 200, data: { messages }, networkOrHtmlFallback: true };
+    const fsMsgs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyMessage));
+    const messages = mergeById(fsMsgs, apiMsgs).sort((a, b) =>
+      (b.createdAtIso || "").localeCompare(a.createdAtIso || "")
+    );
+    return { ok: true, status: 200, data: { messages }, networkOrHtmlFallback: !apiRes.ok };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return { ok: true, status: 200, data: { messages: apiMsgs }, networkOrHtmlFallback: true };
   }
 }
 
@@ -3531,27 +4115,90 @@ export async function sendAcademyMessage(payload: {
   body: string;
 }) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; message: AcademyMessage }>("/api/academy/messages", {
+  const apiRes = await fetchJsonSafe<{ success: boolean; message: AcademyMessage }>("/api/academy/messages", {
     method: "POST",
     headers,
     body: JSON.stringify(payload),
   });
+  if (auth.currentUser) {
+    const nowIso = new Date().toISOString();
+    const message: AcademyMessage = apiRes.ok && apiRes.data?.message
+      ? { ...apiRes.data.message, senderUid: auth.currentUser.uid }
+      : {
+          id: `MSG-${Date.now()}`,
+          senderUid: auth.currentUser.uid,
+          senderName: auth.currentUser.displayName || auth.currentUser.email || "Head of Academy",
+          senderRole: "HM",
+          recipientUid: payload.recipientUid || "ALL_STUDENTS",
+          recipientName: payload.recipientName || "Student",
+          studentId: payload.studentId || payload.recipientUid || null,
+          subject: payload.subject || "Academy Message",
+          body: payload.body,
+          read: false,
+          createdAtIso: nowIso,
+        };
+    if (isValidFirestoreDocId(message.id)) {
+      try {
+        await setDoc(doc(db, "academy_messages", message.id), message, { merge: true });
+        if (!apiRes.ok) {
+          return { ok: true, status: 200, data: { success: true, message }, networkOrHtmlFallback: true };
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+  return apiRes;
 }
 
 export async function fetchAcademyPolicySettings() {
   const headers = await getBearerHeaders();
-  return fetchJsonSafe<{ settings: AcademyPolicySettings }>("/api/academy/policy-settings", {
+  const apiRes = await fetchJsonSafe<{ settings: AcademyPolicySettings }>("/api/academy/policy-settings", {
     headers,
     cache: "no-store",
   });
+  if (apiRes.ok && apiRes.data?.settings) {
+    try {
+      localStorage.setItem(POLICY_STORAGE_KEY, JSON.stringify(apiRes.data.settings));
+    } catch {
+      // ignore
+    }
+    return apiRes;
+  }
+  try {
+    const snap = await getDoc(doc(db, "settings", "academy_policy")).catch(() => null);
+    if (snap?.exists()) {
+      const settings = { ...DEFAULT_ACADEMY_POLICY_SETTINGS, ...(snap.data() as any) } as AcademyPolicySettings;
+      return { ok: true, status: 200, data: { settings }, networkOrHtmlFallback: true };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    ok: true,
+    status: 200,
+    data: { settings: readLocalPolicySettings() },
+    networkOrHtmlFallback: true,
+  };
 }
 
 export async function saveAcademyPolicySettings(payload: Partial<AcademyPolicySettings>) {
   const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{ success: boolean; settings: AcademyPolicySettings }>(
+  const apiRes = await fetchJsonSafe<{ success: boolean; settings: AcademyPolicySettings }>(
     "/api/academy/policy-settings",
     { method: "POST", headers, body: JSON.stringify(payload) }
   );
+  const merged = { ...readLocalPolicySettings(), ...payload } as AcademyPolicySettings;
+  try {
+    localStorage.setItem(POLICY_STORAGE_KEY, JSON.stringify(merged));
+  } catch {
+    // ignore
+  }
+  if (auth.currentUser) {
+    void setDoc(doc(db, "settings", "academy_policy"), merged, { merge: true }).catch(() => {});
+  }
+  if (apiRes.ok) return apiRes;
+  return { ok: true, status: 200, data: { success: true, settings: merged }, networkOrHtmlFallback: true };
 }
 
 export async function fetchAcademyAuditLogs() {
@@ -3560,20 +4207,19 @@ export async function fetchAcademyAuditLogs() {
     headers,
     cache: "no-store",
   });
-  if (apiRes.ok && apiRes.data) {
-    if (apiRes.data.logs.length > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  const apiLogs = apiRes.ok && Array.isArray(apiRes.data?.logs) ? apiRes.data.logs : [];
+  if (!auth.currentUser) return apiRes;
 
   try {
     const snap = await getDocs(collection(db, "academy_audit_logs"));
-    const logs = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAuditEntry))
-      .sort((a, b) => (b.occurredAtIso || "").localeCompare(a.occurredAtIso || ""));
-    return { ok: true, status: 200, data: { logs }, networkOrHtmlFallback: true };
+    const fsLogs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as AcademyAuditEntry));
+    const logs = mergeById(fsLogs, apiLogs).sort((a, b) =>
+      (b.occurredAtIso || "").localeCompare(a.occurredAtIso || "")
+    );
+    return { ok: true, status: 200, data: { logs }, networkOrHtmlFallback: !apiRes.ok };
   } catch {
-    return apiRes;
+    if (apiRes.ok) return apiRes;
+    return { ok: true, status: 200, data: { logs: apiLogs }, networkOrHtmlFallback: true };
   }
 }
 
@@ -3585,25 +4231,34 @@ export async function fetchHmOverview(actorRoleHint?: string) {
     headers,
     cache: "no-store",
   });
-  if (apiRes.ok && apiRes.data) {
-    if ((apiRes.data.learnersSummary?.length || 0) > 0 || !auth.currentUser) return apiRes;
-  } else if (!shouldFallbackToFirestore(apiRes)) {
-    return apiRes;
-  }
+  if (!auth.currentUser) return apiRes;
 
   try {
-    const [trackerRes, appsRes, cohortsRes, instRes, sessRes, attRes, assignRes, annRes, auditRes] =
-      await Promise.all([
-        fetchAcademyTrackerWithFallback(),
-        fetchAcademyApplications(),
-        fetchCohorts(),
-        fetchInstructors(),
-        fetchAcademySessions(),
-        fetchAcademyAttendance(),
-        fetchAcademyAssignments(),
-        fetchAcademyAnnouncements(),
-        fetchAcademyAuditLogs(),
-      ]);
+    const [
+      trackerRes,
+      appsRes,
+      cohortsRes,
+      instRes,
+      sessRes,
+      attRes,
+      assignRes,
+      annRes,
+      auditRes,
+      policyRes,
+      coursesRes,
+    ] = await Promise.all([
+      fetchAcademyTrackerWithFallback(),
+      fetchAcademyApplications(),
+      fetchCohorts(),
+      fetchInstructors(),
+      fetchAcademySessions(),
+      fetchAcademyAttendance(),
+      fetchAcademyAssignments(),
+      fetchAcademyAnnouncements(),
+      fetchAcademyAuditLogs(),
+      fetchAcademyPolicySettings(),
+      fetchAcademyCourses(),
+    ]);
 
     const learners = trackerRes.learners || [];
     const applications = appsRes.data?.applications || [];
@@ -3615,6 +4270,12 @@ export async function fetchHmOverview(actorRoleHint?: string) {
     const submissions = assignRes.data?.submissions || [];
     const announcements = annRes.data?.announcements || [];
     const logs = auditRes.data?.logs || [];
+    const policy = policyRes.data?.settings || apiRes.data?.policy || DEFAULT_ACADEMY_POLICY_SETTINGS;
+    const totalCourses = coursesRes.data?.courses?.length || TIERED_ACADEMY_COURSES.length;
+
+    // Preserve onboardingTransferred status from server API if available
+    const apiSummaryMap = new Map<string, HmLearnerSummary>();
+    (apiRes.data?.learnersSummary || []).forEach((s) => apiSummaryMap.set(s.userId, s));
 
     const programmeBreakdown: Record<ProgrammeCode, number> = {
       HCA: 0,
@@ -3631,6 +4292,7 @@ export async function fetchHmOverview(actorRoleHint?: string) {
       const attendancePct =
         learnerAtt.length > 0 ? Math.round((presentCount / learnerAtt.length) * 100) : 100;
       const certsCount = Object.keys(row.certification?.certificates || {}).length;
+      const apiRow = apiSummaryMap.get(row.userId);
       const lifecycleStage: LearnerLifecycleStage =
         row.learnerType === "STAFF"
           ? "ACTIVE_VACS_STAFF"
@@ -3645,8 +4307,9 @@ export async function fetchHmOverview(actorRoleHint?: string) {
         fullName: row.fullName,
         email: row.email || null,
         learnerType: row.learnerType === "STAFF" ? "STAFF" : "STUDENT",
+        staffRole: row.staffRole || (row.learnerType === "STAFF" ? "STAFF" : "ACADEMY_STUDENT"),
         lifecycleStage,
-        onboardingTransferred: false,
+        onboardingTransferred: Boolean(apiRow?.onboardingTransferred),
         programmeCode: code,
         programmeName: row.programmeName || DEFAULT_PROGRAMME_POLICIES[code].name,
         learningPace: row.learningPace,
@@ -3663,7 +4326,7 @@ export async function fetchHmOverview(actorRoleHint?: string) {
     });
 
     const atRiskStudents = learnersSummary
-      .filter((l) => l.attendancePct < 75 || l.trainingStatus === "OVERDUE")
+      .filter((l) => l.attendancePct < (policy.atRiskAttendanceThresholdPct || 75) || l.trainingStatus === "OVERDUE")
       .map((l) => ({
         userId: l.userId,
         fullName: l.fullName,
@@ -3671,7 +4334,9 @@ export async function fetchHmOverview(actorRoleHint?: string) {
         attendancePct: l.attendancePct,
         progressPct: l.progressPct,
         reasons: [
-          ...(l.attendancePct < 75 ? [`Attendance ${l.attendancePct}% (<75%)`] : []),
+          ...(l.attendancePct < (policy.atRiskAttendanceThresholdPct || 75)
+            ? [`Attendance ${l.attendancePct}% (<${policy.atRiskAttendanceThresholdPct || 75}%)`]
+            : []),
           ...(l.trainingStatus === "OVERDUE" ? ["Training schedule overdue"] : []),
         ],
       }));
@@ -3684,10 +4349,14 @@ export async function fetchHmOverview(actorRoleHint?: string) {
         ? Math.round(learnersSummary.reduce((acc, l) => acc + l.progressPct, 0) / learnersSummary.length)
         : 0;
 
+    const recentEnrollments = [...learnersSummary]
+      .sort((a, b) => (b.enrolledAtIso || b.dateJoined).localeCompare(a.enrolledAtIso || a.dateJoined))
+      .slice(0, 8);
+
     return {
       ok: true,
       status: 200,
-      networkOrHtmlFallback: true,
+      networkOrHtmlFallback: !apiRes.ok,
       data: {
         kpis: {
           totalStudents: learnersSummary.length,
@@ -3696,7 +4365,7 @@ export async function fetchHmOverview(actorRoleHint?: string) {
           pendingApplications: applications.filter((a) => ["PENDING", "UNDER_REVIEW"].includes(a.status)).length,
           activeCohorts: cohorts.filter((c) => c.status === "ACTIVE").length,
           availableInstructors: instructors.filter((i) => i.status === "ACTIVE").length,
-          totalCourses: TIERED_ACADEMY_COURSES.length,
+          totalCourses,
           attendanceRatePct: totalAtt > 0 ? Math.round((presentAtt / totalAtt) * 100) : 100,
           courseCompletionRatePct: avgProgress,
           pendingAssignments: Math.max(0, assignments.length - submissions.filter((s) => s.status === "GRADED").length),
@@ -3704,13 +4373,13 @@ export async function fetchHmOverview(actorRoleHint?: string) {
           pendingCertificates: learners.filter((l) => !l.certification?.rnSignOffTier4 && l.progressPct >= 100).length,
         },
         programmeBreakdown,
-        recentEnrollments: [...learnersSummary].slice(0, 8),
+        recentEnrollments,
         upcomingSessions: sessions.filter((s) => s.status !== "CANCELLED").slice(0, 8),
         atRiskStudents,
         latestActivities: logs.slice(0, 12),
         learnersSummary,
         announcements: announcements.slice(0, 10),
-        policy: DEFAULT_ACADEMY_POLICY_SETTINGS,
+        policy,
       },
     };
   } catch {

@@ -11,6 +11,7 @@ import {
   Mail,
   Megaphone,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -73,16 +74,19 @@ import IndividualLearnerWorkspace from "../IndividualLearnerWorkspace";
 export function HmStudentDirectoryView({
   user,
   overview,
+  loading = false,
   onRefresh,
   initialSelectedLearnerId,
 }: {
   user: any;
   overview: HmOverviewPayload | null;
+  loading?: boolean;
   onRefresh: () => void;
   initialSelectedLearnerId?: string | null;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedLearnerId || null);
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"ALL" | "STUDENT" | "STAFF">("ALL");
   const [stageFilter, setStageFilter] = useState<string>("ALL");
   const [rankFilter, setRankFilter] = useState<string>("ALL");
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -104,17 +108,36 @@ export function HmStudentDirectoryView({
   }
 
   const learners = overview?.learnersSummary || [];
+  const totalStudentsOnly = learners.filter((l) => l.learnerType !== "STAFF").length;
+  const totalStaffOnly = learners.filter((l) => l.learnerType === "STAFF").length;
+
   const filtered = learners.filter((l) => {
     const q = search.trim().toLowerCase();
     const matchesQ =
       !q ||
       l.fullName.toLowerCase().includes(q) ||
       (l.email || "").toLowerCase().includes(q) ||
+      (l.staffRole || "").toLowerCase().includes(q) ||
       l.userId.toLowerCase().includes(q);
+    const matchesType =
+      typeFilter === "ALL" ||
+      (typeFilter === "STAFF" ? l.learnerType === "STAFF" : l.learnerType !== "STAFF");
     const matchesStage = stageFilter === "ALL" || l.lifecycleStage === stageFilter;
     const matchesRank = rankFilter === "ALL" || l.programmeCode === rankFilter;
-    return matchesQ && matchesStage && matchesRank;
+    return matchesQ && matchesType && matchesStage && matchesRank;
   });
+
+  const formatStaffRoleLabel = (l: HmLearnerSummary) => {
+    if (l.learnerType !== "STAFF") return "Academy Student";
+    const r = String(l.staffRole || "STAFF").toUpperCase();
+    if (r === "CAREGIVER") return "VACS Caregiver (Staff)";
+    if (r === "RN") return "Registered Nurse (Staff)";
+    if (r === "INSTRUCTOR" || r === "ACADEMY_INSTRUCTOR") return "Academy Instructor (Staff)";
+    if (r === "HR") return "HR Officer (Staff)";
+    if (r === "ADMIN") return "Coordinator / Admin (Staff)";
+    if (r === "HM" || r === "HEAD_MASTER") return "Head of Academy (Staff)";
+    return `VACS Staff (${r})`;
+  };
 
   const handleTransferToOnboarding = async (learner: HmLearnerSummary) => {
     setFeedback(null);
@@ -143,9 +166,63 @@ export function HmStudentDirectoryView({
             Student &amp; Staff Training Directory
           </h1>
           <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
-            Track Student, Graduate, Certificate Holder, and Active Staff status. Graduates are never auto-hired. Use Transfer to Staff Onboarding when ready.
+            View all Academy Students and VACS Staff from the database. Track Student, Graduate, Certificate Holder, and Active Staff status.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-[#E6EAF0] hover:bg-[#F7F8FA] text-xs font-bold text-[#212E61] cursor-pointer disabled:opacity-60"
+        >
+          <RefreshCw size={14} className={loading ? "animate-spin text-[#86602B]" : "text-[#86602B]"} />
+          <span>{loading ? "Refreshing..." : "Refresh Directory"}</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+        <button
+          type="button"
+          onClick={() => setTypeFilter("ALL")}
+          className={`text-left rounded-2xl border p-4 transition cursor-pointer ${
+            typeFilter === "ALL"
+              ? "bg-[#212E61] text-white border-[#212E61]"
+              : "bg-white text-[#212E61] border-[#E6EAF0] hover:bg-[#F7F8FA]"
+          }`}
+        >
+          <p className={`text-xs font-semibold ${typeFilter === "ALL" ? "text-white/80" : "text-[#667085]"}`}>
+            All Students &amp; Staff
+          </p>
+          <p className="text-2xl font-extrabold mt-1">{loading && learners.length === 0 ? "—" : learners.length}</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTypeFilter("STUDENT")}
+          className={`text-left rounded-2xl border p-4 transition cursor-pointer ${
+            typeFilter === "STUDENT"
+              ? "bg-[#212E61] text-white border-[#212E61]"
+              : "bg-white text-[#212E61] border-[#E6EAF0] hover:bg-[#F7F8FA]"
+          }`}
+        >
+          <p className={`text-xs font-semibold ${typeFilter === "STUDENT" ? "text-white/80" : "text-[#667085]"}`}>
+            Academy Students
+          </p>
+          <p className="text-2xl font-extrabold mt-1">{loading && learners.length === 0 ? "—" : totalStudentsOnly}</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTypeFilter("STAFF")}
+          className={`text-left rounded-2xl border p-4 transition cursor-pointer ${
+            typeFilter === "STAFF"
+              ? "bg-[#212E61] text-white border-[#212E61]"
+              : "bg-white text-[#212E61] border-[#E6EAF0] hover:bg-[#F7F8FA]"
+          }`}
+        >
+          <p className={`text-xs font-semibold ${typeFilter === "STAFF" ? "text-white/80" : "text-[#667085]"}`}>
+            VACS Staff Members
+          </p>
+          <p className="text-2xl font-extrabold mt-1">{loading && learners.length === 0 ? "—" : totalStaffOnly}</p>
+        </button>
       </div>
 
       {feedback && (
@@ -161,12 +238,22 @@ export function HmStudentDirectoryView({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, or ID..."
+            placeholder="Search by name, email, role, or ID..."
             className="w-full h-10 pl-9 pr-3 border border-[#E6EAF0] rounded-xl text-xs focus:outline-none focus:border-[#212E61]"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as any)}
+            className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-semibold text-[#212E61]"
+          >
+            <option value="ALL">All Students &amp; Staff</option>
+            <option value="STUDENT">Students Only</option>
+            <option value="STAFF">Staff Only</option>
+          </select>
+
           <select
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value)}
@@ -198,7 +285,7 @@ export function HmStudentDirectoryView({
           <table className="w-full text-left border-collapse text-xs tabular-nums">
             <thead>
               <tr className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-[#667085] font-semibold">
-                <th className="p-4">Learner</th>
+                <th className="p-4">Student / Staff</th>
                 <th className="p-4">Programme &amp; Pace</th>
                 <th className="p-4">Role / Stage</th>
                 <th className="p-4">Progress &amp; Attendance</th>
@@ -207,10 +294,16 @@ export function HmStudentDirectoryView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E6EAF0]">
-              {filtered.length === 0 ? (
+              {loading && learners.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-[#667085]">
-                    No learners match your filters yet.
+                    Loading students and staff from database...
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-[#667085]">
+                    No students or staff match your current filters.
                   </td>
                 </tr>
               ) : (
@@ -227,9 +320,10 @@ export function HmStudentDirectoryView({
                       <p className="text-[#667085]">{PACE_LABELS[l.learningPace] || l.learningPace}</p>
                     </td>
                     <td className="p-4">
-                      <p className="font-bold text-[#212E61]">{LIFECYCLE_STAGE_LABELS[l.lifecycleStage]}</p>
+                      <p className="font-bold text-[#212E61]">{formatStaffRoleLabel(l)}</p>
                       <p className="text-[#667085]">
-                        {l.onboardingTransferred ? "Onboarding queued" : "Academy record only"}
+                        {LIFECYCLE_STAGE_LABELS[l.lifecycleStage]}
+                        {l.onboardingTransferred ? " · Onboarding queued" : ""}
                       </p>
                     </td>
                     <td className="p-4">
@@ -787,36 +881,66 @@ export function HmPathwaysView({ onRefresh }: { onRefresh: () => void }) {
 // -------------------------------------------------------------------------
 export function HmInstructorsView({ onRefresh }: { onRefresh: () => void }) {
   const [instructors, setInstructors] = useState<AcademyInstructor[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [specialty, setSpecialty] = useState("Personal Care & Safety");
   const [rankTitle, setRankTitle] = useState("Academy Instructor");
 
   const load = async () => {
-    const res = await fetchInstructors();
-    if (res.ok && res.data) setInstructors(res.data.instructors || []);
+    setLoading(true);
+    try {
+      const res = await fetchInstructors();
+      if (res.ok && res.data) setInstructors(res.data.instructors || []);
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
+    setMsg(null);
     const res = await createInstructor({ fullName, email, specialty, rankTitle });
+    setSaving(false);
     if (res.ok) {
       setFullName("");
       setEmail("");
+      setMsg("Instructor added and saved to the directory.");
       await load();
       onRefresh();
+    } else {
+      setMsg((res.data as any)?.error || "Could not add instructor.");
     }
   };
 
   return (
     <div className="space-y-6 font-sans">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#212E61]">Instructor Management</h1>
-        <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
-          Add trainers and assign supervisors for classroom lessons, practical skills labs, and oral reviews.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#212E61]">Instructor Management</h1>
+          <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
+            Add trainers and assign supervisors for classroom lessons, practical skills labs, and oral reviews.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={load}
+          disabled={loading}
+          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-[#E6EAF0] hover:bg-[#F7F8FA] text-xs font-bold text-[#212E61] cursor-pointer disabled:opacity-60"
+        >
+          <RefreshCw size={14} className={loading ? "animate-spin text-[#86602B]" : "text-[#86602B]"} />
+          <span>{loading ? "Loading..." : "Refresh"}</span>
+        </button>
       </div>
+      {msg && (
+        <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-semibold text-[#065F46]">
+          {msg}
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <form onSubmit={handleAdd} className="lg:col-span-4 bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-3 text-xs">
           <h2 className="text-base font-bold text-[#212E61]">Add Instructor</h2>
@@ -836,20 +960,32 @@ export function HmInstructorsView({ onRefresh }: { onRefresh: () => void }) {
             <label className="block font-bold text-[#212E61] mb-1">Role Title</label>
             <input value={rankTitle} onChange={(e) => setRankTitle(e.target.value)} className="w-full h-10 px-3 border border-[#E6EAF0] rounded-xl" />
           </div>
-          <Button type="submit" className="w-full h-10 rounded-xl text-xs font-bold">Add Instructor</Button>
+          <Button type="submit" disabled={saving} className="w-full h-10 rounded-xl text-xs font-bold">
+            {saving ? "Saving..." : "Add Instructor"}
+          </Button>
         </form>
         <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {instructors.map((inst) => (
-            <div key={inst.id} className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-1.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#065F46]">{inst.status}</span>
-                <span className="text-[#86602B] font-semibold">{inst.rankTitle || "Instructor"}</span>
-              </div>
-              <h3 className="text-base font-bold text-[#212E61]">{inst.fullName}</h3>
-              <p className="text-[#475569]">{inst.specialty}</p>
-              <p className="text-[#667085]">{inst.email}</p>
+          {loading && instructors.length === 0 ? (
+            <div className="col-span-full bg-white border border-[#E6EAF0] rounded-2xl p-8 text-center text-xs text-[#667085]">
+              Loading instructors from database...
             </div>
-          ))}
+          ) : instructors.length === 0 ? (
+            <div className="col-span-full bg-white border border-[#E6EAF0] rounded-2xl p-8 text-center text-xs text-[#667085]">
+              No instructors or supervisors found yet.
+            </div>
+          ) : (
+            instructors.map((inst) => (
+              <div key={inst.id} className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#065F46]">{inst.status}</span>
+                  <span className="text-[#86602B] font-semibold">{inst.rankTitle || "Instructor"}</span>
+                </div>
+                <h3 className="text-base font-bold text-[#212E61]">{inst.fullName}</h3>
+                <p className="text-[#475569]">{inst.specialty}</p>
+                <p className="text-[#667085]">{inst.email}</p>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
