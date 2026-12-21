@@ -891,6 +891,7 @@ service cloud.firestore {
         isSuperAdmin() ||
         isRegisteredNurse() ||
         isHrOfficer() ||
+        (isHeadMaster() && existing().targetRole in ['HM', 'HEAD_MASTER', 'ACADEMY']) ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
         existing().userId == request.auth.uid
       );
@@ -898,17 +899,19 @@ service cloud.firestore {
         isSuperAdmin() ||
         isRegisteredNurse() ||
         isHrOfficer() ||
+        (isHeadMaster() && existing().targetRole in ['HM', 'HEAD_MASTER', 'ACADEMY']) ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
         existing().userId == request.auth.uid
       );
       allow create: if isValidId(notificationId) && isValidNotification(incoming()) && (
         isSignedIn() ||
-        incoming().type in ['CLIENT_ENROLLMENT', 'CAREER_APPLICATION', 'INQUIRY']
+        incoming().type in ['CLIENT_ENROLLMENT', 'CAREER_APPLICATION', 'APPLICATION_SUBMITTED', 'INQUIRY']
       );
       allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) && (
         isSuperAdmin() ||
         isRegisteredNurse() ||
         isStateCoordinator() ||
+        (isHeadMaster() && existing().targetRole in ['HM', 'HEAD_MASTER', 'ACADEMY'] && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'synchronizedAt'])) ||
         (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'synchronizedAt']))
       );
       allow delete: if isValidId(notificationId) && isSuperAdmin();

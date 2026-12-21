@@ -38,6 +38,12 @@ import EmergencyBroadcastBanner from "../care/EmergencyBroadcastBanner";
 import { WatLiveClockBadge } from "../care/ShiftTimerAndHandover";
 import { formatWatTime } from "../../lib/nigeriaTime";
 import { isUnreadPendingStatus, useVacsData } from "../../context/VacsDataContext";
+import {
+  getStaffApplicationRouteForRole,
+  isNotificationVisibleToRole,
+  normalizeNotificationRole,
+  resolveSafeNotificationLink,
+} from "../../lib/notificationRouting";
 
 const toMs = (val: any): number => {
   if (!val) return 0;
@@ -100,18 +106,28 @@ export default function DashboardLayout({
     displayUser?.isSuper === true;
 
   const normalizedRole = String(displayUser?.role || "").toUpperCase();
-  const isStaffOps =
-    isSuper ||
-    normalizedRole === "ADMIN" ||
-    normalizedRole === "RN" ||
-    normalizedRole === "HR" ||
-    normalizedRole === "HM" ||
-    normalizedRole === "HEAD_MASTER";
+  const portalRole = normalizeNotificationRole(
+    displayUser?.role,
+    displayUser?.email,
+    displayUser?.isSuper
+  );
+  const isAcademyHead = portalRole === "HM";
+  // Only care operations leadership (Super Admin, Coordinator, RN, HR) receive
+  // client care assessments and staff job applications. HM stays strictly Academy-scoped.
+  const isCareOpsStaff =
+    portalRole === "SUPERADMIN" ||
+    portalRole === "COORDINATOR" ||
+    portalRole === "RN" ||
+    portalRole === "HR";
+  const isStaffOps = isCareOpsStaff;
 
   const [pendingStaffList, setPendingStaffList] = useState<any[]>([]);
 
   useEffect(() => {
-    if (!isStaffOps) return;
+    if (!isCareOpsStaff) {
+      setPendingStaffList([]);
+      return;
+    }
     let sqlApps: any[] = [];
     let fsApps: any[] = [];
     const syncStaffApps = () => {
@@ -149,7 +165,7 @@ export default function DashboardLayout({
       clearInterval(interval);
       unsubApps();
     };
-  }, [isStaffOps]);
+  }, [isCareOpsStaff]);
 
   useEffect(() => {
     const uid = auth.currentUser?.uid || user?.uid;
@@ -182,6 +198,7 @@ export default function DashboardLayout({
         notifCollection,
         (snapshot) => {
           const list = mapSnapshotDocs(snapshot.docs)
+            .filter((item) => isNotificationVisibleToRole(item, displayUser, isSuper))
             .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
             .slice(0, 15);
           setNotifications(list);
@@ -196,6 +213,7 @@ export default function DashboardLayout({
     const mergedById = new Map<string, any>();
     const flushMerged = () => {
       const list = Array.from(mergedById.values())
+        .filter((item) => isNotificationVisibleToRole(item, displayUser, isSuper))
         .sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
         .slice(0, 15);
       setNotifications(list);
@@ -215,6 +233,21 @@ export default function DashboardLayout({
           (err) => {
             console.warn("User notifications listener:", err.message);
           }
+        )
+      );
+    }
+
+    if (isAcademyHead) {
+      unsubs.push(
+        onSnapshot(
+          query(notifCollection, where("targetRole", "in", ["HM", "HEAD_MASTER", "ACADEMY"])),
+          (snapshot) => {
+            for (const item of mapSnapshotDocs(snapshot.docs)) {
+              mergedById.set(item.id, item);
+            }
+            flushMerged();
+          },
+          () => {}
         )
       );
     }
@@ -239,7 +272,7 @@ export default function DashboardLayout({
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [user?.uid, isStaffOps, isSuper, normalizedRole, displayUser?.branchId]);
+  }, [user?.uid, isStaffOps, isSuper, isAcademyHead, normalizedRole, displayUser?.branchId]);
 
   const handleMarkAllSynchronized = async () => {
     const unread = notifications.filter((n: any) => !n.read);
@@ -265,7 +298,7 @@ export default function DashboardLayout({
 
   const unreadCount = notifications.filter((n: any) => !n.read).length;
   const combinedBadgeCount =
-    unreadCount + (isStaffOps ? (pendingAssessments.length + pendingStaffList.length) : 0);
+    unreadCount + (isCareOpsStaff ? (pendingAssessments.length + pendingStaffList.length) : 0);
 
   const assessmentTargetRoute = useMemo(() => {
     const found = (menuItems || []).find(
@@ -1054,10 +1087,12 @@ export default function DashboardLayout({
                 <div className="p-5 bg-[#212E61] text-white flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-lg font-bold tracking-tight">
-                      Care Notifications
+                      {isAcademyHead ? "Academy Notifications" : "Care Notifications"}
                     </h3>
                     <p className="text-xs text-[#A3C7CF] mt-0.5">
-                      Live care updates, assessments &amp; alerts
+                      {isAcademyHead
+                        ? "Live student, course, exam & certificate updates"
+                        : "Live care updates, assessments & alerts"}
                     </p>
                   </div>
                   <button
@@ -1104,75 +1139,85 @@ export default function DashboardLayout({
                     </p>
                   </div>
 
-                  {pendingStaffList.length > 0 && (
+                  {isCareOpsStaff && pendingStaffList.length > 0 && (
                     <div className="space-y-2">
-                      {pendingStaffList.map((app: any) => (
-                        <Link
-                          key={app.id}
-                          to={
-                            displayUser?.role === "HR"
-                              ? "/admin/hr/applicants"
-                              : isSuper
-                              ? `/admin/superadmin/enrollments?queue=careers&appId=${app.id}`
-                              : displayUser?.role === "RN"
-                              ? `/admin/rn/assessments?queue=careers&appId=${app.id}`
-                              : `/admin/coordinator/enrollments?queue=careers&appId=${app.id}`
-                          }
-                          onClick={() => setIsNotifOpen(false)}
-                          className="block p-3.5 bg-[#FEF3C7]/40 hover:bg-[#FEF3C7]/70 rounded-xl border border-[#FDE68A] transition-colors"
-                        >
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-[11px] font-bold text-[#92400E] uppercase tracking-wider">
-                              New Staff Application
-                            </span>
-                            <span className="text-[11px] text-[#92400E] font-semibold">
-                              Needs Review
-                            </span>
-                          </div>
-                          <p className="text-sm font-bold text-[#212E61]">
-                            {app.fullName}
-                          </p>
-                          <p className="text-xs text-[#475569] mt-0.5">
-                            {app.rankLabel || app.requestedRank} · {app.dispatchedBy || "Owerri Hub"}
-                          </p>
-                        </Link>
-                      ))}
+                      {pendingStaffList.map((app: any) => {
+                        const targetHref =
+                          getStaffApplicationRouteForRole(portalRole, app.id) ||
+                          assessmentTargetRoute;
+                        return (
+                          <Link
+                            key={app.id}
+                            to={targetHref}
+                            onClick={() => setIsNotifOpen(false)}
+                            className="block p-3.5 bg-[#FEF3C7]/40 hover:bg-[#FEF3C7]/70 rounded-xl border border-[#FDE68A] transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="text-[11px] font-bold text-[#92400E] uppercase tracking-wider">
+                                New Staff Application
+                              </span>
+                              <span className="text-[11px] text-[#92400E] font-semibold">
+                                Needs Review
+                              </span>
+                            </div>
+                            <p className="text-sm font-bold text-[#212E61]">
+                              {app.fullName}
+                            </p>
+                            <p className="text-xs text-[#475569] mt-0.5">
+                              {app.rankLabel || app.requestedRank} · {app.dispatchedBy || "Owerri Hub"}
+                            </p>
+                          </Link>
+                        );
+                      })}
                     </div>
                   )}
 
-                  {notifications.map((n: any) => (
-                    <div
-                      key={n.id}
-                      className={cn(
-                        "p-4 bg-white rounded-xl border transition-colors",
-                        n.read
-                          ? "border-[#E6EAF0] opacity-80"
-                          : "border-[#212E61]/40"
-                      )}
-                    >
-                      <div className="flex gap-3 min-w-0">
-                        <div className="shrink-0 w-9 h-9 rounded-xl bg-[#EEF6F6] border border-[#E6EAF0] flex items-center justify-center text-[#212E61]">
-                          <Info size={16} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-xs font-semibold text-[#667085] truncate">
-                              {n.type || "Update"}
-                            </span>
-                            <span className="text-xs text-[#667085] tabular-nums shrink-0">
-                              {n.time || "Now"}
-                            </span>
+                  {notifications.map((n: any) => {
+                    const safeLink = resolveSafeNotificationLink(n, displayUser, isSuper);
+                    return (
+                      <div
+                        key={n.id}
+                        className={cn(
+                          "p-4 bg-white rounded-xl border transition-colors",
+                          n.read
+                            ? "border-[#E6EAF0] opacity-80"
+                            : "border-[#212E61]/40"
+                        )}
+                      >
+                        <div className="flex gap-3 min-w-0">
+                          <div className="shrink-0 w-9 h-9 rounded-xl bg-[#EEF6F6] border border-[#E6EAF0] flex items-center justify-center text-[#212E61]">
+                            <Info size={16} />
                           </div>
-                          <h4 className="text-sm font-bold text-[#212E61] break-words mb-1">
-                            {n.title}
-                          </h4>
-                          <p className="text-sm text-[#667085] leading-relaxed break-words">
-                            {n.text}
-                          </p>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="text-xs font-semibold text-[#667085] truncate">
+                                {n.type || "Update"}
+                              </span>
+                              <span className="text-xs text-[#667085] tabular-nums shrink-0">
+                                {n.time || "Now"}
+                              </span>
+                            </div>
+                            <h4 className="text-sm font-bold text-[#212E61] break-words mb-1">
+                              {n.title}
+                            </h4>
+                            <p className="text-sm text-[#667085] leading-relaxed break-words">
+                              {n.text}
+                            </p>
+                            {safeLink && (
+                              <Link
+                                to={safeLink}
+                                onClick={() => setIsNotifOpen(false)}
+                                className="inline-flex items-center gap-1 mt-2 text-xs font-bold text-[#212E61] hover:underline"
+                              >
+                                <span>Open in my portal</span>
+                                <ArrowRight size={13} />
+                              </Link>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {notifications.length === 0 && pendingAssessments.length === 0 && pendingStaffList.length === 0 && (
                     <div className="py-12 text-center">

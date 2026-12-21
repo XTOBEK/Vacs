@@ -483,18 +483,27 @@ export default function ApplicationForm() {
         }
       }
 
-      // 5. Send real-time notification to Super Admin and RN Supervisor
+      // 5. Send real-time notification strictly to HR, Super Admin, and RN Supervisor
       try {
         const notifDb = createdUid ? secondaryDb : db;
         await addDoc(collection(notifDb, "notifications"), {
           type: "APPLICATION_SUBMITTED",
-          title: "New Caregiver Application",
+          title: "New Staff Application",
+          text: `${cleanName} applied for ${rankMeta.label} at ${branchMeta.label}.`,
           message: `${cleanName} applied for ${rankMeta.label} at ${branchMeta.label}.`,
           severity: "INFO",
           read: false,
           branchId: branchMeta.id,
+          appId,
+          targetRole: "HR",
+          allowedRoles: ["HR", "SUPERADMIN", "RN"],
           createdAt: nowIso,
-          targetUrl: "/admin/superadmin/enrollments?queue=careers",
+          targetUrl: "/admin/hr/applicants",
+          targetUrls: {
+            HR: `/admin/hr/applicants?appId=${encodeURIComponent(appId)}`,
+            SUPERADMIN: `/admin/superadmin/enrollments?queue=careers&appId=${encodeURIComponent(appId)}`,
+            RN: `/admin/rm/enrollments?queue=careers&appId=${encodeURIComponent(appId)}`,
+          },
         });
       } catch (notifErr) {
         console.warn("Notification stream write notice:", notifErr);

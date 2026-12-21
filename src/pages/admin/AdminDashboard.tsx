@@ -3,6 +3,7 @@ import { Routes, Route, Link, Navigate, useNavigate, useSearchParams } from "rea
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
+import { isNotificationVisibleToRole } from "../../lib/notificationRouting";
 import ClientsFamiliesConsole from "../../components/admin/ClientsFamiliesConsole";
 import {
   auth,
@@ -485,7 +486,11 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
     () =>
       isSuper
         ? notifications
-        : notifications.filter((n: any) => !n.branchId || matchesStateJurisdiction(n, user)),
+        : notifications.filter(
+            (n: any) =>
+              isNotificationVisibleToRole(n, user, isSuper) &&
+              (!n.branchId || matchesStateJurisdiction(n, user))
+          ),
     [notifications, user, isSuper]
   );
   const displayedEmergencies = displayedIncidents

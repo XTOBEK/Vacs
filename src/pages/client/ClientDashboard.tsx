@@ -926,8 +926,11 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
         type: "PAYMENT_SUBMITTED",
         severity: "LOW",
         title: `Wallet Payment for ${inv.id}`,
+        text: `${client?.fullName || "Client"} paid ₦${amt.toLocaleString()} from wallet for invoice ${inv.id}.`,
         message: `${client?.fullName || "Client"} paid ₦${amt.toLocaleString()} from wallet for invoice ${inv.id}.`,
         userId,
+        targetRole: "HR",
+        allowedRoles: ["HR", "SUPERADMIN"],
         branchId: client?.branchId || "owerri",
         read: false,
         createdAt: new Date().toISOString(),
@@ -1358,10 +1361,15 @@ function ClientOverview({ client, wallet, basePath }: any) {
         type: "PULSE_CLAUSE",
         severity: next ? "HIGH" : "LOW",
         title: next ? "Hospital Stay Reported" : "Standard Care Resumed",
+        text: `${client.fullName || "Client"} switched to ${
+          next ? "25% Hospital Standby mode" : "Standard Care"
+        }.`,
         message: `${client.fullName || "Client"} switched to ${
           next ? "25% Hospital Standby mode" : "Standard Care"
         }.`,
         userId: uid,
+        targetRole: "RN",
+        allowedRoles: ["RN", "COORDINATOR", "HR", "SUPERADMIN"],
         branchId: client.branchId || "owerri",
         read: false,
         createdAt: new Date().toISOString(),
@@ -1385,10 +1393,15 @@ function ClientOverview({ client, wallet, basePath }: any) {
         type: "SERVICE_ISSUE",
         severity: "CRITICAL",
         title: "Service Issue Reported by Client",
+        text: `${
+          client.fullName || "Client"
+        } asked for a call from the supervising nurse within 15 minutes.`,
         message: `${
           client.fullName || "Client"
         } asked for a call from the supervising nurse within 15 minutes.`,
         userId: uid,
+        targetRole: "RN",
+        allowedRoles: ["RN", "COORDINATOR", "SUPERADMIN"],
         branchId: client.branchId || "owerri",
         read: false,
         resolved: false,

@@ -4130,30 +4130,68 @@ async function startServer() {
       const branchLabel = inferVacsBranch(sanitized.branchId || sanitized.stateLga);
 
       // Confirmation email to applicant from careers@
-      void zohoMail.sendEmail({
-        senderEmail: "careers@visitingangels.com.ng",
-        toEmail: email,
-        toName: fullName,
-        subject: `VACS Application Received — ${rankLabel} (${branchLabel})`,
-        bodyText: `Dear ${fullName},\n\nThank you for applying for the ${rankLabel} position at Visiting Angels Caregivers Solutions (VACS), ${branchLabel} branch.\n\nApplication Reference: ${id}\nSubmitted Location: ${String(sanitized.stateLga || branchLabel)}\n\nOur HR & Clinical Recruitment Team will review your credentials and guarantors and notify you of next steps.\n\nPortal Gateway: ${appOrigin}/portals\n\nWarm regards,\nVACS Careers & HR`,
-        templateId: "career_application_received",
-        eventType: "CAREER_APPLICATION_SUBMITTED",
-        triggeredBy: email,
-      });
+      void zohoMail
+        .sendEmail({
+          senderEmail: "careers@visitingangels.com.ng",
+          toEmail: email,
+          toName: fullName,
+          subject: `VACS Application Received — ${rankLabel} (${branchLabel})`,
+          bodyText: `Dear ${fullName},\n\nThank you for applying for the ${rankLabel} position at Visiting Angels Caregivers Solutions (VACS), ${branchLabel} branch.\n\nApplication Reference: ${id}\nSubmitted Location: ${String(sanitized.stateLga || branchLabel)}\n\nOur HR & Recruitment Team will review your credentials and guarantors and notify you of next steps.\n\nPortal Gateway: ${appOrigin}/portals\n\nWarm regards,\nVACS Careers & HR`,
+          templateId: "career_application_received",
+          eventType: "CAREER_APPLICATION_SUBMITTED",
+          triggeredBy: email,
+        })
+        .then((result) => {
+          if (result.status !== "SENT") {
+            console.warn(
+              `[EMAIL][APPLICANT] ${result.status} for ${email} (${id}): ${result.errorMessage || "Not sent"}`
+            );
+          }
+        })
+        .catch((err) => {
+          console.error("[EMAIL][APPLICANT] Dispatch error:", err);
+        });
 
-      // Internal HR dispatch notification
-      void zohoMail.sendEmail({
-        senderEmail: "hr@visitingangels.com.ng",
-        toEmail: "hr@visitingangels.com.ng",
-        toName: "VACS HR & Recruitment",
-        subject: `New ${rankLabel} Application: ${fullName} (${branchLabel})`,
-        bodyText: `New Careers Application Received:\n\nApplicant: ${fullName}\nRole / Rank: ${rankLabel}\nBranch Hub: ${branchLabel}\nPhone: ${phone}\nEmail: ${email}\nLocation: ${String(sanitized.stateLga || "Not specified")}\nReference ID: ${id}\n\nReview Queue: ${appOrigin}/admin/superadmin/enrollments?queue=careers`,
-        templateId: "hr_application_alert",
-        eventType: "CAREER_APPLICATION_HR_ALERT",
-        triggeredBy: email,
-      });
+      // Internal HR dispatch notification (send from careers@ to avoid self-send filtering)
+      const hrRecipients = new Set<string>(["hr@visitingangels.com.ng"]);
+      const extraHrEmail = String(process.env.HR_NOTIFICATION_EMAIL || "").trim().toLowerCase();
+      if (extraHrEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(extraHrEmail)) {
+        hrRecipients.add(extraHrEmail);
+      }
+      const hrAlertBody = `New Staff Application Received:\n\nApplicant: ${fullName}\nRole / Rank: ${rankLabel}\nBranch Hub: ${branchLabel}\nPhone: ${phone}\nEmail: ${email}\nLocation: ${String(sanitized.stateLga || "Not specified")}\nReference ID: ${id}\n\nHR Review Queue: ${appOrigin}/admin/hr/applicants?appId=${encodeURIComponent(id)}\nSuper Admin Queue: ${appOrigin}/admin/superadmin/enrollments?queue=careers&appId=${encodeURIComponent(id)}`;
+      for (const hrEmail of hrRecipients) {
+        void zohoMail
+          .sendEmail({
+            senderEmail: "careers@visitingangels.com.ng",
+            toEmail: hrEmail,
+            toName: "VACS HR & Recruitment",
+            subject: `New ${rankLabel} Application: ${fullName} (${branchLabel})`,
+            bodyText: hrAlertBody,
+            templateId: "hr_application_alert",
+            eventType: "CAREER_APPLICATION_HR_ALERT",
+            triggeredBy: email,
+          })
+          .then((result) => {
+            if (result.status !== "SENT") {
+              console.warn(
+                `[EMAIL][HR_ALERT] ${result.status} for ${hrEmail} (${id}): ${result.errorMessage || "Not sent"}`
+              );
+            }
+          })
+          .catch((err) => {
+            console.error("[EMAIL][HR_ALERT] Dispatch error:", err);
+          });
+      }
 
-      res.status(201).json({ success: true, application: mapAppRow(saved) });
+      const zohoReady = zohoMail.getZohoConfig().configured;
+      res.status(201).json({
+        success: true,
+        application: mapAppRow(saved),
+        hrEmailNotification: {
+          recipients: Array.from(hrRecipients),
+          status: zohoReady ? "DISPATCHING" : "QUEUED_ZOHO_NOT_CONFIGURED",
+        },
+      });
     } catch (err: any) {
       console.error("[API] POST /api/applications failed:", err);
       res.status(500).json({ error: "Could not save your application right now. Please try again." });
@@ -4736,26 +4774,27 @@ async function startServer() {
         },
       });
     }
-    void zohoMail.sendEmail({
-      senderEmail: "info@visitingangels.com.ng",
-      toEmail: "info@visitingangels.com.ng",
-      toName: "VACS Client Care Desk",
-      subject: `New Client Care Request: ${clientName} (${branchLabel})`,
-      bodyText: `New Family Care Enrollment Submitted:\n\nCare Recipient: ${clientName}\nPrimary Contact: ${contactName} (${phone})\nBranch Hub: ${branchLabel}\nService Tier: ${serviceTier}\nSchedule: ${preferredSchedule}\nEnrollment ID: ${id}\n\nOpen Care Queue: ${appOrigin}/admin/superadmin/enrollments?queue=clients`,
-      templateId: "client_enroll_internal_alert",
-      eventType: "CLIENT_CARE_ENROLL_ALERT",
-      triggeredBy: contactName || clientName,
-    });
-    void zohoMail.sendEmail({
-      senderEmail: "info@visitingangels.com.ng",
-      toEmail: "info@visitingangels.com.ng",
-      toName: "VACS Client Care Desk",
-      subject: `New Client Care Request: ${clientName} (${branchLabel})`,
-      bodyText: `New Family Care Enrollment Submitted:\n\nCare Recipient: ${clientName}\nPrimary Contact: ${contactName} (${phone})\nBranch Hub: ${branchLabel}\nService Tier: ${serviceTier}\nSchedule: ${preferredSchedule}\nEnrollment ID: ${id}\n\nOpen Care Queue: ${appOrigin}/admin/superadmin/enrollments?queue=clients`,
-      templateId: "client_enroll_internal_alert",
-      eventType: "CLIENT_CARE_ENROLL_ALERT",
-      triggeredBy: contactName || clientName,
-    });
+    void zohoMail
+      .sendEmail({
+        senderEmail: "info@visitingangels.com.ng",
+        toEmail: "info@visitingangels.com.ng",
+        toName: "VACS Client Care Desk",
+        subject: `New Client Care Request: ${clientName} (${branchLabel})`,
+        bodyText: `New Family Care Enrollment Submitted:\n\nCare Recipient: ${clientName}\nPrimary Contact: ${contactName} (${phone})\nBranch Hub: ${branchLabel}\nService Tier: ${serviceTier}\nSchedule: ${preferredSchedule}\nEnrollment ID: ${id}\n\nRN Review Queue: ${appOrigin}/admin/rm/enrollments?queue=clients\nCoordinator Queue: ${appOrigin}/admin/coordinator/applicants\nSuper Admin Queue: ${appOrigin}/admin/superadmin/enrollments?queue=clients`,
+        templateId: "client_enroll_internal_alert",
+        eventType: "CLIENT_CARE_ENROLL_ALERT",
+        triggeredBy: contactName || clientName,
+      })
+      .then((result) => {
+        if (result.status !== "SENT") {
+          console.warn(
+            `[EMAIL][CLIENT_ENROLL] ${result.status} (${id}): ${result.errorMessage || "Not sent"}`
+          );
+        }
+      })
+      .catch((err) => {
+        console.error("[EMAIL][CLIENT_ENROLL] Dispatch error:", err);
+      });
 
     res.status(201).json({ success: true, enrollment: mapClientEnrollmentRow(saved) });
   });
@@ -15791,8 +15830,16 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/academy/certificates/notify-approval", async (req, res) => {
     const caller = await verifyFirebaseUserFromReq(req);
-    if (!caller || caller.email !== "princewill.iwuoha@gmail.com") {
-      return res.status(403).json({ error: "Only Super Admin can send certificate release emails." });
+    const staffCtx = await resolveVerifiedStaffContext(req);
+    const isAllowed =
+      caller?.email === "princewill.iwuoha@gmail.com" ||
+      staffCtx?.isSuper === true ||
+      staffCtx?.role === "HM" ||
+      staffCtx?.role === "HEAD_MASTER";
+    if (!isAllowed) {
+      return res.status(403).json({
+        error: "Only Super Admin or Head of Academy (HM) can send certificate release emails.",
+      });
     }
     const body = req.body || {};
     const staffId = String(body.staffId || body.certId || "").trim();
