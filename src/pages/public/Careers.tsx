@@ -1,83 +1,81 @@
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Stethoscope, Heart, UserPlus, Users, ArrowRight } from "lucide-react";
+import { Stethoscope, Heart, UserPlus, Users, ArrowRight, ShieldCheck } from "lucide-react";
+import { doc, onSnapshot } from "firebase/firestore";
 import MainLayout from "../../components/layout/MainLayout";
 import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
+import { db } from "../../lib/firebase";
+import {
+  DEFAULT_RATE_CARD,
+  RateCardConfig,
+  STANDARD_MONTHLY_WORK_HOURS,
+  StaffCompensationRoleCode,
+  formatNaira,
+  getStaffCompensationSchedule,
+  normalizeRateCardConfig,
+} from "../../lib/vacsTypes";
 import careersCaregiverTeamImg from "../../assets/images/careers_caregiver_team_1797170691737.jpg";
 
+const ROLE_ICON_MAP: Record<StaffCompensationRoleCode, typeof UserPlus> = {
+  PCA: UserPlus,
+  HCA: UserPlus,
+  SCA_I: Heart,
+  SCA_II: Heart,
+  RN: Stethoscope,
+  COORDINATOR: Users,
+  HM: Stethoscope,
+};
+
 export default function CareersPage() {
-  const roles = [
-    {
-      title: "Personal Care Assistant (PCA)",
-      role: "PCA",
-      badge: "Foundation Rank · Tier 1",
-      desc: "Help older adults with companionship, light housekeeping, errands, approved meal reheating, and daily check-ins.",
-      monthlyPay: "₦65,000 - ₦75,000 / mo",
-      hourlyPay: "≈ ₦400 - ₦468 / hr",
-      icon: UserPlus,
-    },
-    {
-      title: "Home Care Assistant (HCA)",
-      role: "HCA",
-      badge: "Intermediate · Call-In Eligible",
-      desc: "Assist with bathing, grooming, safe mobility transfers, wellness logs, and Tier 5 live-in respite visits.",
-      monthlyPay: "₦90,000 / mo",
-      hourlyPay: "≈ ₦562 / hr",
-      icon: UserPlus,
-    },
-    {
-      title: "Senior Care Assistant I (SCA I)",
-      role: "SCA_I",
-      badge: "Advanced · Live-In Care",
-      desc: "Provide 12-hour shifts, memory-routine companionship, and 7-day rotated 24-hour live-in home care.",
-      monthlyPay: "₦120,000 / mo",
-      hourlyPay: "≈ ₦750 / hr",
-      icon: Heart,
-    },
-    {
-      title: "Senior Care Assistant II (SCA II)",
-      role: "SCA_II",
-      badge: "Mastery · Lead Caregiver",
-      desc: "Lead continuous 24-hour non-medical home care, daily routines, peer coaching, family updates, and handovers.",
-      monthlyPay: "₦155,000 / mo",
-      hourlyPay: "≈ ₦968 / hr",
-      icon: Heart,
-    },
-    {
-      title: "Registered Nurse Supervisor (RN)",
-      role: "RN",
-      badge: "Care Quality & Coaching",
-      desc: "Oversee non-medical care standards, mentor caregivers through VACS Academy, and review safety escalations.",
-      monthlyPay: "₦180,000 / mo",
-      hourlyPay: "≈ ₦1,125 / hr",
-      icon: Stethoscope,
-    },
-    {
-      title: "Branch Coordinator",
-      role: "COORDINATOR",
-      badge: "Hub Operations",
-      desc: "Schedule caregiver visits, manage shift logistics, and support families across Owerri, Lagos, and Abuja.",
-      monthlyPay: "₦150,000 / mo",
-      hourlyPay: "≈ ₦937 / hr",
-      icon: Users,
-    },
-    {
-      title: "Academy Head Master (HM)",
-      role: "HM",
-      badge: "VACS Training School Lead",
-      desc: "Oversee VACS Training Academy classes, student pacing, shift attendance, exam windows, and course grading.",
-      monthlyPay: "₦175,000 / mo",
-      hourlyPay: "≈ ₦1,093 / hr",
-      icon: Stethoscope,
-    },
-  ];
+  const [rateCard, setRateCard] = useState<RateCardConfig>(DEFAULT_RATE_CARD);
+
+  useEffect(() => {
+    fetch("/api/rate-card")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.rateCard?.tiers) {
+          setRateCard(normalizeRateCardConfig(data.rateCard));
+        }
+      })
+      .catch(() => {});
+
+    const unsub = onSnapshot(
+      doc(db, "cms", "rate_card"),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<RateCardConfig>;
+          if (data?.tiers) {
+            setRateCard(normalizeRateCardConfig(data));
+          }
+        }
+      },
+      () => {}
+    );
+    return unsub;
+  }, []);
+
+  const roles = useMemo(() => {
+    const schedule = getStaffCompensationSchedule(rateCard);
+    const displayOrder: StaffCompensationRoleCode[] = [
+      "PCA",
+      "HCA",
+      "SCA_I",
+      "SCA_II",
+      "RN",
+      "COORDINATOR",
+      "HM",
+    ];
+    return displayOrder
+      .map((code) => schedule.find((item) => item.roleCode === code))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  }, [rateCard]);
 
   return (
     <MainLayout>
       <SEOHead
         title="Caregiver Careers & Nursing Quality Jobs in Nigeria | VACS Recruitment"
-        description="Join VACS across 4 non-medical Caregiver Ranks (PCA, HCA, SCA I, SCA II), RN Supervisor (quality & coaching), or Branch Coordinator. Transparent monthly Naira pay."
+        description="Join VACS across 4 non-medical Caregiver Ranks (PCA, HCA, SCA I, SCA II), RN Supervisor (quality & coaching), Branch Coordinator, or Academy Head Master. Transparent monthly and hourly Naira pay."
         schema={{
           "@type": "WebPage",
           "name": "VACS Caregiver Careers & Team Roles",
@@ -100,13 +98,13 @@ export default function CareersPage() {
 
           <div className="text-center space-y-3 max-w-3xl mx-auto">
             <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-              VACS Careers &amp; 4 Caregiver Ranks
+              VACS Careers &amp; 2026 Nigeria Pay Schedule
             </p>
             <h1 className="text-[clamp(1.85rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words text-balance">
               Build a Steady Care Career in Owerri &amp; Across Nigeria
             </h1>
             <p className="text-[15px] sm:text-base text-[#667085] leading-relaxed">
-              Good care takes patience, steady hands, and honesty. VACS gives you clear shift rules, fair pay tied to your rank and schedule, and practical training so you never feel thrown into a home blind.
+              Good care takes patience, steady hands, and honesty. VACS gives you clear shift rules, fair Naira pay tied to your rank ({STANDARD_MONTHLY_WORK_HOURS} hrs/mo basis), and free internal Academy training so you grow safely.
             </p>
           </div>
 
@@ -121,14 +119,32 @@ export default function CareersPage() {
             </div>
             <div className="lg:col-span-6 p-6 sm:p-8 space-y-3">
               <p className="text-xs font-bold uppercase tracking-wider text-[#0F4C5C]">
-                Respect, Training &amp; Clear Growth
+                Respect, Free Staff Academy &amp; Clear Growth
               </p>
               <h2 className="text-xl sm:text-2xl font-bold text-[#212E61]">
                 Grow From Starter Caregiver to Senior Care Leader
               </h2>
               <p className="text-sm text-[#667085] leading-relaxed">
-                Start as a Personal Care Assistant (PCA) and advance through the VACS Training Academy to HCA, SCA I, and SCA II with verified certificates and clear monthly pay tiers.
+                Start as a Personal Care Assistant (PCA / HCA I) and advance through the VACS Training Academy (₦0 tuition waiver for internal staff) to HCA II, SCA I, and SCA II with verified certificates and higher pay bands.
               </p>
+              <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs text-[#263044] space-y-1 tabular-nums">
+                <p className="font-bold text-[#212E61] flex items-center gap-1.5">
+                  <ShieldCheck size={14} className="text-[#065F46]" />
+                  <span>Tier 5 Urgent Live-In Bonus &amp; Meal Policy</span>
+                </p>
+                <p className="text-[#667085]">
+                  Qualified HCA II+ caregivers on Tier 5 24-Hr call-in respite earn{" "}
+                  <strong className="text-[#212E61]">
+                    {formatNaira(rateCard.tier5.surgeDailyCaregiverPayoutNgn)}/day
+                  </strong>{" "}
+                  ({formatNaira(rateCard.tier5.minCallOutCaregiverPayoutNgn)} 3-day min,{" "}
+                  {formatNaira(rateCard.tier5.weeklyBlockCaregiverPayoutNgn)}/wk) plus household meals or{" "}
+                  <strong className="text-[#212E61]">
+                    +{formatNaira(rateCard.subsistence.dailyFeedingAllowanceNgn)}/day
+                  </strong>{" "}
+                  feeding allowance, with Day-7 rotation.
+                </p>
+              </div>
               <div className="pt-1 flex flex-wrap gap-2.5">
                 <Link to="/dashboard/academy">
                   <Button variant="outline" size="sm" className="rounded-xl">
@@ -141,41 +157,58 @@ export default function CareersPage() {
 
           {/* Role Cards (1 col mobile, 2 cols tablet, 3 cols laptop) */}
           <div className="grid grid-cols-1 md:grid-cols-2 min-[1025px]:grid-cols-3 gap-6">
-            {roles.map((r) => (
-              <div
-                key={r.role}
-                className="bg-white border border-[#E6EAF0] p-6 sm:p-7 rounded-2xl hover:border-[#212E61]/40 hover:shadow-md transition-colors duration-150 flex flex-col justify-between gap-6 min-w-0"
-              >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="w-11 h-11 bg-[#EEF6F6] text-[#212E61] rounded-xl flex items-center justify-center shrink-0">
-                      <r.icon size={22} />
-                    </div>
-                    <span className="text-xs font-semibold text-[#86602B]">
-                      {r.badge}
-                    </span>
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-bold text-[#212E61]">{r.title}</h2>
-                    <div className="flex flex-wrap items-baseline gap-2 mt-2 tabular-nums">
-                      <span className="text-base font-extrabold text-[#065F46]">
-                        {r.monthlyPay}
-                      </span>
-                      <span className="text-xs font-semibold text-[#667085]">
-                        ({r.hourlyPay})
+            {roles.map((r) => {
+              const Icon = ROLE_ICON_MAP[r.roleCode] || UserPlus;
+              return (
+                <div
+                  key={r.roleCode}
+                  className="bg-white border border-[#E6EAF0] p-6 sm:p-7 rounded-2xl hover:border-[#212E61]/40 hover:shadow-md transition-colors duration-150 flex flex-col justify-between gap-6 min-w-0"
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="w-11 h-11 bg-[#EEF6F6] text-[#212E61] rounded-xl flex items-center justify-center shrink-0">
+                        <Icon size={22} />
+                      </div>
+                      <span className="text-xs font-semibold text-[#86602B]">
+                        {r.badge}
                       </span>
                     </div>
-                    <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed mt-2.5">{r.desc}</p>
+                    <div>
+                      <h2 className="text-lg font-bold text-[#212E61]">{r.title}</h2>
+                      <div className="flex flex-wrap items-baseline gap-2 mt-2 tabular-nums">
+                        <span className="text-base font-extrabold text-[#065F46]">
+                          {r.monthlyPayLabel}
+                        </span>
+                        <span
+                          className="text-xs font-semibold text-[#667085]"
+                          title={`Exact: ₦${r.hourlyExactNgn.toLocaleString("en-NG", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })} / hr (${STANDARD_MONTHLY_WORK_HOURS} hrs/mo basis)`}
+                        >
+                          ({r.hourlyPayLabel})
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-medium text-[#64748B] mt-0.5 tabular-nums">
+                        Exact basis: ₦
+                        {r.hourlyExactNgn.toLocaleString("en-NG", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                        /hr · {STANDARD_MONTHLY_WORK_HOURS} hrs/mo
+                      </p>
+                      <p className="text-[15px] sm:text-sm text-[#667085] leading-relaxed mt-2.5">{r.desc}</p>
+                    </div>
                   </div>
-                </div>
 
-                <Link to={`/careers/apply?role=${r.role}`}>
-                  <Button className="w-full min-h-[44px] rounded-xl gap-2">
-                    Apply for {r.role.replace("_", " ")} <ArrowRight size={16} />
-                  </Button>
-                </Link>
-              </div>
-            ))}
+                  <Link to={`/careers/apply?role=${r.careerApplyParam}`}>
+                    <Button className="w-full min-h-[44px] rounded-xl gap-2">
+                      Apply for {r.roleCode.replace("_", " ")} <ArrowRight size={16} />
+                    </Button>
+                  </Link>
+                </div>
+              );
+            })}
           </div>
 
           {/* Integrity Callout */}

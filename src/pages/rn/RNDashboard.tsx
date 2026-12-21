@@ -25,6 +25,7 @@ import {
   Stethoscope,
   TrendingUp,
   Gift,
+  Navigation,
 } from "lucide-react";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import { ApplicantManager } from "../admin/ApplicantManager";
@@ -55,6 +56,7 @@ import { computeOperationalMetrics } from "../../lib/operationalMetrics";
 import { deriveRecordState, isBeneficiaryUnderRnOversight } from "../../lib/rbac";
 import RnCarePlansView from "../../components/rn/RnCarePlansView";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
+import StaffRouteNavigator from "../../components/care/StaffRouteNavigator";
 import {
   RnAssignedBeneficiariesView,
   RnCareObservationsView,
@@ -208,6 +210,14 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "cliq messages team alerts communications",
     },
     {
+      path: `${basePath}/route-map`,
+      label: "Route Map",
+      mobileLabel: "Route",
+      icon: Navigation,
+      section: "Training & Workspace",
+      keywords: "route map directions trip ping navigation gps",
+    },
+    {
       path: `${basePath}/referrals`,
       label: "Refer & Earn",
       mobileLabel: "Refer",
@@ -246,6 +256,7 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route path="quality" element={<RnCareQualityComplianceView rnUser={user} mode="quality" />} />
         <Route path="compliance" element={<RnCareQualityComplianceView rnUser={user} mode="compliance" />} />
         <Route path="reports" element={<RnOversightReportsView />} />
+        <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel="RN Supervisor" />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
         <Route path="settings" element={<RnSettingsView rnUser={user} />} />
         <Route path="cliq" element={<TeamCliqRouteView />} />

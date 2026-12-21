@@ -841,18 +841,18 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
   tiers: {
     TIER_1: {
       id: "TIER_1",
-      name: "Gentle Companionship (Live-Out)",
+      name: "Tier 1: Companionship & Errands (Live-Out)",
       shortName: "Gentle Companionship",
       baseMonthlyNgn: 100000,
       caregiverMonthlyPayNgn: 65000,
       rnOversightAllocationNgn: 5000,
-      scheduleLabel: "6-Hour Daily Live-Out Companionship & Errands",
+      scheduleLabel: "Live-Out Daily Companionship & Errands (~6 hrs/day)",
       minRank: "PCA",
       popular: false,
     },
     TIER_2: {
       id: "TIER_2",
-      name: "Assisted Daily Living (Live-Out)",
+      name: "Tier 2: Assisted Daily Living & Mobility (Live-Out)",
       shortName: "Assisted Daily Living",
       baseMonthlyNgn: 140000,
       caregiverMonthlyPayNgn: 90000,
@@ -863,7 +863,7 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_3: {
       id: "TIER_3",
-      name: "Intensive Care & Support (12-Hr)",
+      name: "Tier 3: Intensive Non-Medical Care (Daily/Extended)",
       shortName: "Intensive Care & Support",
       baseMonthlyNgn: 185000,
       caregiverMonthlyPayNgn: 120000,
@@ -874,7 +874,7 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_4: {
       id: "TIER_4",
-      name: "Complete Live-In Care (24/7)",
+      name: "Tier 4: Continuous 24/7 Live-In Support (Monthly)",
       shortName: "Complete Live-In Care",
       baseMonthlyNgn: 240000,
       caregiverMonthlyPayNgn: 155000,
@@ -885,12 +885,12 @@ export const DEFAULT_RATE_CARD: RateCardConfig = {
     },
     TIER_5: {
       id: "TIER_5",
-      name: "On-Call Home Standby & Respite",
+      name: "Tier 5: Call-In Standby & Urgent Home Respite",
       shortName: "On-Call Home Standby & Respite",
       baseMonthlyNgn: 25000,
       caregiverMonthlyPayNgn: 0,
       rnOversightAllocationNgn: 0,
-      scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Support",
+      scheduleLabel: "Monthly Standby Retainer + 2 to 4 Hr Rapid 24-Hr Live-In Care",
       minRank: "HCA",
       popular: false,
     },
@@ -1428,6 +1428,236 @@ export function calcCareQuote(params: {
     vacsMarginNgn,
     marginPct,
     periodLabel: "per month",
+  };
+}
+
+export const STANDARD_MONTHLY_WORK_HOURS = 160;
+
+export type StaffCompensationRoleCode =
+  | "PCA"
+  | "HCA"
+  | "SCA_I"
+  | "SCA_II"
+  | "COORDINATOR"
+  | "HM"
+  | "RN";
+
+export interface StaffRoleCompensationEntry {
+  roleCode: StaffCompensationRoleCode;
+  careerApplyParam: string;
+  tierReference: string;
+  title: string;
+  shortTitle: string;
+  badge: string;
+  desc: string;
+  monthlyBaseNgn: number;
+  hourlyExactNgn: number;
+  hourlyDisplayNgn: number;
+  monthlyPayLabel: string;
+  hourlyPayLabel: string;
+  isCaregiverRank: boolean;
+}
+
+export function getStaffCompensationSchedule(
+  rateCard: RateCardConfig = DEFAULT_RATE_CARD
+): StaffRoleCompensationEntry[] {
+  const norm = normalizeRateCardConfig(rateCard);
+  const pcaMonthly = Math.round(norm.tiers.TIER_1.caregiverMonthlyPayNgn ?? 65000);
+  const hcaMonthly = Math.round(norm.tiers.TIER_2.caregiverMonthlyPayNgn ?? 90000);
+  const sca1Monthly = Math.round(norm.tiers.TIER_3.caregiverMonthlyPayNgn ?? 120000);
+  const sca2Monthly = Math.round(norm.tiers.TIER_4.caregiverMonthlyPayNgn ?? 155000);
+  const coordMonthly = 150000;
+  const hmMonthly = 175000;
+  const rnMonthly = 180000;
+
+  const toRow = (
+    item: Omit<
+      StaffRoleCompensationEntry,
+      "hourlyExactNgn" | "hourlyDisplayNgn" | "monthlyPayLabel" | "hourlyPayLabel"
+    >
+  ): StaffRoleCompensationEntry => {
+    const exact = Number((item.monthlyBaseNgn / STANDARD_MONTHLY_WORK_HOURS).toFixed(2));
+    const rounded = Math.round(exact);
+    return {
+      ...item,
+      hourlyExactNgn: exact,
+      hourlyDisplayNgn: rounded,
+      monthlyPayLabel: `${formatNaira(item.monthlyBaseNgn)} / mo`,
+      hourlyPayLabel: `≈ ${formatNaira(rounded)} / hr`,
+    };
+  };
+
+  return [
+    toRow({
+      roleCode: "PCA",
+      careerApplyParam: "PCA",
+      tierReference: "Tier 1 · HCA I Foundation",
+      title: "Personal Care Assistant (PCA / HCA I)",
+      shortTitle: "PCA / HCA I (Foundation)",
+      badge: "Foundation Rank · Tier 1",
+      desc: "Help older adults with companionship, light housekeeping, errands, approved meal reheating, and daily check-ins.",
+      monthlyBaseNgn: pcaMonthly,
+      isCaregiverRank: true,
+    }),
+    toRow({
+      roleCode: "HCA",
+      careerApplyParam: "HCA",
+      tierReference: "Tier 2 · HCA II Intermediate",
+      title: "Home Care Assistant (HCA II)",
+      shortTitle: "HCA II (Intermediate)",
+      badge: "Intermediate · Call-In Eligible",
+      desc: "Assist with bathing, grooming, safe mobility transfers, wellness logs, and Tier 5 live-in respite visits.",
+      monthlyBaseNgn: hcaMonthly,
+      isCaregiverRank: true,
+    }),
+    toRow({
+      roleCode: "SCA_I",
+      careerApplyParam: "SCA_I",
+      tierReference: "Tier 3 · SCA I Advanced",
+      title: "Senior Care Assistant I (SCA I)",
+      shortTitle: "SCA I (Advanced)",
+      badge: "Advanced · Live-In Care",
+      desc: "Provide 12-hour extended shifts, memory-routine companionship, and 7-day rotated 24-hour live-in home care.",
+      monthlyBaseNgn: sca1Monthly,
+      isCaregiverRank: true,
+    }),
+    toRow({
+      roleCode: "SCA_II",
+      careerApplyParam: "SCA_II",
+      tierReference: "Tier 4 · SCA II Mastery Lead",
+      title: "Senior Care Assistant II (SCA II)",
+      shortTitle: "SCA II (Mastery Lead)",
+      badge: "Mastery · Lead Caregiver",
+      desc: "Lead continuous 24-hour non-medical home care, daily routines, peer coaching, family updates, and handovers.",
+      monthlyBaseNgn: sca2Monthly,
+      isCaregiverRank: true,
+    }),
+    toRow({
+      roleCode: "COORDINATOR",
+      careerApplyParam: "COORDINATOR",
+      tierReference: "Operations · Hub Lead",
+      title: "Branch Coordinator",
+      shortTitle: "Branch Coordinator",
+      badge: "Hub Operations",
+      desc: "Schedule caregiver visits, manage shift logistics, and support families across Owerri, Lagos, and Abuja.",
+      monthlyBaseNgn: coordMonthly,
+      isCaregiverRank: false,
+    }),
+    toRow({
+      roleCode: "HM",
+      careerApplyParam: "HM",
+      tierReference: "VACS Training Academy",
+      title: "Academy Head Master (HM)",
+      shortTitle: "Academy Head Master (HM)",
+      badge: "VACS Training School Lead",
+      desc: "Oversee VACS Training Academy classes, student pacing, shift attendance, exam windows, and course grading.",
+      monthlyBaseNgn: hmMonthly,
+      isCaregiverRank: false,
+    }),
+    toRow({
+      roleCode: "RN",
+      careerApplyParam: "RN",
+      tierReference: "Oversight · Quality Lead",
+      title: "Registered Nurse Supervisor (RN)",
+      shortTitle: "RN Supervisor",
+      badge: "Care Quality & Coaching",
+      desc: "Oversee non-medical care standards, mentor caregivers through VACS Academy, and review safety escalations.",
+      monthlyBaseNgn: rnMonthly,
+      isCaregiverRank: false,
+    }),
+  ];
+}
+
+export interface StaffShiftEarningsResult {
+  roleCode: StaffCompensationRoleCode;
+  roleLabel: string;
+  monthlyBaseNgn: number;
+  hourlyExactNgn: number;
+  hourlyDisplayNgn: number;
+  isCrisisSurge: boolean;
+  isLiveInStay: boolean;
+  effectiveDays: number;
+  hoursWorked: number;
+  baseEarningsNgn: number;
+  feedingAllowanceNgn: number;
+  totalCaregiverPayoutNgn: number;
+  primaryShareNgn: number;
+  reliefShareNgn: number;
+  requiresDay7Rotation: boolean;
+  rotationNotice: string | null;
+}
+
+export function calcStaffShiftEarnings(params: {
+  roleCode: StaffCompensationRoleCode;
+  mode: "MONTHLY_STANDARD" | "HOURLY_SHIFT" | "TIER_5_SURGE";
+  hoursWorked?: number;
+  activeDays?: number;
+  liveInStay?: boolean;
+  subsistenceOption?: SubsistenceOption;
+  primarySharePct?: number;
+  rateCard?: RateCardConfig;
+}): StaffShiftEarningsResult {
+  const norm = normalizeRateCardConfig(params.rateCard);
+  const schedule = getStaffCompensationSchedule(norm);
+  const entry = schedule.find((r) => r.roleCode === params.roleCode) || schedule[0];
+  const dailyFeeding = norm.subsistence?.dailyFeedingAllowanceNgn ?? 2500;
+  const rotationDays = norm.tier5?.rotationCycleDays ?? 7;
+
+  const isCrisisSurge = params.mode === "TIER_5_SURGE";
+  const isLiveInStay = isCrisisSurge || Boolean(params.liveInStay);
+
+  const rawDays = Math.max(1, Math.round(params.activeDays || 1));
+  const minCallOutDays = norm.tier5?.minCallOutDays ?? 3;
+  const effectiveDays = isCrisisSurge ? Math.max(minCallOutDays, rawDays) : rawDays;
+  const hoursWorked =
+    params.mode === "HOURLY_SHIFT"
+      ? Math.max(1, Number(params.hoursWorked || STANDARD_MONTHLY_WORK_HOURS))
+      : STANDARD_MONTHLY_WORK_HOURS;
+
+  let baseEarningsNgn = entry.monthlyBaseNgn;
+  if (isCrisisSurge) {
+    baseEarningsNgn =
+      effectiveDays * (norm.tier5?.surgeDailyCaregiverPayoutNgn ?? 6500);
+  } else if (params.mode === "HOURLY_SHIFT") {
+    baseEarningsNgn = Math.round(entry.hourlyExactNgn * hoursWorked);
+  }
+
+  const feedingDays = isLiveInStay ? (isCrisisSurge ? effectiveDays : Math.max(1, rawDays)) : 0;
+  const feedingAllowanceNgn =
+    feedingDays > 0 && params.subsistenceOption === "FEEDING_ALLOWANCE"
+      ? feedingDays * dailyFeeding
+      : 0;
+
+  const requiresDay7Rotation = isLiveInStay && effectiveDays > rotationDays;
+  const defaultPrimaryPct = requiresDay7Rotation ? 50 : 100;
+  const clampedPrimaryPct = Math.max(
+    0,
+    Math.min(100, Number(params.primarySharePct ?? defaultPrimaryPct))
+  );
+  const primaryShareNgn = Math.round((baseEarningsNgn * clampedPrimaryPct) / 100);
+  const reliefShareNgn = Math.max(0, baseEarningsNgn - primaryShareNgn);
+
+  const rotationNotice = requiresDay7Rotation
+    ? `Mandatory Day-${rotationDays} Rotation Active: ${effectiveDays}-day stay must rotate between Primary (${clampedPrimaryPct}%) and Relief (${100 - clampedPrimaryPct}%) caregivers.`
+    : null;
+
+  return {
+    roleCode: entry.roleCode,
+    roleLabel: entry.shortTitle,
+    monthlyBaseNgn: entry.monthlyBaseNgn,
+    hourlyExactNgn: entry.hourlyExactNgn,
+    hourlyDisplayNgn: entry.hourlyDisplayNgn,
+    isCrisisSurge,
+    isLiveInStay,
+    effectiveDays,
+    hoursWorked,
+    baseEarningsNgn,
+    feedingAllowanceNgn,
+    totalCaregiverPayoutNgn: baseEarningsNgn + feedingAllowanceNgn,
+    primaryShareNgn,
+    reliefShareNgn,
+    requiresDay7Rotation,
+    rotationNotice,
   };
 }
 

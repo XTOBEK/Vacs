@@ -30,6 +30,7 @@ import {
   ChevronDown,
   ArrowRight,
   BookOpen,
+  Navigation,
 } from "lucide-react";
 import DashboardLayout from "../../components/layout/DashboardLayout";
 import { Button } from "../../components/ui/Button";
@@ -71,7 +72,8 @@ import CameraProofModal from "../../components/care/CameraProofModal";
 import CaregiverEarningsView from "../../components/care/CaregiverEarningsView";
 import ReferralsDashboardPanel, { ReferAndEarnWidget } from "../shared/ReferralsDashboardView";
 import { Gift, Wallet } from "lucide-react";
-import { getCaregiverCapabilities } from "../../lib/caregiverCapabilities";
+import { getEffectiveAssignmentCapabilities } from "../../lib/caregiverCapabilities";
+import StaffRouteNavigator from "../../components/care/StaffRouteNavigator";
 
 export default function CaregiverDashboard({ user: initialUser, onLogout }: any) {
   const location = useLocation();
@@ -299,8 +301,14 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
 
   const baseActiveShift = useMemo(() => {
     if (selectedClientId) {
-      const matching = effectiveShifts.find((s) => s.clientId === selectedClientId);
-      if (matching) return matching;
+      const matching = effectiveShifts.filter((s) => s.clientId === selectedClientId);
+      return (
+        matching.find((s) => s.status === "ONGOING") ||
+        matching.find((s) => s.status === "HANDOVER_PENDING") ||
+        matching.find((s) => s.status === "ASSIGNED" || s.status === "SCHEDULED") ||
+        matching[0] ||
+        null
+      );
     }
     return (
       effectiveShifts.find((s) => s.status === "ONGOING") ||
@@ -327,14 +335,23 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
     );
   }, [clientDirectory, activeClientId]);
 
-  const activeTierInfo = useMemo(
-    () => deriveShiftFromTier(activeShift?.serviceTier || assignedClient?.serviceTier),
-    [activeShift?.serviceTier, assignedClient?.serviceTier]
+  const caregiverCapabilities = useMemo(
+    () => getEffectiveAssignmentCapabilities(effectiveCaregiver, activeShift, assignedClient),
+    [effectiveCaregiver, activeShift, assignedClient]
   );
 
-  const caregiverCapabilities = useMemo(
-    () => getCaregiverCapabilities(effectiveCaregiver),
-    [effectiveCaregiver]
+  const activeTierInfo = useMemo(
+    () =>
+      deriveShiftFromTier(
+        caregiverCapabilities.effectiveClientTier ||
+          activeShift?.serviceTier ||
+          assignedClient?.serviceTier
+      ),
+    [
+      caregiverCapabilities.effectiveClientTier,
+      activeShift?.serviceTier,
+      assignedClient?.serviceTier,
+    ]
   );
 
   const jumpToWellnessReadings = () => {
@@ -416,6 +433,13 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
       mobileLabel: "Clients",
       icon: Users,
       keywords: "clients patients shifts timer care log",
+    },
+    {
+      path: `${basePath}/route-map`,
+      label: "Route Map",
+      mobileLabel: "Route",
+      icon: Navigation,
+      keywords: "route map directions trip ping uber navigation gps",
     },
     {
       path: `${basePath}/earnings`,
@@ -524,6 +548,11 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
             <Thermometer size={16} />
             Add Wellness Check
           </Button>
+        ) : caregiverCapabilities.manualVitalsBlockReason === "CLIENT_TIER_1" ? (
+          <span className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] text-xs font-semibold">
+            <Lock size={14} />
+            Tier 1 Client · Manual Wellness Off
+          </span>
         ) : (
           <Link to={`${basePath}/academy`}>
             <Button
@@ -584,6 +613,7 @@ export default function CaregiverDashboard({ user: initialUser, onLogout }: any)
             />
           }
         />
+        <Route path="route-map" element={<StaffRouteNavigator user={effectiveCaregiver} roleLabel="Caregiver" />} />
         <Route path="earnings" element={<CaregiverEarningsView user={effectiveCaregiver} basePath={basePath} />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={effectiveCaregiver} />} />
         <Route
@@ -947,8 +977,15 @@ function ActiveAssignedPatientsView({
               clientShifts[0] ||
               null;
 
+            const cardCapabilities = getEffectiveAssignmentCapabilities(
+              user,
+              clientShift,
+              client
+            );
             const tierInfo = deriveShiftFromTier(
-              clientShift?.serviceTier || client.serviceTier
+              cardCapabilities.effectiveClientTier ||
+                clientShift?.serviceTier ||
+                client.serviceTier
             );
             const scheduleWindow = formatWatScheduleRange(
               clientShift?.startTime || tierInfo.startTime,
@@ -1063,7 +1100,9 @@ function ActiveAssignedPatientsView({
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-[#1E293B]">Care Log</p>
                             <p className="text-xs text-[#475569]">
-                              Activities, wellness &amp; handover
+                              {cardCapabilities.canRecordManualVitals
+                                ? "Activities, wellness & handover"
+                                : "Daily activities & handover"}
                             </p>
                           </div>
                         </button>
@@ -1186,7 +1225,10 @@ function ActiveAssignedPatientsView({
                 {assignedClient.fullName || activeShift?.clientName || "Assigned Client"}
               </h3>
               <p className="text-xs text-[#475569]">
-                Log daily care activities, wellness readings, and shift handover directly for this client.
+                {getEffectiveAssignmentCapabilities(user, activeShift, assignedClient)
+                  .canRecordManualVitals
+                  ? "Log daily care activities, wellness readings, and shift handover directly for this client."
+                  : "Log daily care activities and shift handover directly for this Tier 1 client."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1355,7 +1397,10 @@ function CaregiverHome({
     : "Awaiting shift assignment";
 
   const kycStats = useMemo(() => computeKycCompletion(user || {}), [user]);
-  const capabilities = useMemo(() => getCaregiverCapabilities(user), [user]);
+  const capabilities = useMemo(
+    () => getEffectiveAssignmentCapabilities(user, activeShift, assignedClient),
+    [user, activeShift, assignedClient]
+  );
 
   return (
     <div className="space-y-6">
@@ -1695,6 +1740,20 @@ function CaregiverHome({
             Level {capabilities.tierLevel} · {capabilities.shortLabel}
           </span>
         </div>
+
+        {capabilities.isDownTieredToPca && (
+          <div className="p-4 rounded-xl bg-[#FEF3C7]/60 border border-[#FDE68A] flex items-start gap-3 text-xs sm:text-sm text-[#92400E]">
+            <Lock size={16} className="shrink-0 mt-0.5" />
+            <div className="space-y-0.5 min-w-0">
+              <p className="font-bold">
+                Flexible Tier 1 Cover Active for {clientLabel}
+              </p>
+              <p className="leading-relaxed">
+                You hold {capabilities.rankLabel} rank, so you can step in on Tier 1 visits when needed. Because {clientLabel} is on a Tier 1 (Gentle Companionship / PCA) plan, Manual Wellness Entry is turned off for this client and turns back on automatically when you switch to a Tier 2 or higher client.
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2.5">

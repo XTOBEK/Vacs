@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -11,7 +11,12 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
-import { formatNaira } from "../../lib/vacsTypes";
+import {
+  DEFAULT_RATE_CARD,
+  RateCardConfig,
+  formatNaira,
+  normalizeRateCardConfig,
+} from "../../lib/vacsTypes";
 import { aggregatePayrollByCaregiver } from "../../lib/payrollEngine";
 import { usePayrollShifts } from "../../lib/payrollStore";
 
@@ -23,11 +28,21 @@ interface CaregiverEarningsViewProps {
 export default function CaregiverEarningsView({ user, basePath }: CaregiverEarningsViewProps) {
   const caregiverId = user?.uid || user?.id || "caregiver-a-amaka";
   const { shifts, loading } = usePayrollShifts({ caregiverId });
+  const [rateCard, setRateCard] = useState<RateCardConfig>(DEFAULT_RATE_CARD);
   const [selectedTab, setSelectedTab] = useState<"ALL" | "VERIFIED" | "PENDING_FLAGGED" | "PAID">("ALL");
 
-  const { caregivers, stats } = usePayrollShifts({ caregiverId })
-    ? aggregatePayrollByCaregiver(shifts, undefined, caregiverId)
-    : { caregivers: [], stats: { totalNetPayableNGN: 0, totalGrossCarePayNGN: 0, totalSubsistenceNGN: 0, totalDeductionsNGN: 0 } };
+  useEffect(() => {
+    fetch("/api/rate-card")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.rateCard?.tiers) {
+          setRateCard(normalizeRateCardConfig(data.rateCard));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const { caregivers } = aggregatePayrollByCaregiver(shifts, rateCard, caregiverId);
 
   const summary = caregivers[0] || {
     caregiverName: user?.fullName || "Caregiver",

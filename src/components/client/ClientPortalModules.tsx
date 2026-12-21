@@ -10,11 +10,18 @@ import {
   CheckCircle2,
   ClipboardList,
   Download,
+  Crosshair,
+  MapPin,
 } from "lucide-react";
 import { addDoc, collection, doc, updateDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
+import { GeoFenceMapCard } from "../care/GeoFenceMapCard";
+import {
+  DEFAULT_GEOFENCE_RADIUS_METERS,
+  type GeoCoordinates,
+} from "../../lib/geofencing";
 
 export function ClientCareTeamView({
   caregivers,
@@ -319,16 +326,57 @@ export function ClientSupportTicketsView({
 export function ClientAccountSettingsView({
   user,
   isRecipient,
+  linkedBeneficiary,
 }: {
   user: any;
   isRecipient?: boolean;
+  linkedBeneficiary?: any;
 }) {
   const uid = auth.currentUser?.uid || user?.uid;
   const [fullName, setFullName] = useState(user?.fullName || user?.full_name || "");
   const [phone, setPhone] = useState(user?.phone || user?.phoneNumber || "");
-  const [address, setAddress] = useState(user?.address || "");
+  const [address, setAddress] = useState(
+    user?.address || linkedBeneficiary?.address || ""
+  );
+  const defaultCoords: GeoCoordinates =
+    String(user?.branchId || linkedBeneficiary?.branchId || "owerri").toLowerCase() === "lagos"
+      ? { lat: 6.4541, lng: 3.4346 }
+      : String(user?.branchId || linkedBeneficiary?.branchId || "owerri").toLowerCase() === "abuja"
+      ? { lat: 9.0765, lng: 7.3986 }
+      : { lat: 5.4891, lng: 7.0176 };
+  const initialPin = linkedBeneficiary?.geoFence || user?.geoFence;
+  const [pinCoords, setPinCoords] = useState<GeoCoordinates>(
+    initialPin && typeof initialPin.lat === "number" && typeof initialPin.lng === "number"
+      ? { lat: initialPin.lat, lng: initialPin.lng }
+      : defaultCoords
+  );
+  const [pinRadius, setPinRadius] = useState<number>(
+    Number(initialPin?.radiusMeters) || DEFAULT_GEOFENCE_RADIUS_METERS
+  );
+  const [gpsNotice, setGpsNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  const handleUseMyGps = () => {
+    setGpsNotice(null);
+    if (!navigator.geolocation) {
+      setGpsNotice("GPS is not supported on this device. Tap the map to place your pin.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setPinCoords({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        });
+        setGpsNotice("GPS pin updated. Click Save Changes below to keep it.");
+      },
+      () => {
+        setGpsNotice("Location access was blocked. Tap anywhere on the map to place your pin.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -336,12 +384,30 @@ export function ClientAccountSettingsView({
     setSaving(true);
     setSaved(false);
     try {
+      const nowIso = new Date().toISOString();
+      const geoFence = {
+        lat: pinCoords.lat,
+        lng: pinCoords.lng,
+        radiusMeters: pinRadius,
+        addressLabel: address.trim() || linkedBeneficiary?.address || "Verified Home Pin",
+        source: "CLIENT_VERIFIED",
+        updatedAtIso: nowIso,
+      };
       await updateDoc(doc(db, "users", uid), {
         fullName: fullName.trim(),
         phone: phone.trim(),
         address: address.trim(),
-        updatedAt: new Date().toISOString(),
+        geoFence,
+        updatedAt: nowIso,
       });
+      if (linkedBeneficiary?.id) {
+        await updateDoc(doc(db, "beneficiaries", linkedBeneficiary.id), {
+          geoFence,
+          address: address.trim(),
+          phone: phone.trim(),
+          updatedAtIso: nowIso,
+        }).catch(() => {});
+      }
       setSaved(true);
     } finally {
       setSaving(false);
@@ -349,47 +415,114 @@ export function ClientAccountSettingsView({
   };
 
   return (
-    <div className="space-y-6 font-sans max-w-2xl">
+    <div className="space-y-6 font-sans max-w-3xl">
       <div>
         <h2 className="text-2xl font-bold text-[#212E61] tracking-tight flex items-center gap-2">
           <Settings size={22} className="text-[#CEA663]" />
-          <span>{isRecipient ? "My Profile" : "Account Settings"}</span>
+          <span>{isRecipient ? "My Profile & Home Pin" : "Account Settings"}</span>
         </h2>
-        <p className="text-sm text-[#667085] mt-1">Keep your contact details up to date.</p>
+        <p className="text-sm text-[#667085] mt-1">
+          {isRecipient
+            ? "Keep your contact details and exact home coordinate pin up to date for caregiver arrivals."
+            : "Keep your contact details and home coordinate marker up to date."}
+        </p>
       </div>
-      <form onSubmit={handleSave} className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-        <div>
-          <label className="block text-xs font-bold text-[#475569] mb-1">Full Name</label>
-          <input
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm"
-          />
+      <form onSubmit={handleSave} className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-[#475569] mb-1">Full Name</label>
+            <input
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#475569] mb-1">Email</label>
+            <input
+              disabled
+              value={user?.email || ""}
+              className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#667085]"
+            />
+          </div>
         </div>
-        <div>
-          <label className="block text-xs font-bold text-[#475569] mb-1">Email</label>
-          <input
-            disabled
-            value={user?.email || ""}
-            className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm text-[#667085]"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-[#475569] mb-1">Phone Number</label>
+            <input
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-[#475569] mb-1">Home Address</label>
+            <input
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm"
+            />
+          </div>
         </div>
-        <div>
-          <label className="block text-xs font-bold text-[#475569] mb-1">Phone Number</label>
-          <input
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm"
+
+        {/* Home Coordinate Marker Picker */}
+        <div className="pt-4 border-t border-[#E6EAF0] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#212E61] flex items-center gap-1.5">
+                <MapPin size={16} className="text-[#CEA663]" />
+                <span>Home Coordinate Marker</span>
+              </h3>
+              <p className="text-xs text-[#667085] mt-0.5">
+                Tap the map to pin your exact entrance so caregivers can navigate directly to you.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleUseMyGps}
+              className="text-xs font-semibold text-[#212E61] hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Crosshair size={13} />
+              <span>Use My Current GPS</span>
+            </button>
+          </div>
+
+          <GeoFenceMapCard
+            clientName={fullName || "My Home"}
+            clientFence={{
+              lat: pinCoords.lat,
+              lng: pinCoords.lng,
+              radiusMeters: pinRadius,
+              addressLabel: address || "My Home Pin",
+              source: "CLIENT_VERIFIED",
+            }}
+            editableHomePin
+            onHomePinChange={(coords) => {
+              setPinCoords(coords);
+              setGpsNotice(null);
+            }}
           />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569]">
+            <span className="font-mono tabular-nums">
+              Lat {pinCoords.lat.toFixed(6)}, Lng {pinCoords.lng.toFixed(6)}
+            </span>
+            <select
+              value={pinRadius}
+              onChange={(e) => setPinRadius(Number(e.target.value))}
+              className="h-9 px-3 rounded-lg border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
+            >
+              <option value={100}>100 m check-in zone</option>
+              <option value={150}>150 m check-in zone</option>
+              <option value={250}>250 m check-in zone</option>
+              <option value={500}>500 m check-in zone</option>
+            </select>
+          </div>
+          {gpsNotice && (
+            <p className="text-xs font-medium text-[#212E61]">{gpsNotice}</p>
+          )}
         </div>
-        <div>
-          <label className="block text-xs font-bold text-[#475569] mb-1">Address</label>
-          <input
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] text-sm"
-          />
-        </div>
+
         <div className="flex items-center gap-3 pt-2">
           <Button type="submit" disabled={saving} className="bg-[#212E61] text-white">
             {saving ? "Saving..." : "Save Changes"}
@@ -397,7 +530,7 @@ export function ClientAccountSettingsView({
           {saved && (
             <span className="text-xs font-semibold text-[#065F46] inline-flex items-center gap-1">
               <CheckCircle2 size={14} />
-              <span>Profile updated</span>
+              <span>Profile &amp; home pin updated</span>
             </span>
           )}
         </div>

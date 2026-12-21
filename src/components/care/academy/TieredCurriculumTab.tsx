@@ -2090,7 +2090,11 @@ export default function TieredCurriculumTab({
                       <span className="text-[#475569]">Pass mark {tier.passMarkPct}%</span>
                       <span className="text-[#CBD5E1]" aria-hidden="true">·</span>
                       {tier.tuitionPaid ? (
-                        <span className="text-[#065F46]">Tuition Paid</span>
+                        <span className="text-[#065F46]">
+                          {displayUserType === "STAFF" && tier.tuitionRequiredNgn === 0
+                            ? "Staff Tuition Waiver (₦0)"
+                            : "Tuition Paid"}
+                        </span>
                       ) : (
                         <span className="text-[#212E61] font-bold">
                           Tuition: {formatNaira(tier.tuitionRequiredNgn)}

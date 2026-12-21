@@ -189,7 +189,10 @@ export const BASE_SHIFT_RATES_NGN: Record<ServiceTierId, Record<ShiftCategory, n
   },
 };
 
-export function normalizeRankLabel(rawRank?: string | null): {
+export function normalizeRankLabel(
+  rawRank?: string | null,
+  rateCard: RateCardConfig = DEFAULT_RATE_CARD
+): {
   label: CaregiverRankLabel;
   code: CaregiverRankCode;
   multiplier: number;
@@ -204,7 +207,7 @@ export function normalizeRankLabel(rawRank?: string | null): {
   return {
     label: labelMap[def.code],
     code: def.code,
-    multiplier: DEFAULT_RATE_CARD.rankMultipliers[def.code] ?? def.multiplier,
+    multiplier: rateCard.rankMultipliers?.[def.code] ?? def.multiplier,
   };
 }
 
@@ -245,7 +248,7 @@ export function computeShiftPayrollNumbers(
   shift: PayrollShiftRecord,
   rateCard: RateCardConfig = DEFAULT_RATE_CARD
 ): PayrollShiftRecord {
-  const rankMeta = normalizeRankLabel(shift.rankCode || shift.rank);
+  const rankMeta = normalizeRankLabel(shift.rankCode || shift.rank, rateCard);
   const activeDays = Math.max(1, Math.round(shift.activeDays || 1));
   const basePayNGN =
     shift.basePayNGN > 0
@@ -316,7 +319,8 @@ export function computeShiftPayrollNumbers(
  * If two shifts overlap in WAT time without a Super Admin override, the later shift is marked concurrencyBlocked.
  */
 export function applyCaregiverConcurrencyGuard(
-  rawShifts: PayrollShiftRecord[]
+  rawShifts: PayrollShiftRecord[],
+  rateCard: RateCardConfig = DEFAULT_RATE_CARD
 ): PayrollShiftRecord[] {
   const byCaregiver = new Map<string, PayrollShiftRecord[]>();
   for (const s of rawShifts) {
@@ -344,7 +348,7 @@ export function applyCaregiverConcurrencyGuard(
       const validWindow = !Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs > startMs;
 
       if (shift.concurrencyOverridden) {
-        output.push(computeShiftPayrollNumbers(shift));
+        output.push(computeShiftPayrollNumbers(shift, rateCard));
         if (validWindow) {
           acceptedIntervals.push({
             id: shift.id,
@@ -362,7 +366,7 @@ export function applyCaregiverConcurrencyGuard(
             ...shift,
             verificationStatus: "FLAGGED",
             completionFactor: 0,
-          })
+          }, rateCard)
         );
         continue;
       }
@@ -386,7 +390,7 @@ export function applyCaregiverConcurrencyGuard(
             concurrencyConflictNote:
               shift.concurrencyConflictNote ||
               `Overlapped active shift window with ${conflict.clientName}. Blocked by single-staff concurrency rule.`,
-          })
+          }, rateCard)
         );
       } else {
         let updatedShift = shift;
@@ -413,7 +417,7 @@ export function applyCaregiverConcurrencyGuard(
             }
           }
         }
-        output.push(computeShiftPayrollNumbers(updatedShift));
+        output.push(computeShiftPayrollNumbers(updatedShift, rateCard));
         if (validWindow) {
           acceptedIntervals.push({
             id: shift.id,
@@ -520,7 +524,7 @@ export function aggregatePayrollByCaregiver(
   caregivers: CaregiverPayrollSummary[];
   stats: PayrollLedgerStats;
 } {
-  const guarded = applyCaregiverConcurrencyGuard(shiftsInput);
+  const guarded = applyCaregiverConcurrencyGuard(shiftsInput, rateCard);
   const filtered = caregiverFilterId
     ? guarded.filter((s) => s.caregiverId === caregiverFilterId)
     : guarded;
@@ -537,7 +541,7 @@ export function aggregatePayrollByCaregiver(
   const caregivers: CaregiverPayrollSummary[] = [];
   for (const [caregiverId, cgShifts] of cgMap.entries()) {
     const first = cgShifts[0];
-    const rankMeta = normalizeRankLabel(first.rankCode || first.rank);
+    const rankMeta = normalizeRankLabel(first.rankCode || first.rank, rateCard);
     const clientMap = new Map<string, PayrollShiftRecord[]>();
 
     for (const s of cgShifts) {

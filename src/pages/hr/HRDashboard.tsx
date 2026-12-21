@@ -30,6 +30,7 @@ import {
   LayoutDashboard,
   Lock,
   MessageSquare,
+  Navigation,
   Scale,
   ShieldAlert,
   ShieldCheck,
@@ -53,12 +54,17 @@ import {
   CAREGIVER_RANKS,
   DEFAULT_RATE_CARD,
   MIN_SHIFT_REST_GAP_HOURS,
+  RateCardConfig,
   SERVICE_TIERS,
   ServiceTierId,
+  STANDARD_MONTHLY_WORK_HOURS,
   SubsistenceOption,
+  calcTier5EpisodeQuote,
   evaluateStaffHrEligibility,
   formatNaira,
   getRankDefinition,
+  getStaffCompensationSchedule,
+  normalizeRateCardConfig,
 } from "../../lib/vacsTypes";
 import {
   aggregatePayrollByCaregiver,
@@ -87,6 +93,7 @@ import TransportOperationsPanel from "../../components/admin/TransportOperations
 import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import SuperAdminReferralsPage from "../superadmin/SuperAdminReferralsPage";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
+import StaffRouteNavigator from "../../components/care/StaffRouteNavigator";
 import { useVacsData } from "../../context/VacsDataContext";
 
 interface HRDashboardProps {
@@ -121,6 +128,8 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
   const [calcReliefShifts, setCalcReliefShifts] = useState<number>(4);
   const [calcSubsistence, setCalcSubsistence] =
     useState<SubsistenceOption>("HOUSEHOLD_MEALS");
+
+  const [rateCard, setRateCard] = useState<RateCardConfig>(DEFAULT_RATE_CARD);
 
   const [searchParams] = useSearchParams();
   const { pendingAssessmentsCount } = useVacsData();
@@ -217,11 +226,31 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
     fetchOpsFeeds();
     const timer = setInterval(fetchOpsFeeds, 20000);
 
+    fetch("/api/rate-card")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.rateCard?.tiers) setRateCard(normalizeRateCardConfig(data.rateCard));
+      })
+      .catch(() => {});
+
+    const unsubRateCard = onSnapshot(
+      doc(db, "cms", "rate_card"),
+      (snap) => {
+        if (snap.exists() && snap.data()?.tiers) {
+          setRateCard((prev) =>
+            normalizeRateCardConfig({ ...prev, ...(snap.data() as Partial<RateCardConfig>) })
+          );
+        }
+      },
+      () => {}
+    );
+
     return () => {
       unsubUsers();
       unsubShifts();
       unsubLogs();
       unsubApps();
+      unsubRateCard();
       clearInterval(timer);
     };
   }, []);
@@ -234,8 +263,8 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
   }, [staffUsers]);
 
   const { caregivers: payrollSummaries } = useMemo(
-    () => aggregatePayrollByCaregiver(payrollShifts, DEFAULT_RATE_CARD),
-    [payrollShifts]
+    () => aggregatePayrollByCaregiver(payrollShifts, rateCard),
+    [payrollShifts, rateCard]
   );
 
   const fatigueShifts = useMemo(
@@ -313,9 +342,9 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
         reliefShiftsCount: calcReliefShifts,
         subsistenceOption: calcSubsistence,
         activeLiveInDays: calcPrimaryShifts,
-        rateCard: DEFAULT_RATE_CARD,
+        rateCard,
       }),
-    [calcTierId, calcPrimaryShifts, calcReliefShifts, calcSubsistence]
+    [calcTierId, calcPrimaryShifts, calcReliefShifts, calcSubsistence, rateCard]
   );
 
   const routineAuditMetrics = useMemo(() => {
@@ -734,6 +763,14 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       icon: Users,
       section: "Compliance & Workspace",
       keywords: "cliq team messages collaboration",
+    },
+    {
+      path: "/admin/hr/route-map",
+      label: "Route Map",
+      mobileLabel: "Route",
+      icon: Navigation,
+      section: "Compliance & Workspace",
+      keywords: "route map directions trip ping navigation gps",
     },
     {
       path: "/admin/hr/my-referrals",
@@ -1458,65 +1495,84 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
             path="margins"
             element={
               <div className="space-y-6">
-                <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
-                  <div>
-                    <h2 className="text-xl font-bold text-[#212E61]">
-                      VACS 4 Non-Overlapping Tiers &amp; Gross Margins
-                    </h2>
-                    <p className="text-sm text-[#667085]">
-                      Clear pricing bands with separated Caregiver Base Pool, RN Supervision allocation, and ~30% VACS operating margin.
-                    </p>
+                <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-xl font-bold text-[#212E61]">
+                        VACS 2026 Rate Card, Margins &amp; 160-Hr Staff Pay Schedule
+                      </h2>
+                      <p className="text-sm text-[#667085]">
+                        Live pricing bands with separated Caregiver Base Pool, RN Supervision allocation, ~30% VACS gross profit, and standard {STANDARD_MONTHLY_WORK_HOURS}-hr hourly equivalents.
+                      </p>
+                    </div>
+                    <Link to="/admin/hr/calculator">
+                      <Button variant="outline" size="sm" className="rounded-xl text-xs font-semibold gap-1.5">
+                        <Calculator size={14} />
+                        Open Full Bill &amp; Earnings Calculator
+                      </Button>
+                    </Link>
                   </div>
 
                   {/* Mobile 1-column cards (no horizontal table scrolling) */}
                   <div className="grid grid-cols-1 gap-3 md:hidden tabular-nums">
-                    {SERVICE_TIERS.filter((t) => t.id !== "TIER_5").map((t) => (
-                      <div
-                        key={t.id}
-                        className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-bold text-[#212E61] text-sm">
-                              {t.name}
-                            </p>
-                            <p className="text-xs text-[#667085]">
-                              {t.dailyHoursLabel} · {t.monthlyHoursLabel}
-                            </p>
+                    {SERVICE_TIERS.filter((t) => t.id !== "TIER_5").map((t) => {
+                      const live = rateCard.tiers[t.id] || t;
+                      const clientMonthly = Math.round(live.baseMonthlyNgn || 0);
+                      const caregiverPool = Math.round(live.caregiverMonthlyPayNgn || t.caregiverMonthlyPayNgn || 0);
+                      const rnAlloc = Math.round(live.rnOversightAllocationNgn || t.rnOversightAllocationNgn || 0);
+                      const vacsProfit = Math.max(0, clientMonthly - caregiverPool - rnAlloc);
+                      const marginPct = clientMonthly > 0 ? (vacsProfit / clientMonthly) * 100 : 0;
+                      const caregiverHourly = caregiverPool / STANDARD_MONTHLY_WORK_HOURS;
+                      const minRankCode = live.minRank || t.minRank;
+                      const mult = rateCard.rankMultipliers?.[minRankCode] ?? getRankDefinition(minRankCode).multiplier;
+
+                      return (
+                        <div
+                          key={t.id}
+                          className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-bold text-[#212E61] text-sm">
+                                {live.name || t.name}
+                              </p>
+                              <p className="text-xs text-[#667085]">
+                                {live.scheduleLabel || `${t.dailyHoursLabel} · ${t.monthlyHoursLabel}`}
+                              </p>
+                            </div>
+                            <span className="text-xs font-bold text-[#065F46] shrink-0">
+                              {marginPct.toFixed(1)}% Margin
+                            </span>
                           </div>
-                          <span className="text-xs font-bold text-[#065F46] shrink-0">
-                            {(t.grossMarginPct || 0).toFixed(1)}% Margin
-                          </span>
+                          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E6EAF0] text-xs">
+                            <div>
+                              <p className="text-[#667085]">Client Monthly</p>
+                              <p className="font-bold text-[#212E61]">
+                                {formatNaira(clientMonthly)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[#667085]">Caregiver Pool</p>
+                              <p className="font-semibold text-[#212E61]">
+                                {formatNaira(caregiverPool)} (≈ ₦{Math.round(caregiverHourly).toLocaleString()}/hr)
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[#667085]">RN Supervision</p>
+                              <p className="font-medium">
+                                {formatNaira(rnAlloc)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[#667085]">VACS Profit / Rank</p>
+                              <p className="font-semibold text-[#065F46]">
+                                {formatNaira(vacsProfit)} · {getRankDefinition(minRankCode).shortLabel} ({mult.toFixed(2)}x)
+                              </p>
+                            </div>
+                          </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E6EAF0] text-xs">
-                          <div>
-                            <p className="text-[#667085]">Client Monthly</p>
-                            <p className="font-bold text-[#212E61]">
-                              {formatNaira(t.baseMonthlyNgn)}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[#667085]">Caregiver Pool</p>
-                            <p className="font-semibold text-[#212E61]">
-                              {formatNaira(t.caregiverMonthlyPayNgn || 0)}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[#667085]">RN Supervision</p>
-                            <p className="font-medium">
-                              {formatNaira(t.rnOversightAllocationNgn || 0)}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[#667085]">Min Rank</p>
-                            <p className="font-semibold">
-                              {getRankDefinition(t.minRank).shortLabel} (
-                              {getRankDefinition(t.minRank).multiplier.toFixed(2)}x)
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   {/* Tablet & Laptop Table */}
@@ -1527,62 +1583,109 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
                           <th className="py-3 pr-4">Tier &amp; Hours</th>
                           <th className="py-3 pr-4">Min Rank</th>
                           <th className="py-3 pr-4 text-right">Client Monthly</th>
-                          <th className="py-3 pr-4 text-right">Caregiver Pool</th>
+                          <th className="py-3 pr-4 text-right">Caregiver Pay (160h)</th>
                           <th className="py-3 pr-4 text-right">RN Supervision</th>
                           <th className="py-3 text-right">VACS Profit (%)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E6EAF0] tabular-nums">
-                        {SERVICE_TIERS.filter((t) => t.id !== "TIER_5").map(
-                          (t) => (
+                        {SERVICE_TIERS.filter((t) => t.id !== "TIER_5").map((t) => {
+                          const live = rateCard.tiers[t.id] || t;
+                          const clientMonthly = Math.round(live.baseMonthlyNgn || 0);
+                          const caregiverPool = Math.round(live.caregiverMonthlyPayNgn || t.caregiverMonthlyPayNgn || 0);
+                          const rnAlloc = Math.round(live.rnOversightAllocationNgn || t.rnOversightAllocationNgn || 0);
+                          const vacsProfit = Math.max(0, clientMonthly - caregiverPool - rnAlloc);
+                          const marginPct = clientMonthly > 0 ? (vacsProfit / clientMonthly) * 100 : 0;
+                          const caregiverHourly = caregiverPool / STANDARD_MONTHLY_WORK_HOURS;
+                          const minRankCode = live.minRank || t.minRank;
+                          const mult = rateCard.rankMultipliers?.[minRankCode] ?? getRankDefinition(minRankCode).multiplier;
+
+                          return (
                             <tr key={t.id}>
                               <td className="py-3.5 pr-4">
                                 <p className="font-bold text-[#212E61]">
-                                  {t.name}
+                                  {live.name || t.name}
                                 </p>
                                 <p className="text-xs text-[#667085]">
-                                  {t.dailyHoursLabel} · {t.monthlyHoursLabel}
+                                  {live.scheduleLabel || `${t.dailyHoursLabel} · ${t.monthlyHoursLabel}`}
                                 </p>
                               </td>
                               <td className="py-3.5 pr-4 font-semibold">
-                                {getRankDefinition(t.minRank).shortLabel} (
-                                {getRankDefinition(t.minRank).multiplier.toFixed(
-                                  2
-                                )}
-                                x)
+                                {getRankDefinition(minRankCode).shortLabel} ({mult.toFixed(2)}x)
                               </td>
                               <td className="py-3.5 pr-4 text-right font-bold text-[#212E61]">
-                                {formatNaira(t.baseMonthlyNgn)}
-                              </td>
-                              <td className="py-3.5 pr-4 text-right font-semibold">
-                                {formatNaira(t.caregiverMonthlyPayNgn || 0)}
+                                {formatNaira(clientMonthly)}
                               </td>
                               <td className="py-3.5 pr-4 text-right">
-                                {formatNaira(t.rnOversightAllocationNgn || 0)}
+                                <span className="font-semibold text-[#212E61]">{formatNaira(caregiverPool)}</span>
+                                <span className="block text-xs text-[#667085]">
+                                  ₦{caregiverHourly.toFixed(2)}/hr (≈ ₦{Math.round(caregiverHourly).toLocaleString()}/hr)
+                                </span>
+                              </td>
+                              <td className="py-3.5 pr-4 text-right">
+                                {formatNaira(rnAlloc)}
                               </td>
                               <td className="py-3.5 text-right font-bold text-[#065F46]">
-                                {formatNaira(t.grossProfitNgn || 0)} (
-                                {(t.grossMarginPct || 0).toFixed(1)}%)
+                                {formatNaira(vacsProfit)} ({marginPct.toFixed(1)}%)
                               </td>
                             </tr>
-                          )
-                        )}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
 
-                  <div className="pt-2 flex flex-wrap gap-3">
-                    {CAREGIVER_RANKS.map((r) => (
-                      <div
-                        key={r.code}
-                        className="px-3.5 py-2 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold tabular-nums"
-                      >
-                        <span className="text-[#212E61] font-bold">
-                          {r.shortLabel}
-                        </span>{" "}
-                        · {r.multiplier.toFixed(2)}x Multiplier
+                  {/* Tier 5 On-Call Standby & Crisis Blocks */}
+                  <div className="pt-3 border-t border-[#E6EAF0] space-y-3">
+                    <h3 className="text-sm font-bold text-[#212E61]">
+                      Tier 5: On-Call Standby &amp; 24-Hr Crisis Surge Blocks (Feeding +{formatNaira(rateCard.subsistence?.dailyFeedingAllowanceNgn || 2500)}/day Pass-Through)
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+                      {(["STANDBY_ONLY", "SURGE_3_DAY", "SURGE_7_DAY", "SURGE_14_DAY"] as const).map((blk) => {
+                        const q = calcTier5EpisodeQuote(blk, "FEEDING_ALLOWANCE", rateCard);
+                        return (
+                          <div key={blk} className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-1">
+                            <p className="text-xs font-bold text-[#212E61]">{q.label}</p>
+                            <p className="text-sm font-bold text-[#263044]">Client: {formatNaira(q.careClientNgn)}</p>
+                            <p className="text-xs text-[#475569]">Caregiver: {formatNaira(q.caregiverPayoutNgn)}</p>
+                            <p className="text-xs font-semibold text-[#065F46]">
+                              Margin: {formatNaira(q.vacsMarginNgn)} ({q.marginPct.toFixed(1)}%)
+                            </p>
+                            {q.feedingAllowanceNgn > 0 && (
+                              <p className="text-xs text-[#86602B]">
+                                Feeding Pass-Through: +{formatNaira(q.feedingAllowanceNgn)}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* All 7 Staff Compensation Roles (160 Hours/Month Standard Basis) */}
+                  <div className="pt-3 border-t border-[#E6EAF0] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#212E61]">
+                          All 7 VACS Staff Roles — Hourly &amp; Monthly Compensation ({STANDARD_MONTHLY_WORK_HOURS} Hrs/Mo Basis)
+                        </h3>
+                        <p className="text-xs text-[#667085]">
+                          Federal Minimum Wage Floor: {formatNaira(rateCard.benchmarks?.federalMinWageNgn || 70000)}/mo · Internal Staff Academy Waiver: ₦0 across Levels 1–4.
+                        </p>
                       </div>
-                    ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+                      {getStaffCompensationSchedule(rateCard).map((role) => (
+                        <div key={role.roleCode} className="p-3.5 rounded-xl bg-[#FAFBFD] border border-[#E6EAF0] space-y-1">
+                          <p className="text-xs font-bold text-[#212E61]">{role.title}</p>
+                          <p className="text-base font-bold text-[#263044]">{formatNaira(role.monthlyBaseNgn)} / mo</p>
+                          <p className="text-xs text-[#0F4C5C] font-semibold">
+                            Exact ₦{role.hourlyExactNgn.toFixed(2)}/hr (≈ {formatNaira(role.hourlyDisplayNgn)}/hr)
+                          </p>
+                          <p className="text-[11px] text-[#667085]">{role.tierReference}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -1610,10 +1713,10 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
                         className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold"
                       >
                         <option value="TIER_3">
-                          Tier 3 (12-Hr · ₦120k Pool)
+                          Tier 3 ({formatNaira(rateCard.tiers.TIER_3.caregiverMonthlyPayNgn || 120000)} Pool)
                         </option>
                         <option value="TIER_4">
-                          Tier 4 (24-Hr · ₦155k Pool)
+                          Tier 4 ({formatNaira(rateCard.tiers.TIER_4.caregiverMonthlyPayNgn || 155000)} Pool)
                         </option>
                       </select>
                     </div>
@@ -1672,7 +1775,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
                           Client Provides Meals (₦0)
                         </option>
                         <option value="FEEDING_ALLOWANCE">
-                          Feeding Allowance (₦2,500/day)
+                          Feeding Allowance ({formatNaira(rateCard.subsistence?.dailyFeedingAllowanceNgn || 2500)}/day)
                         </option>
                       </select>
                     </div>
@@ -2028,6 +2131,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
           <Route path="attendance" element={<AttendanceVerificationView user={user} isSuper={false} backPath="/admin/hr" />} />
           <Route path="proof-of-service" element={<ProofOfServiceModule roleHeader="HR" />} />
           <Route path="transport" element={<TransportOperationsPanel user={user} />} />
+          <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel="HR Manager" />} />
           <Route path="tickets" element={<SupportTicketsAdminView user={user} roleLabel="HR Manager" />} />
           <Route
             path="assessments"

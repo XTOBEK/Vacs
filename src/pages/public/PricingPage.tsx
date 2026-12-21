@@ -10,6 +10,8 @@ import {
   RateCardConfig,
   SERVICE_TIERS,
   formatNaira,
+  getRankDefinition,
+  normalizeRateCardConfig,
 } from "../../lib/vacsTypes";
 import {
   ArrowRight,
@@ -38,7 +40,7 @@ export default function PricingPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.rateCard?.tiers) {
-          setRateCard((prev) => ({ ...prev, ...data.rateCard }));
+          setRateCard(normalizeRateCardConfig(data.rateCard));
         }
       })
       .catch(() => {});
@@ -49,7 +51,7 @@ export default function PricingPage() {
         if (snap.exists()) {
           const data = snap.data() as Partial<RateCardConfig>;
           if (data?.tiers) {
-            setRateCard((prev) => ({ ...prev, ...data } as RateCardConfig));
+            setRateCard(normalizeRateCardConfig(data));
           }
         }
       },
@@ -136,6 +138,10 @@ export default function PricingPage() {
               {monthlyTiers.map((tier, idx) => {
                 const cfg = rateCard.tiers[tier.id];
                 const monthlyBase = cfg?.baseMonthlyNgn ?? tier.baseMonthlyNgn;
+                const displayTitle = cfg?.shortName || tier.shortName;
+                const displaySchedule = cfg?.scheduleLabel || tier.scheduleLabel;
+                const minRankDef = getRankDefinition(cfg?.minRank || tier.minRank);
+                const isPopular = cfg?.popular ?? tier.popular;
                 const stack = (
                   tier.featureStack && tier.featureStack.length > 0
                     ? tier.featureStack
@@ -147,7 +153,7 @@ export default function PricingPage() {
                   <div
                     key={tier.id}
                     className={`bg-white rounded-2xl p-6 border flex flex-col justify-between gap-5 min-w-0 ${staircaseHeight} ${
-                      tier.popular
+                      isPopular
                         ? "border-[#212E61] ring-2 ring-[#212E61]/15 shadow-md"
                         : "border-[#E6EAF0] shadow-sm"
                     }`}
@@ -157,7 +163,7 @@ export default function PricingPage() {
                         <span className="text-[#86602B] uppercase tracking-wider">
                           {tier.badgeHeader || tier.code}
                         </span>
-                        {tier.popular && (
+                        {isPopular && (
                           <span className="text-[#212E61] shrink-0">
                             Most Popular
                           </span>
@@ -166,11 +172,15 @@ export default function PricingPage() {
 
                       <div>
                         <h3 className="text-lg font-bold text-[#212E61]">
-                          {tier.shortName}
+                          {displayTitle}
                         </h3>
                         <p className="text-xs font-medium text-[#667085] mt-1 tabular-nums">
-                          {tier.dailyHoursLabel || ""}
-                          {tier.monthlyHoursLabel ? ` · ${tier.monthlyHoursLabel}` : tier.scheduleLabel}
+                          {tier.dailyHoursLabel
+                            ? `${tier.dailyHoursLabel} · ${tier.monthlyHoursLabel || displaySchedule}`
+                            : displaySchedule}
+                        </p>
+                        <p className="text-[11px] font-semibold text-[#0F4C5C] mt-1">
+                          Caregiver Rank: {minRankDef.shortLabel}
                         </p>
                       </div>
 
@@ -200,10 +210,10 @@ export default function PricingPage() {
 
                     <Link to="/enroll" className="pt-2">
                       <Button
-                        variant={tier.popular ? "primary" : "outline"}
+                        variant={isPopular ? "primary" : "outline"}
                         className="w-full min-h-[44px] rounded-xl"
                       >
-                        Choose {tier.shortName}
+                        Choose {displayTitle}
                       </Button>
                     </Link>
                   </div>
@@ -220,14 +230,14 @@ export default function PricingPage() {
                   <PhoneCall size={14} /> On-Call Home Standby &amp; Rapid Live-In Respite
                 </p>
                 <h2 className="text-xl sm:text-2xl font-bold text-[#212E61]">
-                  On-Call Home Standby &amp; Respite (For Solo Adults)
+                  {rateCard.tiers.TIER_5.shortName || "On-Call Home Standby & Respite"} (For Solo Adults)
                 </h2>
                 <p className="text-sm text-[#667085] max-w-3xl">
                   Stay independent with a monthly standby retainer. Call in whenever you need a{" "}
                   <span className="font-semibold text-[#212E61]">
                     {rateCard.tier5.emergencyDeploymentWindow}
                   </span>{" "}
-                  live-in non-medical caregiver arrival.
+                  live-in non-medical caregiver arrival. Pre-activation requires lodging spare key or gate/door passcode with VACS or emergency NOK before solo living begins.
                 </p>
               </div>
               <Link to="/enroll" className="shrink-0">
@@ -245,7 +255,7 @@ export default function PricingPage() {
                   <span className="text-xs font-semibold text-[#667085]"> / month</span>
                 </p>
                 <p className="text-xs text-[#667085] mt-1.5">
-                  Keeps your home file and fast dispatch ready.
+                  Billed upfront on the 1st. Keeps your home file and key access ready.
                 </p>
               </div>
               <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
@@ -266,7 +276,7 @@ export default function PricingPage() {
                   <span className="text-xs font-semibold text-[#667085]"> / 7 days</span>
                 </p>
                 <p className="text-xs text-[#667085] mt-1.5">
-                  Includes a fresh caregiver rotation on Day 7.
+                  Includes a fresh caregiver rotation on Day {rateCard.tier5.rotationCycleDays}.
                 </p>
               </div>
               <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
@@ -285,7 +295,7 @@ export default function PricingPage() {
               <div className="flex items-start gap-2.5">
                 <Home size={18} className="text-[#212E61] shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-[#212E61]">Resting Space:</strong> Live-in caregivers need a safe private room to rest.
+                  <strong className="text-[#212E61]">Resting Space &amp; Access:</strong> Live-in caregivers need a safe private rest space, with spare key or passcode logged ahead of solo activation.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
@@ -294,8 +304,9 @@ export default function PricingPage() {
                   <strong className="text-[#212E61]">Daily Meal Allowance:</strong> Provide 3 daily meals OR add{" "}
                   <strong className="tabular-nums text-[#212E61]">
                     {formatNaira(rateCard.subsistence.dailyFeedingAllowanceNgn)}/day
-                  </strong>
-                  . Caregivers only reheat and serve approved or dietician meals.
+                  </strong>{" "}
+                  ({formatNaira(3 * rateCard.subsistence.dailyFeedingAllowanceNgn)} / 3 days;{" "}
+                  {formatNaira(7 * rateCard.subsistence.dailyFeedingAllowanceNgn)} / 7 days).
                 </span>
               </div>
               <div className="flex items-start gap-2.5">

@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { addDoc, collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, setDoc, where } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
@@ -99,22 +99,33 @@ export default function CollaborationCliqModule({
     [roleMode]
   );
 
+  const isClientScoped =
+    roleMode === "CLIENT" ||
+    roleMode === "FAMILY_CARE_MANAGER" ||
+    roleMode === "CARE_RECIPIENT";
+
   const [activeChannelId, setActiveChannelId] = useState<string>(() =>
-    roleMode === "CLIENT" ? "client-updates" : availableChannels[0]?.id || "branch-operations"
+    isClientScoped ? "client-updates" : availableChannels[0]?.id || "branch-operations"
   );
   const [messages, setMessages] = useState<CliqMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (availableChannels.length > 0 && !availableChannels.some((c) => c.id === activeChannelId)) {
+      setActiveChannelId(availableChannels[0].id);
+    }
+  }, [availableChannels, activeChannelId]);
+
   const uid = auth.currentUser?.uid || user?.uid || "vacs-user";
-  const effectiveClientId = roleMode === "CLIENT" ? clientIdScope || uid : "";
+  const effectiveClientId = isClientScoped ? clientIdScope || uid : "";
 
   const loadMessages = async (channelId: string) => {
     try {
       const token = await auth.currentUser?.getIdToken().catch(() => null);
       const params = new URLSearchParams({ channelId });
-      if (roleMode === "CLIENT" && effectiveClientId) {
+      if (isClientScoped && effectiveClientId) {
         params.set("clientId", effectiveClientId);
       }
       const res = await fetch(`/api/cliq/messages?${params.toString()}`, {
@@ -124,23 +135,30 @@ export default function CollaborationCliqModule({
         },
       });
       if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.messages)) {
-          setMessages(data.messages);
+        const text = await res.text();
+        if (text && text.trim().startsWith("{")) {
+          const data = JSON.parse(text);
+          if (Array.isArray(data.messages)) {
+            setMessages((prev) => {
+              const byId = new Map<string, CliqMessage>();
+              for (const p of prev) byId.set(p.id, p);
+              for (const m of data.messages) byId.set(m.id, m);
+              return Array.from(byId.values()).sort((a, b) =>
+                String(a.createdAtIso || "").localeCompare(String(b.createdAtIso || ""))
+              );
+            });
+          }
         }
       }
     } catch {
-      // ignore
+      // Firestore real-time listener handles fallback seamlessly
     }
   };
 
   useEffect(() => {
+    setMessages([]);
+    setFeedback(null);
     loadMessages(activeChannelId);
-
-    const isClientScoped =
-      roleMode === "CLIENT" ||
-      roleMode === "FAMILY_CARE_MANAGER" ||
-      roleMode === "CARE_RECIPIENT";
 
     const qRef =
       isClientScoped && effectiveClientId
@@ -173,7 +191,7 @@ export default function CollaborationCliqModule({
     );
 
     return () => unsub();
-  }, [activeChannelId, roleMode, effectiveClientId]);
+  }, [activeChannelId, roleMode, effectiveClientId, isClientScoped]);
 
   const activeChannel =
     availableChannels.find((c) => c.id === activeChannelId) || availableChannels[0];
@@ -190,38 +208,68 @@ export default function CollaborationCliqModule({
     setFeedback(null);
     const bodyText = draft.trim();
     const senderName = user?.fullName || user?.full_name || auth.currentUser?.email || roleMode;
+    const nowIso = new Date().toISOString();
+    const fallbackMessage: CliqMessage = {
+      id: `CLIQ-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      channelId: activeChannelId,
+      clientId: effectiveClientId || "",
+      clientName: isClientScoped ? senderName : "",
+      senderUid: uid,
+      senderName,
+      senderRole: roleMode,
+      branchId: user?.branchId || "owerri",
+      messageType: activeChannelId === "emergency-alerts" ? "EMERGENCY" : "CHAT",
+      body: bodyText,
+      isEmergency: activeChannelId === "emergency-alerts",
+      createdAtIso: nowIso,
+      createdAtWat: formatWatTime(nowIso, false),
+    };
 
     try {
-      const token = await auth.currentUser?.getIdToken().catch(() => null);
-      const res = await fetch("/api/cliq/messages", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-vacs-role": roleMode,
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          channelId: activeChannelId,
-          clientId: effectiveClientId || undefined,
-          clientName: roleMode === "CLIENT" ? senderName : undefined,
-          senderUid: uid,
-          senderName,
-          senderRole: roleMode,
-          branchId: user?.branchId || "owerri",
-          body: bodyText,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not send message.");
-
-      if (data.message) {
-        setMessages((prev) => [...prev.filter((m) => m.id !== data.message.id), data.message]);
-        try {
-          await addDoc(collection(db, "collaboration_messages"), data.message);
-        } catch {
-          // SQLite saved
+      let savedMessage: CliqMessage | null = null;
+      try {
+        const token = await auth.currentUser?.getIdToken().catch(() => null);
+        const res = await fetch("/api/cliq/messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-vacs-role": roleMode,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            channelId: activeChannelId,
+            clientId: effectiveClientId || undefined,
+            clientName: isClientScoped ? senderName : undefined,
+            senderUid: uid,
+            senderName,
+            senderRole: roleMode,
+            branchId: user?.branchId || "owerri",
+            body: bodyText,
+          }),
+        });
+        const text = await res.text();
+        const data = text && text.trim().startsWith("{") ? JSON.parse(text) : {};
+        if (res.ok && data.message) {
+          savedMessage = data.message as CliqMessage;
         }
+      } catch {
+        // Fall through to Firestore write below
       }
+
+      const finalMessage = savedMessage || fallbackMessage;
+      let persistedToFirestore = false;
+      try {
+        await setDoc(doc(db, "collaboration_messages", finalMessage.id), finalMessage);
+        persistedToFirestore = true;
+      } catch {
+        // Ignore if Firestore rules block unauthenticated preview session
+      }
+
+      if (!savedMessage && !persistedToFirestore) {
+        throw new Error("Could not send your message right now. Please sign in again and retry.");
+      }
+
+      setMessages((prev) => [...prev.filter((m) => m.id !== finalMessage.id), finalMessage]);
       setDraft("");
     } catch (err: any) {
       setFeedback(err?.message || "Message could not be sent right now.");
@@ -239,10 +287,10 @@ export default function CollaborationCliqModule({
             Collaboration · VACS Cliq
           </span>
           <h2 className="text-2xl sm:text-[28px] font-bold text-[#212E61] tracking-tight mt-2">
-            {roleMode === "CLIENT" ? "Family & Care Coordination Updates" : "VACS Team Cliq & Updates"}
+            {isClientScoped ? "Family & Care Coordination Updates" : "VACS Team Cliq & Updates"}
           </h2>
           <p className="text-sm text-[#667085] mt-1">
-            {roleMode === "CLIENT"
+            {isClientScoped
               ? "Message your Nurse Supervisor and Branch Coordinator directly."
               : "Real-time intra-agency channels, client updates, and emergency notification stream."}
           </p>
@@ -261,7 +309,7 @@ export default function CollaborationCliqModule({
           <div className="flex items-center gap-2 px-2 pb-2 border-b border-white/10">
             <Users size={16} className="text-[#CEA663]" />
             <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
-              {roleMode === "CLIENT" ? "Your Family Channel" : "Agency Channels"}
+              {isClientScoped ? "Your Family Channel" : "Agency Channels"}
             </span>
           </div>
           <div className="space-y-1.5">
@@ -300,7 +348,7 @@ export default function CollaborationCliqModule({
               <Lock size={12} /> Role Boundary Active
             </p>
             <p>
-              {roleMode === "CLIENT"
+              {isClientScoped
                 ? "Family accounts only see their own updates thread. Internal staff channels stay private."
                 : "Emergency dispatch messages in #emergency-alerts are restricted exclusively to Super Admin and RN Supervisors."}
             </p>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -1270,6 +1271,20 @@ export function ActiveShiftTimerPanel({
             withinFence={displayWithinFence}
             accuracyMeters={displayAccuracyMeters}
           />
+          {clientGeoFence && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF]">
+              <span className="text-xs font-medium text-[#0F4C5C] tabular-nums">
+                Home Pin: {clientGeoFence.lat.toFixed(4)}, {clientGeoFence.lng.toFixed(4)}
+              </span>
+              <Link
+                to={`/portal/caregiver/route-map?destLat=${clientGeoFence.lat}&destLng=${clientGeoFence.lng}&destName=${encodeURIComponent(clientLabel)}`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#212E61] hover:text-[#0F4C5C] transition-colors whitespace-nowrap"
+              >
+                <Navigation size={13} />
+                Plan Route to Home
+              </Link>
+            </div>
+          )}
           {storedGeoValidation && (
             <div
               className={cn(

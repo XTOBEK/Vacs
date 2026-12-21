@@ -13,6 +13,7 @@ import {
   Copy,
   Check,
   UserCheck,
+  Crosshair,
 } from "lucide-react";
 import {
   addDoc,
@@ -28,6 +29,11 @@ import { auth, db, firebaseConfig } from "../../lib/firebase";
 import { getAuthenticatedHeaders } from "../../lib/rbac";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
+import { GeoFenceMapCard } from "../care/GeoFenceMapCard";
+import {
+  DEFAULT_GEOFENCE_RADIUS_METERS,
+  type GeoCoordinates,
+} from "../../lib/geofencing";
 
 interface IssuedAccountSummary {
   fullName: string;
@@ -65,6 +71,78 @@ export function FamilyBeneficiariesModule({
     serviceTier: "TIER_1",
     careNeedsSummary: "",
   });
+  const defaultBranchCoords: GeoCoordinates =
+    String(user?.branchId || "owerri").toLowerCase() === "lagos"
+      ? { lat: 6.4541, lng: 3.4346 }
+      : String(user?.branchId || "owerri").toLowerCase() === "abuja"
+      ? { lat: 9.0765, lng: 7.3986 }
+      : { lat: 5.4891, lng: 7.0176 };
+  const [newPinCoords, setNewPinCoords] = useState<GeoCoordinates>(defaultBranchCoords);
+  const [newPinRadius, setNewPinRadius] = useState<number>(DEFAULT_GEOFENCE_RADIUS_METERS);
+  const [editingPinBen, setEditingPinBen] = useState<any | null>(null);
+  const [editPinCoords, setEditPinCoords] = useState<GeoCoordinates>(defaultBranchCoords);
+  const [editPinRadius, setEditPinRadius] = useState<number>(DEFAULT_GEOFENCE_RADIUS_METERS);
+  const [editPinAddress, setEditPinAddress] = useState<string>("");
+  const [savingPin, setSavingPin] = useState(false);
+
+  const handleUseCurrentGps = (target: "new" | "edit") => {
+    if (!navigator.geolocation) {
+      setNotice("GPS is not supported on this browser. Tap the map to drop the home pin.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords: GeoCoordinates = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+        };
+        if (target === "new") setNewPinCoords(coords);
+        else setEditPinCoords(coords);
+      },
+      () => {
+        setNotice("Location access was blocked. Tap anywhere on the map to move the pin.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleOpenEditPin = (b: any) => {
+    const existing = b?.geoFence || b?.homeLocation;
+    setEditingPinBen(b);
+    setEditPinCoords(
+      existing && typeof existing.lat === "number" && typeof existing.lng === "number"
+        ? { lat: existing.lat, lng: existing.lng }
+        : defaultBranchCoords
+    );
+    setEditPinRadius(Number(existing?.radiusMeters) || DEFAULT_GEOFENCE_RADIUS_METERS);
+    setEditPinAddress(String(existing?.addressLabel || b?.address || ""));
+  };
+
+  const handleSaveEditPin = async () => {
+    if (!editingPinBen?.id) return;
+    setSavingPin(true);
+    try {
+      const geoFence = {
+        lat: editPinCoords.lat,
+        lng: editPinCoords.lng,
+        radiusMeters: editPinRadius,
+        addressLabel: editPinAddress.trim() || editingPinBen.address || "Verified Home Pin",
+        source: "CLIENT_VERIFIED",
+        updatedAtIso: new Date().toISOString(),
+      };
+      await updateDoc(doc(db, "beneficiaries", editingPinBen.id), {
+        geoFence,
+        address: editPinAddress.trim() || editingPinBen.address || "",
+        updatedAtIso: new Date().toISOString(),
+      });
+      setNotice(`Home coordinate pin saved for ${editingPinBen.fullName}.`);
+      setEditingPinBen(null);
+    } catch (err: any) {
+      setNotice(err?.message || "Could not save home pin right now.");
+    } finally {
+      setSavingPin(false);
+    }
+  };
 
   const handleCopy = async (key: string, value: string) => {
     try {
@@ -220,6 +298,14 @@ export function FamilyBeneficiariesModule({
         careRecipientUsername,
         branchId,
         accountRef,
+        geoFence: {
+          lat: newPinCoords.lat,
+          lng: newPinCoords.lng,
+          radiusMeters: newPinRadius,
+          addressLabel: form.address.trim() || "Verified Home Pin",
+          source: "CLIENT_VERIFIED",
+          updatedAtIso: nowIso,
+        },
         authorizedUids: careRecipientUid ? [uid, careRecipientUid] : [uid],
         createdAtIso: nowIso,
         updatedAtIso: nowIso,
@@ -474,15 +560,45 @@ export function FamilyBeneficiariesModule({
                       <span>{b.phone}</span>
                     </p>
                   )}
+                  {b.geoFence && typeof b.geoFence.lat === "number" ? (
+                    <p className="flex items-center gap-2 font-mono text-[11px] text-[#065F46] tabular-nums">
+                      <Crosshair size={13} className="shrink-0" />
+                      <span className="truncate">
+                        Pin: {b.geoFence.lat.toFixed(5)}, {b.geoFence.lng.toFixed(5)} · {b.geoFence.radiusMeters || 150} m
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="flex items-center gap-2 text-[11px] text-[#86602B] font-medium">
+                      <MapPin size={13} className="shrink-0" />
+                      <span>Home map pin not set yet</span>
+                    </p>
+                  )}
                   {b.accountRef && (
                     <p className="text-[11px] text-[#667085] pt-1">Ref: {b.accountRef}</p>
                   )}
                 </div>
-                <div className="pt-3 border-t border-[#E6EAF0] flex items-center justify-between text-xs font-semibold">
-                  <span className={isSelected ? "text-[#86602B]" : "text-[#212E61]"}>
-                    {isSelected ? "Currently Viewing" : "Click to Select"}
+                <div className="pt-3 border-t border-[#E6EAF0] flex items-center justify-between gap-2 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenEditPin(b);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-[#212E61] hover:text-[#86602B] cursor-pointer"
+                  >
+                    <MapPin size={13} />
+                    <span>{b.geoFence?.lat ? "Move Home Pin" : "Set Home Pin"}</span>
+                  </button>
+                  <span className={cn("inline-flex items-center gap-1", isSelected ? "text-[#86602B]" : "text-[#667085]")}>
+                    {isSelected ? (
+                      <>
+                        <CheckCircle2 size={14} className="text-[#CEA663]" />
+                        <span>Selected</span>
+                      </>
+                    ) : (
+                      "Select"
+                    )}
                   </span>
-                  {isSelected && <CheckCircle2 size={15} className="text-[#CEA663]" />}
                 </div>
               </div>
             );
@@ -621,6 +737,49 @@ export function FamilyBeneficiariesModule({
                   placeholder="Meals, walking help, reminders, companionship..."
                 />
               </div>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-[#475569]">
+                    Care Recipient Home Pin (Map Marker)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleUseCurrentGps("new")}
+                    className="text-xs font-semibold text-[#212E61] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Crosshair size={13} />
+                    <span>Use My Current GPS</span>
+                  </button>
+                </div>
+                <GeoFenceMapCard
+                  compact
+                  clientName={form.fullName || "New Care Recipient"}
+                  clientFence={{
+                    lat: newPinCoords.lat,
+                    lng: newPinCoords.lng,
+                    radiusMeters: newPinRadius,
+                    addressLabel: form.address || "Tap map to mark home",
+                    source: "CLIENT_VERIFIED",
+                  }}
+                  editableHomePin
+                  onHomePinChange={(coords) => setNewPinCoords(coords)}
+                />
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#667085] tabular-nums">
+                  <span className="font-mono">
+                    {newPinCoords.lat.toFixed(5)}, {newPinCoords.lng.toFixed(5)}
+                  </span>
+                  <select
+                    value={newPinRadius}
+                    onChange={(e) => setNewPinRadius(Number(e.target.value))}
+                    className="h-8 px-2 rounded-lg border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]"
+                  >
+                    <option value={100}>100 m zone</option>
+                    <option value={150}>150 m zone</option>
+                    <option value={250}>250 m zone</option>
+                    <option value={500}>500 m zone</option>
+                  </select>
+                </div>
+              </div>
               <div className="flex items-center justify-end gap-3 pt-2">
                 <Button type="button" variant="outline" onClick={() => setShowAdd(false)}>
                   Cancel
@@ -630,6 +789,97 @@ export function FamilyBeneficiariesModule({
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {editingPinBen && (
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#E6EAF0] w-full max-w-xl p-6 space-y-4 shadow-xl my-8">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-[#212E61]">
+                  Home Coordinate Marker: {editingPinBen.fullName}
+                </h3>
+                <p className="text-xs text-[#667085]">
+                  Tap the map to pin the exact house location so caregivers can navigate and verify arrival.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPinBen(null)}
+                className="p-2 hover:bg-[#F7F8FA] rounded-xl cursor-pointer"
+                aria-label="Close home pin editor"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-[#475569] mb-1">Address / Landmark</label>
+                <input
+                  value={editPinAddress}
+                  onChange={(e) => setEditPinAddress(e.target.value)}
+                  placeholder="Street, area, nearest junction"
+                  className="w-full h-10 px-3 rounded-xl border border-[#E6EAF0] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#475569] mb-1">Check-In Zone</label>
+                <select
+                  value={editPinRadius}
+                  onChange={(e) => setEditPinRadius(Number(e.target.value))}
+                  className="w-full h-10 px-2.5 rounded-xl border border-[#E6EAF0] bg-white text-sm"
+                >
+                  <option value={100}>100 m</option>
+                  <option value={150}>150 m</option>
+                  <option value={250}>250 m</option>
+                  <option value={500}>500 m</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-mono text-[#475569] tabular-nums">
+                Lat {editPinCoords.lat.toFixed(6)}, Lng {editPinCoords.lng.toFixed(6)}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleUseCurrentGps("edit")}
+                className="font-semibold text-[#212E61] hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Crosshair size={13} />
+                <span>Use My Current GPS</span>
+              </button>
+            </div>
+
+            <GeoFenceMapCard
+              clientName={editingPinBen.fullName}
+              clientFence={{
+                lat: editPinCoords.lat,
+                lng: editPinCoords.lng,
+                radiusMeters: editPinRadius,
+                addressLabel: editPinAddress || editingPinBen.address || "Home Pin",
+                source: "CLIENT_VERIFIED",
+              }}
+              editableHomePin
+              onHomePinChange={(coords) => setEditPinCoords(coords)}
+            />
+
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <Button type="button" variant="outline" onClick={() => setEditingPinBen(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={savingPin}
+                onClick={handleSaveEditPin}
+                className="bg-[#212E61] text-white"
+              >
+                {savingPin ? "Saving Pin..." : "Save Home Pin"}
+              </Button>
+            </div>
           </div>
         </div>
       )}

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   Gift,
+  Loader2,
   MessageCircle,
   Pencil,
   ShieldAlert,
@@ -14,6 +15,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { auth } from "../../lib/firebase";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
 import {
@@ -132,7 +134,7 @@ export function ReferAndEarnWidget({
   user: any;
   referralsPath: string;
 }) {
-  const uid = String(user?.uid || "");
+  const uid = String(user?.uid || user?.id || auth.currentUser?.uid || "");
   const [data, setData] = useState<ReferralDashboardResponse | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -236,7 +238,7 @@ export function ReferAndEarnWidget({
 }
 
 export default function ReferralsDashboardPanel({ user }: { user: any }) {
-  const uid = String(user?.uid || "");
+  const uid = String(user?.uid || user?.id || auth.currentUser?.uid || "");
   const isClient = String(user?.role || "").toUpperCase() === "CLIENT";
 
   const [loading, setLoading] = useState(true);
@@ -249,6 +251,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
   const [handleCheck, setHandleCheck] = useState<{
     checking: boolean;
     available: boolean;
+    isCurrent?: boolean;
     message: string;
   } | null>(null);
   const [savingHandle, setSavingHandle] = useState(false);
@@ -333,6 +336,102 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
     loadDashboard();
   }, [loadDashboard]);
 
+  const verifyHandleAvailability = useCallback(
+    async (rawCandidate: string, externalSignal?: AbortSignal): Promise<boolean> => {
+      const candidate = normalizeReferralHandle(rawCandidate);
+      if (!candidate) {
+        setHandleCheck(null);
+        return false;
+      }
+      const formatCheck = validateReferralHandleFormat(candidate);
+      if (!formatCheck.valid) {
+        setHandleCheck({
+          checking: false,
+          available: false,
+          message: formatCheck.error || "Invalid username format.",
+        });
+        return false;
+      }
+      if (candidate === dashboard?.profile?.referralHandle) {
+        setHandleCheck({
+          checking: false,
+          available: true,
+          isCurrent: true,
+          message: "This is already your active username.",
+        });
+        return true;
+      }
+
+      setHandleCheck({ checking: true, available: false, message: "Checking availability..." });
+
+      const controller = new AbortController();
+      const onExternalAbort = () => controller.abort();
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          controller.abort();
+        } else {
+          externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+        }
+      }
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+      try {
+        const res = await fetch(
+          `/api/referrals/check-handle/${encodeURIComponent(candidate)}?uid=${encodeURIComponent(uid)}`,
+          { cache: "no-store", signal: controller.signal }
+        );
+        const rawText = await res.text().catch(() => "");
+        let data: any = null;
+        try {
+          data = rawText ? JSON.parse(rawText) : null;
+        } catch {
+          data = null;
+        }
+
+        if (externalSignal?.aborted) return false;
+
+        if (res.ok && data && typeof data.available === "boolean") {
+          const confirmed = Boolean(data.available);
+          setHandleCheck({
+            checking: false,
+            available: confirmed,
+            message: confirmed
+              ? `Confirmed! @${data.handle || candidate} is available to save.`
+              : data.error || data.reason || "That username is already taken.",
+          });
+          return confirmed;
+        }
+
+        setHandleCheck({
+          checking: false,
+          available: false,
+          message:
+            data?.error ||
+            data?.reason ||
+            "Could not confirm username availability right now. Please tap Check Availability again.",
+        });
+        return false;
+      } catch (err: any) {
+        if (externalSignal?.aborted) return false;
+        const timedOut = err?.name === "AbortError";
+        setHandleCheck({
+          checking: false,
+          available: false,
+          message: timedOut
+            ? "Availability check timed out. Please tap Check Availability to retry."
+            : "Could not reach the server to confirm availability. Please retry.",
+        });
+        return false;
+      } finally {
+        clearTimeout(timeoutId);
+        if (externalSignal) {
+          externalSignal.removeEventListener("abort", onExternalAbort);
+        }
+      }
+    },
+    [dashboard?.profile?.referralHandle, uid]
+  );
+
   // Real-time custom handle availability checker
   useEffect(() => {
     if (!editingHandle) return;
@@ -354,46 +453,23 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
       setHandleCheck({
         checking: false,
         available: true,
+        isCurrent: true,
         message: "This is already your active username.",
       });
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setHandleCheck({ checking: true, available: false, message: "Checking availability..." });
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(
-          `/api/referrals/check-handle/${encodeURIComponent(candidate)}?uid=${encodeURIComponent(uid)}`,
-          { cache: "no-store" }
-        );
-        const data = await res.json().catch(() => null);
-        if (cancelled) return;
-        if (res.ok && data) {
-          setHandleCheck({
-            checking: false,
-            available: Boolean(data.available),
-            message: data.available
-              ? `@${data.handle} is available!`
-              : data.error || "That username is already taken.",
-          });
-        }
-      } catch {
-        if (!cancelled) {
-          setHandleCheck({
-            checking: false,
-            available: false,
-            message: "Could not verify username availability.",
-          });
-        }
-      }
+    const timer = setTimeout(() => {
+      void verifyHandleAvailability(candidate, controller.signal);
     }, 300);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [handleInput, editingHandle, dashboard?.profile?.referralHandle, uid]);
+  }, [handleInput, editingHandle, dashboard?.profile?.referralHandle, verifyHandleAvailability]);
 
   const handleSaveCustomHandle = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -412,14 +488,18 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
         body: JSON.stringify({
           uid,
           newHandle: candidate,
+          email: user?.email || "",
+          role: user?.role || "CAREGIVER",
+          fullName: user?.fullName || user?.full_name || "VACS Member",
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
         setBanner({ type: "error", text: data?.error || "Could not update username." });
         return;
       }
       setEditingHandle(false);
+      setHandleCheck(null);
       setBanner({
         type: "success",
         text: data.message || `Your referral username is now @${data.handle}.`,
@@ -713,32 +793,50 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
                 <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Choose Custom Username (one-time change)
                 </label>
-                <input
-                  type="text"
-                  value={handleInput}
-                  onChange={(e) => setHandleInput(e.target.value.toLowerCase())}
-                  placeholder="e.g. adaeze or nursechidi"
-                  maxLength={20}
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] focus:border-[#212E61] text-sm font-mono font-semibold text-[#212E61] outline-none"
-                />
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={handleInput}
+                    onChange={(e) => setHandleInput(e.target.value.toLowerCase())}
+                    placeholder="e.g. adaeze or nursechidi"
+                    maxLength={20}
+                    className="flex-1 min-w-0 h-11 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] focus:border-[#212E61] text-sm font-mono font-semibold text-[#212E61] outline-none"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={Boolean(handleCheck?.checking) || !normalizeReferralHandle(handleInput)}
+                    onClick={() => void verifyHandleAvailability(handleInput)}
+                    className="h-11 px-4 rounded-xl text-xs font-bold whitespace-nowrap shrink-0"
+                  >
+                    {handleCheck?.checking ? "Checking..." : "Check Availability"}
+                  </Button>
+                </div>
                 <p className="text-[11px] text-[#667085] mt-1">
                   3–20 lowercase letters, numbers, or hyphens. Your old code stays active as a backup link.
                 </p>
               </div>
 
               {handleCheck && (
-                <p
+                <div
                   className={cn(
-                    "text-xs font-semibold",
+                    "px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2",
                     handleCheck.checking
-                      ? "text-[#667085]"
+                      ? "bg-[#F7F8FA] border-[#E6EAF0] text-[#475569]"
                       : handleCheck.available
-                      ? "text-[#065F46]"
-                      : "text-[#991B1B]"
+                      ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
+                      : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
                   )}
                 >
-                  {handleCheck.message}
-                </p>
+                  {handleCheck.checking ? (
+                    <Loader2 size={14} className="animate-spin shrink-0" />
+                  ) : handleCheck.available ? (
+                    <CheckCircle2 size={14} className="shrink-0" />
+                  ) : (
+                    <ShieldAlert size={14} className="shrink-0" />
+                  )}
+                  <span className="min-w-0 break-words">{handleCheck.message}</span>
+                </div>
               )}
 
               <div className="flex gap-2">
@@ -756,7 +854,12 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={savingHandle || Boolean(handleCheck && !handleCheck.available)}
+                  disabled={
+                    savingHandle ||
+                    Boolean(handleCheck?.checking) ||
+                    !handleCheck?.available ||
+                    Boolean(handleCheck?.isCurrent)
+                  }
                   className="flex-1 h-10 rounded-xl text-xs font-bold"
                 >
                   {savingHandle ? "Saving..." : "Save Username"}

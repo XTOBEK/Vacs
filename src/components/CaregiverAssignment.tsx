@@ -4,6 +4,7 @@ import { doc, getDoc, updateDoc, addDoc, collection } from "firebase/firestore";
 import { Button } from "./ui/Button";
 import { getRankDefinition } from "../lib/vacsTypes";
 import { evaluateShiftRankEligibility } from "../lib/academyTieredCurriculum";
+import { normalizeClientServiceTier } from "../lib/caregiverCapabilities";
 
 interface CaregiverAssignmentProps {
   client: any;
@@ -15,8 +16,15 @@ export const CaregiverAssignment: React.FC<CaregiverAssignmentProps> = ({ client
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const clientTier = client.serviceTier || client.tier || "TIER_1";
+  const clientTier = normalizeClientServiceTier(client.serviceTier || client.tier) || "TIER_1";
   const clientSpecialty = client.careSpecialty || "GENERAL";
+
+  const selectedStaffObj = staffList.find((s) => (s.uid || s.id) === selectedCaregiver);
+  const selectedRankCode = getRankDefinition(
+    selectedStaffObj?.requestedRank || selectedStaffObj?.rank || selectedStaffObj?.tier || "PCA"
+  ).code;
+  const isDownTierCover =
+    Boolean(selectedStaffObj) && clientTier === "TIER_1" && selectedRankCode !== "PCA";
 
   const handleUpdate = async () => {
     setSaving(true);
@@ -112,6 +120,11 @@ export const CaregiverAssignment: React.FC<CaregiverAssignmentProps> = ({ client
           );
         })}
       </select>
+      {isDownTierCover && (
+        <p className="text-[11px] font-semibold text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] rounded-lg px-2.5 py-1.5">
+          Tier 1 cover: Because this client is on Tier 1 (PCA), Manual Wellness entry stays turned off on the caregiver&apos;s dashboard for this client.
+        </p>
+      )}
       <Button onClick={handleUpdate} disabled={saving} size="sm">
         {saving ? "Saving..." : "Update Assignment"}
       </Button>

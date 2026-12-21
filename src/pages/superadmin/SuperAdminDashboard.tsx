@@ -69,6 +69,7 @@ import {
   Phone,
   Truck,
   MessageSquare,
+  Navigation,
 } from "lucide-react";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import SuperAdminReferralsPage from "./SuperAdminReferralsPage";
@@ -78,6 +79,7 @@ import CrmPipelineModule from "../../components/admin/CrmPipelineModule";
 import LegalContractsModule from "../../components/admin/LegalContractsModule";
 import SystemArchitectureModule from "../../components/admin/SystemArchitectureModule";
 import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
+import StaffRouteNavigator from "../../components/care/StaffRouteNavigator";
 import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
@@ -103,6 +105,7 @@ import {
   SERVICE_TIERS,
   RateCardConfig,
   ServiceTierId,
+  STANDARD_MONTHLY_WORK_HOURS,
   CaregiverRankCode,
   calcTier5EpisodeQuote,
   formatNaira,
@@ -250,6 +253,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     { path: "/admin/superadmin/scheduling", label: "Scheduling & Shifts", mobileLabel: "Shifts", icon: Calendar, section: "Clients & Care", keywords: "shifts scheduling roster assign calendar" },
     { path: "/admin/superadmin/attendance", label: "Attendance", mobileLabel: "Attendance", icon: Clock, section: "Clients & Care", keywords: "attendance check in out verified hours gps" },
     { path: "/admin/superadmin/transport", label: "Transport & Logistics", mobileLabel: "Transport", icon: Truck, section: "Clients & Care", keywords: "transport logistics travel requests driver vehicle transfer" },
+    { path: "/admin/superadmin/route-map", label: "Route Map", mobileLabel: "Route", icon: Navigation, section: "Clients & Care", keywords: "route map directions trip ping navigation gps" },
     { path: "/admin/superadmin/staff", label: "Staff Management", mobileLabel: "Staff", icon: UserCheck, section: "People & Oversight", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
     { path: "/admin/superadmin/rn-oversight", label: "RN Oversight", mobileLabel: "RNs", icon: ShieldCheck, section: "People & Oversight", keywords: "registered nurse oversight supervision care quality" },
     { path: "/admin/superadmin/coordinators", label: "Coordinators", mobileLabel: "States", icon: MapPin, section: "People & Oversight", keywords: "state coordinators imo state reports dispatch hub" },
@@ -286,6 +290,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       keywords: "users roles permissions access control accounts state assignment dispatch branches regions app release launch reset",
     },
     { path: "/admin/superadmin/cms", label: "System Settings", mobileLabel: "Settings", icon: BookOpen, section: "System & Governance", keywords: "system settings cms website content courses routines sops rate card edit" },
+    { path: "/admin/superadmin/calculator", label: "Rate & Split Calculator", mobileLabel: "Calculator", icon: Calculator, section: "System & Governance", keywords: "calculator price quote tier margin caregiver earnings surge" },
     { path: "/admin/superadmin/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Support & Messages", keywords: "referrals refer earn campaigns flyers share handle" },
     { path: "/admin/superadmin/audit", label: "Audit Logs", mobileLabel: "Audit", icon: FileText, section: "System & Governance", keywords: "audit logs history security actions email delivery" },
     { path: "/admin/superadmin/architecture", label: "System Architecture", mobileLabel: "Rules", icon: ShieldCheck, section: "System & Governance", keywords: "system architecture governance multi-tenant rules prompt boundaries" },
@@ -347,17 +352,9 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="scheduling" element={<SchedulingManager user={user} isSuper={true} />} />
         <Route path="attendance" element={<AttendanceVerificationView user={user} isSuper={true} backPath="/admin/superadmin" />} />
         <Route path="transport" element={<TransportOperationsPanel user={user} />} />
+        <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel="Super Admin" />} />
         <Route path="tickets" element={<SupportTicketsAdminView user={user} roleLabel="Super Admin" />} />
-        <Route
-          path="calculator"
-          element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Finance Portal</h2>
-              <p className="text-sm text-[#667085]">Price Quote &amp; Tier Calculations are managed in the HR Dashboard (/admin/hr/calculator).</p>
-            </div>
-          }
-        />
+        <Route path="calculator" element={<CarePlanBillCalculator />} />
         <Route
           path="care-log"
           element={
@@ -2704,67 +2701,65 @@ function AccessControlManager({ user: superAdminUser }: any) {
         }),
       });
 
-      if (!apiCreate.unavailable && (!apiCreate.ok || !apiCreate.data?.user?.uid)) {
-        throw new Error(apiCreate.data?.error || "Could not create user account.");
+      if (!apiCreate.unavailable && apiCreate.status === 400) {
+        throw new Error(apiCreate.data?.error || "Please check the staff name and email address.");
       }
 
-      let rawCreatedUid = String(apiCreate.data?.user?.uid || "");
-      let authProvisioned = Boolean(apiCreate.data?.authProvisioned);
+      let rawCreatedUid = apiCreate.ok ? String(apiCreate.data?.user?.uid || "") : "";
+      let authProvisioned = Boolean(apiCreate.ok && apiCreate.data?.authProvisioned);
 
-      // When pushed to static/Vercel hosting (no Express server) OR when Admin Auth SDK lacked IAM,
-      // provision real Firebase Auth credentials directly using an isolated secondary Firebase App.
-      if (apiCreate.unavailable || !authProvisioned) {
-        const existingSnap = await getDocs(
-          query(collection(db, "users"), where("email", "==", cleanEmail), limit(1))
-        ).catch(() => null);
-
-        if (existingSnap && !existingSnap.empty) {
-          rawCreatedUid = existingSnap.docs[0].id;
-          authProvisioned = true;
-        } else {
-          const secondaryAppName = `VACSProvision_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-          const secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
-          const secondaryAuth = getAuth(secondaryApp);
+      // Mirror the working /apply flow: whenever the Express route is unavailable, returns an error,
+      // or Admin Auth SDK lacks IAM permissions, create real Firebase Auth login credentials directly
+      // via an isolated secondary Firebase App so the current Super Admin stays signed in.
+      if (!authProvisioned) {
+        const secondaryAppName = `VACSProvision_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+        const secondaryAuth = getAuth(secondaryApp);
+        try {
           try {
-            try {
-              const cred = await createUserWithEmailAndPassword(
-                secondaryAuth,
-                cleanEmail,
-                newPassword.trim()
-              );
-              rawCreatedUid = cred.user.uid;
-              authProvisioned = true;
-              await updateProfile(cred.user, { displayName: cleanName.slice(0, 100) }).catch(() => {});
-            } catch (authErr: any) {
-              const code = String(authErr?.code || authErr?.message || "");
-              if (code.includes("email-already-in-use")) {
-                try {
-                  const existingCred = await signInWithEmailAndPassword(
-                    secondaryAuth,
-                    cleanEmail,
-                    newPassword.trim()
-                  );
-                  rawCreatedUid = existingCred.user.uid;
+            const cred = await createUserWithEmailAndPassword(
+              secondaryAuth,
+              cleanEmail,
+              newPassword.trim()
+            );
+            rawCreatedUid = cred.user.uid;
+            authProvisioned = true;
+            await updateProfile(cred.user, { displayName: cleanName.slice(0, 100) }).catch(() => {});
+          } catch (authErr: any) {
+            const code = String(authErr?.code || authErr?.message || "");
+            if (code.includes("email-already-in-use")) {
+              try {
+                const existingCred = await signInWithEmailAndPassword(
+                  secondaryAuth,
+                  cleanEmail,
+                  newPassword.trim()
+                );
+                rawCreatedUid = existingCred.user.uid;
+                authProvisioned = true;
+              } catch {
+                const existingSnap = await getDocs(
+                  query(collection(db, "users"), where("email", "==", cleanEmail), limit(1))
+                ).catch(() => null);
+                if (existingSnap && !existingSnap.empty) {
+                  rawCreatedUid = existingSnap.docs[0].id;
                   authProvisioned = true;
-                } catch {
-                  if (!rawCreatedUid) {
-                    throw new Error(
-                      "An account with this email already exists in Firebase Authentication with a different password. Ask them to sign in once, or enter their current password to link their staff record."
-                    );
-                  }
+                } else {
+                  throw new Error(
+                    "An account with this email already exists in Firebase Sign-In with a different password. Enter their current password to link their staff record, or use another email."
+                  );
                 }
-              } else if (code.includes("invalid-email")) {
-                throw new Error("Please enter a valid email address.");
-              } else if (code.includes("weak-password")) {
-                throw new Error("Password must be at least 6 characters.");
-              } else if (!rawCreatedUid) {
-                throw new Error(authErr?.message || "Could not create login credentials for this user.");
               }
+            } else if (code.includes("invalid-email")) {
+              throw new Error("Please enter a valid email address.");
+            } else if (code.includes("weak-password")) {
+              throw new Error("Password must be at least 6 characters.");
+            } else if (!rawCreatedUid) {
+              throw new Error(authErr?.message || "Could not create login credentials for this user.");
             }
-          } finally {
-            await signOut(secondaryAuth).catch(() => {});
-            await deleteApp(secondaryApp).catch(() => {});
           }
+        } finally {
+          await signOut(secondaryAuth).catch(() => {});
+          await deleteApp(secondaryApp).catch(() => {});
         }
       }
 
@@ -4548,7 +4543,7 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.rateCard?.tiers) {
-          setRateCardForm((prev) => ({ ...prev, ...data.rateCard }));
+          setRateCardForm(normalizeRateCardConfig(data.rateCard));
         }
       })
       .catch(() => {});
@@ -4893,34 +4888,94 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
             {/* Tiers 1-4 Base Monthly Rates + Rank Multipliers */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="p-5 rounded-2xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-4">
-                <h4 className="text-sm font-bold text-[#212E61]">
-                  Tiers 1 to 4 Base Monthly Rates (₦ NGN)
-                </h4>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-bold text-[#212E61]">
+                    Tiers 1 to 4 Monthly Rates &amp; Caregiver/RN Splits (₦ NGN)
+                  </h4>
+                  <span className="text-xs font-medium text-[#667085]">
+                    {STANDARD_MONTHLY_WORK_HOURS} hrs/mo standard hourly basis
+                  </span>
+                </div>
                 <div className="space-y-3">
                   {(["TIER_1", "TIER_2", "TIER_3", "TIER_4"] as ServiceTierId[]).map((tid) => {
                     const tierCfg = rateCardForm.tiers[tid];
+                    const clientMonthly = Number(tierCfg.baseMonthlyNgn) || 0;
+                    const caregiverPay = Number(tierCfg.caregiverMonthlyPayNgn ?? 0);
+                    const rnAlloc = Number(tierCfg.rnOversightAllocationNgn ?? 0);
+                    const profitNgn = Math.max(0, clientMonthly - caregiverPay - rnAlloc);
+                    const marginPct = clientMonthly > 0 ? (profitNgn / clientMonthly) * 100 : 0;
+                    const hourlyEquiv = caregiverPay / STANDARD_MONTHLY_WORK_HOURS;
+
                     return (
-                      <div key={tid} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <label className="text-xs font-semibold text-[#263044]">
-                          {tierCfg.name}
-                        </label>
-                        <input
-                          type="number"
-                          value={tierCfg.baseMonthlyNgn}
-                          onChange={(e) =>
-                            setRateCardForm((prev) => ({
-                              ...prev,
-                              tiers: {
-                                ...prev.tiers,
-                                [tid]: {
-                                  ...prev.tiers[tid],
-                                  baseMonthlyNgn: Number(e.target.value) || 0,
-                                },
-                              },
-                            }))
-                          }
-                          className="w-full sm:w-44 h-10 px-3 rounded-xl border border-[#CBD5E1] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums"
-                        />
+                      <div key={tid} className="p-3.5 rounded-xl bg-white border border-[#E6EAF0] space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#212E61]">{tierCfg.name}</span>
+                          <span className="text-xs font-semibold text-[#065F46] tabular-nums">
+                            Profit: {formatNaira(profitNgn)} ({marginPct.toFixed(1)}%) · ≈ ₦{hourlyEquiv.toFixed(2)}/hr
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#667085] mb-1">Client Monthly</label>
+                            <input
+                              type="number"
+                              value={tierCfg.baseMonthlyNgn}
+                              onChange={(e) =>
+                                setRateCardForm((prev) => ({
+                                  ...prev,
+                                  tiers: {
+                                    ...prev.tiers,
+                                    [tid]: {
+                                      ...prev.tiers[tid],
+                                      baseMonthlyNgn: Number(e.target.value) || 0,
+                                    },
+                                  },
+                                }))
+                              }
+                              className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-mono font-bold text-[#263044] tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#667085] mb-1">Caregiver Pay</label>
+                            <input
+                              type="number"
+                              value={tierCfg.caregiverMonthlyPayNgn ?? 0}
+                              onChange={(e) =>
+                                setRateCardForm((prev) => ({
+                                  ...prev,
+                                  tiers: {
+                                    ...prev.tiers,
+                                    [tid]: {
+                                      ...prev.tiers[tid],
+                                      caregiverMonthlyPayNgn: Number(e.target.value) || 0,
+                                    },
+                                  },
+                                }))
+                              }
+                              className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-mono font-bold text-[#263044] tabular-nums"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#667085] mb-1">RN Oversight</label>
+                            <input
+                              type="number"
+                              value={tierCfg.rnOversightAllocationNgn ?? 0}
+                              onChange={(e) =>
+                                setRateCardForm((prev) => ({
+                                  ...prev,
+                                  tiers: {
+                                    ...prev.tiers,
+                                    [tid]: {
+                                      ...prev.tiers[tid],
+                                      rnOversightAllocationNgn: Number(e.target.value) || 0,
+                                    },
+                                  },
+                                }))
+                              }
+                              className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs font-mono font-bold text-[#263044] tabular-nums"
+                            />
+                          </div>
+                        </div>
                       </div>
                     );
                   })}

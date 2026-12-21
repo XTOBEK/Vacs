@@ -67,7 +67,14 @@ export default function AppDownloadCenter({ role, userData }: DownloadCenterProp
 
   const handleInstallMobile = async () => {
     if (apkUrl) {
-      window.open(apkUrl, "_blank", "noopener,noreferrer");
+      const link = document.createElement("a");
+      link.href = apkUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.download = `vacs-app-${apkVersion || "latest"}.apk`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       return;
     }
     if (canPromptInstall) {

@@ -1332,7 +1332,9 @@ service cloud.firestore {
         isHrOfficer() ||
         isRegisteredNurse() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
-        existing().familyManagerUid == request.auth.uid
+        existing().familyManagerUid == request.auth.uid ||
+        ((existing().careRecipientUid == request.auth.uid || existing().recipientUid == request.auth.uid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['geoFence', 'address', 'phone', 'updatedAtIso']))
       );
       allow delete: if isValidId(beneficiaryId) && (isSuperAdmin() || isHrOfficer());
     }

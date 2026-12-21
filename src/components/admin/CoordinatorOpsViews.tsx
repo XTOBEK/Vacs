@@ -39,6 +39,7 @@ import {
 } from "../../lib/rbac";
 import { computeOperationalMetrics } from "../../lib/operationalMetrics";
 import { formatCaregiverRank } from "../../lib/autoUsers";
+import { getEffectiveAssignmentCapabilities } from "../../lib/caregiverCapabilities";
 import {
   SERVICE_TIERS,
   type StateOperationalReportRecord,
@@ -603,7 +604,15 @@ export function CoordinatorStaffAssignmentsView({
               </div>
             ) : (
               <div className="divide-y divide-[#E6EAF0]">
-                {scopedClients.map((client) => (
+                {scopedClients.map((client) => {
+                  const chosenCgId =
+                    selectedCaregiverMap[client.id] ?? client.assignedCaregiverId ?? "";
+                  const chosenCg = caregivers.find((c) => c.id === chosenCgId);
+                  const chosenCaps = chosenCg
+                    ? getEffectiveAssignmentCapabilities(chosenCg, null, client)
+                    : null;
+
+                  return (
                   <div key={client.id} className="p-4 sm:p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
@@ -624,7 +633,7 @@ export function CoordinatorStaffAssignmentsView({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <select
-                        value={selectedCaregiverMap[client.id] ?? client.assignedCaregiverId ?? ""}
+                        value={chosenCgId}
                         onChange={(e) =>
                           setSelectedCaregiverMap((prev) => ({
                             ...prev,
@@ -667,8 +676,14 @@ export function CoordinatorStaffAssignmentsView({
                           : "Assign Caregiver"}
                       </Button>
                     </div>
+                    {chosenCaps?.isDownTieredToPca && (
+                      <p className="text-[11px] font-semibold text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] rounded-lg px-2.5 py-1.5">
+                        Tier 1 cover: {chosenCg?.fullName || "Selected caregiver"} holds {chosenCaps.shortLabel} rank. Manual Wellness entry stays turned off on their dashboard while caring for this Tier 1 (PCA) client.
+                      </p>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

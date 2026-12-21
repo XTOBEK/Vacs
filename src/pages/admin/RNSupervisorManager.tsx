@@ -11,7 +11,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { createUserWithEmailAndPassword, getAuth } from "firebase/auth";
-import { initializeApp } from "firebase/app";
+import { getApps, initializeApp } from "firebase/app";
 import { db, handleFirestoreError, OperationType, firebaseConfig } from "../../lib/firebase";
 import {
   UserPlus,
@@ -30,7 +30,7 @@ import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/utils";
 
 // Secondary Firebase app to create users without logging out the current admin
-const secondaryApp = initializeApp(firebaseConfig, "SecondaryApp");
+const secondaryApp = getApps().find((a) => a.name === "SecondaryApp") || initializeApp(firebaseConfig, "SecondaryApp");
 const secondaryAuth = getAuth(secondaryApp);
 
 export default function RNSupervisorManager() {

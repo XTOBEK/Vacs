@@ -20,7 +20,7 @@ import { cn } from "../../lib/utils";
 import { ActivityCountsMap } from "./ActivityTracker";
 import { formatWatTime, getWatNowIso } from "../../lib/nigeriaTime";
 import { deriveShiftFromTier } from "../../lib/vacsTypes";
-import { getCaregiverCapabilities } from "../../lib/caregiverCapabilities";
+import { getEffectiveAssignmentCapabilities } from "../../lib/caregiverCapabilities";
 
 export interface WellnessValues {
   temp: string;
@@ -129,7 +129,7 @@ export default function WellnessReadingsForm({
   const basePath = location.pathname.startsWith("/portal/caregiver")
     ? "/portal/caregiver"
     : "/admin/caregiver";
-  const capabilities = getCaregiverCapabilities(user);
+  const capabilities = getEffectiveAssignmentCapabilities(user, activeShift, assignedClient);
 
   const [values, setValues] = useState<WellnessValues>({
     temp: "",
@@ -154,7 +154,9 @@ export default function WellnessReadingsForm({
     activeShift?.clientName || assignedClient?.fullName || "Assigned Client";
   const clientId =
     activeShift?.clientId || assignedClient?.uid || assignedClient?.id || null;
-  const tierMeta = deriveShiftFromTier(activeShift?.serviceTier || assignedClient?.serviceTier);
+  const tierMeta = deriveShiftFromTier(
+    capabilities.effectiveClientTier || activeShift?.serviceTier || assignedClient?.serviceTier
+  );
 
   useEffect(() => {
     setValues({ temp: "", hr: "", glucose: "", sys: "", dia: "", o2: "" });
@@ -167,6 +169,37 @@ export default function WellnessReadingsForm({
   }, [clientId]);
 
   if (!capabilities.canRecordManualVitals) {
+    if (capabilities.manualVitalsBlockReason === "CLIENT_TIER_1") {
+      return (
+        <section
+          id="wellness-readings-section"
+          className="bg-white rounded-2xl border border-[#FDE68A] p-5 sm:p-6 space-y-4 scroll-mt-24"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center justify-center shrink-0">
+                <Lock size={20} />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#92400E]">
+                  Tier 1 Client Plan · Manual Wellness Off
+                </p>
+                <h3 className="text-base sm:text-lg font-bold text-[#212E61]">
+                  Manual Wellness Entry Is Turned Off for {clientName}
+                </h3>
+                <p className="text-sm text-[#667085] leading-relaxed">
+                  You hold {capabilities.rankLabel} rank, which allows Manual Wellness checks on Tier 2 and higher care plans. Because {clientName} is on a Tier 1 (Gentle Companionship / PCA) plan, Manual Wellness entry is turned off for this visit. Keep using Daily Care Activities and Shift Handover below.
+                </p>
+              </div>
+            </div>
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-xs font-bold text-[#0F4C5C] shrink-0 self-start sm:self-center">
+              Tier 1 Cover Active
+            </div>
+          </div>
+        </section>
+      );
+    }
+
     return (
       <section
         id="wellness-readings-section"
@@ -210,7 +243,10 @@ export default function WellnessReadingsForm({
     if (!capabilities.canRecordManualVitals) {
       setFeedback({
         type: "err",
-        text: "Manual Wellness Readings require Home Care Assistant (HCA) rank or higher.",
+        text:
+          capabilities.manualVitalsBlockReason === "CLIENT_TIER_1"
+            ? "Manual Wellness Entry is turned off because this client is on a Tier 1 (PCA) care plan."
+            : "Manual Wellness Readings require Home Care Assistant (HCA) rank or higher.",
       });
       return;
     }

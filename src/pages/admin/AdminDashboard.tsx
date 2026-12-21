@@ -55,6 +55,7 @@ import {
   Truck,
   MessageSquare,
   Gift,
+  Navigation,
 } from "lucide-react";
 import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
 import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
@@ -86,6 +87,7 @@ import {
 } from "../../components/admin/DashboardCharts";
 import { AttendanceVerificationView } from "../../components/admin/SuperAdminOpsViews";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
+import StaffRouteNavigator from "../../components/care/StaffRouteNavigator";
 import {
   CoordinatorStaffAssignmentsView,
   CoordinatorStateOperationsView,
@@ -184,6 +186,14 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       icon: Truck,
       section: "State Operations",
       keywords: "transport logistics travel dispatch request fee",
+    },
+    {
+      path: `${basePath}/route-map`,
+      label: "Route Map",
+      mobileLabel: "Route",
+      icon: Navigation,
+      section: "State Operations",
+      keywords: "route map directions trip ping navigation gps",
     },
     {
       path: `${basePath}/staff`,
@@ -419,6 +429,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         <Route path="staff" element={<StaffManager user={user} isSuper={isSuper} branchId={branchId} />} />
         <Route path="certificates" element={<CertificateGeneratorModule viewerRole={isSuper ? "SUPERADMIN" : "COORDINATOR"} currentUserName={user?.email || "State Coordinator"} />} />
         <Route path="transport" element={<TransportOperationsPanel user={user} />} />
+        <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel={isSuper ? "Super Admin" : "Branch Coordinator"} />} />
         <Route path="tickets" element={<SupportTicketsAdminView user={user} roleLabel={isSuper ? "Super Admin" : "State Coordinator"} />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
         <Route path="*" element={<Navigate to={basePath} replace />} />
@@ -1912,10 +1923,12 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
         uid: newDocRef.id,
         email: newStaffEmail.trim().toLowerCase(),
         fullName: newStaffName.trim() || "New Caregiver",
+        full_name: newStaffName.trim() || "New Caregiver",
         role: "CAREGIVER",
         verificationStatus: "PENDING",
         kitStatus: "MISSING",
         status: "active",
+        userType: "STAFF",
         branchId: branchId || "owerri",
         createdAt: new Date().toISOString(),
       });
@@ -1923,9 +1936,11 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
       setNewStaffEmail("");
       setNewStaffName("");
       setShowAddForm(false);
-      setStaffMsg("Caregiver added to directory.");
-      setTimeout(() => setStaffMsg(null), 4000);
-    } catch (error) {
+      setStaffMsg("Caregiver profile added. Use Add With Password to create their sign-in password.");
+      setTimeout(() => setStaffMsg(null), 5000);
+    } catch (error: any) {
+      setStaffMsg(error?.message || "Could not add caregiver profile right now.");
+      setTimeout(() => setStaffMsg(null), 5000);
       handleFirestoreError(error, OperationType.CREATE, "users");
     }
   };
@@ -2096,20 +2111,25 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
       )}
 
       {isSuper && showAddForm && (
-        <form onSubmit={handleAddStaff} className="p-6 bg-white border border-slate-200 rounded-3xl grid md:grid-cols-3 gap-4 items-end">
-          <div className="space-y-1">
-            <label className="text-[9px] font-black uppercase text-slate-400">Full Name</label>
-            <input type="text" required value={newStaffName} onChange={(e) => setNewStaffName(e.target.value)} placeholder="Adaobi Nwachukwu" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-[9px] font-black uppercase text-slate-400">Email</label>
-            <input type="email" required value={newStaffEmail} onChange={(e) => setNewStaffEmail(e.target.value)} placeholder="caregiver@vacs.test" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
-          </div>
-          <div className="flex gap-2">
-            <Button type="submit" className="h-11 px-6 rounded-xl bg-[#212E61] text-white border-none text-[10px] font-black uppercase">Save Caregiver</Button>
-            <Button type="button" variant="outline" onClick={() => setShowAddForm(false)} className="h-11 px-4 rounded-xl text-[10px]">Cancel</Button>
-          </div>
-        </form>
+        <div className="space-y-3">
+          <form onSubmit={handleAddStaff} className="p-6 bg-white border border-slate-200 rounded-3xl grid md:grid-cols-3 gap-4 items-end">
+            <div className="space-y-1">
+              <label className="text-[9px] font-black uppercase text-slate-400">Full Name</label>
+              <input type="text" required value={newStaffName} onChange={(e) => setNewStaffName(e.target.value)} placeholder="Adaobi Nwachukwu" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[9px] font-black uppercase text-slate-400">Email</label>
+              <input type="email" required value={newStaffEmail} onChange={(e) => setNewStaffEmail(e.target.value)} placeholder="caregiver@vacs.test" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" className="h-11 px-5 rounded-xl bg-[#212E61] text-white border-none text-[10px] font-black uppercase">Save Profile Only</Button>
+              <Link to="/admin/superadmin/access?tab=users&action=add&role=CAREGIVER">
+                <Button type="button" className="h-11 px-4 rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#B88F4D] border-none text-[10px] font-black uppercase">Add With Password</Button>
+              </Link>
+              <Button type="button" variant="outline" onClick={() => setShowAddForm(false)} className="h-11 px-4 rounded-xl text-[10px]">Cancel</Button>
+            </div>
+          </form>
+        </div>
       )}
 
       <div className="bg-white border border-slate-200 rounded-[2rem] overflow-hidden shadow-sm">

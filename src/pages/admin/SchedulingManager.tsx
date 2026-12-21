@@ -608,6 +608,18 @@ export default function SchedulingManager({
                        );
                      })}
                   </select>
+                  {serviceTier === "TIER_1" &&
+                    selectedCaregiver &&
+                    getRankDefinition(
+                      caregivers.find((c) => c.id === selectedCaregiver)?.requestedRank ||
+                        caregivers.find((c) => c.id === selectedCaregiver)?.rank ||
+                        caregivers.find((c) => c.id === selectedCaregiver)?.tier ||
+                        "PCA"
+                    ).code !== "PCA" && (
+                      <p className="text-[11px] font-semibold text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] rounded-xl px-3 py-2">
+                        Flexible Tier 1 cover: Because this visit is Tier 1 (PCA), Manual Wellness entry stays turned off on this caregiver&apos;s dashboard for this client.
+                      </p>
+                    )}
                </div>
 
                <div className="space-y-2">

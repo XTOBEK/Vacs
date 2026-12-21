@@ -6154,7 +6154,7 @@ async function startServer() {
         baseMonthlyNgn: 100000,
         caregiverMonthlyPayNgn: 65000,
         rnOversightAllocationNgn: 5000,
-        scheduleLabel: "Live-Out Daily Companionship & Errands",
+        scheduleLabel: "Live-Out Daily Companionship & Errands (~6 hrs/day)",
         minRank: "PCA",
         popular: false,
       },
@@ -6198,7 +6198,7 @@ async function startServer() {
         baseMonthlyNgn: 25000,
         caregiverMonthlyPayNgn: 0,
         rnOversightAllocationNgn: 0,
-        scheduleLabel: "Monthly Standby Retainer + On-Demand 24-Hr Live-In Care",
+        scheduleLabel: "Monthly Standby Retainer + 2 to 4 Hr Rapid 24-Hr Live-In Care",
         minRank: "HCA",
         popular: false,
       },
@@ -7905,6 +7905,15 @@ async function startServer() {
     );
     const nowMs = Date.now();
     syncExpressWindowPenaltyIfNeeded(cert, nowMs);
+
+    if (cert.userType === "STAFF" && paymentType !== "PENALTY") {
+      return res.json({
+        success: true,
+        alreadyPaid: true,
+        message: "Internal VACS staff carry a ₦0 tuition waiver across all 4 Academy levels.",
+        certification: cert,
+      });
+    }
 
     let amountNgn = 0;
     let tierIdForRecord = rawTierId;
@@ -14313,110 +14322,141 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/superadmin/users/create", async (req, res) => {
     try {
-      const caller = await verifyFirebaseUserFromReq(req);
-    if (!caller || caller.email !== "princewill.iwuoha@gmail.com") {
-      return res.status(403).json({
-        error: "Only the signed-in Super Admin can create staff or user records.",
-      });
-    }
-
-    const body = req.body || {};
-    const cleanEmail = String(body.email || "").toLowerCase().trim();
-    const fullName = String(body.fullName || "").trim().slice(0, 100);
-    const password = String(body.password || "Mastersafe@2027").trim();
-    const role = String(body.role || "CAREGIVER").toUpperCase();
-    const rank = String(body.rank || role).trim();
-    const branchId = String(body.branchId || "owerri").toLowerCase().trim();
-    const phone = String(body.phone || "").trim();
-    const address = String(body.address || "").trim();
-    const status = String(body.status || "active").toLowerCase().trim();
-    const isSuper = Boolean(body.isSuper);
-
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      return res.status(400).json({ error: "A valid email address is required." });
-    }
-    if (!fullName) {
-      return res.status(400).json({ error: "Full name is required." });
-    }
-
-    let authUid = "";
-    let authProvisioned = false;
-    try {
-      const userRecord = await gdAdmin.auth().createUser({
-        email: cleanEmail,
-        password: password.length >= 6 ? password : "Mastersafe@2027",
-        displayName: fullName,
-      });
-      authUid = userRecord.uid;
-      authProvisioned = true;
-    } catch (authErr: any) {
-      if (authErr?.code === "auth/email-already-exists") {
-        try {
-          const existingRecord = await gdAdmin.auth().getUserByEmail(cleanEmail);
-          authUid = existingRecord.uid;
-          authProvisioned = true;
-        } catch {
-          authUid = `usr_${cleanEmail.replace(/[^a-z0-9]/g, "_").slice(0, 40)}_${Date.now().toString(36)}`;
-        }
-      } else {
-        authUid = `usr_${cleanEmail.replace(/[^a-z0-9]/g, "_").slice(0, 40)}_${Date.now().toString(36)}`;
+      const actor = await resolveVerifiedStaffContext(req);
+      if (!actor || (!actor.isSuper && actor.role !== "SUPERADMIN" && actor.email !== "princewill.iwuoha@gmail.com")) {
+        return res.status(403).json({
+          error: "Only a signed-in Super Admin can create staff or user records.",
+        });
       }
-    }
 
-    const sqlStatus = status === "active" ? "ACTIVE" : "PENDING";
-    const assignedState = normalizeServerState(body.assignedState || body.stateLga || branchId, branchId);
-    const subRole = body.subRole ? String(body.subRole).trim().toUpperCase() : null;
-    const assignedBeneficiariesJson = JSON.stringify(
-      Array.isArray(body.assignedBeneficiaryIds) ? body.assignedBeneficiaryIds : []
-    );
-    const assignedCaregiversJson = JSON.stringify(
-      Array.isArray(body.assignedCaregiverIds) ? body.assignedCaregiverIds : []
-    );
-    db.prepare(`
-      INSERT INTO users (id, email, password, role, full_name, phone, address, tier, status, account_status, assigned_state, branch_id, sub_role, assigned_beneficiaries_json, assigned_caregivers_json)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        email = excluded.email,
-        password = excluded.password,
-        role = excluded.role,
-        full_name = excluded.full_name,
-        phone = excluded.phone,
-        address = excluded.address,
-        tier = excluded.tier,
-        status = excluded.status,
-        account_status = excluded.account_status,
-        assigned_state = excluded.assigned_state,
-        branch_id = excluded.branch_id,
-        sub_role = excluded.sub_role,
-        assigned_beneficiaries_json = excluded.assigned_beneficiaries_json,
-        assigned_caregivers_json = excluded.assigned_caregivers_json
-    `).run(authUid, cleanEmail, password, role, fullName, phone, address, rank, sqlStatus, sqlStatus, assignedState, branchId, subRole, assignedBeneficiariesJson, assignedCaregiversJson);
+      const body = req.body || {};
+      const cleanEmail = String(body.email || "").toLowerCase().trim();
+      const fullName = String(body.fullName || "").trim().slice(0, 100);
+      const password = String(body.password || "Mastersafe@2027").trim();
+      const rawRole = String(body.role || "CAREGIVER").toUpperCase();
+      const role = rawRole === "SUPER_ADMIN" ? "ADMIN" : rawRole;
+      const rank = String(body.rank || role).trim();
+      const branchId = String(body.branchId || "owerri").toLowerCase().trim();
+      const phone = String(body.phone || "").trim();
+      const address = String(body.address || "").trim();
+      const status = String(body.status || "active").toLowerCase().trim();
+      const isSuper = Boolean(body.isSuper || rawRole === "SUPER_ADMIN");
+      const providedUid = String(body.uid || "").trim();
 
-    recordServerAuditLog({
-      actor: { uid: caller.uid, email: caller.email, role: "SUPERADMIN", isSuper: true, assignedState: "ALL", branchId: "global", fullName: "Super Admin" },
-      action: "USER_ACCOUNT_CREATED",
-      details: `Created user ${cleanEmail} (${role}) assigned to ${assignedState} / ${branchId}`,
-      targetId: authUid,
-      state: assignedState,
-      branchId,
-    });
+      if (!cleanEmail || !cleanEmail.includes("@")) {
+        return res.status(400).json({ error: "A valid email address is required." });
+      }
+      if (!fullName) {
+        return res.status(400).json({ error: "Full name is required." });
+      }
 
-    return res.json({
-      success: true,
-      authProvisioned,
-      user: {
-        uid: authUid,
-        id: authUid,
-        email: cleanEmail,
-        fullName,
-        role,
-        subRole,
-        rank,
+      let authUid = providedUid;
+      let authProvisioned = Boolean(providedUid);
+      let authErrorReason = "";
+
+      if (!authUid) {
+        try {
+          const userRecord = await gdAdmin.auth().createUser({
+            email: cleanEmail,
+            password: password.length >= 6 ? password : "Mastersafe@2027",
+            displayName: fullName,
+          });
+          authUid = userRecord.uid;
+          authProvisioned = true;
+        } catch (authErr: any) {
+          authErrorReason = String(authErr?.code || authErr?.message || "");
+          if (authErr?.code === "auth/email-already-exists") {
+            try {
+              const existingRecord = await gdAdmin.auth().getUserByEmail(cleanEmail);
+              authUid = existingRecord.uid;
+              authProvisioned = true;
+            } catch {
+              authUid = "";
+            }
+          }
+        }
+      }
+
+      const existingByEmail = db
+        .prepare("SELECT id FROM users WHERE lower(email) = ? LIMIT 1")
+        .get(cleanEmail) as { id: string } | undefined;
+
+      if (!authUid) {
+        authUid =
+          existingByEmail?.id ||
+          `usr_${cleanEmail.replace(/[^a-z0-9]/g, "_").slice(0, 40)}_${Date.now().toString(36)}`;
+      }
+
+      const sqlStatus = status === "active" ? "ACTIVE" : "PENDING";
+      const assignedState = normalizeServerState(body.assignedState || body.stateLga || branchId, branchId);
+      const subRole = body.subRole ? String(body.subRole).trim().toUpperCase() : null;
+      const assignedBeneficiariesJson = JSON.stringify(
+        Array.isArray(body.assignedBeneficiaryIds) ? body.assignedBeneficiaryIds : []
+      );
+      const assignedCaregiversJson = JSON.stringify(
+        Array.isArray(body.assignedCaregiverIds) ? body.assignedCaregiverIds : []
+      );
+
+      if (existingByEmail && existingByEmail.id !== authUid) {
+        db.prepare(`
+          UPDATE users
+          SET id = ?, password = ?, role = ?, full_name = ?, phone = ?, address = ?, tier = ?,
+              status = ?, account_status = ?, assigned_state = ?, branch_id = ?, sub_role = ?,
+              assigned_beneficiaries_json = ?, assigned_caregivers_json = ?
+          WHERE lower(email) = ?
+        `).run(
+          authUid, password, role, fullName, phone, address, rank,
+          sqlStatus, sqlStatus, assignedState, branchId, subRole,
+          assignedBeneficiariesJson, assignedCaregiversJson, cleanEmail
+        );
+      } else {
+        db.prepare(`
+          INSERT INTO users (id, email, password, role, full_name, phone, address, tier, status, account_status, assigned_state, branch_id, sub_role, assigned_beneficiaries_json, assigned_caregivers_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            email = excluded.email,
+            password = excluded.password,
+            role = excluded.role,
+            full_name = excluded.full_name,
+            phone = excluded.phone,
+            address = excluded.address,
+            tier = excluded.tier,
+            status = excluded.status,
+            account_status = excluded.account_status,
+            assigned_state = excluded.assigned_state,
+            branch_id = excluded.branch_id,
+            sub_role = excluded.sub_role,
+            assigned_beneficiaries_json = excluded.assigned_beneficiaries_json,
+            assigned_caregivers_json = excluded.assigned_caregivers_json
+        `).run(authUid, cleanEmail, password, role, fullName, phone, address, rank, sqlStatus, sqlStatus, assignedState, branchId, subRole, assignedBeneficiariesJson, assignedCaregiversJson);
+      }
+
+      recordServerAuditLog({
+        actor,
+        action: "USER_ACCOUNT_CREATED",
+        details: `Created user ${cleanEmail} (${role}) assigned to ${assignedState} / ${branchId}`,
+        targetId: authUid,
+        state: assignedState,
         branchId,
-        assignedState,
-        isSuper,
-        assignedBeneficiaryIds: Array.isArray(body.assignedBeneficiaryIds) ? body.assignedBeneficiaryIds : [],
-        assignedCaregiverIds: Array.isArray(body.assignedCaregiverIds) ? body.assignedCaregiverIds : [],
+      });
+
+      return res.json({
+        success: true,
+        authProvisioned,
+        authErrorReason: authErrorReason || undefined,
+        user: {
+          uid: authUid,
+          id: authUid,
+          email: cleanEmail,
+          fullName,
+          role,
+          subRole,
+          rank,
+          branchId,
+          assignedState,
+          isSuper,
+          assignedBeneficiaryIds: Array.isArray(body.assignedBeneficiaryIds) ? body.assignedBeneficiaryIds : [],
+          assignedCaregiverIds: Array.isArray(body.assignedCaregiverIds) ? body.assignedCaregiverIds : [],
           phone,
           address,
           status,
@@ -16133,87 +16173,105 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     "emergency-alerts": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "HR", "HM", "HEAD_MASTER"],
   };
 
+  const normalizeCliqRole = (rawRole: unknown): string => {
+    const clean = String(rawRole || "").trim().toUpperCase();
+    if (clean === "SUPER_ADMIN" || clean === "SUPERADMIN") return "SUPERADMIN";
+    if (clean === "STATE_COORDINATOR" || clean === "COORDINATOR" || clean === "ADMIN") return "COORDINATOR";
+    if (clean === "HEAD_MASTER" || clean === "HM") return "HM";
+    if (clean === "FAMILY_MANAGER" || clean === "FAMILY_CARE_MANAGER") return "FAMILY_CARE_MANAGER";
+    if (clean === "RECIPIENT" || clean === "CARE_RECIPIENT") return "CARE_RECIPIENT";
+    return clean || "CAREGIVER";
+  };
+
   const isClientSideCliqRole = (role: string) =>
     ["CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"].includes(role);
 
   app.get("/api/cliq/messages", async (req, res) => {
-    const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.role || headerRole || "CAREGIVER";
-    const channelId = String(req.query?.channelId || "branch-operations").trim();
-    const clientId = String(req.query?.clientId || "").trim();
+    try {
+      const caller = await resolveVerifiedStaffContext(req);
+      const headerRole = normalizeCliqRole(req.headers["x-vacs-role"]);
+      const role = normalizeCliqRole(caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole);
+      const channelId = String(req.query?.channelId || "branch-operations").trim();
+      const clientId = String(req.query?.clientId || "").trim();
 
-    const allowedRoles = CLIQ_CHANNEL_ACCESS[channelId];
-    if (!allowedRoles || !allowedRoles.includes(role)) {
-      return res.status(403).json({ error: "Access denied for this Cliq channel." });
-    }
-
-    if (isClientSideCliqRole(role)) {
-      if (channelId !== "client-updates") {
-        return res.status(403).json({ error: "Clients may only access their scoped family updates thread." });
+      const allowedRoles = CLIQ_CHANNEL_ACCESS[channelId];
+      if (!allowedRoles || !allowedRoles.includes(role)) {
+        return res.status(403).json({ error: "Access denied for this Cliq channel." });
       }
-      const targetClientId = caller?.uid || clientId;
-      const rows = db
-        .prepare("SELECT * FROM collaboration_messages WHERE channel_id = 'client-updates' AND client_id = ? ORDER BY created_at_iso ASC LIMIT 120")
-        .all(targetClientId);
-      return res.json({ messages: rows.map(mapCliqRow) });
-    }
 
-    const rows =
-      channelId === "client-updates" && clientId
-        ? db.prepare("SELECT * FROM collaboration_messages WHERE channel_id = ? AND client_id = ? ORDER BY created_at_iso ASC LIMIT 120").all(channelId, clientId)
-        : db.prepare("SELECT * FROM collaboration_messages WHERE channel_id = ? ORDER BY created_at_iso ASC LIMIT 120").all(channelId);
-    res.json({ messages: rows.map(mapCliqRow) });
+      if (isClientSideCliqRole(role)) {
+        if (channelId !== "client-updates") {
+          return res.status(403).json({ error: "Clients may only access their scoped family updates thread." });
+        }
+        const targetClientId = caller?.uid || clientId;
+        const rows = db
+          .prepare("SELECT * FROM collaboration_messages WHERE channel_id = 'client-updates' AND client_id = ? ORDER BY created_at_iso ASC LIMIT 120")
+          .all(targetClientId);
+        return res.json({ messages: rows.map(mapCliqRow) });
+      }
+
+      const rows =
+        channelId === "client-updates" && clientId
+          ? db.prepare("SELECT * FROM collaboration_messages WHERE channel_id = ? AND client_id = ? ORDER BY created_at_iso ASC LIMIT 120").all(channelId, clientId)
+          : db.prepare("SELECT * FROM collaboration_messages WHERE channel_id = ? ORDER BY created_at_iso ASC LIMIT 120").all(channelId);
+      res.json({ messages: rows.map(mapCliqRow) });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Could not load chat messages." });
+    }
   });
 
   app.post("/api/cliq/messages", async (req, res) => {
-    const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.role || headerRole || "CAREGIVER";
-    const body = req.body || {};
-    const channelId = String(body.channelId || "branch-operations").trim();
-    const messageBody = String(body.body || "").trim().slice(0, 2000);
-    if (!messageBody) {
-      return res.status(400).json({ error: "Message body is required." });
-    }
+    try {
+      const caller = await resolveVerifiedStaffContext(req);
+      const headerRole = normalizeCliqRole(req.headers["x-vacs-role"]);
+      const role = normalizeCliqRole(caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole);
+      const body = req.body || {};
+      const channelId = String(body.channelId || "branch-operations").trim();
+      const messageBody = String(body.body || "").trim().slice(0, 2000);
+      if (!messageBody) {
+        return res.status(400).json({ error: "Message body is required." });
+      }
 
-    const allowedRoles = CLIQ_CHANNEL_ACCESS[channelId];
-    if (!allowedRoles || !allowedRoles.includes(role)) {
-      return res.status(403).json({ error: "Access denied for posting to this Cliq channel." });
-    }
-    if (channelId === "emergency-alerts" && role !== "SUPERADMIN" && role !== "RN") {
-      return res.status(403).json({ error: "Only Super Admin and RN Supervisors can post into #emergency-alerts." });
-    }
+      const allowedRoles = CLIQ_CHANNEL_ACCESS[channelId];
+      if (!allowedRoles || !allowedRoles.includes(role)) {
+        return res.status(403).json({ error: "Access denied for posting to this Cliq channel." });
+      }
+      if (channelId === "emergency-alerts" && role !== "SUPERADMIN" && role !== "RN") {
+        return res.status(403).json({ error: "Only Super Admin and RN Supervisors can post into #emergency-alerts." });
+      }
 
-    const nowMs = Date.now();
-    const nowIso = new Date(nowMs).toISOString();
-    const nowWat = formatServerWatTime(nowMs, false);
-    const id = `CLIQ-${nowMs}-${Math.floor(Math.random() * 1000)}`;
-    const scopedClientId =
-      isClientSideCliqRole(role) ? caller?.uid || String(body.clientId || body.senderUid || "") : String(body.clientId || "");
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const nowWat = formatServerWatTime(nowMs, false);
+      const id = `CLIQ-${nowMs}-${Math.floor(Math.random() * 1000)}`;
+      const scopedClientId =
+        isClientSideCliqRole(role) ? caller?.uid || String(body.clientId || body.senderUid || "") : String(body.clientId || "");
 
-    db.prepare(`
-      INSERT INTO collaboration_messages (
-        id, channel_id, client_id, client_name, sender_uid, sender_name, sender_role,
-        branch_id, message_type, body, is_emergency, created_at_iso, created_at_wat
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
-      channelId,
-      scopedClientId,
-      String(body.clientName || "").trim(),
-      String(caller?.uid || body.senderUid || "user").trim(),
-      String(body.senderName || caller?.email || role).trim(),
-      role,
-      String(body.branchId || "owerri").trim().toLowerCase(),
-      channelId === "emergency-alerts" ? "EMERGENCY" : "CHAT",
-      messageBody,
-      channelId === "emergency-alerts" ? 1 : 0,
-      nowIso,
-      nowWat
-    );
-    const saved = db.prepare("SELECT * FROM collaboration_messages WHERE id = ?").get(id);
-    res.status(201).json({ success: true, message: mapCliqRow(saved) });
+      db.prepare(`
+        INSERT INTO collaboration_messages (
+          id, channel_id, client_id, client_name, sender_uid, sender_name, sender_role,
+          branch_id, message_type, body, is_emergency, created_at_iso, created_at_wat
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        channelId,
+        scopedClientId,
+        String(body.clientName || "").trim(),
+        String(caller?.uid || body.senderUid || "user").trim(),
+        String(body.senderName || caller?.email || role).trim(),
+        role,
+        String(body.branchId || "owerri").trim().toLowerCase(),
+        channelId === "emergency-alerts" ? "EMERGENCY" : "CHAT",
+        messageBody,
+        channelId === "emergency-alerts" ? 1 : 0,
+        nowIso,
+        nowWat
+      );
+      const saved = db.prepare("SELECT * FROM collaboration_messages WHERE id = ?").get(id);
+      res.status(201).json({ success: true, message: mapCliqRow(saved) });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Could not send chat message." });
+    }
   });
 
   // Emergency & Security: Exclusively Super Admin & RN Portals Trigger -> Notifies Super Admin, Coordinator, and RN Supervisor

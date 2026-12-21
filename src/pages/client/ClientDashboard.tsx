@@ -35,6 +35,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   FolderOpen,
+  MapPin,
 } from "lucide-react";
 import ManualBankPaymentCard from "../../components/common/ManualBankPaymentCard";
 import ReferralsDashboardPanel, { ReferAndEarnWidget } from "../shared/ReferralsDashboardView";
@@ -1789,32 +1790,55 @@ function UpgradedClientOverview({
         )}
       </div>
 
-      {/* Beneficiary Banner */}
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+      {/* Beneficiary Banner & Home Pin Status */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
           <div className="w-12 h-12 rounded-2xl bg-[#212E61] text-[#CEA663] flex items-center justify-center font-bold text-lg shrink-0">
             {beneficiaryName.charAt(0).toUpperCase()}
           </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <h2 className="text-lg font-bold text-[#212E61] truncate">{beneficiaryName}</h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] text-[11px] font-bold">
-                {statusLabel}
+              <span className="text-xs font-semibold text-[#065F46]">
+                · {statusLabel}
               </span>
             </div>
-            <p className="text-xs text-[#667085] mt-0.5">
-              Account Ref: <span className="font-semibold text-[#212E61]">{accountRef}</span>
-              {selectedBeneficiary?.branchId ? ` • ${String(selectedBeneficiary.branchId).toUpperCase()} Branch` : ""}
+            <p className="text-xs text-[#667085] tabular-nums">
+              Ref: <span className="font-semibold text-[#212E61]">{accountRef}</span>
+              {selectedBeneficiary?.branchId ? ` · ${String(selectedBeneficiary.branchId).toUpperCase()} Branch` : ""}
+              {selectedBeneficiary?.geoFence?.lat
+                ? ` · Home Pin ${selectedBeneficiary.geoFence.lat.toFixed(4)}, ${selectedBeneficiary.geoFence.lng.toFixed(4)}`
+                : user?.geoFence?.lat
+                ? ` · Home Pin ${user.geoFence.lat.toFixed(4)}, ${user.geoFence.lng.toFixed(4)}`
+                : " · Home pin not set yet"}
+            </p>
+            <p className="text-xs text-[#475569] pt-1">
+              {isRecipient
+                ? "You are signed in as the Care Recipient — view your visits, care team, updates, and confirm your home map pin."
+                : "You are signed in as the Family Care Manager — add loved ones, drop their home map pin, pay bills, and invite relatives."}
             </p>
           </div>
         </div>
-        <Link
-          to={`${basePath}/logs`}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#F7F0E4] hover:bg-[#EFE3CC] text-[#86602B] text-xs font-bold transition-colors shrink-0"
-        >
-          <span>View Care Timeline</span>
-          <ArrowRight size={14} />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            to={isRecipient ? `${basePath}/settings` : `${basePath}/beneficiaries`}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#E6EAF0] hover:border-[#212E61] text-[#212E61] text-xs font-semibold transition-colors whitespace-nowrap"
+          >
+            <MapPin size={14} className="text-[#86602B]" />
+            <span>
+              {selectedBeneficiary?.geoFence?.lat || user?.geoFence?.lat
+                ? "View / Move Home Pin"
+                : "Set Home Pin"}
+            </span>
+          </Link>
+          <Link
+            to={`${basePath}/logs`}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#F7F0E4] hover:bg-[#EFE3CC] text-[#86602B] text-xs font-bold transition-colors whitespace-nowrap"
+          >
+            <span>View Care Timeline</span>
+            <ArrowRight size={14} />
+          </Link>
+        </div>
       </div>
 
       {/* 4 Live KPI Cards */}
@@ -2081,7 +2105,10 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
     );
 
     const unsubBen = onSnapshot(
-      query(collection(db, "beneficiaries"), where("familyManagerUid", "==", uid)),
+      query(
+        collection(db, "beneficiaries"),
+        where(isRecipient ? "careRecipientUid" : "familyManagerUid", "==", uid)
+      ),
       (snap) => {
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         setBeneficiaries(list);
@@ -2171,7 +2198,7 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
       unsubCg();
       unsubRn();
     };
-  }, [initialUser?.uid]);
+  }, [initialUser?.uid, isRecipient]);
 
   const selectedBeneficiary =
     beneficiaries.find((b) => b.id === selectedBeneficiaryId) ||
@@ -2297,7 +2324,13 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
         />
         <Route
           path="settings"
-          element={<ClientAccountSettingsView user={user} isRecipient={isRecipient} />}
+          element={
+            <ClientAccountSettingsView
+              user={user}
+              isRecipient={isRecipient}
+              linkedBeneficiary={selectedBeneficiary}
+            />
+          }
         />
         <Route path="notifications" element={<ClientNotificationsView client={user} basePath={basePath} />} />
         <Route path="downloads" element={<AppDownloadCenter role="client" />} />

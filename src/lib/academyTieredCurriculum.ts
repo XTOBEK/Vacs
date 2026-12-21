@@ -165,7 +165,7 @@ export const ACADEMY_TIERS: AcademyTierDefinition[] = [
       "Non-medical boundaries, home sanitation, client dignity, upright meals, and VACS shift rules",
     passMarkPct: 80,
     publicTuitionNgn: 35000,
-    staffTuitionNgn: 35000,
+    staffTuitionNgn: 0,
     assessmentFocus:
       "Safety rules, hygiene, dignity, choking red flags, and when to stop and call the Supervising RN",
     prerequisiteTiers: [],
@@ -188,7 +188,7 @@ export const ACADEMY_TIERS: AcademyTierDefinition[] = [
       "Safe mobility & transfers, bathing & grooming dignity, wellness observation logs, and fall prevention",
     passMarkPct: 80,
     publicTuitionNgn: 50000,
-    staffTuitionNgn: 50000,
+    staffTuitionNgn: 0,
     assessmentFocus:
       "Safe body handling, wellness observation vs. diagnosis, skin redness reporting, and fall response",
     prerequisiteTiers: ["TIER_1"],
@@ -211,7 +211,7 @@ export const ACADEMY_TIERS: AcademyTierDefinition[] = [
       "Memory & dementia support, calm behavioral de-escalation, chronic daily routine help, and shift handovers",
     passMarkPct: 80,
     publicTuitionNgn: 70000,
-    staffTuitionNgn: 70000,
+    staffTuitionNgn: 0,
     assessmentFocus:
       "Behavioral triggers, calm home stabilization, SBAR handovers, and oxygen/medication guardrails",
     prerequisiteTiers: ["TIER_2"],
@@ -234,7 +234,7 @@ export const ACADEMY_TIERS: AcademyTierDefinition[] = [
       "Bedbound comfort, palliative companion support, urgent dispatch relay, peer coaching, and quality audits",
     passMarkPct: 85,
     publicTuitionNgn: 85000,
-    staffTuitionNgn: 85000,
+    staffTuitionNgn: 0,
     assessmentFocus:
       "High-acuity non-medical stabilization, 112 + RN SBAR dispatch, skin safety, and caregiver mentoring",
     prerequisiteTiers: ["TIER_3"],
@@ -1689,6 +1689,15 @@ export function getFullProgramBalanceNgn(cert?: Partial<UserCertificationRecord>
   unpaidLevels: AcademyTierNumber[];
   allLevelsPaid: boolean;
 } {
+  if (normalizeAcademyUserType(cert?.userType) === "STAFF") {
+    return {
+      fullTotalNgn: 0,
+      alreadyPaidNgn: 0,
+      remainingBalanceNgn: 0,
+      unpaidLevels: [],
+      allLevelsPaid: true,
+    };
+  }
   const paidSet = new Set(cert?.paidLevels || []);
   const passedSet = new Set(cert?.passedTiers || []);
   let alreadyPaidNgn = 0;
@@ -1851,8 +1860,10 @@ export function getTierAccessEvaluation(
     def.prerequisiteTiers.every((p) => passedSet.has(p));
 
   const paidSet = new Set(cert.paidLevels || []);
-  const tuitionRequiredNgn = def.publicTuitionNgn;
-  const tuitionPaid = paidSet.has(def.tierNumber) || passed;
+  const isStaffWaiver = normalizeAcademyUserType(cert.userType) === "STAFF";
+  const tuitionRequiredNgn = isStaffWaiver ? def.staffTuitionNgn : def.publicTuitionNgn;
+  const tuitionPaid =
+    isStaffWaiver || tuitionRequiredNgn === 0 || paidSet.has(def.tierNumber) || passed;
 
   const blockers: string[] = [];
   if (!prerequisiteMet) {

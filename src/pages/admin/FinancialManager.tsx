@@ -48,6 +48,7 @@ import {
   calcCareQuote,
   formatNaira,
   isRankEligibleForTier5Surge,
+  normalizeRateCardConfig,
 } from "../../lib/vacsTypes";
 
 export type FinanceTab = "INVOICES" | "LEDGER" | "PROOFS" | "PAYOUTS" | "AGREEMENTS" | "GATEWAYS";
@@ -288,7 +289,7 @@ export default function FinancialManager({
     fetch("/api/rate-card")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.rateCard?.tiers) setRateCard(data.rateCard);
+        if (data?.rateCard?.tiers) setRateCard(normalizeRateCardConfig(data.rateCard));
       })
       .catch(() => {});
 
@@ -296,7 +297,9 @@ export default function FinancialManager({
       doc(db, "cms", "rate_card"),
       (snap) => {
         if (snap.exists() && snap.data()?.tiers) {
-          setRateCard((prev) => ({ ...prev, ...(snap.data() as RateCardConfig) }));
+          setRateCard((prev) =>
+            normalizeRateCardConfig({ ...prev, ...(snap.data() as Partial<RateCardConfig>) })
+          );
         }
       },
       () => {}
