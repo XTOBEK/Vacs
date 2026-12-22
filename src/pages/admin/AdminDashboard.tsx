@@ -360,7 +360,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
               <Lock size={32} className="text-[#86602B] mx-auto" />
               <h2 className="text-xl font-bold text-[#212E61]">Client Assessments Moved to RN Oversight</h2>
               <p className="text-sm text-[#667085]">
-                Client assessments are managed exclusively inside the Registered Nurse Dashboard (/admin/rn).
+                Client assessments are managed exclusively inside the RN Supervisor Portal (/admin/rm).
               </p>
             </div>
           }
@@ -386,7 +386,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
               <Lock size={32} className="text-[#86602B] mx-auto" />
               <h2 className="text-xl font-bold text-[#212E61]">Service Reports Moved to RN Oversight</h2>
               <p className="text-sm text-[#667085]">
-                Full service report narratives are reviewed exclusively inside the Registered Nurse Dashboard (/admin/rn).
+                Full service report narratives are reviewed exclusively inside the RN Supervisor Portal (/admin/rm).
               </p>
             </div>
           }

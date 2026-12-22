@@ -68,13 +68,13 @@ const PORTALS: PortalCardInfo[] = [
   },
   {
     id: "hr",
-    title: "HR & Compliance Portal",
-    subtitle: "Staff Eligibility, Rest Gaps & Split Shifts",
+    title: "HR & Payroll Portal",
+    subtitle: "Hiring, Accounting, Invoicing & Automated Payroll",
     routePath: "/login/hr",
     dashboardPath: "/admin/hr",
-    roleScope: "Locked to HR Managers (/admin/hr).",
+    roleScope: "Locked to HR & Payroll Manager (/admin/hr).",
     permissionsSummary:
-      "Verify guarantors and KYC eligibility, block back-to-back fatigue shifts, pair relief caregivers, and audit routine safety.",
+      "Manage hiring and KYC checks, client invoicing, bank payment proofs, accounting ledger, automated payroll, and rest-gap rules.",
     accentClass: "bg-[#EEF6F6] text-[#0F4C5C] border-[#A3C7CF]/60",
     icon: UserCheck,
   },
@@ -86,7 +86,7 @@ const PORTALS: PortalCardInfo[] = [
     dashboardPath: "/admin/superadmin",
     roleScope: "Locked to Super Admin oversight (/admin/superadmin).",
     permissionsSummary:
-      "Approve new staff, set Care Plan prices, update website content, and manage billing.",
+      "Approve new staff, set Care Plan prices, update website content, review audit logs, and oversee agency rules.",
     accentClass: "bg-[#F7F0E4] text-[#212E61] border-[#CEA663]/50",
     icon: ShieldCheck,
   },
@@ -98,7 +98,7 @@ const PORTALS: PortalCardInfo[] = [
     dashboardPath: "/admin/hm",
     roleScope: "Locked to Academy Head Master & Super Admin (/admin/hm).",
     permissionsSummary:
-      "Oversee student rosters, 5-day vs 2-day pacing, grades, tuition, Academy operational SOPs, and quick help contacts.",
+      "Oversee student rosters, daily chapter pacing (1/day, 5/day, or unlimited), grades, tuition, and quick help contacts.",
     accentClass: "bg-[#F7F0E4] text-[#86602B] border-[#CEA663]/60",
     icon: GraduationCap,
   },
@@ -250,7 +250,7 @@ export default function PortalDirectoryPage() {
                   E-Academy Student Portal
                 </h3>
                 <p className="text-sm text-[#667085] mt-0.5">
-                  Open your 16-week lessons, Skills Lab, Nurse Eunice practice, and certificates.
+                  Open your 4-level caregiving lessons, Skills Lab, Nurse Eunice practice, and certificates.
                 </p>
               </div>
             </div>

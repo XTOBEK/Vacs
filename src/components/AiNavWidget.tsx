@@ -40,7 +40,7 @@ const AiNavWidget = () => {
     const cmd = command.toLowerCase();
     
     if (cmd.includes("dashboard")) navigate('/admin');
-    else if (cmd.includes("staff")) navigate('/admin/staff');
+    else if (cmd.includes("staff")) navigate('/admin/superadmin/staff');
     else if (cmd.includes("home")) navigate('/');
     else {
         const response = getSopResponse(cmd);

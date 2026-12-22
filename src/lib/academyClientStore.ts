@@ -1116,7 +1116,7 @@ export async function submitPracticeCheckWithFallback(
     if (nextSubject.state === "PACING_WAIT") {
       completionMessage = `Subject finished! Your next subject opens in ${formatWaitDurationDaysHours(
         nextSubject.waitRemainingMs
-      )} under your ${effectivePace.isExpress ? "Express 2-day" : "3–4 month"} study pace.`;
+      )} under your ${effectivePace.paceLabel} study pace.`;
     } else {
       completionMessage = "Subject finished! Your next subject is now open.";
     }

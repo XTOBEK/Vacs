@@ -578,8 +578,8 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   return (
     <MainLayout>
       <SEOHead
-        title="VACS Training E-Academy | 16-Week Non-Medical Caregiver School"
-        description="Official front portal for VACS Training Academy in Nigeria. Browse the 16-week caregiver syllabus, school fees across 4 levels (PCA to SCA II), admissions steps, and student sign in."
+        title="VACS Training E-Academy | 4-Level Non-Medical Caregiver School"
+        description="Official front portal for VACS Training Academy in Nigeria. Explore our 4 caregiving levels (PCA to SCA II), study pace options, school fees, admissions steps, and student sign in."
       />
 
       {/* 1. School Front Portal Hero Banner */}
@@ -602,7 +602,7 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
               </h1>
 
               <p className="text-base sm:text-lg text-[#263044] max-w-2xl leading-relaxed font-medium">
-                A 16-week caregiver school built around real home visits, safety checks, and Nurse Eunice guidance. You learn one weekly subject at a time across 4 certificate levels, never a rushed 1-day cram.
+                A 4-level caregiver school built around real home visits, safety checks, and Nurse Eunice guidance. Study at your own pace — 1 chapter a day by default, 5 chapters a day, or unlimited.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">

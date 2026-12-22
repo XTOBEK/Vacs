@@ -1739,7 +1739,7 @@ export default function TieredCurriculumTab({
                 <p className="text-xs sm:text-sm text-[#7F1D1D]/90 leading-relaxed tabular-nums">
                   School fee for {tuitionDeniedNotice.tierTitle} is{" "}
                   <strong>{formatNaira(tuitionDeniedNotice.tuitionRequiredNgn)}</strong> (or{" "}
-                  <strong>{formatNaira(FULL_PROGRAM_TUITION_NGN)} Full Tuition</strong> across all 4 levels with Express 2-day pace).{" "}
+                  <strong>{formatNaira(FULL_PROGRAM_TUITION_NGN)} Full Tuition</strong> across all 4 levels with flexible daily chapter pacing).{" "}
                   {tuitionDeniedNotice.prerequisiteMet
                     ? "Please pay your school fees first to enter this classroom."
                     : `Complete Level ${tuitionDeniedNotice.tierNumber - 1} and pay this level's fee to enter.`}
@@ -1812,7 +1812,7 @@ export default function TieredCurriculumTab({
             </h3>
             <p className="text-xs text-[#7F1D1D]/90 leading-relaxed">
               {certification?.penaltyReason ||
-                "Go to School Fees to settle this fee and unlock your exam retake or 2-day Express timer."}
+                "Go to School Fees to settle this fee and clear your exam retake wait or past fast-track balance."}
             </p>
           </div>
           {onGoToTuition && (
@@ -2440,7 +2440,7 @@ export default function TieredCurriculumTab({
                                 </h4>
                                 <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
                                   {isLockedByPace
-                                    ? `To build steady home-care confidence over 3–4 months, VACS unlocks ${activeCourse.title} after your review window (${activeSubjEval?.unlocksAtIso ? new Date(activeSubjEval.unlocksAtIso).toLocaleDateString("en-NG", { month: "short", day: "numeric" }) : "soon"}). Read any completed chapters while waiting.`
+                                    ? `To help you learn steadily, VACS unlocks ${activeCourse.title} after your review window (${activeSubjEval?.unlocksAtIso ? new Date(activeSubjEval.unlocksAtIso).toLocaleDateString("en-NG", { month: "short", day: "numeric" }) : "soon"}). Read any completed chapters while waiting.`
                                     : activeSubjEval?.blockerMessage ||
                                       "Read all 3 chapters and pass the Practice Check in the open subject on the left before moving forward."}
                                 </p>

@@ -2,19 +2,41 @@ export const CANONICAL_VACS_ARCHITECTURE = {
   appName: "Visiting Angels Caregivers Solutions (VACS)",
   domain: "visitingangels.com.ng",
   coreRules: [
-    "Role Isolation: Enforce strict routing across /admin (Super Admin), /coordinator, /rn (RN Supervisor), /caregiver (PCA/SCA), and /client. Staff must not access unauthorized portals.",
-    "Data Segregation: Maintain separate workflows for Client Enrollments versus staff Careers applications."
+    "Separate Role Portals: Each user only opens their own dashboard — Super Admin (/admin/superadmin), HR & Payroll Manager (/admin/hr), Academy Head Master (/admin/hm), Branch Coordinator (/admin/coordinator), RN Supervisor (/admin/rm), Caregiver (/portal/caregiver), Client & Family (/portal/client), and Academy Student (/portal/student).",
+    "Unified HR & Payroll Structure: All HR, accounting, invoicing, client payments, and automated payroll live under the single HR & Payroll Manager role. There is no separate Accountant role.",
+    "Care & Jobs Stay Separate: Client care requests (/enroll) and staff job applications (/careers/apply) follow separate review queues and records.",
   ],
   modules: [
-    { name: "CRM", mappedSystem: "Sales & Marketing", description: "Centralize lead tracking, prospective client pipelines, and outreach history." },
-    { name: "Books & Invoice", mappedSystem: "Finance", description: "Integrate accounting ledgers and automated invoicing. Restrict billing calculator access strictly to Super Admin and RN portals." },
-    { name: "Cliq", mappedSystem: "Collaboration", description: "Power intra-agency communication, client updates, and the real-time emergency notification system." },
-    { name: "People", mappedSystem: "Human Resources", description: "Manage staff recruitment, onboarding documentation, and internal HR workflows." },
-    { name: "Contracts", mappedSystem: "Legal", description: "Secure client terms, service agreements, and dispute logs for overdue payments." }
+    {
+      name: "Client Leads & Follow-Ups",
+      mappedSystem: "Sales & Intake",
+      description: "Tracks new family inquiries, follow-ups, and care enrollment history inside HR & Payroll.",
+    },
+    {
+      name: "Billing, Ledger & Automated Payroll",
+      mappedSystem: "HR & Payroll",
+      description: "Runs client invoicing, bank payment proofs, accounting ledger, and cleared-cash payroll. Rate calculator sits in Super Admin and HR & Payroll; RN Supervisors cannot access payroll or billing tools.",
+    },
+    {
+      name: "Team Messages & Alerts",
+      mappedSystem: "Team Messaging",
+      description: "Powers internal staff chat, client updates, and live safety alerts across management teams.",
+    },
+    {
+      name: "Staff Hiring & Compliance",
+      mappedSystem: "HR & Staffing",
+      description: "Manages hiring, background checks, rest-gap rules, shift scheduling, ID cards, and QR checks.",
+    },
+    {
+      name: "Client Agreements & Records",
+      mappedSystem: "Legal & Terms",
+      description: "Stores signed client service terms, indemnity agreements, and overdue payment follow-ups.",
+    },
   ],
   functionalRules: [
-    "Shift Enforcement: Enforce a 12-hour maximum shift duration; prevent simultaneous check-ins by two field staff for same patient; live camera capture required for daily care activities.",
-    "Academy Management: Separate internal staff courses (free) from public enrolment (paid); restrict downloadable completion certificates to Super Admin approval.",
-    "Emergency & Security: Restrict Staff Switcher and emergency triggers exclusively to Super Admin and RN portals; configure emergency alert triggers that notify Super Admin, Coordinator, and RN Supervisor."
-  ]
+    "Shift & Proof Rules: Shifts are capped at 12 hours (except 24/7 live-in 7-day rotations). Two caregivers cannot clock in for the same client at the same time. Live camera check-ins and Nigeria-time (WAT) logs are required.",
+    "Automated Payroll Gate: Caregiver finishes shift → RN Supervisor approves → HR & Payroll is notified → pay is calculated from verified hours. Payouts only release after client payment clears.",
+    "Academy Pacing & Scope: Public Academy info stays separate from the private student classroom. Learners pick 1 Chapter/Day (default), 5 Chapters/Day, or Unlimited pace. PCA covers companionship and light home help only; HCA and above add personal hygiene, safe transfers, and wellness checks.",
+    "Three-Strike Privacy & Safety: Staff and students only see their own strike count and standing. Same issuer can lift directly; a different admin requires approval. Emergency alerts notify Super Admin, Coordinator, and RN Supervisor.",
+  ],
 };

@@ -1022,7 +1022,7 @@ export default function FinancialManager({
           {(
             [
               { id: "INVOICES", label: "Client Invoicing" },
-              { id: "LEDGER", label: "Books & Accounting Ledger" },
+              { id: "LEDGER", label: "Accounting Ledger" },
               {
                 id: "PROOFS",
                 label: `Bank Proofs (${proofs.filter((p) => p.status === "PENDING_REVIEW").length})`,
@@ -2324,7 +2324,7 @@ export default function FinancialManager({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-[#1E293B]">
-                  Books &amp; Invoice Accounting Ledger
+                  Accounting Ledger
                 </h3>
                 <p className="text-xs text-[#475569] mt-0.5">
                   Live double-entry style ledger tracking all client credits, unpaid receivables, and staff payroll debits.

@@ -297,7 +297,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     { path: "/admin/superadmin/calculator", label: "Rate & Split Calculator", mobileLabel: "Calculator", icon: Calculator, section: "System & Governance", keywords: "calculator price quote tier margin caregiver earnings surge" },
     { path: "/admin/superadmin/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Support & Messages", keywords: "referrals refer earn campaigns flyers share handle" },
     { path: "/admin/superadmin/audit", label: "Audit Logs", mobileLabel: "Audit", icon: FileText, section: "System & Governance", keywords: "audit logs history security actions email delivery" },
-    { path: "/admin/superadmin/architecture", label: "System Architecture", mobileLabel: "Rules", icon: ShieldCheck, section: "System & Governance", keywords: "system architecture governance multi-tenant rules prompt boundaries" },
+    { path: "/admin/superadmin/architecture", label: "Portal Roles & Rules", mobileLabel: "Rules", icon: ShieldCheck, section: "System & Governance", keywords: "portal roles app rules system overview boundaries guide" },
   ];
 
   return (
@@ -322,8 +322,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
           element={
             <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
               <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Finance Portal</h2>
-              <p className="text-sm text-[#667085]">All Finance, Billing, Payroll, CRM, Contracts, Referrals, and Analytics modules now live exclusively in the HR Dashboard (/admin/hr). Audit read access remains Super Admin only.</p>
+              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Payroll Portal</h2>
+              <p className="text-sm text-[#667085]">Finance, Billing, Payroll, Client Leads, Contracts, Referral Payouts, and Financial Reports live in the HR &amp; Payroll Portal (/admin/hr). Personal referral links stay here, and Audit Logs remain Super Admin only.</p>
             </div>
           }
         />
@@ -333,8 +333,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
           element={
             <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
               <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Finance Portal</h2>
-              <p className="text-sm text-[#667085]">Contracts &amp; Disputes are managed in the HR Dashboard (/admin/hr/contracts).</p>
+              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Payroll Portal</h2>
+              <p className="text-sm text-[#667085]">Client Agreements &amp; Disputes are managed in the HR &amp; Payroll Portal (/admin/hr/contracts).</p>
             </div>
           }
         />
@@ -345,7 +345,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
             <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
               <Lock size={32} className="text-[#86602B] mx-auto" />
               <h2 className="text-xl font-bold text-[#212E61]">Client Assessments Moved to RN Oversight</h2>
-              <p className="text-sm text-[#667085]">Client Assessments are managed exclusively in the RN Dashboard (/admin/rn/assessments).</p>
+              <p className="text-sm text-[#667085]">Client Assessments are managed exclusively in the RN Supervisor Portal (/admin/rm/assessments).</p>
             </div>
           }
         />
@@ -365,7 +365,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
             <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
               <Lock size={32} className="text-[#86602B] mx-auto" />
               <h2 className="text-xl font-bold text-[#212E61]">Service Reports Moved to RN Oversight</h2>
-              <p className="text-sm text-[#667085]">Full Service Reports are reviewed exclusively in the RN Dashboard (/admin/rn/care-log).</p>
+              <p className="text-sm text-[#667085]">Full Service Reports are reviewed exclusively in the RN Supervisor Portal (/admin/rm/care-log).</p>
             </div>
           }
         />
@@ -374,8 +374,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
           element={
             <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
               <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Billing &amp; Finance Moved to HR Portal</h2>
-              <p className="text-sm text-[#667085]">Finance, Billing, Invoices, Payroll, and Analytics are managed exclusively in the HR Dashboard (/admin/hr/finances). Audit Logs remain here for Super Admin only.</p>
+              <h2 className="text-xl font-bold text-[#212E61]">Billing &amp; Finance Moved to HR &amp; Payroll Portal</h2>
+              <p className="text-sm text-[#667085]">Finance, Billing, Invoices, Payroll, and Financial Reports are managed exclusively in the HR &amp; Payroll Portal (/admin/hr/finances). Audit Logs remain here for Super Admin only.</p>
             </div>
           }
         />
@@ -384,8 +384,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
           element={
             <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
               <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Payroll Moved to HR Portal</h2>
-              <p className="text-sm text-[#667085]">Payroll &amp; Payouts are managed exclusively in the HR Dashboard (/admin/hr/payroll).</p>
+              <h2 className="text-xl font-bold text-[#212E61]">Payroll Moved to HR &amp; Payroll Portal</h2>
+              <p className="text-sm text-[#667085]">Payroll &amp; Payouts are managed exclusively in the HR &amp; Payroll Portal (/admin/hr/payroll).</p>
             </div>
           }
         />
@@ -394,8 +394,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
           element={
             <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
               <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Analytics &amp; Reports Moved to HR Portal</h2>
-              <p className="text-sm text-[#667085]">Financial Summaries &amp; Analytics are managed exclusively in the HR Dashboard (/admin/hr/analytics).</p>
+              <h2 className="text-xl font-bold text-[#212E61]">Financial Reports Moved to HR &amp; Payroll Portal</h2>
+              <p className="text-sm text-[#667085]">Financial Summaries &amp; Reports are managed exclusively in the HR &amp; Payroll Portal (/admin/hr/analytics).</p>
             </div>
           }
         />
@@ -591,7 +591,7 @@ const AUDIT_SWITCHER_PERSONAS = [
     roleMatch: "RN",
     emailHint: "rn",
     portalRoute: "/admin/rm",
-    scopeNote: "Wellness Readings escalation review, Bill Calculator, Incoming Emergency Notifications triage.",
+    scopeNote: "Wellness Readings review, care plans, service report approvals, and safety alerts.",
   },
   {
     id: "coordinator",
@@ -618,7 +618,7 @@ const AUDIT_SWITCHER_PERSONAS = [
     roleMatch: "ACADEMY_STUDENT",
     emailHint: "student",
     portalRoute: "/portal/student",
-    scopeNote: "Public 16-week E-Academy learner portal, study library, Paystack tuition, and exams.",
+    scopeNote: "Public 4-level E-Academy student portal, study library, Paystack tuition, and exams.",
   },
 ];
 

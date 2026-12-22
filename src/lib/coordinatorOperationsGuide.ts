@@ -185,7 +185,7 @@ export const COORDINATOR_ACADEMY_MODULES: CoordinatorAcademyModuleItem[] = [
     operationalStandard:
       "Verify shift logs and handovers are closed cleanly before payroll cycle export so caregiver pay matches verified completed service blocks.",
     escalationBoundary:
-      "Payroll rate adjustments, strike reversals, and staff suspensions or terminations belong strictly to RN Admin / Super Admin governance.",
+      "Payroll rate adjustments belong to the HR & Payroll Manager. Strike reversals follow administrator approval rules (same issuer or approving admin/Super Admin). Suspensions and terminations require leadership approval.",
   },
 ];
 

@@ -1021,7 +1021,7 @@ export function RnSettingsView({ rnUser }: { rnUser: any }) {
           <ul className="text-xs text-[#475569] space-y-2 list-disc pl-4">
             <li>Authorized to approve, reject, or return caregiver service reports and review care plans.</li>
             <li>Authorized to record non-medical observations, monitor caregiver standing, and escalate emergencies.</li>
-            <li>Payroll disbursements, client invoice management, and Super Admin role provisioning are restricted to Finance and Super Admin.</li>
+            <li>Payroll payouts, client invoicing, and Super Admin account setup are handled by the HR &amp; Payroll Manager and Super Admin.</li>
           </ul>
         </div>
       </div>
@@ -1042,7 +1042,7 @@ export function RnRestrictedFinanceNotice() {
         Restricted Access: Payroll &amp; Billing Controls Excluded
       </h3>
       <p className="text-sm text-[#667085] leading-relaxed">
-        RN Oversight focuses exclusively on care quality, service report approvals, care plan reviews, and caregiver supervision. Payroll approvals and platform billing controls belong to Finance &amp; Super Admin.
+        RN Oversight focuses exclusively on care quality, service report approvals, care plan reviews, and caregiver supervision. Payroll approvals and billing controls belong to the HR &amp; Payroll Manager &amp; Super Admin.
       </p>
       <Link to="/admin/rm">
         <Button className="h-10 px-5 rounded-xl bg-[#212E61] text-white text-xs font-semibold">

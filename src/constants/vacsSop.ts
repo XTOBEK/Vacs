@@ -5,7 +5,7 @@ export const VACS_SOP = {
   },
   workforce: {
     title: "Workforce Management",
-    tiers: "Tier 1 (Companion), Tier 2 (Personal Care), Tier 3 (Specialized), Tier 4 (Premium Support)."
+    tiers: "Tier 1: Companionship (PCA), Tier 2: Assisted Living (HCA), Tier 3: Intensive Care (SCA I), Tier 4: Live-In 24/7 (SCA II)."
   },
   accountability: {
     title: "VACS Sync System",

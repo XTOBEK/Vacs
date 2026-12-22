@@ -2479,7 +2479,7 @@ function StudentTuitionView({
             </h3>
             <p className="text-xs sm:text-sm text-[#7F1D1D]/90 leading-relaxed">
               {certification?.penaltyReason ||
-                "Paying this fee clears your exam retake wait or resets your 2-day Express study timer."}
+                "Paying this fee clears your exam retake wait or any past fast-track timer balance."}
             </p>
           </div>
           <div className="shrink-0">
@@ -2506,12 +2506,12 @@ function StudentTuitionView({
         </div>
       )}
 
-      {/* Full Tuition Fee (₦240,000) + Express 2-Day Study Pace Card */}
+      {/* Full Tuition Fee (₦240,000) + Study Pace Selector */}
       <div className="bg-[#212E61] text-white rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-1.5 max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
-              Full 4-Level Tuition Bundle &amp; Express Pace
+              Full 4-Level Tuition Bundle &amp; Study Pace
             </p>
             <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums">
               Full Program Fee: {formatNaira(FULL_PROGRAM_TUITION_NGN)}
@@ -2797,10 +2797,10 @@ function StudentTuitionView({
           </div>
           <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-1">
             <p className="font-bold text-[#212E61] tabular-nums">
-              2. Express 2-Day Window Penalty ({formatNaira(EXPRESS_MISSED_WINDOW_PENALTY_NGN)})
+              2. Legacy 2-Day Fast-Track Fee ({formatNaira(EXPRESS_MISSED_WINDOW_PENALTY_NGN)})
             </p>
             <p className="leading-relaxed">
-              Applies only to learners on the Express 2-Day Pace if an opened subject stays unfinished past 2 days + 24h grace. Paying resets your 2-day Express timer.
+              Only applies if you were previously enrolled on the old 2-day fast-track window and left a subject unfinished past 2 days + 24h grace. New chapter-based paces (1/day, 5/day, Unlimited) do not trigger this fee.
             </p>
           </div>
         </div>

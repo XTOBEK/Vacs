@@ -111,7 +111,7 @@ const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
     category: "SCHOOL",
     tag: "School Campaign · Level 1",
     title: "Start a Caregiver Career (PCA)",
-    subtitle: "Practical 16-week caregiver training with real home routines, exams, and certificates.",
+    subtitle: "Practical 4-level caregiver training with real home routines, exams, and certificates.",
     audience: "New learners, career changers, and helpers seeking a certificate",
     offer: "5% off first course fee",
     highlights: [
