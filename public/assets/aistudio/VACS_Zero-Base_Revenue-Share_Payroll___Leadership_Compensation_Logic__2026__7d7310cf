@@ -1,0 +1,166 @@
+﻿VACS Zero-Base Revenue-Share Payroll & Leadership Compensation Logic (2026)
+Visiting Angels Caregivers Solutions (VACS) | Owerri, Imo State, Nigeria | visitingangels.com.n
+g
+	1. Executive Principle & Structural Overview
+* Core Operating Model: Zero-Base Revenue-Share & Automated Payroll Architecture. All administrative and leadership compensation eliminates fixed overhead guarantees. Every Naira disbursed originates strictly from verified, upfront cleared client invoices and fully paid public Academy tuitions within VACS's 30.0%–38.1% gross margin tier. If net collected client revenue equals ₦0, administrative payroll defaults automatically to ₦0.
+* Merged Administration Architecture: The dedicated corporate Accountant role is permanently combined into the HR & Payroll Manager. The core VACS dispatch platform natively resolves shift telemetry, geofenced 12-hour clock-ins, live-camera verification proofs, and rate schedules—rendering disconnected legacy bookkeeper reconciliation obsolete.
+* Solvency Protection: Total executive commission payouts are capped at 16.0% (standard) to 20.0% (surge ceiling) of gross collected billing to enforce liquidity preservation for regional expansion and reserve accounts.
+2. Unified Leadership & Administrative Revenue-Share Table
+Role
+	Fixed Base
+	Revenue-Share / Variable Pay Formula
+	Payout Trigger & Guardrails
+	State Coordinator (Branch Manager)
+	₦0
+	6% of net collected state billing (adjustable 5%–8% band)
+	Validated shifts fully covered, geofenced clock-in audits passed, and active client retained month-over-month.
+	Registered Nurse (RN) Supervisor
+	₦0
+	6% of net collected state billing (or Tier allocation: ₦5,000–₦12,000/client) + ₦10,000 flat per-assessment fee
+	Initial client assessment completed and cleared; care plan logged; daily clinical notes and telemetry audited.
+	HR & Payroll Manager (Merged HR + Accounting)
+	₦0
+	4% of net collected monthly revenue (adjustable 3%–5% band) + ₦10,000 per-hire retention bonus
+	Monthly state ledger closed; retention bonus paid after vetted caregiver finishes 90 consecutive active days with 0 unresolved complaints.
+	Headmaster (HM) (VACS E-Academy)
+	₦0
+	15%–20% of net tuition fees from paid public students
+	Cohort curriculum finished, final testing audited, and Super Admin issues downloadable certificate (Internal caregiver training stays ₦0).
+	3. Field Caregiver Automated Payout Schedule
+Calculations assume a standard monthly baseline of 160 active hours, alongside programmatic overrides for live-in, extended care, and surge deployments.
+
+
+Rank / Tier
+	Monthly Base (160 hrs)
+	Hourly Equivalent
+	Client Monthly Rate
+	Shift / Payout Basis
+	PCA / HCA I (Tier 1: Companionship & Errands, Live-Out)
+	₦65,000
+	≈ ₦406 / hr
+	₦100,000
+	Standard live-out shifts (6 hours/day basis).
+	HCA II (Tier 2: Assisted Daily Living & Mobility, Live-Out)
+	₦90,000
+	≈ ₦563 / hr
+	₦140,000
+	Core daytime shifts (8 hours/day basis); primary pool for Tier 5 surge escalation.
+	SCA I (Tier 3: Intensive Non-Medical Care, Extended)
+	₦120,000
+	≈ ₦750 / hr
+	₦185,000
+	Extended 12-hour shifts; programmatically split between Primary and Relief staff.
+	SCA II (Tier 4: Continuous 24/7 Live-In Support)
+	₦155,000
+	≈ ₦969 / hr
+	₦240,000
+	Full-time live-in lead; system locks assignment to enforce mandatory Day-7 rotation off-site.
+	Tier 5: Episodic Crisis Live-In (Surge Override)
+	₦6,500 / day
+	₦45,500 / 7-day block (₦91,000 / 14 days)
+	₦10,500 / day (₦70,000 / week)
+	Daily rate override; 3-day minimum call-out rule (₦19,500 caregiver / ₦31,500 client). Standby retainer of ₦25,000/mo routes 100% to Admin/RN reserve pool.
+	
+
+* Caregiver Feeding Allowance Add-On: If client meals are not provided, an allowance of ₦2,500 / day (₦17,500 per 7-day period) is added directly to the field caregiver's payout. This amount is billed directly to the client and sits entirely outside VACS gross commission calculations.
+4. Worked Cash-Flow Breakdown: Single Tier 2 Client
+Financial modeling for one baseline Tier 2 client invoice collected upfront at ₦140,000 per calendar month:
+
+
+Distribution Breakdown
+	Allocation (₦)
+	Percentage (%)
+	Disbursement Condition
+	Caregiver Direct Payout (HCA II)
+	₦90,000
+	64.29%
+	Verified completion of 160 monthly shift hours via telemetry.
+	State Coordinator
+	₦8,400
+	6.00%
+	Full month coverage confirmed with zero uncovered shifts.
+	RN Supervisor
+	₦8,400
+	6.00%
+	Care logs signed off; monthly supervisory checks validated.
+	HR & Payroll Manager (Merged)
+	₦5,600
+	4.00%
+	Telemetry reconciliation completed; statutory schedules filed.
+	Total Leadership & Admin Pool
+	₦22,400
+	16.00%
+	Programmatic variable ceiling retained.
+	Net Retained Margin (VACS Corporate)
+	₦27,600
+	19.71%
+	Corporate growth, reserves, and general business earnings.
+	Total Client Collection
+	₦140,000
+	100.00%
+	Full cleared upfront funds.
+	
+
+Note: Milestone bonuses—including the RN ₦10,000 onboarding intake fee and the HR ₦10,000 90-day retention bonus—are disbursed from initial onboarding registration surcharges and corporate reserve allocations, maintaining the base monthly recurring model.
+5. Automated Payroll System Logic (Engine Specifications)
+# RULE 1: CLEARED CASH GATE (ZERO UNBACKED LIABILITIES)
+def process_client_payroll(invoice):
+    if invoice.status != "PAID_CLEARED":
+        return {
+            "caregiver_payout": 0.00,
+            "leadership_pool": 0.00,
+            "status": "BLOCKED_PENDING_SETTLEMENT"
+        }
+
+
+# RULE 2: CAREGIVER SHIFT TELEMETRY & SURGE LOGIC
+def calculate_caregiver_pay(shift_logs, tier, client_provides_meals):
+    # Enforce mandatory West Africa Time (WAT) 12-hour shifts & live verification
+    assert shift_logs.camera_proof_verified == True
+    assert shift_logs.geofence_verified == True
+    
+    if tier == "TIER_5":
+        # Surge Episodic Daily Math (Overrides Hourly Log)
+        days = shift_logs.billed_days
+        base_pay = days * 6500.00
+    else:
+        # Standard Tier Calculation
+        base_pay = shift_logs.verified_hours * HOURLY_RATE_LOOKUP[tier]
+    
+    # Non-margin feeding allowance pass-through
+    feeding_allowance = 0.00
+    if not client_provides_meals:
+        feeding_allowance = shift_logs.billed_days * 2500.00
+        
+    return base_pay + feeding_allowance
+
+
+# RULE 3: LEADERSHIP REVENUE-SHARE AUTO-SPLIT
+def calculate_leadership_pool(cleared_revenue, assessments_completed, retained_hires_90d):
+    R = cleared_revenue
+    
+    # Core Revenue-Share Formulas
+    coordinator_pay = R * 0.06
+    rn_pay = (R * 0.06) + (assessments_completed * 10000.00)
+    hr_payroll_pay = (R * 0.04) + (retained_hires_90d * 10000.00)
+    
+    # RULE 5: OVERHEAD CAP ENFORCEMENT
+    base_leadership_commission = (R * 0.06) + (R * 0.06) + (R * 0.04)
+    assert base_leadership_commission <= (R * 0.20), "Overhead Cap Breached"
+    
+    return {
+        "state_coordinator": coordinator_pay,
+        "rn_supervisor": rn_pay,
+        "hr_payroll_manager": hr_payroll_pay,
+        "total_leadership_base": base_leadership_commission
+    }
+
+
+# RULE 4: ACADEMY HEADMASTER REVENUE SPLIT
+def calculate_academy_payout(enrollment_invoice, super_admin_approved):
+    # Pure public student revenue path
+    if enrollment_invoice.student_type == "PUBLIC_PAID" and super_admin_approved:
+        tuition_fee = enrollment_invoice.cleared_amount
+        return tuition_fee * 0.15 # Dynamic baseline within 15%-20% threshold
+    return 0.00
+

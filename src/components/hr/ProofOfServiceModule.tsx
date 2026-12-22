@@ -3,6 +3,7 @@ import { Camera, CheckCircle2, Clock, ShieldCheck, X } from "lucide-react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "../../lib/firebase";
 import { type ProofOfServiceRecord } from "../../lib/proofOfService";
+import { getAuthenticatedHeaders } from "../../lib/rbac";
 import { cn } from "../../lib/utils";
 
 /**
@@ -30,8 +31,9 @@ export default function ProofOfServiceModule({ roleHeader = "HR" }: { roleHeader
     let active = true;
     const loadFromApi = async () => {
       try {
+        const authHeaders = await getAuthenticatedHeaders();
         const res = await fetch("/api/proof-of-service", {
-          headers: { "x-vacs-role": roleHeader },
+          headers: authHeaders,
         });
         if (!res.ok) return;
         const data = await res.json();
@@ -83,14 +85,14 @@ export default function ProofOfServiceModule({ roleHeader = "HR" }: { roleHeader
             Verified arrival/departure times and live camera captures for payroll confirmation. Care report narratives stay restricted to RN Oversight.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {(["ALL", "VERIFIED", "PENDING"] as const).map((status) => (
             <button
               key={status}
               type="button"
               onClick={() => setFilterStatus(status)}
               className={cn(
-                "px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors",
+                "min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors whitespace-nowrap",
                 filterStatus === status
                   ? "bg-[#212E61] text-white border-[#212E61]"
                   : "bg-white text-[#475569] border-[#E6EAF0] hover:bg-[#F7F8FA]"
@@ -103,7 +105,63 @@ export default function ProofOfServiceModule({ roleHeader = "HR" }: { roleHeader
       </div>
 
       <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile card list */}
+        <div className="md:hidden divide-y divide-[#E6EAF0]">
+          {loading ? (
+            <div className="py-10 px-4 text-center text-sm text-[#667085]">
+              Loading Proof of Service records...
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="py-10 px-4 text-center text-sm text-[#667085]">
+              No Proof of Service records available yet.
+            </div>
+          ) : (
+            filtered.map((rec, idx) => (
+              <div
+                key={`mob-${rec.clientId}-${rec.caregiverId}-${rec.shiftDate}-${idx}`}
+                className="p-4 space-y-2.5 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#212E61] truncate">{rec.clientId}</p>
+                    <p className="text-[#475569] truncate">{rec.caregiverId}</p>
+                  </div>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0",
+                      rec.status === "VERIFIED"
+                        ? "bg-[#D1FAE5] text-[#065F46]"
+                        : "bg-[#FEF3C7] text-[#92400E]"
+                    )}
+                  >
+                    {rec.status === "VERIFIED" ? <CheckCircle2 size={11} /> : <Clock size={11} />}
+                    <span>{rec.status}</span>
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#475569] tabular-nums">
+                  <span>{rec.shiftDate}</span>
+                  <span>In: <strong className="text-[#212E61]">{rec.clockIn || "—"}</strong></span>
+                  <span>Out: <strong className="text-[#212E61]">{rec.clockOut || "On Duty"}</strong></span>
+                </div>
+                {rec.cameraProofUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewUrl(rec.cameraProofUrl)}
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F7F0E4] text-[#86602B] font-bold hover:bg-[#EFE3CC] transition-colors"
+                  >
+                    <Camera size={14} />
+                    <span>View Live Capture</span>
+                  </button>
+                ) : (
+                  <p className="text-[#667085]">Pending capture</p>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[760px]">
             <thead className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-[#475569] font-bold uppercase tracking-wider text-[10px]">
               <tr>
@@ -183,7 +241,12 @@ export default function ProofOfServiceModule({ roleHeader = "HR" }: { roleHeader
           >
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-[#212E61]">Live Camera Capture (Read-Only)</span>
-              <button onClick={() => setPreviewUrl(null)} className="p-1.5 rounded-lg hover:bg-[#F7F8FA]">
+              <button
+                type="button"
+                onClick={() => setPreviewUrl(null)}
+                aria-label="Close live capture"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg hover:bg-[#F7F8FA]"
+              >
                 <X size={18} />
               </button>
             </div>

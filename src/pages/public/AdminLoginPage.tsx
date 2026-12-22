@@ -313,29 +313,6 @@ export default function AdminLoginPage({ isSuper = false, isHM = false }: AdminL
             </form>
 
             <div className="pt-5 border-t border-[#E6EAF0] flex flex-col items-center gap-3 text-center">
-              <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-semibold text-[#667085]">
-                {isSuper ? (
-                  <Link to="/login/coordinator" className="text-[#212E61] hover:underline">
-                    Branch Coordinator Portal
-                  </Link>
-                ) : (
-                  <Link to="/login/superadmin" className="text-[#212E61] hover:underline">
-                    Super Admin Portal
-                  </Link>
-                )}
-                <span aria-hidden="true">·</span>
-                <Link to="/staff-login" className="hover:text-[#212E61]">
-                  Staff Login
-                </Link>
-                <span aria-hidden="true">·</span>
-                <Link to="/portals" className="hover:text-[#212E61]">
-                  All Portals
-                </Link>
-                <span aria-hidden="true">·</span>
-                <Link to="/careers" className="hover:text-[#212E61]">
-                  Careers
-                </Link>
-              </div>
               <div className="inline-flex items-center gap-2 text-xs text-[#667085]">
                 <Activity size={14} className="text-[#065F46]" />
                 <span>Protected by VACS Staff Verification</span>

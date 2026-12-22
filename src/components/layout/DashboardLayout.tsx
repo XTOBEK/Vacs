@@ -64,6 +64,7 @@ export default function DashboardLayout({
   menuItems,
   supportPath,
   mobileQuickNav,
+  hasCustomBottomNav = false,
 }: any) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -482,7 +483,7 @@ export default function DashboardLayout({
     : canonicalRole === "STATE_COORDINATOR"
     ? `State Coordinator · ${assignedState}`
     : canonicalRole === "HR"
-    ? "HR & Finance Manager"
+    ? "HR & Payroll Manager"
     : canonicalRole === "RN"
     ? "Registered Nurse (RN)"
     : normalizedRole === "ACADEMY_STUDENT"
@@ -547,7 +548,7 @@ export default function DashboardLayout({
     : displayUser.rank || canonicalRoleLabel;
 
   return (
-    <div className="flex h-screen bg-[#F7F8FA] text-[#263044] overflow-hidden font-sans">
+    <div className="flex h-dvh bg-[#F7F8FA] text-[#263044] overflow-hidden font-sans">
       {/* Mobile Sidebar Backdrop */}
       {isMobileSidebarOpen && (
         <div
@@ -559,10 +560,10 @@ export default function DashboardLayout({
       {/* Responsive Navigation Rail / Sidebar (Mobile drawer | Tablet 80px rail | Desktop 256px sidebar) */}
       <aside
         className={cn(
-          "fixed md:static inset-y-0 left-0 bg-[#212E61] text-white flex flex-col shrink-0 transition-all duration-200 z-50 border-r border-white/10",
+          "fixed md:static inset-y-0 left-0 bg-[#212E61] text-white flex flex-col shrink-0 transition-transform md:transition-all duration-200 z-50 border-r border-white/10",
           isMobileSidebarOpen
-            ? "w-64 translate-x-0"
-            : "-translate-x-full md:translate-x-0",
+            ? "w-[84vw] max-w-xs translate-x-0"
+            : "w-[84vw] max-w-xs -translate-x-full md:translate-x-0",
           isSidebarExpanded ? "md:w-20 lg:w-64" : "md:w-20"
         )}
       >
@@ -826,7 +827,7 @@ export default function DashboardLayout({
           })}
         </nav>
 
-        <div className="p-3 border-t border-white/15 shrink-0 space-y-2.5">
+        <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/15 shrink-0 space-y-2.5">
           {supportPath && (
             <Link
               to={supportPath}
@@ -917,8 +918,8 @@ export default function DashboardLayout({
       {/* Main Content Workspace */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         {/* Top Bar Contract: Search + WAT Clock + Inbox + Notifications + User Pill */}
-        <header className="h-16 bg-white border-b border-[#E6EAF0] flex items-center justify-between gap-3 px-4 md:px-6 shrink-0 z-20">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
+        <header className="h-16 bg-white border-b border-[#E6EAF0] flex items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-4 md:px-6 shrink-0 z-20">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(true)}
@@ -928,8 +929,9 @@ export default function DashboardLayout({
               <Menu size={20} />
             </button>
 
-            <h1 className="text-base sm:text-lg font-bold text-[#212E61] tracking-tight truncate min-w-0">
-              Welcome back, {greetingSubject}!
+            <h1 className="text-sm sm:text-lg font-bold text-[#212E61] tracking-tight truncate min-w-0">
+              <span className="sm:hidden">{greetingSubject}</span>
+              <span className="hidden sm:inline">Welcome back, {greetingSubject}!</span>
             </h1>
 
             {/* Quick Find Trigger (Works on All Screens) */}
@@ -948,7 +950,7 @@ export default function DashboardLayout({
             </button>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setIsQuickFindOpen(true)}
@@ -1024,8 +1026,17 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto">
-          <div className={cn("max-w-7xl mx-auto w-full p-4 md:p-6", Array.isArray(mobileQuickNav) && mobileQuickNav.length > 0 ? "pb-24 md:pb-8" : "pb-8")}>
+        <div className="flex-1 overflow-y-auto overscroll-contain">
+          <div
+            className={cn(
+              "max-w-7xl mx-auto w-full p-3.5 sm:p-4 md:p-6",
+              hasCustomBottomNav
+                ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-8"
+                : Array.isArray(mobileQuickNav) && mobileQuickNav.length > 0
+                ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-8"
+                : "pb-[max(2rem,env(safe-area-inset-bottom))]"
+            )}
+          >
             <EmergencyBroadcastBanner user={displayUser} />
 
             {children}
@@ -1036,7 +1047,7 @@ export default function DashboardLayout({
         {Array.isArray(mobileQuickNav) && mobileQuickNav.length > 0 && (
           <nav
             aria-label="Mobile quick navigation"
-            className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E6EAF0] px-2 py-1.5 flex items-center justify-around shadow-lg"
+            className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E6EAF0] px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid grid-cols-5 items-center shadow-lg"
           >
             {mobileQuickNav.slice(0, 4).map((navItem: any) => {
               const NavIcon = navItem.icon;
@@ -1046,22 +1057,22 @@ export default function DashboardLayout({
                   key={navItem.path}
                   to={navItem.path}
                   className={cn(
-                    "flex flex-col items-center justify-center gap-0.5 min-w-[56px] min-h-[44px] px-2 py-1 rounded-xl text-[11px] font-semibold transition-colors",
+                    "flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 py-1 rounded-xl text-[11px] font-semibold transition-colors min-w-0",
                     isActive ? "text-[#212E61] font-bold" : "text-[#667085]"
                   )}
                 >
                   <NavIcon size={18} className={isActive ? "text-[#CEA663]" : "text-[#667085]"} />
-                  <span className="truncate">{navItem.label}</span>
+                  <span className="truncate max-w-full">{navItem.label}</span>
                 </Link>
               );
             })}
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(true)}
-              className="flex flex-col items-center justify-center gap-0.5 min-w-[56px] min-h-[44px] px-2 py-1 rounded-xl text-[11px] font-semibold text-[#667085] cursor-pointer"
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 py-1 rounded-xl text-[11px] font-semibold text-[#667085] cursor-pointer min-w-0"
             >
               <Menu size={18} />
-              <span>More</span>
+              <span className="truncate max-w-full">More</span>
             </button>
           </nav>
         )}
@@ -1232,7 +1243,7 @@ export default function DashboardLayout({
                   )}
                 </div>
 
-                <div className="p-4 bg-white border-t border-[#E2E8F0]">
+                <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-white border-t border-[#E2E8F0]">
                   <Button
                     type="button"
                     onClick={handleMarkAllSynchronized}
@@ -1265,9 +1276,9 @@ export default function DashboardLayout({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Jump to any page or task"
-                className="fixed inset-x-4 top-16 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-lg bg-white rounded-2xl border border-[#E6EAF0] shadow-2xl z-[111] overflow-hidden"
+                className="fixed inset-x-3 top-14 sm:top-16 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-lg max-h-[calc(100dvh-4.5rem)] flex flex-col bg-white rounded-2xl border border-[#E6EAF0] shadow-2xl z-[111] overflow-hidden"
               >
-                <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#E6EAF0] bg-[#F7F8FA]">
+                <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2.5 sm:py-3.5 border-b border-[#E6EAF0] bg-[#F7F8FA] shrink-0">
                   <Search size={18} className="text-[#212E61] shrink-0" />
                   <input
                     ref={quickFindInputRef}
@@ -1285,27 +1296,27 @@ export default function DashboardLayout({
                         setIsQuickFindOpen(false);
                       }
                     }}
-                    placeholder="Type a page or task (e.g. assessments, payroll, shifts)..."
+                    placeholder="Type a page or task..."
                     className="flex-1 min-w-0 bg-transparent text-sm text-[#263044] placeholder:text-[#667085] focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setIsQuickFindOpen(false)}
                     aria-label="Close quick find"
-                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-[#667085] hover:bg-[#E6EAF0]/60 hover:text-[#212E61] cursor-pointer shrink-0"
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-[#667085] hover:bg-[#E6EAF0]/60 hover:text-[#212E61] cursor-pointer shrink-0"
                   >
-                    <X size={17} />
+                    <X size={18} />
                   </button>
                 </div>
 
-                <div className="max-h-[60vh] overflow-y-auto p-2.5 space-y-1">
+                <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
                   <div className="px-2.5 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#667085]">
                     <span>
                       {headerQuery.trim()
                         ? `Matching Pages & Records (${searchResults.length})`
-                        : "Quick Jump to Any Section"}
+                        : "Quick Jump"}
                     </span>
-                    <span className="font-semibold normal-case text-[#667085]">
+                    <span className="hidden sm:inline font-semibold normal-case text-[#667085]">
                       Press Enter to open top match
                     </span>
                   </div>

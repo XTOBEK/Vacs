@@ -98,7 +98,7 @@ export default function SiteFooter({
 
   return (
     <footer className="bg-[#212E61] text-white border-t border-white/10 relative overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 relative z-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10 pb-[max(2rem,env(safe-area-inset-bottom))] relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
           {/* Column 1: Brand Summary (Compact) */}
           <div className="lg:col-span-3 space-y-2.5">
@@ -152,39 +152,44 @@ export default function SiteFooter({
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#CEA663]">
                 Care &amp; School
               </h3>
-              <ul className="space-y-1 text-xs sm:text-sm text-[#E6EAF0]/90">
+              <ul className="space-y-0.5 text-xs sm:text-sm text-[#E6EAF0]/90">
                 <li>
-                  <Link to="/about" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  <Link to="/about" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     About Us
                   </Link>
                 </li>
                 <li>
-                  <Link to="/services" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  <Link to="/services" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     Home Care Services
                   </Link>
                 </li>
                 <li>
-                  <Link to="/plans" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  <Link to="/plans" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     Care Plans
                   </Link>
                 </li>
                 <li>
-                  <Link to="/dashboard/academy" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  <Link to="/dashboard/academy" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     Training Academy
                   </Link>
                 </li>
                 <li>
-                  <Link to="/verify-certificate" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  <Link to="/login/student" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5 font-semibold text-white">
+                    Student Login
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/verify-certificate" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     Verify Certificate
                   </Link>
                 </li>
                 <li>
-                  <Link to="/careers" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  <Link to="/careers" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     Careers
                   </Link>
                 </li>
                 <li>
-                  <Link to="/download" className="hover:text-[#CEA663] transition-colors inline-block py-0.5 font-semibold text-white">
+                  <Link to="/download" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5 font-semibold text-white">
                     App &amp; WhatsApp
                   </Link>
                 </li>
@@ -193,41 +198,31 @@ export default function SiteFooter({
 
             <div className="space-y-2">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#CEA663]">
-                Portals &amp; Desk
+                Client &amp; Desk
               </h3>
-              <ul className="space-y-1 text-xs sm:text-sm text-[#E6EAF0]/90">
+              <ul className="space-y-0.5 text-xs sm:text-sm text-[#E6EAF0]/90">
                 <li>
-                  <Link to="/client-login" className="hover:text-[#CEA663] transition-colors inline-block py-0.5 font-semibold text-white">
+                  <Link to="/client-login" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5 font-semibold text-white">
                     Client Login
                   </Link>
                 </li>
                 <li>
-                  <Link to="/staff-login" className="hover:text-[#CEA663] transition-colors inline-block py-0.5 font-semibold text-white">
-                    Staff Login
+                  <Link to="/enroll" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
+                    Client Signup
                   </Link>
                 </li>
                 <li>
-                  <Link to="/login/caregiver" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
-                    Caregiver Portal
+                  <Link to="/verify-id" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
+                    Verify Staff / Student ID
                   </Link>
                 </li>
                 <li>
-                  <Link to="/login/rn-supervisor" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
-                    RN Supervisor
+                  <Link to="/faq" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
+                    Help &amp; FAQ
                   </Link>
                 </li>
                 <li>
-                  <Link to="/login/coordinator" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
-                    Coordinator Desk
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/portals" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
-                    All Portals
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/contact" className="hover:text-[#CEA663] transition-colors inline-block py-0.5">
+                  <Link to="/contact" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     Contact Desk
                   </Link>
                 </li>
@@ -256,7 +251,7 @@ export default function SiteFooter({
                   </a>
                   <a
                     href={`mailto:${email}`}
-                    className="inline-flex items-center gap-1.5 hover:text-[#CEA663] transition-colors break-all"
+                    className="inline-flex items-center gap-1.5 hover:text-[#CEA663] transition-colors break-words min-w-0"
                   >
                     <Mail size={14} className="text-[#CEA663] shrink-0" />
                     <span>{email}</span>
@@ -279,12 +274,12 @@ export default function SiteFooter({
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Enter email for care updates"
-                  className="flex-1 min-w-0 px-3 py-1.5 text-xs text-[#263044] placeholder:text-[#667085] bg-transparent outline-none"
+                  className="flex-1 min-w-0 min-h-[42px] px-3 py-2 text-xs text-[#263044] placeholder:text-[#667085] bg-transparent outline-none"
                 />
                 <button
                   type="submit"
                   disabled={submittingNews}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#CEA663] text-[#212E61] text-xs font-bold hover:bg-[#C1964F] transition-colors cursor-pointer shrink-0 disabled:opacity-60"
+                  className="min-h-[42px] px-4 py-2 rounded-lg bg-[#CEA663] text-[#212E61] text-xs font-bold hover:bg-[#C1964F] transition-colors cursor-pointer shrink-0 disabled:opacity-60"
                 >
                   {submittingNews ? "..." : "Subscribe"}
                 </button>

@@ -23,7 +23,7 @@ export default function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-[150] px-4 py-2.5 rounded-xl bg-[#212E61] text-white border border-[#CEA663] shadow-lg flex items-center gap-2.5 text-xs font-semibold max-w-[92vw]"
+      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 left-1/2 -translate-x-1/2 z-[150] px-4 py-2.5 rounded-xl bg-[#212E61] text-white border border-[#CEA663] shadow-lg flex items-center gap-2.5 text-xs font-semibold max-w-[92vw]"
     >
       <WifiOff size={15} className="text-[#CEA663] shrink-0" />
       <span>Offline mode: saved pages remain available until internet returns.</span>

@@ -1119,14 +1119,14 @@ export async function submitTierExamWithFallback(
   timedOut: boolean,
   reviewerRoleHeader?: string
 ) {
+  const headers = await getBearerHeaders(
+    reviewerRoleHeader ? { "x-vacs-role": reviewerRoleHeader } : undefined
+  );
   const apiRes = await fetchJsonSafe<any>(
     `/api/academy/tier-exam/submit/${encodeURIComponent(userId)}`,
     {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(reviewerRoleHeader ? { "x-vacs-role": reviewerRoleHeader } : {}),
-      },
+      headers,
       body: JSON.stringify({ tierId, answers, timedOut }),
     }
   );
@@ -1956,12 +1956,10 @@ export async function promoteLearnerWithFallback(
   reviewerRoleHeader: string,
   payload: Record<string, any>
 ) {
+  const headers = await getBearerHeaders({ "x-vacs-role": reviewerRoleHeader });
   const apiRes = await fetchJsonSafe<any>("/api/academy/certifications/promote", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-vacs-role": reviewerRoleHeader,
-    },
+    headers,
     body: JSON.stringify(payload),
   });
   if (!apiRes.networkOrHtmlFallback && apiRes.data) {
@@ -2046,14 +2044,12 @@ export async function saveExamSettingsWithFallback(
   roleHeader: string,
   settingsPatch: Partial<AcademyExamSettingsClient> & { updatedBy?: string }
 ) {
+  const headers = await getBearerHeaders({ "x-vacs-role": roleHeader });
   const apiRes = await fetchJsonSafe<{ settings?: Partial<AcademyExamSettingsClient> }>(
     "/api/academy/exam-settings",
     {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-vacs-role": roleHeader,
-      },
+      headers,
       body: JSON.stringify(settingsPatch),
     }
   );

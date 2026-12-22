@@ -420,22 +420,16 @@ export default function LoginPage({
 
   return (
     <MainLayout>
-      <div className="min-h-[calc(100vh-80px)] bg-[#F7F8FA] pt-28 pb-16 px-4 sm:px-6 flex items-center justify-center font-sans">
+      <div className="min-h-[calc(100dvh-64px)] bg-[#F7F8FA] pt-20 sm:pt-24 lg:pt-32 pb-16 px-4 sm:px-6 flex items-center justify-center font-sans">
         <div className="w-full max-w-md space-y-6">
           <div className="text-center space-y-3">
-            <div className="flex items-center justify-center gap-3">
-              <Link
-                to="/portals"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#667085] hover:text-[#212E61] hover:bg-white transition-colors min-h-[44px]"
-              >
-                <ArrowLeft size={15} />
-                <span>All Portals</span>
-              </Link>
+            <div className="flex items-center justify-center">
               <Link
                 to="/"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#667085] hover:text-[#212E61] hover:bg-white transition-colors min-h-[44px]"
               >
-                <span>Home</span>
+                <ArrowLeft size={15} />
+                <span>Back to Home</span>
               </Link>
             </div>
 
@@ -723,23 +717,6 @@ export default function LoginPage({
                     </>
                   )}
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-semibold text-[#667085]">
-                  <Link to="/portals" className="hover:text-[#212E61] transition-colors">
-                    All Portals Directory
-                  </Link>
-                  <span aria-hidden="true">·</span>
-                  <Link to="/login/hr" className="hover:text-[#212E61] transition-colors">
-                    HR Login
-                  </Link>
-                  <span aria-hidden="true">·</span>
-                  <Link to="/login/coordinator" className="hover:text-[#212E61] transition-colors">
-                    Coordinator Login
-                  </Link>
-                  <span aria-hidden="true">·</span>
-                  <Link to="/login/superadmin" className="hover:text-[#212E61] transition-colors">
-                    Super Admin
-                  </Link>
-                </div>
               </div>
             )}
           </div>

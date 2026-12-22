@@ -96,7 +96,7 @@ export default function ReferralRedirectPage() {
         description="Book trusted non-medical home care or enroll in VACS Training Academy in Nigeria with your 5% referral welcome discount."
       />
 
-      <div className="min-h-[calc(100vh-80px)] bg-[#F7F8FA] pt-28 pb-20 px-4 sm:px-6 font-sans text-[#263044]">
+      <div className="min-h-[calc(100dvh-64px)] bg-[#F7F8FA] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 font-sans text-[#263044]">
         <div className="max-w-4xl mx-auto space-y-6">
           {loading ? (
             <div className="bg-white border border-[#E6EAF0] rounded-2xl p-10 text-center space-y-4">

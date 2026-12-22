@@ -1388,12 +1388,6 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                   </Button>
                 </form>
               )}
-
-              <div className="pt-4 border-t border-[#E6EAF0] flex flex-wrap items-center justify-end gap-2 text-xs text-[#667085]">
-                <Link to="/portals" className="font-semibold hover:text-[#212E61]">
-                  All Portals Directory
-                </Link>
-              </div>
             </div>
           </div>
         </div>

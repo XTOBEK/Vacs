@@ -3,7 +3,8 @@
  * Permanent CR80 PVC identity card types, designations, verification helpers, and API client.
  */
 
-import { auth } from "./firebase";
+import { collection, getDocs, limit, query, where } from "firebase/firestore";
+import { auth, db } from "./firebase";
 
 export type IdCardType = "STAFF" | "STUDENT";
 
@@ -285,24 +286,117 @@ export async function fetchIdentityCardHistory(
 }
 
 export async function verifyPublicIdentityCard(tokenOrId: string): Promise<PublicIdVerificationResult> {
-  try {
-    const res = await fetch(`/api/id-cards/verify/${encodeURIComponent(tokenOrId.trim())}`, {
-      cache: "no-store",
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.verificationStatus) {
-      return {
-        valid: false,
-        verificationStatus: "Invalid ID",
-        message: data?.message || "This ID card could not be found in our records.",
-      };
-    }
-    return data as PublicIdVerificationResult;
-  } catch {
+  const clean = tokenOrId.trim();
+  if (!clean) {
     return {
       valid: false,
       verificationStatus: "Invalid ID",
-      message: "Could not check this ID right now. Please try again.",
+      message: "Please enter a Staff ID, Student ID, or verification token.",
     };
   }
+
+  let apiUnavailable = false;
+  try {
+    const res = await fetch(`/api/id-cards/verify/${encodeURIComponent(clean)}`, {
+      cache: "no-store",
+    });
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      apiUnavailable = true;
+    } else {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.verificationStatus) {
+        return data as PublicIdVerificationResult;
+      }
+      if (res.status === 404 && !data?.error?.includes("Cannot GET")) {
+        return {
+          valid: false,
+          verificationStatus: "Invalid ID",
+          message: data?.message || "This ID card could not be found in our records.",
+        };
+      }
+      if (res.status >= 500 || res.status === 404) {
+        apiUnavailable = true;
+      } else {
+        return {
+          valid: false,
+          verificationStatus: "Invalid ID",
+          message: data?.message || "This ID card could not be found in our records.",
+        };
+      }
+    }
+  } catch {
+    apiUnavailable = true;
+  }
+
+  if (apiUnavailable) {
+    // Fallback: privacy-filtered read from Firestore when permitted (e.g. signed-in staff/owner)
+    try {
+      const colRef = collection(db, "identity_cards");
+      let snap = await getDocs(query(colRef, where("uniqueId", "==", clean.toUpperCase()), limit(1)));
+      if (snap.empty) {
+        snap = await getDocs(query(colRef, where("verificationToken", "==", clean), limit(1)));
+      }
+      if (!snap.empty) {
+        const d = snap.docs[0].data() as Record<string, any>;
+        const rawStatus = String(d.status || "ACTIVE").toUpperCase();
+        const isStaff = String(d.cardType || "STAFF").toUpperCase() === "STAFF";
+        const verificationStatus: PublicIdVerificationResult["verificationStatus"] =
+          rawStatus === "REVOKED"
+            ? "Revoked"
+            : rawStatus === "SUSPENDED"
+              ? "Suspended"
+              : rawStatus === "PENDING_VERIFICATION"
+                ? "Pending Verification"
+                : rawStatus === "ON_LEAVE"
+                  ? "Verified — On Leave"
+                  : rawStatus === "IN_PROGRESS"
+                    ? "Verified — In Progress"
+                    : "Verified — Active";
+        return {
+          valid: rawStatus === "ACTIVE" || rawStatus === "ON_LEAVE" || rawStatus === "IN_PROGRESS",
+          verificationStatus,
+          message:
+            verificationStatus === "Verified — Active"
+              ? isStaff
+                ? "Verified active VACS staff record (cloud backup check)."
+                : "Verified active VACS Academy student record (cloud backup check)."
+              : verificationStatus === "Verified — On Leave"
+                ? "Verified VACS staff record — currently on leave."
+                : verificationStatus === "Verified — In Progress"
+                  ? "Verified VACS Academy student — training in progress."
+                  : `This card status is currently: ${verificationStatus}.`,
+          card: {
+            cardType: isStaff ? "STAFF" : "STUDENT",
+            uniqueId: String(d.uniqueId || clean.toUpperCase()),
+            fullName: String(d.fullName || "VACS Member"),
+            designation: String(d.designation || (isStaff ? "Care Staff" : "Academy Student")),
+            department: d.department || undefined,
+            stateOfAssignment: d.stateOfAssignment || undefined,
+            programme: d.programme || undefined,
+            joiningDate: String(d.joiningDate || ""),
+            trainingStartDate: d.trainingStartDate || undefined,
+            status: rawStatus as IdCardStatus,
+            photoUrl: d.photoUrl || undefined,
+            updatedAtWat: d.updatedAtWat || "Cloud backup",
+          },
+        };
+      }
+    } catch {
+      // Unauthenticated public callers may not read identity_cards directly; return honest offline message below.
+    }
+
+    return {
+      valid: false,
+      verificationStatus: "Pending Verification",
+      message:
+        "Live ID check is temporarily unreachable right now. Please try again in a moment or confirm with VACS HR.",
+    };
+  }
+
+  return {
+    valid: false,
+    verificationStatus: "Invalid ID",
+    message: "This ID card could not be found in our records.",
+  };
 }

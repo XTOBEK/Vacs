@@ -73,7 +73,7 @@ export default function PricingPage() {
           "description": "Non-medical home care plans in Nigeria priced transparently in Naira."
         }}
       />
-      <div className="min-h-screen bg-[#F7F8FA] pt-24 sm:pt-28 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
+      <div className="min-h-dvh bg-[#F7F8FA] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
         <div className="max-w-7xl mx-auto space-y-12">
           {/* Header */}
           <div className="text-center max-w-3xl mx-auto space-y-3">

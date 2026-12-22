@@ -126,7 +126,7 @@ export default function PortalDirectoryPage() {
         title="VACS Role Portals Directory | Caregiver, RN, Coordinator, Admin & Client"
         description="Isolated username and password portals for VACS Caregivers, RN Supervisors, Branch Coordinators, Super Admins, and Client Families."
       />
-      <div className="pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-10 font-sans">
+      <div className="pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-10 font-sans">
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-3">
           <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#86602B]">

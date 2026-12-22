@@ -17,7 +17,7 @@ export default function PlanIntroPage() {
         title="5 Non-Medical Home Care Plans Overview | VACS Nigeria"
         description="Overview of VACS 5 non-medical home care tiers in Nigeria: Companionship, Assisted Daily Living, Extended 12-Hour Care, 24/7 Live-In, and Tier 5 Call-In Home Respite."
       />
-      <div className="min-h-screen bg-[#F7F8FA] pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
+      <div className="min-h-dvh bg-[#F7F8FA] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
         <div className="max-w-5xl mx-auto space-y-12">
           {/* Header */}
           <div className="text-center max-w-3xl mx-auto space-y-3">

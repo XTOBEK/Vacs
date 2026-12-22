@@ -70,7 +70,7 @@ export default function ServicesPage() {
           "description": "Non-medical home care services and daily living support across Nigeria with RN quality-of-care oversight."
         }}
       />
-      <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
+      <section className="pt-20 sm:pt-24 lg:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
         <div className="max-w-7xl mx-auto space-y-12">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
             <div className="max-w-2xl space-y-3">

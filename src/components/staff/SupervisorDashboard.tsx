@@ -534,7 +534,7 @@ export default function SupervisorDashboard({
       {/* Mobile Bottom Nav for RN Supervisor */}
       <nav
         aria-label="Supervisor Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 h-16 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-4 items-center z-40 px-1"
+        className="md:hidden fixed bottom-0 left-0 right-0 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-4 items-center z-40 px-1"
       >
         {[
           { id: "overview" as const, label: "Overview", icon: ClipboardCheck },

@@ -449,6 +449,7 @@ export const VacsIdCard: React.FC<VacsIdCardProps> = ({
       style={{ width: `${scaledW}px`, height: `${scaledH}px` }}
     >
       <div
+        className="vacs-cr80-scale-inner"
         style={{
           width: `${CR80_WIDTH_PX}px`,
           height: `${CR80_HEIGHT_PX}px`,
@@ -462,19 +463,58 @@ export const VacsIdCard: React.FC<VacsIdCardProps> = ({
   );
 
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("space-y-2 vacs-cr80-print-sheet", className)}>
       <style>{`
         @media print {
+          @page {
+            size: landscape;
+            margin: 8mm;
+          }
+          body * {
+            visibility: hidden !important;
+          }
+          .vacs-cr80-print-sheet,
+          .vacs-cr80-print-sheet * {
+            visibility: visible !important;
+          }
+          .vacs-cr80-print-sheet {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100% !important;
+            padding: 6mm !important;
+            margin: 0 !important;
+            background: #FFFFFF !important;
+            z-index: 99999 !important;
+          }
+          .vacs-cr80-print-row {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            align-items: flex-start !important;
+            justify-content: center !important;
+            gap: 6mm !important;
+          }
+          .vacs-cr80-print-slot,
+          .vacs-cr80-scale-inner {
+            width: 85.6mm !important;
+            height: 54mm !important;
+            transform: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+          }
           .vacs-cr80-print-card {
             width: 85.6mm !important;
             height: 54mm !important;
-            page-break-inside: avoid;
+            border-radius: 3.18mm !important;
+            box-shadow: none !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
             print-color-adjust: exact !important;
             -webkit-print-color-adjust: exact !important;
           }
         }
       `}</style>
-      <div className="flex flex-wrap items-center justify-center gap-4">
+      <div className="vacs-cr80-print-row flex flex-wrap items-center justify-center gap-4">
         {(side === "FRONT" || side === "BOTH") &&
           renderScaled(<VacsCardFront card={card} />, "front")}
         {(side === "BACK" || side === "BOTH") &&

@@ -151,47 +151,50 @@ export function PersistentTeamCliqShell({
       {children}
 
       {showWidget && roleTag && (
-        <div className="fixed bottom-20 lg:bottom-5 right-4 lg:right-5 z-40 flex flex-col items-end gap-3 pointer-events-none">
+        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 right-3 sm:right-4 lg:right-5 z-40 flex flex-col items-end gap-3 pointer-events-none">
           {/* Keep panel mounted (hidden via CSS when collapsed) so connections never tear down on route/tab switch */}
           <div
             className={
               isOpen
-                ? "pointer-events-auto w-[min(94vw,430px)] h-[min(76vh,620px)] bg-white rounded-2xl shadow-2xl border border-[#E6EAF0] overflow-hidden flex flex-col"
+                ? "pointer-events-auto w-[min(94vw,430px)] h-[min(74dvh,620px)] bg-white rounded-2xl shadow-2xl border border-[#E6EAF0] overflow-hidden flex flex-col"
                 : "hidden"
             }
           >
-            <div className="bg-[#212E61] text-white px-4 py-3 flex items-center justify-between shrink-0">
+            <div className="bg-[#212E61] text-white px-4 py-2 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <MessageCircle size={17} className="text-[#CEA663] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-xs font-bold truncate">VACS Team Cliq</p>
-                  <p className="text-[10px] text-[#A3C7CF] truncate">Channel Role: {roleTag}</p>
+                  <p className="text-[11px] text-[#A3C7CF] truncate">Channel Role: {roleTag}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setReconnectSeed((n) => n + 1)}
                   title="Reconnect Chat"
-                  className="p-1.5 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition-colors"
+                  aria-label="Reconnect Chat"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors"
                 >
-                  <RefreshCw size={14} />
+                  <RefreshCw size={15} />
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
                   title="Minimize chat"
-                  className="p-1.5 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition-colors"
+                  aria-label="Minimize chat"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors"
                 >
-                  <Minimize2 size={14} />
+                  <Minimize2 size={15} />
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
                   title="Close chat"
-                  className="p-1.5 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition-colors"
+                  aria-label="Close chat"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors"
                 >
-                  <X size={14} />
+                  <X size={15} />
                 </button>
               </div>
             </div>

@@ -546,7 +546,7 @@ export default function ApplicationForm() {
   if (submittedRecord) {
     return (
       <MainLayout>
-        <div className="min-h-screen bg-[#F8FAFC] pt-28 pb-20 px-4 sm:px-6 font-sans">
+        <div className="min-h-dvh bg-[#F8FAFC] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 font-sans">
           <div className="max-w-2xl mx-auto bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-10 space-y-6 shadow-sm">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] flex items-center justify-center shrink-0">
@@ -620,7 +620,7 @@ export default function ApplicationForm() {
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-[#F8FAFC] pt-28 pb-20 px-4 sm:px-6 font-sans text-[#1E293B]">
+      <div className="min-h-dvh bg-[#F8FAFC] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 font-sans text-[#1E293B]">
         <div className="max-w-3xl mx-auto space-y-5">
           <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs sm:text-sm text-[#475569] font-medium">

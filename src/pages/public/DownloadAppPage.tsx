@@ -102,7 +102,7 @@ export default function DownloadAppPage() {
         }}
       />
 
-      <div className="min-h-screen bg-[#F7F8FA] pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
+      <div className="min-h-dvh bg-[#F7F8FA] pt-20 sm:pt-24 lg:pt-32 pb-16 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
         <div className="max-w-7xl mx-auto space-y-12">
           {/* Hero Row */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">

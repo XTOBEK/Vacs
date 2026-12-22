@@ -1354,9 +1354,12 @@ export function VacsDataProvider({
       // ignore offline
     }
     try {
+      const token = auth.currentUser ? await auth.currentUser.getIdToken().catch(() => "") : "";
       await fetch(`/api/client-enrollments/${encodeURIComponent(id)}`, {
         method: "DELETE",
-        headers: { "x-vacs-role": "SUPERADMIN" },
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       });
     } catch {
       // ignore offline

@@ -1250,7 +1250,7 @@ function StudentOverviewView({
             </button>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center tabular-nums">
             {(["PCA", "HCA", "SCA_I", "SCA_II"] as const).map((code) => {
               const ev = studentOverview?.eligibilityByProgramme?.[code];
               const isHeld = earnedCertificates.some((c) => c.tierCode === code);

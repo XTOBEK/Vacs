@@ -2258,7 +2258,7 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
       : location.pathname.startsWith(path);
 
   return (
-    <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
+    <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems} hasCustomBottomNav>
       <Routes>
         <Route
           index
@@ -2383,8 +2383,8 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
         />
       </Routes>
 
-      {/* Mobile Bottom Navigation matching the mobile portal reference */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E6EAF0] grid grid-cols-5 h-16 px-1">
+      {/* Mobile & Tablet Bottom Navigation */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E6EAF0] grid grid-cols-5 px-1 pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-lg">
         {[
           { to: basePath, label: "Home", icon: Home },
           { to: `${basePath}/schedule`, label: "Schedule", icon: Calendar },
@@ -2399,12 +2399,12 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
               key={item.to}
               to={item.to}
               className={cn(
-                "flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors",
-                active ? "text-[#212E61]" : "text-[#667085]"
+                "flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] font-semibold transition-colors min-w-0",
+                active ? "text-[#212E61] font-bold" : "text-[#667085]"
               )}
             >
               <Icon size={18} className={active ? "text-[#CEA663]" : ""} />
-              <span>{item.label}</span>
+              <span className="truncate max-w-full">{item.label}</span>
             </Link>
           );
         })}

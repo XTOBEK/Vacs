@@ -87,7 +87,7 @@ export default function FinancialManager({
   const effectiveViewerRole = viewerRole || (isSuper ? "SUPERADMIN" : "COORDINATOR");
   const isHrOfficer = effectiveViewerRole === "HR";
   const isGlobalFinance = isSuper || isHrOfficer;
-  const canUseBillingCalculator = isSuper || isHrOfficer || effectiveViewerRole === "RN";
+  const canUseBillingCalculator = isSuper || isHrOfficer;
   const actorRoleHeader = isSuper ? "SUPERADMIN" : isHrOfficer ? "HR" : "ADMIN";
   const [invoices, setInvoices] = useState<any[]>([]);
   const [proofs, setProofs] = useState<any[]>([]);
@@ -502,10 +502,16 @@ export default function FinancialManager({
           // ignore if offline
         }
       }
+      const prevStatus = invoice.status || "UNKNOWN";
+      const nextStatus = updatedInv?.status || prevStatus;
+      const beforeAfter =
+        action === "GRANT_GRACE_PERIOD"
+          ? `status ${prevStatus} → ${nextStatus}, graceDays ${invoice.gracePeriodDays || 0} → ${extraBody.gracePeriodDays || 0}, reason: ${extraBody.reason || "N/A"}`
+          : `status ${prevStatus} → ${nextStatus}, amount ${formatNaira(invoice.amount || 0)} → ${formatNaira(updatedInv?.amount ?? invoice.amount ?? 0)}`;
       await logAudit(
         adminEmail,
         `INVOICE_${action}`,
-        `${action} on ${invoice.invoiceNumber || invoice.id} for ${invoice.clientName}`,
+        `${action} on ${invoice.invoiceNumber || invoice.id} for ${invoice.clientName} (${beforeAfter})`,
         branchId
       );
       await loadSqlFinanceData();
@@ -719,7 +725,7 @@ export default function FinancialManager({
       await logAudit(
         adminEmail,
         "MANUAL_PAYMENT_PROOF_VERIFIED",
-        `Verified bank proof ${proof.reference} (${formatNaira(proof.amount_ngn)}) for ${proof.payer_name}`,
+        `Verified UBA 1032081414 proof ${proof.reference} (${formatNaira(proof.amount_ngn)}) for ${proof.payer_name} — status ${proof.status || "PENDING_REVIEW"} → VERIFIED, target ${proof.target_type || "PAYMENT"}:${proof.target_id || proof.reference}`,
         branchId
       );
       await loadSqlFinanceData();
@@ -747,7 +753,7 @@ export default function FinancialManager({
       await logAudit(
         adminEmail,
         "MANUAL_PAYMENT_PROOF_REJECTED",
-        `Rejected bank proof ${proof.reference} from ${proof.payer_name}`,
+        `Rejected UBA 1032081414 proof ${proof.reference} (${formatNaira(proof.amount_ngn)}) from ${proof.payer_name} — status ${proof.status || "PENDING_REVIEW"} → REJECTED`,
         branchId
       );
       await loadSqlFinanceData();
@@ -1133,7 +1139,7 @@ export default function FinancialManager({
               </button>
             </div>
 
-            {/* 2026 Quick Quote Builder — Strictly Restricted to Super Admin & RN Portals */}
+            {/* 2026 Quick Quote Builder — Strictly Restricted to Super Admin & HR Finance */}
             {canUseBillingCalculator ? (
               <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2499,8 +2505,44 @@ export default function FinancialManager({
 
       {/* Official Printable Invoice Modal (Matches VACS Official Invoice Template) */}
       {previewInvoice && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto vacs-invoice-print-backdrop">
+          <style>{`
+            @media print {
+              @page {
+                size: A4 portrait;
+                margin: 12mm;
+              }
+              body * {
+                visibility: hidden !important;
+              }
+              #vacs-printable-invoice,
+              #vacs-printable-invoice * {
+                visibility: visible !important;
+              }
+              .vacs-invoice-print-backdrop {
+                position: static !important;
+                background: #FFFFFF !important;
+                padding: 0 !important;
+              }
+              #vacs-printable-invoice {
+                position: fixed !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                max-width: none !important;
+                margin: 0 !important;
+                padding: 12mm !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                background: #FFFFFF !important;
+                z-index: 99999 !important;
+                print-color-adjust: exact !important;
+                -webkit-print-color-adjust: exact !important;
+              }
+            }
+          `}</style>
+          <div id="vacs-printable-invoice" className="bg-white rounded-2xl border border-[#E2E8F0] max-w-3xl w-full p-6 sm:p-8 space-y-6 shadow-2xl my-8">
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-4">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">

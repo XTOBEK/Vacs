@@ -3397,11 +3397,13 @@ async function startServer() {
 
   app.post("/api/payments/proof-of-payment/:id/verify", async (req, res) => {
     const actor = await resolveVerifiedStaffContext(req);
-    const roleHeader = actor
-      ? actor.isSuper
-        ? "SUPERADMIN"
-        : actor.role
-      : String(req.headers["x-vacs-role"] || req.body?.actorRole || "").toUpperCase();
+    if (!actor) {
+      return res.status(401).json({
+        error: "UNAUTHORIZED",
+        message: "Please sign in with an authorized staff account to verify bank payment proofs.",
+      });
+    }
+    const roleHeader = actor.isSuper ? "SUPERADMIN" : actor.role;
     if (
       roleHeader !== "SUPERADMIN" &&
       roleHeader !== "ADMIN" &&
@@ -3420,12 +3422,17 @@ async function startServer() {
       return res.status(404).json({ error: "Proof of payment record not found." });
     }
 
+    const prevProofStatus = String(proof.status || "PENDING_REVIEW");
+    let targetBeforeStatus = "NONE";
+    let targetAfterStatus = "NONE";
+
     const nowIso = new Date().toISOString();
-    const actorName = String(req.body?.actorName || roleHeader);
+    const actorName = String(actor.fullName || actor.email || roleHeader);
 
     // Apply settlement
     if (proof.target_type === "TUITION") {
       let tuitionRow = db.prepare("SELECT * FROM academy_tuition_payments WHERE reference = ?").get(proof.reference) as any;
+      targetBeforeStatus = tuitionRow ? String(tuitionRow.status || "PENDING") : "NOT_FOUND";
       if (!tuitionRow && proof.payer_id) {
         db.prepare(`
           INSERT INTO academy_tuition_payments (
@@ -3436,12 +3443,17 @@ async function startServer() {
       } else if (tuitionRow) {
         db.prepare("UPDATE academy_tuition_payments SET status = 'PAID', verified_at_iso = ? WHERE reference = ?").run(nowIso, proof.reference);
       }
+      targetAfterStatus = "PAID";
 
       if (proof.payer_id && tuitionRow) {
         await applyTuitionPaymentToCertAndSync(proof.payer_id, tuitionRow, nowIso);
       }
     } else if (proof.target_type === "INVOICE") {
       const invRef = proof.target_id || proof.reference;
+      const beforeInv = db
+        .prepare("SELECT * FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?")
+        .get(invRef, invRef, invRef) as any;
+      targetBeforeStatus = beforeInv ? String(beforeInv.status || "PENDING") : "NOT_FOUND";
       db.prepare(`
         UPDATE invoices
         SET status = 'PAID', paid_at = ?, paid_by = ?, payment_reference = ?
@@ -3450,6 +3462,7 @@ async function startServer() {
       const paidInv = db
         .prepare("SELECT * FROM invoices WHERE id = ? OR invoice_number = ? OR payment_reference = ?")
         .get(invRef, invRef, proof.reference) as any;
+      targetAfterStatus = paidInv ? String(paidInv.status || "PAID") : targetBeforeStatus;
       if (paidInv) {
         await settleHomeCareInvoiceReferralReward(paidInv, nowIso);
         const invTarget = resolveInvoiceClientEmail(paidInv);
@@ -3488,6 +3501,14 @@ async function startServer() {
       });
     } catch {}
 
+    recordServerAuditLog({
+      actor,
+      action: "MANUAL_PAYMENT_PROOF_VERIFIED",
+      targetId: proofId,
+      details: `UBA 1032081414 proof ${proof.reference} (₦${Number(proof.amount_ngn || 0).toLocaleString("en-NG")}) for ${proof.payer_name || "unknown"} — proof status: ${prevProofStatus} → VERIFIED; target ${proof.target_type || "PAYMENT"}:${proof.target_id || proof.reference} status: ${targetBeforeStatus} → ${targetAfterStatus}`,
+      branchId: "global",
+    });
+
     res.json({
       success: true,
       message: "Proof verified and access unlocked successfully.",
@@ -3497,11 +3518,13 @@ async function startServer() {
 
   app.post("/api/payments/proof-of-payment/:id/reject", async (req, res) => {
     const actor = await resolveVerifiedStaffContext(req);
-    const roleHeader = actor
-      ? actor.isSuper
-        ? "SUPERADMIN"
-        : actor.role
-      : String(req.headers["x-vacs-role"] || req.body?.actorRole || "").toUpperCase();
+    if (!actor) {
+      return res.status(401).json({
+        error: "UNAUTHORIZED",
+        message: "Please sign in with an authorized staff account to reject bank payment proofs.",
+      });
+    }
+    const roleHeader = actor.isSuper ? "SUPERADMIN" : actor.role;
     if (
       roleHeader !== "SUPERADMIN" &&
       roleHeader !== "ADMIN" &&
@@ -3511,8 +3534,20 @@ async function startServer() {
       return res.status(403).json({ error: "FORBIDDEN" });
     }
     const proofId = String(req.params.id || "").trim();
+    const proof = db.prepare("SELECT * FROM manual_payment_proofs WHERE id = ?").get(proofId) as any;
+    if (!proof) {
+      return res.status(404).json({ error: "Proof of payment record not found." });
+    }
+    const prevProofStatus = String(proof.status || "PENDING_REVIEW");
     const reason = String(req.body?.reason || "Could not match bank transfer with credit alert.").trim();
     db.prepare("UPDATE manual_payment_proofs SET status = 'REJECTED', rejection_reason = ? WHERE id = ?").run(reason, proofId);
+    recordServerAuditLog({
+      actor,
+      action: "MANUAL_PAYMENT_PROOF_REJECTED",
+      targetId: proofId,
+      details: `UBA 1032081414 proof ${proof.reference} (₦${Number(proof.amount_ngn || 0).toLocaleString("en-NG")}) from ${proof.payer_name || "unknown"} — proof status: ${prevProofStatus} → REJECTED; reason: ${reason}`,
+      branchId: "global",
+    });
     res.json({ success: true, message: "Proof marked rejected." });
   });
 
@@ -3896,10 +3931,16 @@ async function startServer() {
     res.json({ success: true, lock: txResult.lock });
   });
 
-  app.post("/api/shift-locks/force-release", (req, res) => {
-    const { clientId, reviewerId, reviewerName, reviewerRole, reason } = req.body || {};
+  app.post("/api/shift-locks/force-release", async (req, res) => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const { clientId, reason } = req.body || {};
     const cleanReason = String(reason || "").trim();
-    const upperRole = String(reviewerRole || req.headers["x-vacs-role"] || "").trim().toUpperCase();
+    const upperRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
+    const reviewerId = verifiedActor.uid;
+    const reviewerName = verifiedActor.fullName || verifiedActor.email || upperRole;
 
     if (upperRole !== "SUPERADMIN") {
       return res.status(403).json({
@@ -3980,20 +4021,21 @@ async function startServer() {
     res.json({ success: true, lock: (releasedLock as any).lock });
   });
 
-  app.post("/api/shift-locks/request-unlock", (req, res) => {
+  app.post("/api/shift-locks/request-unlock", async (req, res) => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
     const {
       clientId,
       clientName,
-      requesterId,
-      requesterName,
-      requesterRole,
       reason,
     } = req.body || {};
 
     const cleanReason = String(reason || "").trim();
-    const upperRole = String(requesterRole || req.headers["x-vacs-role"] || "COORDINATOR")
-      .trim()
-      .toUpperCase();
+    const upperRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
+    const requesterId = verifiedActor.uid;
+    const requesterName = verifiedActor.fullName || verifiedActor.email || upperRole;
 
     if (!["COORDINATOR", "RN", "SUPERADMIN"].includes(upperRole)) {
       return res.status(403).json({
@@ -4206,13 +4248,10 @@ async function startServer() {
     }
     const body = req.body || {};
     const verifiedActor = await resolveVerifiedStaffContext(req);
-    const actorRole = verifiedActor
-      ? verifiedActor.isSuper
-        ? "SUPERADMIN"
-        : verifiedActor.role
-      : String(body.actorRole || req.headers["x-vacs-role"] || "")
-          .trim()
-          .toUpperCase();
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
 
     if (actorRole !== "SUPERADMIN" && actorRole !== "RN" && actorRole !== "HR") {
       return res.status(403).json({
@@ -4441,10 +4480,12 @@ async function startServer() {
     res.json({ success: true, application: mapAppRow(updated) });
   });
 
-  app.delete("/api/applications/:id", (req, res) => {
-    const actorRole = String(req.headers["x-vacs-role"] || req.body?.actorRole || "")
-      .trim()
-      .toUpperCase();
+  app.delete("/api/applications/:id", async (req, res) => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
     if (actorRole !== "SUPERADMIN") {
       return res.status(403).json({
         error: "FORBIDDEN",
@@ -4807,13 +4848,10 @@ async function startServer() {
     }
     const body = req.body || {};
     const verifiedActor = await resolveVerifiedStaffContext(req);
-    const actorRole = verifiedActor
-      ? verifiedActor.isSuper
-        ? "SUPERADMIN"
-        : verifiedActor.role
-      : String(body.actorRole || req.headers["x-vacs-role"] || "")
-          .trim()
-          .toUpperCase();
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
 
     if (
       actorRole !== "SUPERADMIN" &&
@@ -5093,10 +5131,12 @@ async function startServer() {
     res.json({ success: true, enrollment: mapClientEnrollmentRow(updated) });
   });
 
-  app.delete("/api/client-enrollments/:id", (req, res) => {
-    const actorRole = String(req.headers["x-vacs-role"] || req.body?.actorRole || "")
-      .trim()
-      .toUpperCase();
+  app.delete("/api/client-enrollments/:id", async (req, res) => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
     if (actorRole !== "SUPERADMIN") {
       return res.status(403).json({
         error: "FORBIDDEN",
@@ -6019,7 +6059,16 @@ async function startServer() {
       db.prepare("UPDATE invoices SET void_requested = 0 WHERE id = ?").run(id);
     }
 
-    const updated = db.prepare("SELECT * FROM invoices WHERE id = ?").get(id);
+    const updated = db.prepare("SELECT * FROM invoices WHERE id = ?").get(id) as any;
+    const beforeSummary = `status=${existing.status || "UNKNOWN"}, graceDays=${existing.grace_period_days || 0}, amount=₦${Number(existing.amount || 0).toLocaleString("en-NG")}, recoveryStage=${existing.recovery_stage || "NONE"}`;
+    const afterSummary = `status=${updated?.status || "UNKNOWN"}, graceDays=${updated?.grace_period_days || 0}, amount=₦${Number(updated?.amount || 0).toLocaleString("en-NG")}, recoveryStage=${updated?.recovery_stage || "NONE"}`;
+    recordServerAuditLog({
+      actor,
+      action: `INVOICE_${action || "UPDATED"}`,
+      targetId: id,
+      details: `Invoice ${existing.invoice_number || id} (${existing.client_name || "client"}) — BEFORE: [${beforeSummary}] → AFTER: [${afterSummary}]${body.reason ? `; reason: ${String(body.reason).trim()}` : ""}${body.note ? `; note: ${String(body.note).trim()}` : ""}`,
+      branchId: String(existing.branch_id || actor.branchId || "owerri"),
+    });
     res.json({ success: true, invoice: mapInvoiceRow(updated) });
   });
 
@@ -6133,12 +6182,13 @@ async function startServer() {
     if (!actor.isSuper && actor.role !== "HR" && !canCoordinatorAccessJurisdiction(actor, null, row.branch_id)) {
       return res.status(403).json({ error: "STATE_JURISDICTION_DENIED" });
     }
+    const prevPayoutStatus = String(row.status || "PENDING");
     db.prepare("UPDATE payouts SET status = 'COMPLETED', completed_at = ?, approved_by = ? WHERE id = ?")
-      .run(new Date().toISOString(), String(actor.email || body.approvedBy || actor.role), id);
+      .run(new Date().toISOString(), String(actor.email || actor.role), id);
     recordServerAuditLog({
       actor,
       action: "PAYOUT_DISBURSED",
-      details: `Marked payout ${id} completed`,
+      details: `Payout ${id} for ${row.caregiver_name || row.caregiver_id} (₦${Number(row.amount || 0).toLocaleString("en-NG")}, ref=${row.reference || id}) — BEFORE: [status=${prevPayoutStatus}] → AFTER: [status=COMPLETED]`,
       targetId: id,
       branchId: row.branch_id,
     });
@@ -6402,11 +6452,10 @@ async function startServer() {
   app.post("/api/agreements", async (req, res) => {
     const body = req.body || {};
     const verifiedActor = await resolveVerifiedStaffContext(req);
-    const actorRole = verifiedActor
-      ? verifiedActor.isSuper
-        ? "SUPERADMIN"
-        : verifiedActor.role
-      : String(req.headers["x-vacs-role"] || body.actorRole || "").trim().toUpperCase();
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
     if (
       actorRole !== "SUPERADMIN" &&
       actorRole !== "ADMIN" &&
@@ -6480,11 +6529,10 @@ async function startServer() {
     if (!existing) return res.status(404).json({ error: "Agreement not found." });
     const body = req.body || {};
     const verifiedActor = await resolveVerifiedStaffContext(req);
-    const actorRole = verifiedActor
-      ? verifiedActor.isSuper
-        ? "SUPERADMIN"
-        : verifiedActor.role
-      : String(req.headers["x-vacs-role"] || body.actorRole || "").trim().toUpperCase();
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
     if (
       actorRole !== "SUPERADMIN" &&
       actorRole !== "ADMIN" &&
@@ -6658,10 +6706,12 @@ async function startServer() {
     }
   });
 
-  app.post("/api/rate-card", (req, res) => {
-    const actorRole = String(req.headers["x-vacs-role"] || req.body?.actorRole || "")
-      .trim()
-      .toUpperCase();
+  app.post("/api/rate-card", async (req, res) => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
     if (actorRole !== "SUPERADMIN") {
       return res.status(403).json({
         error: "FORBIDDEN",
@@ -7954,8 +8004,12 @@ async function startServer() {
     res.json({ settings: getExamSettings() });
   });
 
-  app.post("/api/academy/exam-settings", (req, res) => {
-    const roleHeader = String(req.headers["x-vacs-role"] || "").toUpperCase();
+  app.post("/api/academy/exam-settings", async (req, res) => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const roleHeader = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
     if (!["SUPERADMIN", "RN", "HM", "HEAD_MASTER"].includes(roleHeader)) {
       return res.status(403).json({
         error: "FORBIDDEN",
@@ -8925,10 +8979,11 @@ async function startServer() {
     });
   });
 
-  app.post("/api/academy/module-complete/:userId", (req, res) => {
+  app.post("/api/academy/module-complete/:userId", async (req, res) => {
     const userId = String(req.params.userId || "").trim().slice(0, 128);
     const courseId = String(req.body?.courseId || "").trim();
-    const roleHeader = String(req.headers["x-vacs-role"] || "").toUpperCase();
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    const roleHeader = verifiedActor ? (verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role) : "";
     if (!userId || !courseId) {
       return res.status(400).json({ error: "userId and courseId are required." });
     }
@@ -9001,7 +9056,7 @@ async function startServer() {
     res.json({ success: true, certification: cert });
   });
 
-  app.post("/api/academy/tier-exam/submit/:userId", (req, res) => {
+  app.post("/api/academy/tier-exam/submit/:userId", async (req, res) => {
     const userId = String(req.params.userId || "").trim().slice(0, 128);
     const tierId = String(req.body?.tierId || "").toUpperCase() as AcademyTierId;
     const submittedAnswers = req.body?.answers || {};
@@ -9015,7 +9070,8 @@ async function startServer() {
     const nowMs = Date.now();
     syncExpressWindowPenaltyIfNeeded(cert, nowMs);
     const evaluation = getTierAccessEvaluation(tierId, cert, nowMs);
-    const roleHeader = String(req.headers["x-vacs-role"] || "").toUpperCase();
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    const roleHeader = verifiedActor ? (verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role) : "";
 
     if (!evaluation.tuitionPaid) {
       return res.status(403).json({
@@ -9358,10 +9414,12 @@ async function startServer() {
     res.json({ records });
   });
 
-  app.post("/api/academy/certifications/promote", (req, res) => {
-    const roleHeader = String(req.headers["x-vacs-role"] || req.body?.reviewerRole || "")
-      .trim()
-      .toUpperCase();
+  app.post("/api/academy/certifications/promote", async (req, res) => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in first." });
+    }
+    const roleHeader = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
     if (!["RN", "SUPERADMIN", "HM", "HEAD_MASTER"].includes(roleHeader)) {
       return res.status(403).json({
         error: "ROLE_FORBIDDEN",
@@ -12982,6 +13040,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const nowIso = new Date().toISOString();
     let payload: any = {};
     try { payload = JSON.parse(row.payload_json || "{}"); } catch { payload = {}; }
+    const prevApproved = Number(row.super_admin_approved || 0) === 1 || Boolean(payload.superAdminApproved);
+    const prevRevoked = Boolean(payload.revoked);
     payload.revoked = true;
     payload.superAdminApproved = false;
     payload.revokedBy = actor.fullName;
@@ -13007,11 +13067,20 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       saveCertRecord(certRecord);
     }
 
+    const revSummary = `Revoked certificate ${certId} for ${row.learner_name} — BEFORE: [approved=${prevApproved}, revoked=${prevRevoked}] → AFTER: [approved=false, revoked=true]; reason: ${reason}`;
     recordAcademyAudit({
       actor,
       action: "ACADEMY_CERTIFICATE_REVOKED",
-      summary: `Revoked certificate ${certId} for ${row.learner_name}: ${reason}`,
+      summary: revSummary,
       targetId: certId,
+    });
+    recordServerAuditLog({
+      actorEmail: actor.email || actor.fullName,
+      actorRole: actor.isSuper ? "SUPERADMIN" : actor.role,
+      action: "ACADEMY_CERTIFICATE_REVOKED",
+      details: revSummary,
+      targetId: certId,
+      branchId: "global",
     });
     res.json({ success: true, certId, revoked: true });
   });
@@ -13226,14 +13295,21 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     });
   });
 
-  app.post("/api/referrals/customize-handle", (req, res) => {
+  app.post("/api/referrals/customize-handle", async (req, res) => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      return res.status(401).json({ error: "Please sign in to customize your referral username." });
+    }
     const body = req.body || {};
-    const uid = String(body.uid || "").trim();
+    const uid = String(body.uid || verifiedActor.uid || "").trim();
     const newHandle = normHandle(String(body.newHandle || body.handle || ""));
-    const actorRole = String(req.headers["x-vacs-role"] || body.actorRole || "USER").toUpperCase();
+    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
 
     if (!uid || !newHandle) {
       return res.status(400).json({ error: "User ID and new username are required." });
+    }
+    if (actorRole !== "SUPERADMIN" && uid !== verifiedActor.uid) {
+      return res.status(403).json({ error: "You can only customize your own referral username." });
     }
 
     if (!REFERRAL_HANDLE_REGEX.test(newHandle) || newHandle.startsWith("-") || newHandle.endsWith("-")) {
@@ -13628,20 +13704,31 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   // =========================================================================
   // REFERRAL CONTROL CENTER ROUTES (SUPERADMIN & HR FOR MANAGEMENT; AUDIT SUPERADMIN ONLY)
   // =========================================================================
-  const requireReferralManagerHeader = (req: any, res: any): { allowed: boolean; role: string } => {
-    const roleHeader = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").trim().toUpperCase();
+  const requireReferralManagerHeader = async (
+    req: any,
+    res: any
+  ): Promise<{ allowed: boolean; role: string; actor: VerifiedActorContext | null }> => {
+    const verifiedActor = await resolveVerifiedStaffContext(req);
+    if (!verifiedActor) {
+      res.status(401).json({
+        error: "Please sign in to manage referral payouts and attribution verification.",
+        code: "UNAUTHENTICATED",
+      });
+      return { allowed: false, role: "", actor: null };
+    }
+    const roleHeader = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
     if (roleHeader !== "SUPERADMIN" && roleHeader !== "HR") {
       res.status(403).json({
         error: "Only HR or Super Admin can manage referral payouts and attribution verification.",
         code: "FORBIDDEN_FINANCE_ONLY",
       });
-      return { allowed: false, role: roleHeader };
+      return { allowed: false, role: roleHeader, actor: verifiedActor };
     }
-    return { allowed: true, role: roleHeader };
+    return { allowed: true, role: roleHeader, actor: verifiedActor };
   };
 
-  app.get("/api/superadmin/referrals/overview", (req, res) => {
-    const guard = requireReferralManagerHeader(req, res);
+  app.get("/api/superadmin/referrals/overview", async (req, res) => {
+    const guard = await requireReferralManagerHeader(req, res);
     if (!guard.allowed) return;
     const isSuper = guard.role === "SUPERADMIN";
 
@@ -13726,11 +13813,11 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   });
 
   app.post("/api/superadmin/referrals/:id/action", async (req, res) => {
-    const guard = requireReferralManagerHeader(req, res);
+    const guard = await requireReferralManagerHeader(req, res);
     if (!guard.allowed) return;
     const id = String(req.params.id || "").trim();
     const action = String(req.body?.action || "").toUpperCase();
-    const actorUid = String(req.body?.actorUid || req.body?.adminUid || guard.role).trim();
+    const actorUid = String(guard.actor?.uid || guard.role).trim();
     const note = String(req.body?.note || req.body?.reason || "").trim();
     const nowIso = new Date().toISOString();
 
@@ -13800,12 +13887,12 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     res.status(400).json({ error: "Unknown action. Use CONFIRM_PAYMENT or VOID." });
   });
 
-  app.post("/api/superadmin/referral-payouts/:id/action", (req, res) => {
-    const guard = requireReferralManagerHeader(req, res);
+  app.post("/api/superadmin/referral-payouts/:id/action", async (req, res) => {
+    const guard = await requireReferralManagerHeader(req, res);
     if (!guard.allowed) return;
     const id = String(req.params.id || "").trim();
     const action = String(req.body?.action || "").toUpperCase();
-    const actorUid = String(req.body?.actorUid || req.body?.adminUid || guard.role).trim();
+    const actorUid = String(guard.actor?.uid || guard.role).trim();
     const bankReference = String(req.body?.bankReference || "").trim();
     const adminNote = String(req.body?.adminNote || "").trim();
     const nowIso = new Date().toISOString();
@@ -14280,24 +14367,24 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.get("/api/reprimands", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const effectiveRole = caller?.isSuper
-      ? "SUPERADMIN"
-      : caller?.role || headerRole || "CAREGIVER";
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to view warnings and strikes." });
+    }
+    const effectiveRole = caller.isSuper ? "SUPERADMIN" : caller.role;
     const selfOnly = String(req.query.selfOnly || "") === "1";
     const isAdmin =
       !selfOnly &&
       ["SUPERADMIN", "ADMIN", "COORDINATOR", "RN", "HR", "HM", "HEAD_MASTER"].includes(effectiveRole);
-    const callerEmail = String(caller?.email || req.query.email || "").trim().toLowerCase();
-    const callerUid = String(caller?.uid || req.query.uid || "").trim();
+    const callerEmail = String(caller.email || "").trim().toLowerCase();
+    const callerUid = String(caller.uid || "").trim();
 
     const rows = db
       .prepare("SELECT * FROM staff_reprimands ORDER BY timestamp_iso DESC")
       .all() as any[];
 
-    const pendingRequests = db
-      .prepare("SELECT * FROM reprimand_lift_requests ORDER BY created_at_iso DESC")
-      .all() as any[];
+    const pendingRequests = isAdmin
+      ? (db.prepare("SELECT * FROM reprimand_lift_requests ORDER BY created_at_iso DESC").all() as any[])
+      : [];
 
     const pendingByStrike = new Map<string, any>();
     for (const lr of pendingRequests) {
@@ -14306,16 +14393,20 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       }
     }
 
+    const ownUserRow = !isAdmin && callerEmail
+      ? (db.prepare("SELECT id, staff_id FROM users WHERE lower(email) = ? LIMIT 1").get(callerEmail) as any)
+      : null;
+
     const filteredRows = isAdmin
       ? rows
       : rows.filter((r) => {
           const matchUid = callerUid && String(r.staff_uid || "") === callerUid;
           const matchId = callerUid && String(r.staff_id || "").toUpperCase() === callerUid.toUpperCase();
-          const u = callerEmail
-            ? (db.prepare("SELECT id, staff_id FROM users WHERE lower(email) = ? LIMIT 1").get(callerEmail) as any)
-            : null;
-          const matchEmailUid = u && (String(r.staff_uid || "") === String(u.id) || String(r.staff_id || "") === String(u.staff_id));
-          return matchUid || matchId || matchEmailUid;
+          const matchEmailUid =
+            ownUserRow &&
+            (String(r.staff_uid || "") === String(ownUserRow.id) ||
+              (ownUserRow.staff_id && String(r.staff_id || "").toUpperCase() === String(ownUserRow.staff_id).toUpperCase()));
+          return Boolean(matchUid || matchId || matchEmailUid);
         });
 
     // Strict privacy: staff and students NEVER see who issued the strike!
@@ -14402,10 +14493,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/reprimands/issue", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || req.body?.issuerRole || "").trim().toUpperCase();
-    const actorRole = caller?.isSuper
-      ? "SUPERADMIN"
-      : caller?.role || headerRole || "";
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in with an authorized account to issue warnings." });
+    }
+    const actorRole = caller.isSuper ? "SUPERADMIN" : caller.role;
     const normalizedActorRole =
       actorRole === "HEAD_MASTER" ? "HM" : actorRole === "ADMIN" ? "COORDINATOR" : actorRole;
 
@@ -14521,7 +14612,24 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   });
 
   app.post("/api/reprimands/:strikeId/acknowledge", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to acknowledge this warning." });
+    }
     const strikeId = req.params.strikeId;
+    const strike = db.prepare("SELECT * FROM staff_reprimands WHERE strike_id = ?").get(strikeId) as any;
+    if (!strike) return res.status(404).json({ error: "Warning record not found." });
+    const ownUser = caller.email
+      ? (db.prepare("SELECT id, staff_id FROM users WHERE lower(email) = ? LIMIT 1").get(caller.email.toLowerCase()) as any)
+      : null;
+    const isOwner =
+      String(strike.staff_uid || "") === caller.uid ||
+      (ownUser && String(strike.staff_uid || "") === String(ownUser.id)) ||
+      (ownUser?.staff_id && String(strike.staff_id || "").toUpperCase() === String(ownUser.staff_id).toUpperCase());
+    const isAdminActor = caller.isSuper || ["HR", "HM", "HEAD_MASTER", "COORDINATOR", "ADMIN", "RN"].includes(caller.role);
+    if (!isOwner && !isAdminActor) {
+      return res.status(403).json({ error: "You can only acknowledge your own warning." });
+    }
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const nowWat = formatServerWatDateTime(nowMs);
@@ -14537,10 +14645,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/reprimands/:strikeId/revoke", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").trim().toUpperCase();
-    const actorRole = caller?.isSuper
-      ? "SUPERADMIN"
-      : caller?.role || headerRole || "";
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in with an authorized account to lift warnings." });
+    }
+    const actorRole = caller.isSuper ? "SUPERADMIN" : caller.role;
     const normalizedActorRole =
       actorRole === "HEAD_MASTER" ? "HM" : actorRole === "ADMIN" ? "COORDINATOR" : actorRole;
 
@@ -14549,7 +14657,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     }
 
     const strikeId = req.params.strikeId;
-    const { revokeReason, actorUid, actorName } = req.body || {};
+    const { revokeReason } = req.body || {};
     const cleanReason = String(revokeReason || "").trim();
     if (!cleanReason) {
       return res.status(400).json({ error: "Please write a reason for lifting this strike." });
@@ -14558,9 +14666,9 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const strike = db.prepare("SELECT * FROM staff_reprimands WHERE strike_id = ?").get(strikeId) as any;
     if (!strike) return res.status(404).json({ error: "Strike record not found." });
 
-    const finalActorUid = String(caller?.uid || actorUid || "").trim();
-    const finalActorName = String(caller?.fullName || actorName || caller?.email || normalizedActorRole).trim();
-    const isSuper = Boolean(caller?.isSuper || normalizedActorRole === "SUPERADMIN");
+    const finalActorUid = String(caller.uid || "").trim();
+    const finalActorName = String(caller.fullName || caller.email || normalizedActorRole).trim();
+    const isSuper = Boolean(caller.isSuper || normalizedActorRole === "SUPERADMIN");
     const isSameIssuer =
       (strike.issued_by_uid && finalActorUid && String(strike.issued_by_uid) === finalActorUid) ||
       (strike.issued_by_name &&
@@ -14580,6 +14688,16 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const nowWat = formatServerWatDateTime(nowMs);
     const nextStatus = isSuper && !isSameIssuer ? "REVOKED_BY_SUPERADMIN" : "LIFTED_BY_ISSUER";
 
+    const prevStrikeStatus = String(strike.status || "ACTIVE");
+    const prevCountRow = db
+      .prepare("SELECT COUNT(*) as cnt FROM staff_reprimands WHERE staff_id = ? AND status = 'ACTIVE'")
+      .get(strike.staff_id) as { cnt: number };
+    const prevUserRow = db
+      .prepare("SELECT strike_count, account_status FROM users WHERE UPPER(staff_id) = UPPER(?) OR id = ? LIMIT 1")
+      .get(strike.staff_id, strike.staff_uid) as any;
+    let newCountAfterRevoke = 0;
+    let newAcctStatusAfterRevoke = "ACTIVE";
+
     db.transaction(() => {
       db.prepare(`
         UPDATE staff_reprimands
@@ -14598,6 +14716,19 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         strikeId
       );
 
+      const activeStrikes = db
+        .prepare("SELECT COUNT(*) as cnt FROM staff_reprimands WHERE staff_id = ? AND status = 'ACTIVE'")
+        .get(strike.staff_id) as { cnt: number };
+      newCountAfterRevoke = Number(activeStrikes?.cnt || 0);
+      newAcctStatusAfterRevoke =
+        newCountAfterRevoke === 0 ? "ACTIVE" : newCountAfterRevoke >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION";
+      db.prepare(`
+        UPDATE users
+        SET strike_count = ?, account_status = ?
+        WHERE UPPER(staff_id) = UPPER(?) OR id = ?
+      `).run(newCountAfterRevoke, newAcctStatusAfterRevoke, strike.staff_id, strike.staff_uid);
+
+      const beforeAfterNote = `Strike ${strikeId} for ${strike.staff_id} — BEFORE: [status=${prevStrikeStatus}, activeStrikes=${Number(prevCountRow?.cnt || 0)}, account=${prevUserRow?.account_status || "UNKNOWN"}] → AFTER: [status=${nextStatus}, activeStrikes=${newCountAfterRevoke}, account=${newAcctStatusAfterRevoke}]; reason: ${cleanReason}`;
       db.prepare(`
         INSERT INTO reprimand_audit_logs (
           id, strike_id, target_id, target_type, action, actor_uid, actor_name, actor_role, note, occurred_at_iso, occurred_at_wat
@@ -14611,32 +14742,29 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         finalActorUid,
         finalActorName,
         normalizedActorRole,
-        cleanReason,
+        beforeAfterNote,
         nowIso,
         nowWat
       );
-
-      const activeStrikes = db
-        .prepare("SELECT COUNT(*) as cnt FROM staff_reprimands WHERE staff_id = ? AND status = 'ACTIVE'")
-        .get(strike.staff_id) as { cnt: number };
-      const newCount = Number(activeStrikes?.cnt || 0);
-      const newAcctStatus = newCount === 0 ? "ACTIVE" : newCount >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION";
-      db.prepare(`
-        UPDATE users
-        SET strike_count = ?, account_status = ?
-        WHERE UPPER(staff_id) = UPPER(?) OR id = ?
-      `).run(newCount, newAcctStatus, strike.staff_id, strike.staff_uid);
     })();
+
+    recordServerAuditLog({
+      actor: caller,
+      action: `REPRIMAND_${nextStatus}`,
+      targetId: strikeId,
+      details: `Strike ${strikeId} (${strike.staff_id}) — BEFORE: [status=${prevStrikeStatus}, activeStrikes=${Number(prevCountRow?.cnt || 0)}, account=${prevUserRow?.account_status || "UNKNOWN"}] → AFTER: [status=${nextStatus}, activeStrikes=${newCountAfterRevoke}, account=${newAcctStatusAfterRevoke}]; issuer=${strike.issued_by_name} (${strike.issued_by_role}); reason: ${cleanReason}`,
+      branchId: "global",
+    });
 
     res.json({ success: true, status: nextStatus, liftedAtWat: nowWat });
   });
 
   app.post("/api/reprimands/:strikeId/request-lift", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || req.body?.actorRole || "").trim().toUpperCase();
-    const actorRole = caller?.isSuper
-      ? "SUPERADMIN"
-      : caller?.role || headerRole || "";
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in with an authorized account to submit a lift request." });
+    }
+    const actorRole = caller.isSuper ? "SUPERADMIN" : caller.role;
     const normalizedActorRole =
       actorRole === "HEAD_MASTER" ? "HM" : actorRole === "ADMIN" ? "COORDINATOR" : actorRole;
 
@@ -14718,9 +14846,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/reprimands/lift-requests/:requestId/decide", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const isSuper = Boolean(caller?.isSuper || caller?.role === "SUPERADMIN" || headerRole === "SUPERADMIN");
-    if (!isSuper) {
+    if (!caller || !(caller.isSuper || caller.role === "SUPERADMIN")) {
       return res.status(403).json({ error: "Only Super Admin can approve or reject lift requests." });
     }
 
@@ -14744,6 +14870,17 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const deciderName = String(caller?.fullName || req.body?.deciderName || "Super Admin");
     const newReqStatus = decision === "APPROVE" ? "APPROVED" : "REJECTED";
 
+    const prevStrike = db.prepare("SELECT status FROM staff_reprimands WHERE strike_id = ?").get(lr.strike_id) as any;
+    const prevCountRow = db
+      .prepare("SELECT COUNT(*) as cnt FROM staff_reprimands WHERE staff_id = ? AND status = 'ACTIVE'")
+      .get(lr.target_id) as { cnt: number };
+    const prevUserRow = db
+      .prepare("SELECT strike_count, account_status FROM users WHERE UPPER(staff_id) = UPPER(?) LIMIT 1")
+      .get(lr.target_id) as any;
+    let nextStrikeStatus = String(prevStrike?.status || "ACTIVE");
+    let nextActiveCount = Number(prevCountRow?.cnt || 0);
+    let nextAccountStatus = String(prevUserRow?.account_status || "ACTIVE");
+
     db.transaction(() => {
       db.prepare(`
         UPDATE reprimand_lift_requests
@@ -14752,6 +14889,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       `).run(newReqStatus, deciderUid, deciderName, note || newReqStatus, nowIso, nowWat, requestId);
 
       if (decision === "APPROVE") {
+        nextStrikeStatus = "LIFTED_BY_SUPERADMIN_APPROVAL";
         db.prepare(`
           UPDATE staff_reprimands
           SET status = 'LIFTED_BY_SUPERADMIN_APPROVAL', revoked_by = ?, revoked_by_uid = ?,
@@ -14771,14 +14909,17 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         const activeStrikes = db
           .prepare("SELECT COUNT(*) as cnt FROM staff_reprimands WHERE staff_id = ? AND status = 'ACTIVE'")
           .get(lr.target_id) as { cnt: number };
-        const newCount = Number(activeStrikes?.cnt || 0);
-        const newAcctStatus = newCount === 0 ? "ACTIVE" : newCount >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION";
+        nextActiveCount = Number(activeStrikes?.cnt || 0);
+        nextAccountStatus =
+          nextActiveCount === 0 ? "ACTIVE" : nextActiveCount >= 3 ? "SUSPENDED_PENDING_REVIEW" : "PROBATION";
         db.prepare(`
           UPDATE users
           SET strike_count = ?, account_status = ?
           WHERE UPPER(staff_id) = UPPER(?)
-        `).run(newCount, newAcctStatus, lr.target_id);
+        `).run(nextActiveCount, nextAccountStatus, lr.target_id);
       }
+
+      const decisionSummary = `Lift request ${requestId} (${lr.strike_id}, ${lr.target_id}) — BEFORE: [request=PENDING_SUPERADMIN, strike=${prevStrike?.status || "ACTIVE"}, activeStrikes=${Number(prevCountRow?.cnt || 0)}, account=${prevUserRow?.account_status || "UNKNOWN"}] → AFTER: [request=${newReqStatus}, strike=${nextStrikeStatus}, activeStrikes=${nextActiveCount}, account=${nextAccountStatus}]; issuer=${lr.issuer_name} (${lr.issuer_role}); requestedBy=${lr.requested_by_name} (${lr.requested_by_role})${note ? `; note: ${note}` : ""}`;
 
       db.prepare(`
         INSERT INTO reprimand_audit_logs (
@@ -14792,10 +14933,18 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         decision === "APPROVE" ? "LIFT_APPROVED" : "LIFT_REJECTED",
         deciderUid,
         deciderName,
-        note || `Decision: ${newReqStatus} (requested by ${lr.requested_by_name})`,
+        decisionSummary,
         nowIso,
         nowWat
       );
+
+      recordServerAuditLog({
+        actor: caller,
+        action: decision === "APPROVE" ? "REPRIMAND_LIFT_APPROVED" : "REPRIMAND_LIFT_REJECTED",
+        targetId: lr.strike_id,
+        details: decisionSummary,
+        branchId: "global",
+      });
     })();
 
     res.json({ success: true, status: newReqStatus, decidedAtWat: nowWat });
@@ -16253,8 +16402,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.get("/api/academy/certificates/all", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to view graduate certificates." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     if (!["SUPERADMIN", "COORDINATOR", "RN", "ADMIN", "HM", "HEAD_MASTER"].includes(role)) {
       return res.status(403).json({ error: "Only Supervisors, Academy Head Master, or Super Admin can view graduate certificates." });
     }
@@ -16301,8 +16452,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/academy/certificates/sign", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to sign certificates." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     const signatureRole = String(req.body?.signatureRole || "").trim().toUpperCase();
 
     if (signatureRole === "RN" && !["RN", "SUPERADMIN"].includes(role)) {
@@ -16336,6 +16489,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     ).trim();
     const note = String(req.body?.note || "").trim();
 
+    const prevRn = Boolean(payload.rnApproved);
+    const prevCoord = Boolean(payload.coordinatorOrAdminApproved);
     if (signatureRole === "RN") {
       payload.rnApproved = true;
       payload.rnApprovedBy = signerName;
@@ -16356,13 +16511,22 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       JSON.stringify(payload),
       certId
     );
+    recordServerAuditLog({
+      actor: caller,
+      action: `CERTIFICATE_SIGNED_${signatureRole}`,
+      targetId: certId,
+      details: `Certificate ${certId} (${row.learner_name}) signed by ${signerName} (${signatureRole}) — BEFORE: [rn=${prevRn}, coordinator=${prevCoord}] → AFTER: [rn=${Boolean(payload.rnApproved)}, coordinator=${Boolean(payload.coordinatorOrAdminApproved)}]${note ? `; note: ${note}` : ""}`,
+      branchId: "global",
+    });
     return res.json({ success: true, certId, certificate: payload });
   });
 
   app.post("/api/academy/certificates/recommend", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to recommend certificates." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     if (!["SUPERADMIN", "HM", "HEAD_MASTER", "RN"].includes(role)) {
       return res.status(403).json({ error: "Only Head Master, RN Supervisor, or Super Admin can recommend certificates." });
     }
@@ -16383,6 +16547,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     } catch {
       payload = {};
     }
+    const prevRec = Boolean(payload.hmRecommended);
     payload.hmRecommended = true;
     payload.hmRecommendedBy = recommendedBy;
     payload.hmRecommendedAtIso = new Date().toISOString();
@@ -16390,15 +16555,22 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       JSON.stringify(payload),
       certId
     );
+    recordServerAuditLog({
+      actor: caller,
+      action: "CERTIFICATE_RECOMMENDED",
+      targetId: certId,
+      details: `Certificate ${certId} (${row.learner_name}) — BEFORE: [recommended=${prevRec}] → AFTER: [recommended=true]`,
+      branchId: "global",
+    });
     return res.json({ success: true, certId, hmRecommended: true });
   });
 
   app.post("/api/academy/certificates/approve-download", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || req.body?.approverRole || "").trim().toUpperCase();
-    const role = caller?.isSuper
-      ? "SUPERADMIN"
-      : caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to approve certificate downloads." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     const isHm = role === "HM" || role === "HEAD_MASTER";
     const isSuper = role === "SUPERADMIN";
     if (!isHm && !isSuper) {
@@ -16437,6 +16609,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       });
     }
 
+    const prevDownloadApproved = Number(row.super_admin_approved || 0) === 1;
     const idInfo = resolveCertificateUniqueId(String(row.user_id), String(row.user_type));
     payload.uniqueId = payload.uniqueId || idInfo.uniqueId;
     payload.staffId = payload.staffId || idInfo.uniqueId;
@@ -16462,6 +16635,14 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
           payload_json = ?
       WHERE cert_id = ?
     `).run(approverName, nowIso, JSON.stringify(payload), certId);
+
+    recordServerAuditLog({
+      actor: caller,
+      action: isHm ? "CERTIFICATE_APPROVED_BY_HM" : "CERTIFICATE_APPROVED_BY_SUPERADMIN",
+      targetId: certId,
+      details: `Certificate ${certId} (${row.learner_name}, ID=${payload.uniqueId}) — BEFORE: [downloadApproved=${prevDownloadApproved}] → AFTER: [downloadApproved=true, approvedBy=${approverName} (${isHm ? "HM" : "SUPERADMIN"})]`,
+      branchId: "global",
+    });
 
     const certRecord = getOrCreateCertRecord(String(row.user_id));
     if (certRecord.certificates && certRecord.certificates[row.tier_id as AcademyTierId]) {
@@ -16511,8 +16692,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   // =========================================================================
   app.get("/api/id-cards", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to view ID cards." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     const ownerOnly = String(req.query.ownerOnly || "") === "1";
     const cardTypeFilter = String(req.query.cardType || "").trim().toUpperCase();
     const q = String(req.query.q || "").trim().toLowerCase();
@@ -16521,8 +16704,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     let rows = db.prepare("SELECT * FROM identity_cards ORDER BY updated_at_iso DESC").all() as any[];
 
     if (ownerOnly || !isAdmin) {
-      const uid = String(caller?.uid || req.query.uid || "").trim();
-      const email = String(caller?.email || req.query.email || "").trim().toLowerCase();
+      const uid = String(caller.uid || "").trim();
+      const email = String(caller.email || "").trim().toLowerCase();
       rows = rows.filter(
         (r) =>
           (uid && String(r.owner_uid || "") === uid) ||
@@ -16553,8 +16736,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/id-cards/issue", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to issue ID cards." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     const body = req.body || {};
     const cardType: "STAFF" | "STUDENT" =
       String(body.cardType || "STAFF").trim().toUpperCase() === "STUDENT" ? "STUDENT" : "STAFF";
@@ -16587,9 +16772,17 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       joiningDate: body.joiningDate,
       trainingStartDate: body.trainingStartDate,
       status: body.status,
-      actorUid: caller?.uid || body.actorUid || role,
-      actorName: caller?.fullName || body.actorName || role,
+      actorUid: caller.uid,
+      actorName: caller.fullName || caller.email || role,
       actorRole: role,
+    });
+
+    recordServerAuditLog({
+      actor: caller,
+      action: result.created ? `ID_CARD_ISSUED_${cardType}` : `ID_CARD_RETRIEVED_${cardType}`,
+      targetId: result.card.cardId,
+      details: `${result.created ? "Issued new" : "Retrieved existing"} ${cardType} ID ${result.card.uniqueId} for ${fullName} (status=${result.card.status})`,
+      branchId: "global",
     });
 
     res.json({ success: true, card: result.card, created: result.created });
@@ -16597,8 +16790,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/id-cards/:cardId/action", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to manage ID cards." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     const cardId = String(req.params.cardId || "").trim();
     const action = String(req.body?.action || "").trim().toUpperCase();
     const reason = String(req.body?.reason || "").trim();
@@ -16675,13 +16870,22 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     })();
 
     const updated = db.prepare("SELECT * FROM identity_cards WHERE card_id = ?").get(cardId);
+    recordServerAuditLog({
+      actor: caller,
+      action: `ID_CARD_${action}`,
+      targetId: cardId,
+      details: `${row.card_type} ID ${row.unique_id} (${row.full_name}) — BEFORE: [status=${prevStatus}, version=${Number(row.version || 1)}] → AFTER: [status=${nextStatus}, version=${nextVersion}]${reason ? `; reason: ${reason}` : ""}`,
+      branchId: "global",
+    });
     res.json({ success: true, card: mapIdentityCardRow(updated) });
   });
 
   app.get("/api/id-cards/:cardId/history", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to view ID card history." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     if (!["SUPERADMIN", "HR", "HM", "HEAD_MASTER", "COORDINATOR", "RN"].includes(role)) {
       return res.status(403).json({ error: "Not authorized to view card history." });
     }
@@ -16874,15 +17078,16 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.get("/api/trip-pings", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to view field trip pings." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     const isAdmin = ["SUPERADMIN", "ADMIN", "COORDINATOR", "RN"].includes(role);
     const staffUidFilter = String(req.query.staffUid || "").trim();
 
     let rows = db.prepare("SELECT * FROM trip_pings ORDER BY updated_at_iso DESC LIMIT 100").all() as any[];
     if (!isAdmin) {
-      const targetUid = String(caller?.uid || staffUidFilter || "").trim();
-      rows = targetUid ? rows.filter((r) => String(r.staff_uid) === targetUid) : [];
+      rows = rows.filter((r) => String(r.staff_uid) === String(caller.uid));
     } else if (staffUidFilter) {
       rows = rows.filter((r) => String(r.staff_uid) === staffUidFilter);
     }
@@ -17278,8 +17483,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.get("/api/proof-of-service", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.role || headerRole || "";
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to view Proof of Service records." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     const allowed = ["SUPERADMIN", "HR", "RN", "ADMIN", "COORDINATOR", "CAREGIVER"];
     if (!allowed.includes(role)) {
       return res.status(403).json({ error: "Access denied for Proof of Service records." });
@@ -17402,8 +17609,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   app.get("/api/hospitalisation-cases", async (req, res) => {
     try {
       const caller = await resolveVerifiedStaffContext(req);
-      const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-      const role = caller?.role || headerRole || "";
+      if (!caller) {
+        return res.status(401).json({ error: "Please sign in to view hospitalisation cases." });
+      }
+      const role = caller.isSuper ? "SUPERADMIN" : caller.role;
       if (["SUPERADMIN", "HR", "ADMIN", "COORDINATOR"].includes(role)) {
         const rows = db
           .prepare("SELECT * FROM hospitalisation_cases ORDER BY updated_at_iso DESC LIMIT 200")
@@ -17431,8 +17640,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/hospitalisation-cases", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.role || headerRole || "";
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to record a pause case." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     if (!["SUPERADMIN", "HR", "ADMIN", "COORDINATOR"].includes(role)) {
       return res.status(403).json({ error: "Access denied." });
     }
@@ -17512,8 +17723,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   app.post("/api/hospitalisation-cases/:id/action", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const role = caller?.role || headerRole || "";
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to update pause cases." });
+    }
+    const role = caller.isSuper ? "SUPERADMIN" : caller.role;
     if (!["SUPERADMIN", "HR"].includes(role)) {
       return res.status(403).json({ error: "Only HR or Super Admin can verify or approve pause calculations." });
     }
@@ -17608,8 +17821,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   app.get("/api/cliq/messages", async (req, res) => {
     try {
       const caller = await resolveVerifiedStaffContext(req);
-      const headerRole = normalizeCliqRole(req.headers["x-vacs-role"]);
-      const role = normalizeCliqRole(caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole);
+      if (!caller) {
+        return res.status(401).json({ error: "Please sign in to view chat messages." });
+      }
+      const role = normalizeCliqRole(caller.isSuper ? "SUPERADMIN" : caller.role);
       const channelId = String(req.query?.channelId || "branch-operations").trim();
       const clientId = String(req.query?.clientId || "").trim();
 
@@ -17642,8 +17857,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   app.post("/api/cliq/messages", async (req, res) => {
     try {
       const caller = await resolveVerifiedStaffContext(req);
-      const headerRole = normalizeCliqRole(req.headers["x-vacs-role"]);
-      const role = normalizeCliqRole(caller?.isSuper ? "SUPERADMIN" : caller?.role || headerRole);
+      if (!caller) {
+        return res.status(401).json({ error: "Please sign in to send chat messages." });
+      }
+      const role = normalizeCliqRole(caller.isSuper ? "SUPERADMIN" : caller.role);
       const body = req.body || {};
       const channelId = String(body.channelId || "branch-operations").trim();
       const messageBody = String(body.body || "").trim().slice(0, 2000);
@@ -17696,8 +17913,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   // Emergency & Security: Exclusively Super Admin & RN Portals Trigger -> Notifies Super Admin, Coordinator, and RN Supervisor
   app.post("/api/emergency/trigger", async (req, res) => {
     const caller = await resolveVerifiedStaffContext(req);
-    const headerRole = String(req.headers["x-vacs-role"] || "").trim().toUpperCase();
-    const effectiveRole = caller?.role || headerRole;
+    if (!caller) {
+      return res.status(401).json({ error: "UNAUTHENTICATED", message: "Please sign in to trigger an emergency alert." });
+    }
+    const effectiveRole = caller.isSuper ? "SUPERADMIN" : caller.role;
     if (!["SUPERADMIN", "RN"].includes(effectiveRole)) {
       return res.status(403).json({
         error: "EMERGENCY_TRIGGER_RESTRICTED",
@@ -17971,7 +18190,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     recordServerAuditLog({
       actor,
       action: "USER_ACCESS_UPDATED",
-      details: `Updated access for ${targetEmail || targetId}: role=${nextRole || existing?.role || "unchanged"}, state=${assignedState}, status=${nextStatus}`,
+      details: `Updated access for ${targetEmail || targetId} — BEFORE: [role=${existing?.role || "NEW"}, state=${existing?.assigned_state || "UNKNOWN"}, status=${existing?.status || "UNKNOWN"}] → AFTER: [role=${nextRole || existing?.role || "unchanged"}, state=${assignedState}, status=${nextStatus}]`,
       targetId,
       state: assignedState,
       branchId,

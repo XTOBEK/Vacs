@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { auth } from "../../lib/firebase";
 import { Button } from "../../components/ui/Button";
+import { getAuthenticatedHeaders } from "../../lib/rbac";
 import { cn } from "../../lib/utils";
 import {
   buildReferralUrls,
@@ -482,9 +483,10 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
     setSavingHandle(true);
     setBanner(null);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       const res = await fetch("/api/referrals/customize-handle", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders,
         body: JSON.stringify({
           uid,
           newHandle: candidate,

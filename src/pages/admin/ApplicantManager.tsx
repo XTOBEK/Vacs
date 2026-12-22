@@ -443,10 +443,7 @@ export const ApplicantManager = ({
 
       const res = await fetch(`/api/client-enrollments/${encodeURIComponent(item.id)}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-vacs-role": effectiveRole,
-        },
+        headers: await getAuthHeaders(effectiveRole),
         body: JSON.stringify({
           assessmentStatus: nextAssess,
           serviceTier: chosenTierDef.id,
@@ -777,10 +774,7 @@ export const ApplicantManager = ({
 
       const res = await fetch(`/api/client-enrollments/${encodeURIComponent(item.id)}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-vacs-role": "SUPERADMIN",
-        },
+        headers: await getAuthHeaders("SUPERADMIN"),
         body: JSON.stringify({
           status: nextStatus,
           assessmentStatus:
@@ -848,7 +842,7 @@ export const ApplicantManager = ({
       }
       await fetch(`/api/client-enrollments/${encodeURIComponent(id)}`, {
         method: "DELETE",
-        headers: { "x-vacs-role": "SUPERADMIN" },
+        headers: await getAuthHeaders("SUPERADMIN"),
       });
       setConfirmDeleteId(null);
       await loadSqliteClients();
@@ -1050,10 +1044,7 @@ export const ApplicantManager = ({
 
       await fetch(`/api/applications/${encodeURIComponent(app.id)}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-vacs-role": "SUPERADMIN",
-        },
+        headers: await getAuthHeaders("SUPERADMIN"),
         body: JSON.stringify({
           status: nextStatus,
           guarantorStatus: nextGuarantorStatus,
@@ -1121,10 +1112,7 @@ export const ApplicantManager = ({
       ).catch(() => {});
       await fetch(`/api/applications/${encodeURIComponent(app.id)}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-vacs-role": "SUPERADMIN",
-        },
+        headers: await getAuthHeaders("SUPERADMIN"),
         body: JSON.stringify({
           status: "APPROVED",
           applicantUid: targetUid,
@@ -1232,10 +1220,7 @@ export const ApplicantManager = ({
 
       await fetch(`/api/applications/${encodeURIComponent(app.id)}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-vacs-role": effectiveRole,
-        },
+        headers: await getAuthHeaders(effectiveRole),
         body: JSON.stringify({
           rnQualificationStatus: qualStatus,
           rnQualificationNote: qualNote,
@@ -1344,7 +1329,7 @@ export const ApplicantManager = ({
       }
       await fetch(`/api/applications/${encodeURIComponent(id)}`, {
         method: "DELETE",
-        headers: { "x-vacs-role": "SUPERADMIN" },
+        headers: await getAuthHeaders("SUPERADMIN"),
       });
       setConfirmDeleteId(null);
       await loadSqliteApps();

@@ -8,7 +8,7 @@ export default function LegalPage({ mode }: { mode: "privacy" | "terms" }) {
 
   return (
     <MainLayout>
-      <div className="pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-6">
+      <div className="pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-6">
         <Link
           to="/"
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#667085] hover:text-[#212E61] py-2"

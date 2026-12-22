@@ -32,7 +32,7 @@ export default function AboutPage() {
           "description": "Visiting Angels Caregivers Solutions (VACS) provides non-medical home care in Nigeria with RN quality-of-care oversight."
         }}
       />
-      <section className="pt-28 sm:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
+      <section className="pt-20 sm:pt-24 lg:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
         <div className="max-w-7xl mx-auto space-y-16">
           <div className="text-center max-w-3xl mx-auto space-y-4">
             <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">

@@ -108,13 +108,16 @@ export function usePayrollShifts(options?: {
             const merged = mergeShiftArrays(loadLocalPayrollShifts(), data.shifts);
             saveLocalPayrollShifts(merged);
             if (active) setShifts(merged);
-          } else {
+          } else if (import.meta.env.VITE_ENABLE_DEMO_SEEDS === "true") {
             const seeds = loadLocalPayrollShifts().length > 0
               ? loadLocalPayrollShifts()
               : buildSamplePayrollShifts();
             saveLocalPayrollShifts(seeds);
             await syncSeedsToBackend(seeds);
             if (active) setShifts(seeds);
+          } else {
+            const local = loadLocalPayrollShifts();
+            if (active) setShifts(local);
           }
         }
       } catch {

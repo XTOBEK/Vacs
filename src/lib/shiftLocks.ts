@@ -2,6 +2,7 @@ import { doc, runTransaction } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import { buildDefaultDemoActiveLock } from "./mockData";
 import { formatWatTime, getWatNowIso } from "./nigeriaTime";
+import { getAuthenticatedHeaders } from "./rbac";
 import type { ActiveShiftLockRecord, ShiftLockAuditRecord } from "./vacsTypes";
 
 const LOCKS_STORAGE_KEY = "vacs_active_shift_locks_v1";
@@ -440,9 +441,10 @@ export async function requestClientUnlockAtomic(params: {
   }
 
   try {
+    const authHeaders = await getAuthenticatedHeaders();
     const resp = await fetch("/api/shift-locks/request-unlock", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders,
       body: JSON.stringify(params),
     });
     const data = await resp.json();
@@ -501,12 +503,10 @@ export async function forceReleaseClientLockAtomic(params: {
   }
 
   try {
+    const authHeaders = await getAuthenticatedHeaders();
     const resp = await fetch("/api/shift-locks/force-release", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-vacs-role": params.reviewerRole,
-      },
+      headers: authHeaders,
       body: JSON.stringify(params),
     });
     const data = await resp.json();

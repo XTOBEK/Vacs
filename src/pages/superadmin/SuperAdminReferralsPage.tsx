@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
+import { getAuthenticatedHeaders } from "../../lib/rbac";
 import { cn } from "../../lib/utils";
 
 function formatNaira(amount: number): string {
@@ -49,15 +50,6 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
   const [confirmTarget, setConfirmTarget] = useState<any | null>(null);
   const [confirmAmountInput, setConfirmAmountInput] = useState("");
 
-  const headers = useMemo(
-    () => ({
-      "Content-Type": "application/json",
-      "x-vacs-role": isSuper ? "SUPERADMIN" : isHr ? "HR" : String(user?.role || ""),
-      "x-vacs-uid": String(user?.uid || ""),
-    }),
-    [isSuper, isHr, user?.role, user?.uid]
-  );
-
   const loadOverview = useCallback(async () => {
     if (!canManageReferrals) {
       setLoading(false);
@@ -65,8 +57,9 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
     }
     setLoading(true);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       const res = await fetch("/api/superadmin/referrals/overview", {
-        headers,
+        headers: authHeaders,
         cache: "no-store",
       });
       const data = await res.json();
@@ -83,7 +76,7 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
     } finally {
       setLoading(false);
     }
-  }, [headers, isSuper]);
+  }, [canManageReferrals]);
 
   useEffect(() => {
     loadOverview();
@@ -97,9 +90,10 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
     setBusyId(referralId);
     setBanner(null);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       const res = await fetch(`/api/superadmin/referrals/${encodeURIComponent(referralId)}/action`, {
         method: "POST",
-        headers,
+        headers: authHeaders,
         body: JSON.stringify({
           action,
           adminUid: user?.uid || "superadmin",
@@ -141,11 +135,12 @@ export default function SuperAdminReferralsPage({ user }: { user: any }) {
     setBusyId(payoutId);
     setBanner(null);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       const res = await fetch(
         `/api/superadmin/referral-payouts/${encodeURIComponent(payoutId)}/action`,
         {
           method: "POST",
-          headers,
+          headers: authHeaders,
           body: JSON.stringify({
             action,
             adminUid: user?.uid || "superadmin",

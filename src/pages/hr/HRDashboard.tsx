@@ -12,7 +12,7 @@ import {
 import {
   AlertTriangle,
   ArrowRight,
-  ArrowUpRight,
+  BarChart3,
   Briefcase,
   Calculator,
   Calendar,
@@ -31,7 +31,9 @@ import {
   Lock,
   MessageSquare,
   Navigation,
+  Receipt,
   Scale,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Truck,
@@ -50,6 +52,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from "../../lib/firebase";
+import { getAuthenticatedHeaders } from "../../lib/rbac";
 import { cn } from "../../lib/utils";
 import {
   ActiveShiftLockRecord,
@@ -91,6 +94,7 @@ import { ApplicantManager } from "../admin/ApplicantManager";
 import { ClientManager, StaffManager } from "../admin/AdminDashboard";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
 import ProofOfServiceModule from "../../components/hr/ProofOfServiceModule";
+import HrPayrollOverview from "../../components/hr/HrPayrollOverview";
 import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
 import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import SuperAdminReferralsPage from "../superadmin/SuperAdminReferralsPage";
@@ -108,7 +112,12 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
   const [shifts, setShifts] = useState<any[]>([]);
   const [careLogs, setCareLogs] = useState<any[]>([]);
   const [applications, setApplications] = useState<any[]>([]);
+  const [invoices, setInvoices] = useState<any[]>([]);
+  const [payouts, setPayouts] = useState<any[]>([]);
+  const [paymentProofs, setPaymentProofs] = useState<any[]>([]);
   const [shiftLocks, setShiftLocks] = useState<ActiveShiftLockRecord[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -202,9 +211,44 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       (err) => handleFirestoreError(err, OperationType.LIST, "applications")
     );
 
+    const unsubInvoices = onSnapshot(
+      collection(db, "invoices"),
+      (snap) => {
+        const fsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setInvoices((prev) => {
+          const map = new Map<string, any>();
+          for (const item of prev) if (item?.id) map.set(item.id, item);
+          for (const item of fsList) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+          return Array.from(map.values());
+        });
+        setLastUpdatedAt(formatWatTime(getWatNowIso(), false));
+      },
+      () => {}
+    );
+
+    const unsubPayouts = onSnapshot(
+      collection(db, "payouts"),
+      (snap) => {
+        const fsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setPayouts((prev) => {
+          const map = new Map<string, any>();
+          for (const item of prev) if (item?.id) map.set(item.id, item);
+          for (const item of fsList) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+          return Array.from(map.values());
+        });
+      },
+      () => {}
+    );
+
     const fetchOpsFeeds = async () => {
+      let headers: Record<string, string> = {};
       try {
-        const locksRes = await fetch("/api/shift-locks");
+        headers = await getAuthenticatedHeaders("HR");
+      } catch {
+        headers = {};
+      }
+      try {
+        const locksRes = await fetch("/api/shift-locks", { headers });
         if (locksRes.ok) {
           const data = await locksRes.json();
           if (Array.isArray(data.locks)) setShiftLocks(data.locks);
@@ -213,7 +257,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
         // non-blocking
       }
       try {
-        const appRes = await fetch("/api/applications");
+        const appRes = await fetch("/api/applications", { headers });
         if (appRes.ok) {
           const data = await appRes.json();
           if (Array.isArray(data.applications)) {
@@ -224,6 +268,42 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       } catch {
         // non-blocking
       }
+      try {
+        const [invRes, payRes, proofRes] = await Promise.all([
+          fetch("/api/invoices", { headers }),
+          fetch("/api/payouts", { headers }),
+          fetch("/api/payments/proof-of-payment", { headers }),
+        ]);
+        if (invRes.ok) {
+          const data = await invRes.json();
+          if (Array.isArray(data.invoices)) {
+            setInvoices((prev) => {
+              const map = new Map<string, any>();
+              for (const item of prev) if (item?.id) map.set(item.id, item);
+              for (const item of data.invoices) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+              return Array.from(map.values());
+            });
+          }
+        }
+        if (payRes.ok) {
+          const data = await payRes.json();
+          if (Array.isArray(data.payouts)) {
+            setPayouts((prev) => {
+              const map = new Map<string, any>();
+              for (const item of prev) if (item?.id) map.set(item.id, item);
+              for (const item of data.payouts) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+              return Array.from(map.values());
+            });
+          }
+        }
+        if (proofRes.ok) {
+          const data = await proofRes.json();
+          if (Array.isArray(data.proofs)) setPaymentProofs(data.proofs);
+        }
+      } catch {
+        // non-blocking
+      }
+      setLastUpdatedAt(formatWatTime(getWatNowIso(), false));
     };
     fetchOpsFeeds();
     const timer = setInterval(fetchOpsFeeds, 20000);
@@ -252,10 +332,51 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       unsubShifts();
       unsubLogs();
       unsubApps();
+      unsubInvoices();
+      unsubPayouts();
       unsubRateCard();
       clearInterval(timer);
     };
   }, []);
+
+  const handleRefreshOverview = async () => {
+    setRefreshing(true);
+    try {
+      const headers = await getAuthenticatedHeaders("HR");
+      const [invRes, payRes, proofRes, locksRes, appRes] = await Promise.all([
+        fetch("/api/invoices", { headers }),
+        fetch("/api/payouts", { headers }),
+        fetch("/api/payments/proof-of-payment", { headers }),
+        fetch("/api/shift-locks", { headers }),
+        fetch("/api/applications", { headers }),
+      ]);
+      if (invRes.ok) {
+        const d = await invRes.json();
+        if (Array.isArray(d.invoices)) setInvoices(d.invoices);
+      }
+      if (payRes.ok) {
+        const d = await payRes.json();
+        if (Array.isArray(d.payouts)) setPayouts(d.payouts);
+      }
+      if (proofRes.ok) {
+        const d = await proofRes.json();
+        if (Array.isArray(d.proofs)) setPaymentProofs(d.proofs);
+      }
+      if (locksRes.ok) {
+        const d = await locksRes.json();
+        if (Array.isArray(d.locks)) setShiftLocks(d.locks);
+      }
+      if (appRes.ok) {
+        const d = await appRes.json();
+        if (Array.isArray(d.applications)) setApplications(d.applications);
+      }
+      setLastUpdatedAt(formatWatTime(getWatNowIso(), false));
+    } catch {
+      // non-blocking
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const staffWithEligibility = useMemo(() => {
     return staffUsers.map((u) => ({
@@ -591,25 +712,33 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
   const menuItems = [
     {
       path: "/admin/hr",
-      label: "HR Overview",
+      label: "Overview",
       mobileLabel: "Home",
       icon: LayoutDashboard,
-      keywords: "hr overview summary metrics safety queue",
+      keywords: "hr payroll manager overview workflow summary queue",
+    },
+    {
+      path: "/admin/hr/analytics",
+      label: "Workforce Analytics",
+      mobileLabel: "Analytics",
+      icon: BarChart3,
+      section: "Executive Workspace",
+      keywords: "analytics financial summaries reports kpis compliance",
     },
     {
       path: "/admin/hr/staff",
       label: "Staff Directory & KYC",
       mobileLabel: "Staff",
       icon: UserCheck,
-      section: "People & Clients",
-      keywords: "staff directory kyc credentials guarantors",
+      section: "Human Resources",
+      keywords: "staff directory kyc credentials guarantors bank",
     },
     {
       path: "/admin/hr/eligibility",
       label: "Eligibility Gate",
       mobileLabel: "Clearance",
       icon: ShieldCheck,
-      section: "People & Clients",
+      section: "Human Resources",
       keywords: "eligibility gate cleared held verification",
     },
     {
@@ -618,7 +747,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       mobileLabel: "Hiring",
       icon: UserPlus,
       badgeCount: pendingApps.length,
-      section: "People & Clients",
+      section: "Human Resources",
       keywords: "applicants onboarding hiring guarantors",
     },
     {
@@ -626,7 +755,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       label: "Clients & Families",
       mobileLabel: "Clients",
       icon: Users,
-      section: "People & Clients",
+      section: "Human Resources",
       keywords: "clients families households accounts",
     },
     {
@@ -634,32 +763,39 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       label: "Care Recipients",
       mobileLabel: "Recipients",
       icon: Heart,
-      section: "People & Clients",
+      section: "Human Resources",
       keywords: "care recipients beneficiaries intake requests",
+    },
+    {
+      path: "/admin/hr/reprimands",
+      label: "Staff Warnings",
+      mobileLabel: "Warnings",
+      icon: ShieldAlert,
+      section: "Human Resources",
+      keywords: "3 strike reprimand warnings lift request",
+    },
+    {
+      path: "/admin/hr/id-cards",
+      label: "Staff ID Cards",
+      mobileLabel: "ID Cards",
+      icon: CreditCard,
+      section: "Human Resources",
+      keywords: "staff id cards cr80 qr barcode verify",
     },
     {
       path: "/admin/hr/scheduling",
       label: "Scheduling & Routing",
       mobileLabel: "Shifts",
       icon: Calendar,
-      section: "Scheduling & Verification",
+      section: "Time and Service",
       keywords: "scheduling shifts dispatch routing caregivers roster",
-    },
-    {
-      path: "/admin/hr/split-shifts",
-      label: "Split-Shift & Fatigue",
-      mobileLabel: "Fatigue",
-      icon: Clock,
-      badgeCount: fatigueShifts.length,
-      section: "Scheduling & Verification",
-      keywords: "split shifts rest gap fatigue guard relief pairing",
     },
     {
       path: "/admin/hr/attendance",
       label: "Attendance & Hours",
       mobileLabel: "Attendance",
       icon: CheckCircle2,
-      section: "Scheduling & Verification",
+      section: "Time and Service",
       keywords: "attendance check in out verified hours gps",
     },
     {
@@ -667,144 +803,145 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       label: "Proof of Service",
       mobileLabel: "Proof",
       icon: Camera,
-      section: "Scheduling & Verification",
+      section: "Time and Service",
       keywords: "proof of service clock in clock out live camera verified pending",
+    },
+    {
+      path: "/admin/hr/split-shifts",
+      label: "Split-Shift & Fatigue",
+      mobileLabel: "Fatigue",
+      icon: Clock,
+      badgeCount: fatigueShifts.length,
+      section: "Time and Service",
+      keywords: "split shifts rest gap fatigue guard relief pairing",
     },
     {
       path: "/admin/hr/transport",
       label: "Transport & Logistics",
       mobileLabel: "Transport",
       icon: Truck,
-      section: "Scheduling & Verification",
+      section: "Time and Service",
       keywords: "transport logistics travel requests driver transfer",
-    },
-    {
-      path: "/admin/hr/finances",
-      label: "Billing & Finance",
-      mobileLabel: "Billing",
-      icon: CreditCard,
-      section: "Finance & Billing",
-      keywords: "billing finance invoices bank proofs ledger agreements",
-    },
-    {
-      path: "/admin/hr/payroll",
-      label: "Payroll & Payouts",
-      mobileLabel: "Payroll",
-      icon: FileText,
-      section: "Finance & Billing",
-      keywords: "payroll payouts caregiver wages disbursements",
-    },
-    {
-      path: "/admin/hr/calculator",
-      label: "Price Quote",
-      mobileLabel: "Quote",
-      icon: Calculator,
-      section: "Finance & Billing",
-      keywords: "price quote bill calculator service tiers",
-    },
-    {
-      path: "/admin/hr/margins",
-      label: "Tier Rates & Split Pay",
-      mobileLabel: "Rates",
-      icon: Wallet,
-      section: "Finance & Billing",
-      keywords: "tier rates split pay margins primary relief",
-    },
-    {
-      path: "/admin/hr/referrals",
-      label: "Referrals & Payouts",
-      mobileLabel: "Referrals",
-      icon: Heart,
-      section: "Finance & Billing",
-      keywords: "referrals commission payouts attribution",
-    },
-    {
-      path: "/admin/hr/crm",
-      label: "CRM & Client Leads",
-      mobileLabel: "CRM",
-      icon: Briefcase,
-      section: "Growth, Legal & Analytics",
-      keywords: "crm leads family inquiries pipeline outreach",
-    },
-    {
-      path: "/admin/hr/contracts",
-      label: "Contracts & Disputes",
-      mobileLabel: "Contracts",
-      icon: Scale,
-      section: "Growth, Legal & Analytics",
-      keywords: "contracts agreements legal overdue payment disputes",
-    },
-    {
-      path: "/admin/hr/analytics",
-      label: "Analytics & Reports",
-      mobileLabel: "Analytics",
-      icon: ShieldCheck,
-      section: "Growth, Legal & Analytics",
-      keywords: "analytics financial summaries reports kpis compliance",
-    },
-    {
-      path: "/admin/hr/tickets",
-      label: "Family Support Tickets",
-      mobileLabel: "Tickets",
-      icon: MessageSquare,
-      section: "Compliance & Workspace",
-      keywords: "support tickets family complaints requests billing help",
-    },
-    {
-      path: "/admin/hr/audit",
-      label: "Routine & Safety Audit",
-      mobileLabel: "Audit",
-      icon: FileCheck2,
-      section: "Compliance & Workspace",
-      keywords: "routine safety audit camera proof shift locks",
-    },
-    {
-      path: "/admin/hr/cliq",
-      label: "Team Cliq",
-      mobileLabel: "Cliq",
-      icon: Users,
-      section: "Compliance & Workspace",
-      keywords: "cliq team messages collaboration",
     },
     {
       path: "/admin/hr/route-map",
       label: "Route Map",
       mobileLabel: "Route",
       icon: Navigation,
-      section: "Compliance & Workspace",
+      section: "Time and Service",
       keywords: "route map directions trip ping navigation gps",
     },
     {
-      path: "/admin/hr/id-cards",
-      label: "Staff ID Cards",
-      mobileLabel: "ID Cards",
-      icon: CreditCard,
-      section: "Compliance & Workspace",
-      keywords: "staff id cards cr80 qr barcode verify",
+      path: "/admin/hr/payroll",
+      label: "Automated Payroll",
+      mobileLabel: "Payroll",
+      icon: FileText,
+      section: "Payroll",
+      keywords: "automated payroll payouts caregiver wages disbursements",
     },
     {
-      path: "/admin/hr/reprimands",
-      label: "Staff Warnings",
-      mobileLabel: "Warnings",
-      icon: ShieldAlert,
-      section: "Compliance & Workspace",
-      keywords: "3 strike reprimand warnings lift request",
+      path: "/admin/hr/margins",
+      label: "Tier Rates & Split Pay",
+      mobileLabel: "Rates",
+      icon: Wallet,
+      section: "Payroll",
+      keywords: "tier rates split pay margins primary relief leadership pool",
     },
     {
-      path: "/admin/hr/my-referrals",
-      label: "Refer & Earn (My Kit)",
-      mobileLabel: "My Kit",
+      path: "/admin/hr/calculator",
+      label: "Price Quote",
+      mobileLabel: "Quote",
+      icon: Calculator,
+      section: "Payroll",
+      keywords: "price quote bill calculator service tiers",
+    },
+    {
+      path: "/admin/hr/referrals",
+      label: "Referrals & Payouts",
+      mobileLabel: "Referrals",
       icon: Gift,
-      section: "Compliance & Workspace",
-      keywords: "referrals refer earn campaigns flyers share handle personal",
+      section: "Payroll",
+      keywords: "referrals commission payouts attribution",
+    },
+    {
+      path: "/admin/hr/finances",
+      label: "Client Invoicing",
+      mobileLabel: "Invoices",
+      icon: Receipt,
+      section: "Accounting & Finance",
+      keywords: "client invoicing billing invoices cleared cash uba",
+    },
+    {
+      path: "/admin/hr/proofs",
+      label: "Bank Transfer Proofs",
+      mobileLabel: "Receipts",
+      icon: FileCheck2,
+      section: "Accounting & Finance",
+      keywords: "bank transfer proofs receipts uba 1032081414 verify",
+    },
+    {
+      path: "/admin/hr/ledger",
+      label: "Financial Records",
+      mobileLabel: "Records",
+      icon: ClipboardList,
+      section: "Accounting & Finance",
+      keywords: "financial records ledger inflow outflow receivables",
+    },
+    {
+      path: "/admin/hr/payment-settings",
+      label: "Payment Settings",
+      mobileLabel: "Settings",
+      icon: Settings,
+      section: "Accounting & Finance",
+      keywords: "payment settings bank remittance paystack account",
+    },
+    {
+      path: "/admin/hr/contracts",
+      label: "Contracts & Disputes",
+      mobileLabel: "Contracts",
+      icon: Scale,
+      section: "Governance",
+      keywords: "contracts agreements legal overdue payment disputes",
+    },
+    {
+      path: "/admin/hr/crm",
+      label: "CRM & Client Leads",
+      mobileLabel: "CRM",
+      icon: Briefcase,
+      section: "Governance",
+      keywords: "crm leads family inquiries pipeline outreach",
+    },
+    {
+      path: "/admin/hr/audit",
+      label: "Routine & Safety Audit",
+      mobileLabel: "Audit",
+      icon: ShieldCheck,
+      section: "Governance",
+      keywords: "routine safety audit camera proof shift locks",
+    },
+    {
+      path: "/admin/hr/tickets",
+      label: "Support Tickets",
+      mobileLabel: "Tickets",
+      icon: MessageSquare,
+      section: "Governance",
+      keywords: "support tickets family complaints requests billing help",
+    },
+    {
+      path: "/admin/hr/cliq",
+      label: "Team Cliq",
+      mobileLabel: "Cliq",
+      icon: Users,
+      section: "Governance",
+      keywords: "cliq team messages collaboration",
     },
     {
       path: "/admin/hr/profile",
-      label: "My HR Profile",
+      label: "My Profile",
       mobileLabel: "Profile",
       icon: UserCheck,
-      section: "Compliance & Workspace",
-      keywords: "my hr profile portal link account",
+      section: "Governance",
+      keywords: "my hr payroll profile portal link account",
     },
   ];
 
@@ -847,229 +984,24 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
         )}
 
         <Routes>
-          {/* 1. HR Overview */}
+          {/* 1. HR & Payroll Manager Overview */}
           <Route
             index
             element={
-              <div className="space-y-6">
-                <section className="bg-[#212E61] text-white rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                  <div className="space-y-2 max-w-2xl">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
-                      Human Resources &amp; Staff Safety Hub
-                    </p>
-                    <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                      Workforce Eligibility, Rest Gaps &amp; Split-Shift Continuity
-                    </h2>
-                    <p className="text-sm text-[#E6EAF0]/90 leading-relaxed">
-                      Verify every caregiver&apos;s ID and 2 guarantors before fixed family placement, block unsafe back-to-back double shifts (&lt;{MIN_SHIFT_REST_GAP_HOURS}h rest), and coordinate Primary + Relief pairs for 12-hour and 24-hour plans.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-3 shrink-0">
-                    <Link to="/admin/hr/eligibility">
-                      <Button variant="gold" className="rounded-xl gap-2">
-                        <span>Review Eligibility Gate</span>
-                        <ArrowRight size={16} />
-                      </Button>
-                    </Link>
-                    <Link to="/admin/hr/split-shifts">
-                      <Button
-                        variant="outline"
-                        className="rounded-xl border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
-                      >
-                        Manage Split Shifts
-                      </Button>
-                    </Link>
-                  </div>
-                </section>
-
-                {/* KPI Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                  <Link
-                    to="/admin/hr/eligibility?filter=ELIGIBLE"
-                    className="group bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-1 hover:border-[#212E61] transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#667085]">
-                        Cleared for Fixed Clients
-                      </p>
-                      <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
-                    </div>
-                    <p className="text-3xl font-bold text-[#065F46] tabular-nums">
-                      {eligibleCount}
-                    </p>
-                    <p className="text-xs text-[#667085]">
-                      Out of {staffWithEligibility.length} Caregivers &amp; RNs
-                    </p>
-                  </Link>
-
-                  <Link
-                    to="/admin/hr/eligibility?filter=HOLD"
-                    className="group bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-1 hover:border-[#212E61] transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#667085]">
-                        Held Pending Verification
-                      </p>
-                      <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
-                    </div>
-                    <p className="text-3xl font-bold text-[#991B1B] tabular-nums">
-                      {heldCount}
-                    </p>
-                    <p className="text-xs text-[#667085]">
-                      Missing ID, 2 guarantors, or clean record
-                    </p>
-                  </Link>
-
-                  <Link
-                    to="/admin/hr/split-shifts"
-                    className="group bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-1 hover:border-[#212E61] transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#667085]">
-                        Rest-Gap &amp; Overlap Flags
-                      </p>
-                      <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
-                    </div>
-                    <p className="text-3xl font-bold text-[#92400E] tabular-nums">
-                      {fatigueShifts.length}
-                    </p>
-                    <p className="text-xs text-[#667085]">
-                      Mandatory {MIN_SHIFT_REST_GAP_HOURS}h gap between visits
-                    </p>
-                  </Link>
-
-                  <Link
-                    to="/admin/hr/applicants"
-                    className="group bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-1 hover:border-[#212E61] transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#667085]">
-                        Applicants Awaiting HR Check
-                      </p>
-                      <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#212E61] transition-colors" />
-                    </div>
-                    <p className="text-3xl font-bold text-[#212E61] tabular-nums">
-                      {pendingApps.length}
-                    </p>
-                    <p className="text-xs text-[#667085]">
-                      New caregiver &amp; RN applications
-                    </p>
-                  </Link>
-                </div>
-
-                {/* Quick Action Split */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-lg font-bold text-[#212E61]">
-                        4-Tier Non-Overlapping Summary
-                      </h3>
-                      <Link
-                        to="/admin/hr/margins"
-                        className="text-xs font-semibold text-[#0F4C5C] hover:underline"
-                      >
-                        Open Split Calculator →
-                      </Link>
-                    </div>
-                    <div className="divide-y divide-[#E6EAF0]">
-                      {SERVICE_TIERS.filter((t) => t.id !== "TIER_5").map(
-                        (tier) => (
-                          <div
-                            key={tier.id}
-                            className="py-3 flex items-center justify-between gap-3 text-sm"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-bold text-[#212E61] truncate">
-                                {tier.code} · {tier.dailyHoursLabel}
-                              </p>
-                              <p className="text-xs text-[#667085] truncate">
-                                Min Rank: {getRankDefinition(tier.minRank).shortLabel} · Caregiver Pool{" "}
-                                {formatNaira(tier.caregiverMonthlyPayNgn || 0)}
-                              </p>
-                            </div>
-                            <div className="text-right shrink-0 tabular-nums">
-                              <p className="font-bold text-[#212E61]">
-                                {formatNaira(tier.baseMonthlyNgn)}/mo
-                              </p>
-                              <p className="text-xs font-semibold text-[#065F46]">
-                                {tier.grossMarginPct?.toFixed(1)}% Margin
-                              </p>
-                            </div>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-lg font-bold text-[#212E61]">
-                        Priority Workforce &amp; Safety Queue
-                      </h3>
-                      <Link
-                        to="/admin/hr/audit"
-                        className="text-xs font-semibold text-[#0F4C5C] hover:underline"
-                      >
-                        Run Routine Audit →
-                      </Link>
-                    </div>
-
-                    {fatigueShifts.length === 0 && heldCount === 0 ? (
-                      <div className="p-5 rounded-xl bg-[#D1FAE5]/40 border border-[#A7F3D0] text-sm text-[#065F46] font-semibold flex items-center gap-3">
-                        <CheckCircle2 size={20} className="shrink-0" />
-                        <span>
-                          All active staff meet HR Eligibility standards and no back-to-back rest-gap breaches are open.
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {fatigueShifts.slice(0, 3).map((sh) => (
-                          <div
-                            key={sh.id}
-                            className="p-3.5 rounded-xl bg-[#FEF3C7]/60 border border-[#FDE68A] space-y-1"
-                          >
-                            <p className="text-xs font-bold text-[#92400E]">
-                              {sh.concurrencyBlocked
-                                ? "Overlapping Clock-In Blocked"
-                                : "Rest-Gap Fatigue Alert (<8h)"}
-                            </p>
-                            <p className="text-sm font-bold text-[#212E61]">
-                              {sh.caregiverName} · {sh.clientName}
-                            </p>
-                            <p className="text-xs text-[#475569]">
-                              {sh.restGapNote || sh.concurrencyConflictNote}
-                            </p>
-                          </div>
-                        ))}
-                        {staffWithEligibility
-                          .filter((s) => !s.eligibility.eligible)
-                          .slice(0, 3)
-                          .map((st) => (
-                            <div
-                              key={st.id}
-                              className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-between gap-3"
-                            >
-                              <div className="min-w-0">
-                                <p className="text-sm font-bold text-[#212E61] truncate">
-                                  {st.fullName || st.email}
-                                </p>
-                                <p className="text-xs text-[#991B1B] truncate">
-                                  Hold: {st.eligibility.blockers.join(" · ")}
-                                </p>
-                              </div>
-                              <Link
-                                to="/admin/hr/eligibility"
-                                className="text-xs font-bold text-[#212E61] underline shrink-0"
-                              >
-                                Review
-                              </Link>
-                            </div>
-                          ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <HrPayrollOverview
+                staffWithEligibility={staffWithEligibility}
+                payrollShifts={payrollShifts}
+                careLogs={careLogs}
+                invoices={invoices}
+                payouts={payouts}
+                paymentProofs={paymentProofs}
+                applications={applications}
+                pendingAppsCount={pendingApps.length}
+                rateCard={rateCard}
+                lastUpdatedAt={lastUpdatedAt}
+                refreshing={refreshing}
+                onRefresh={handleRefreshOverview}
+              />
             }
           />
 
@@ -2103,7 +2035,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
                   <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
                     <p className="text-xs text-[#667085]">Role</p>
                     <p className="font-bold text-[#0F4C5C] mt-0.5">
-                      HR &amp; Compliance Manager (HR)
+                      HR &amp; Payroll Manager (Unified HR + Accounting)
                     </p>
                   </div>
                   <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
@@ -2190,9 +2122,12 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
             }
           />
 
-          {/* Finance, Analytics, Billing, Contracts & CRM */}
-          <Route path="finances" element={<FinancialManager isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" />} />
-          <Route path="payroll" element={<FinancialManager isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" initialTab="PAYOUTS" />} />
+          {/* Finance, Accounting, Payroll, Analytics, Billing, Contracts & CRM */}
+          <Route path="finances" element={<FinancialManager key="invoices" isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" initialTab="INVOICES" />} />
+          <Route path="proofs" element={<FinancialManager key="proofs" isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" initialTab="PROOFS" />} />
+          <Route path="ledger" element={<FinancialManager key="ledger" isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" initialTab="LEDGER" />} />
+          <Route path="payment-settings" element={<FinancialManager key="gateways" isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" initialTab="GATEWAYS" />} />
+          <Route path="payroll" element={<FinancialManager key="payouts" isSuper={false} viewerRole="HR" adminEmail={user?.email || ""} branchId="global" initialTab="PAYOUTS" />} />
           <Route path="analytics" element={<SuperAdminAnalyticsView />} />
           <Route path="referrals" element={<SuperAdminReferralsPage user={user} />} />
           <Route path="my-referrals" element={<ReferralsDashboardPanel user={user} />} />

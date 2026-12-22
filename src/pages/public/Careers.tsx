@@ -82,7 +82,7 @@ export default function CareersPage() {
           "description": "Apply for non-medical caregiving, RN quality oversight, and care coordination roles with Visiting Angels Caregivers Solutions in Nigeria."
         }}
       />
-      <div className="min-h-screen bg-[#F7F8FA] pt-28 sm:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
+      <div className="min-h-dvh bg-[#F7F8FA] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
         <div className="max-w-6xl mx-auto space-y-10">
           {/* Switch notice for families seeking care */}
           <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -191,6 +191,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
 
   const academySubLinks = [
     { name: "Academy Home & Fees", path: "/dashboard/academy" },
+    { name: "Student Login", path: "/login/student" },
     { name: "Level 1: Personal Care (PCA)", path: "/portal/student/classroom?tier=TIER_1" },
     { name: "Level 2: Home Care (HCA)", path: "/portal/student/classroom?tier=TIER_2" },
     { name: "Level 3: Senior Care I (SCA I)", path: "/portal/student/classroom?tier=TIER_3" },
@@ -199,19 +200,8 @@ export default function MainLayout({ children }: MainLayoutProps) {
     { name: "Nurse Calls & Practice Exams", path: "/portal/student/simulations" },
   ];
 
-  const portalSubLinks = [
-    { name: "Staff Login", path: "/staff-login" },
-    { name: "Download App & WhatsApp", path: "/download" },
-    { name: "All Portals Directory", path: "/portals" },
-    { name: "Caregiver Login", path: "/login/caregiver" },
-    { name: "RN Supervisor Login", path: "/login/rn-supervisor" },
-    { name: "HR Manager Login", path: "/login/hr" },
-    { name: "Coordinator Portal", path: "/login/coordinator" },
-    { name: "Super Admin Login", path: "/login/superadmin" },
-  ];
-
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#263044] font-sans selection:bg-[#EEF6F6] selection:text-[#212E61] flex flex-col">
+    <div className="min-h-dvh bg-[#F7F8FA] text-[#263044] font-sans selection:bg-[#EEF6F6] selection:text-[#212E61] flex flex-col">
       {/* Unified Sticky Global Header */}
       <header
         ref={headerRef}
@@ -449,72 +439,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
             >
               Contact
             </Link>
-
-            {/* Portals Dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenDesktopDropdown("portals")}
-              onMouseLeave={() => setOpenDesktopDropdown(null)}
-            >
-              <button
-                type="button"
-                aria-expanded={openDesktopDropdown === "portals"}
-                aria-haspopup="true"
-                onClick={() =>
-                  setOpenDesktopDropdown((prev) => (prev === "portals" ? null : "portals"))
-                }
-                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors cursor-pointer ${
-                  isRouteActive("/staff-login") || isRouteActive("/portals") || isRouteActive("/login")
-                    ? "text-[#212E61] border-[#CEA663]"
-                    : "text-[#667085] border-transparent hover:text-[#212E61]"
-                }`}
-              >
-                <span>Portals</span>
-                <ChevronDown
-                  size={15}
-                  className={`transition-transform duration-150 ${
-                    openDesktopDropdown === "portals" ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              {openDesktopDropdown === "portals" && (
-                <div
-                  role="menu"
-                  className="absolute right-0 top-full pt-2 w-60 z-50"
-                >
-                  <div className="bg-white rounded-xl border border-[#E6EAF0] shadow-lg py-1.5">
-                    {portalSubLinks.map((sub, idx) => (
-                      <Link
-                        key={sub.path}
-                        to={sub.path}
-                        role="menuitem"
-                        onClick={() => setOpenDesktopDropdown(null)}
-                        className={`block px-4 py-2.5 text-sm transition-colors ${
-                          location.pathname === sub.path
-                            ? "bg-[#F7F0E4] text-[#212E61] font-semibold"
-                            : idx === 0
-                            ? "font-bold text-[#212E61] bg-[#EEF6F6]/70 hover:bg-[#EEF6F6] border-b border-[#E6EAF0]"
-                            : "font-medium text-[#263044] hover:bg-[#EEF6F6] hover:text-[#212E61]"
-                        }`}
-                      >
-                        {sub.name}
-                      </Link>
-                    ))}
-                    {isSuperUser && (
-                      <Link
-                        to="/admin/superadmin"
-                        role="menuitem"
-                        onClick={() => setOpenDesktopDropdown(null)}
-                        className="block px-4 py-2.5 text-sm font-semibold text-[#86602B] bg-[#F7F0E4]/60 hover:bg-[#F7F0E4] border-t border-[#E6EAF0]"
-                      >
-                        My Super Admin Dashboard
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
           </nav>
 
           {/* Desktop Action Buttons */}
@@ -569,7 +493,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "tween", duration: 0.2 }}
-              className="lg:hidden fixed inset-y-0 right-0 w-full max-w-sm bg-[#212E61] text-white z-[120] flex flex-col shadow-2xl"
+              className="lg:hidden fixed inset-y-0 right-0 w-[88vw] max-w-sm bg-[#212E61] text-white z-[120] flex flex-col shadow-2xl"
             >
               {/* Crisp White Top Header Row */}
               <div className="h-16 sm:h-20 px-4 bg-white border-b border-[#E6EAF0] flex items-center justify-between gap-3 shrink-0">
@@ -596,7 +520,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               </div>
 
               {/* Navy Menu Body + Bottom Preview Card */}
-              <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col justify-between gap-5">
+              <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col justify-between gap-5">
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/10 border border-[#CEA663]/40">
                     <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#CEA663]">
@@ -607,7 +531,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                       aria-label="Mobile Language Selector"
                       value={selectedLang}
                       onChange={(e) => handleLanguageChange(e.target.value)}
-                      className="h-8 px-2.5 rounded-lg bg-[#212E61] border border-white/25 text-white text-xs font-semibold cursor-pointer"
+                      className="min-h-[40px] px-2.5 rounded-lg bg-[#212E61] border border-white/25 text-white text-xs font-semibold cursor-pointer"
                     >
                       <option value="en">English (EN)</option>
                       <option value="ig">Igbo</option>
@@ -633,10 +557,10 @@ export default function MainLayout({ children }: MainLayoutProps) {
                         key={path}
                         to={path}
                         onClick={() => setMobileMenuOpen(false)}
-                        className={`flex items-center justify-between min-h-[46px] px-4 rounded-xl text-sm transition-colors ${
+                        className={`flex items-center justify-between min-h-[46px] px-4 text-sm transition-colors ${
                           active
-                            ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold shadow-sm"
-                            : "text-white font-medium hover:bg-white/10 border-b border-white/10 rounded-none first:rounded-t-xl"
+                            ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold rounded-xl shadow-sm"
+                            : "text-white font-medium hover:bg-white/10 border-b border-white/10"
                         }`}
                       >
                         <span className="flex items-center gap-3.5">
@@ -757,56 +681,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
                     );
                   })}
 
-                  {/* Portals Touch Accordion */}
-                  <div className="border-b border-white/10">
-                    <button
-                      type="button"
-                      aria-expanded={openMobileSub === "portals"}
-                      onClick={() =>
-                        setOpenMobileSub((prev) => (prev === "portals" ? null : "portals"))
-                      }
-                      className={`w-full flex items-center justify-between min-h-[46px] px-4 text-sm transition-colors cursor-pointer ${
-                        isRouteActive("/staff-login") || isRouteActive("/portals") || isRouteActive("/login")
-                          ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold rounded-xl"
-                          : "text-white font-medium hover:bg-white/10"
-                      }`}
-                    >
-                      <span className="flex items-center gap-3.5">
-                        <ShieldCheck size={18} />
-                        <span>Portals</span>
-                      </span>
-                      <ChevronDown
-                        size={17}
-                        className={`transition-transform duration-150 ${
-                          openMobileSub === "portals" ? "rotate-180" : ""
-                        }`}
-                      />
-                    </button>
-                    {openMobileSub === "portals" && (
-                      <div className="ml-6 pl-3 border-l border-white/20 space-y-1 py-1.5">
-                        {portalSubLinks.map((sub) => (
-                          <Link
-                            key={sub.path}
-                            to={sub.path}
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center min-h-[44px] px-3 rounded-lg text-sm text-[#E6EAF0] hover:bg-white/10 hover:text-white"
-                          >
-                            {sub.name}
-                          </Link>
-                        ))}
-                        {isSuperUser && (
-                          <Link
-                            to="/admin/superadmin"
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center min-h-[44px] px-3 rounded-lg text-sm font-semibold text-[#CEA663] hover:bg-white/10"
-                          >
-                            My Super Admin Dashboard
-                          </Link>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
                   {/* Client Login & Client Signup Links */}
                   <div className="grid grid-cols-2 gap-2 pt-2">
                     <Link
@@ -837,9 +711,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
                 </nav>
                 </div>
 
-                {/* Bottom Visual Feature Card (Matches Mobile Reference Mockup) */}
+                {/* Bottom Visual Feature Card (single complementary action — no duplicate Client Signup) */}
                 <div className="rounded-2xl overflow-hidden bg-[#F5F7FA] relative border border-white/15 shadow-lg shrink-0">
-                  <div className="relative h-52 w-full">
+                  <div className="relative h-40 w-full">
                     <img
                       src={vacsNurseHeroImg}
                       alt="Visiting Angels nurse caring for an older adult"
@@ -856,19 +730,19 @@ export default function MainLayout({ children }: MainLayoutProps) {
                     />
                     <div className="relative z-10 h-full p-4 flex flex-col justify-between">
                       <div>
-                        <p className="text-lg font-extrabold text-[#212E61] leading-tight">
+                        <p className="text-base font-extrabold text-[#212E61] leading-tight">
                           Dependable Home Care.
                         </p>
-                        <p className="text-sm font-bold text-[#86602B] leading-tight mt-0.5">
+                        <p className="text-xs font-bold text-[#86602B] leading-tight mt-0.5">
                           Across Nigeria
                         </p>
                       </div>
                       <Link
-                        to="/enroll"
+                        to="/plans"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold text-sm shadow-md flex items-center justify-center gap-2 hover:brightness-95 transition-colors duration-150"
+                        className="w-full min-h-[44px] rounded-xl bg-[#212E61] text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 hover:bg-[#18234C] transition-colors duration-150"
                       >
-                        <span>Client Signup</span>
+                        <span>Explore Care Plans</span>
                         <ArrowRight size={16} />
                       </Link>
                     </div>

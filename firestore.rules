@@ -1510,12 +1510,13 @@ service cloud.firestore {
     // 3-Strike Reprimands & Anti-Conflict-of-Power Lift Requests
     // ------------------------------------------------------------------------
     match /reprimands/{strikeId} {
+      // Staff and students read their own strike count via the sanitized /api/reprimands?selfOnly=1 endpoint
+      // so issuer identity fields can never leak through direct Firestore document reads.
       allow get, list: if isSuperAdmin() ||
         isHrOfficer() ||
         isHeadMaster() ||
         isRegisteredNurse() ||
-        isStateCoordinator() ||
-        (isSignedIn() && existing().staffUid == request.auth.uid);
+        isStateCoordinator();
       allow create: if isValidId(strikeId) && (
         isSuperAdmin() ||
         (isHeadMaster() && incoming().targetType == 'STUDENT') ||
@@ -1523,7 +1524,10 @@ service cloud.firestore {
       );
       allow update: if isValidId(strikeId) && (
         isSuperAdmin() ||
-        (isSignedIn() && existing().issuedByUid == request.auth.uid)
+        (isSignedIn() &&
+          existing().issuedByUid == request.auth.uid &&
+          incoming().issuedByUid == existing().issuedByUid &&
+          incoming().staffUid == existing().staffUid)
       );
       allow delete: if isValidId(strikeId) && isSuperAdmin();
     }
