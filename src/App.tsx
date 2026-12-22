@@ -12,6 +12,7 @@ import { ShieldAlert, Lock, ArrowRight, Gift, LayoutDashboard } from "lucide-rea
 import { Button } from "./components/ui/Button";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import { ForcePasswordChangeScreen } from "./components/auth/ForcePasswordChangeScreen";
+import { safeParseJson } from "./lib/safeJson";
 import LandingPage from "./pages/public/LandingPage";
 import LoginPage from "./pages/public/LoginPage";
 import RegistrationPage from "./pages/public/RegistrationPage";
@@ -363,6 +364,29 @@ export default function App() {
   }, [user?.uid, user?.needsProfile, user?.role, user?.email, user?.fullName]);
 
   useEffect(() => {
+    const buildAppUser = (firebaseUser: any, profile?: Record<string, any> | null) => ({
+      ...(profile || {}),
+      uid: firebaseUser.uid,
+      email: profile?.email || firebaseUser.email || "",
+      displayName: profile?.displayName || profile?.fullName || firebaseUser.displayName || "",
+      emailVerified: Boolean(firebaseUser.emailVerified),
+    });
+
+    const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
+      new Promise((resolve, reject) => {
+        const timer = window.setTimeout(() => reject(new Error("timeout")), ms);
+        promise.then(
+          (val) => {
+            window.clearTimeout(timer);
+            resolve(val);
+          },
+          (err) => {
+            window.clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         // Evaluate session 2FA verified flag instantly
@@ -374,7 +398,7 @@ export default function App() {
         const normEmail = firebaseUser.email?.toLowerCase().trim() || "";
         try {
           const userRef = doc(db, "users", firebaseUser.uid);
-          const userDoc = await getDoc(userRef);
+          const userDoc = await withTimeout(getDoc(userRef), 10000);
           
           if (userDoc.exists()) {
             const data = userDoc.data();
@@ -402,7 +426,7 @@ export default function App() {
                   console.warn("Could not auto-sync superadmin role in Firestore:", updateErr);
                 }
               }
-              setUser({ ...firebaseUser, ...mergedData, role: 'ADMIN', isSuper: true });
+              setUser(buildAppUser(firebaseUser, { ...mergedData, role: 'ADMIN', isSuper: true }));
             } else if (normEmail === 'coordinator@vacs.test' && data.role !== 'ADMIN') {
               try {
                 const { updateDoc } = await import("firebase/firestore");
@@ -410,10 +434,13 @@ export default function App() {
               } catch (updateErr) {
                 console.warn("Could not auto-sync coordinator role in Firestore:", updateErr);
               }
-              setUser({ ...firebaseUser, ...mergedData, role: 'ADMIN' });
+              setUser(buildAppUser(firebaseUser, { ...mergedData, role: 'ADMIN' }));
             } else {
-              const syncedProfile = await resolveAndSyncApprovedStaffOnSignIn(firebaseUser, mergedData);
-              setUser({ ...firebaseUser, ...(syncedProfile || mergedData) });
+              const syncedProfile = await withTimeout(
+                resolveAndSyncApprovedStaffOnSignIn(firebaseUser, mergedData),
+                10000
+              ).catch(() => mergedData);
+              setUser(buildAppUser(firebaseUser, syncedProfile || mergedData));
             }
           } else {
             if (normEmail && AUTO_USERS[normEmail]) {
@@ -429,29 +456,35 @@ export default function App() {
               } catch (seedErr) {
                 console.warn("Could not auto-seed user profile in Firestore:", seedErr);
               }
-              setUser({ ...firebaseUser, ...seedData });
+              setUser(buildAppUser(firebaseUser, seedData));
             } else {
-              const recovered = await resolveAndSyncApprovedStaffOnSignIn(firebaseUser, null);
+              const recovered = await withTimeout(
+                resolveAndSyncApprovedStaffOnSignIn(firebaseUser, null),
+                10000
+              ).catch(() => null);
               if (recovered) {
-                setUser({ ...firebaseUser, ...recovered });
+                setUser(buildAppUser(firebaseUser, recovered));
               } else {
                 // User exists in Auth but has no approved profile yet
-                setUser({ ...firebaseUser, needsProfile: true });
+                setUser(buildAppUser(firebaseUser, { needsProfile: true }));
               }
             }
           }
         } catch (error) {
           console.error("Failed to fetch user profile in onAuthStateChanged:", error);
           if (normEmail === 'princewill.iwuoha@gmail.com') {
-            setUser({ ...firebaseUser, ...(AUTO_USERS[normEmail] || {}), role: 'ADMIN', isSuper: true });
+            setUser(buildAppUser(firebaseUser, { ...(AUTO_USERS[normEmail] || {}), role: 'ADMIN', isSuper: true }));
           } else if (normEmail && AUTO_USERS[normEmail]) {
-            setUser({ ...firebaseUser, ...AUTO_USERS[normEmail], isSuper: false });
+            setUser(buildAppUser(firebaseUser, { ...AUTO_USERS[normEmail], isSuper: false }));
           } else {
-            const recovered = await resolveAndSyncApprovedStaffOnSignIn(firebaseUser, null).catch(() => null);
+            const recovered = await withTimeout(
+              resolveAndSyncApprovedStaffOnSignIn(firebaseUser, null),
+              8000
+            ).catch(() => null);
             if (recovered) {
-              setUser({ ...firebaseUser, ...recovered });
+              setUser(buildAppUser(firebaseUser, recovered));
             } else {
-              setUser({ ...firebaseUser, needsProfile: true });
+              setUser(buildAppUser(firebaseUser, { needsProfile: true }));
             }
           }
         } finally {
@@ -498,7 +531,7 @@ export default function App() {
           backupCodes: user?.backupCodes || []
         })
       });
-      const data = await response.json();
+      const data = await safeParseJson(response);
       if (data.error) throw new Error(data.error);
 
       if (data.consumedBackup && Array.isArray(data.remainingBackupCodes)) {
@@ -950,7 +983,7 @@ export default function App() {
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ originalUid: impersonatorUid })
                   });
-                  const result = await response.json();
+                  const result = await safeParseJson(response);
                   if (result.error) throw new Error(result.error);
 
                   localStorage.removeItem("vacs_original_admin_uid");

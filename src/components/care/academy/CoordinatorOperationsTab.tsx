@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { cn } from "../../../lib/utils";
+import { safeParseJson } from "../../../lib/safeJson";
 import {
   COORDINATOR_ACADEMY_MODULES,
   DEFAULT_COORDINATOR_GUIDE_CONFIG,
@@ -108,7 +109,7 @@ export default function CoordinatorOperationsTab({
           `/api/academy/coordinator-guide/${encodeURIComponent(resolvedUserId)}`
         );
         if (!res.ok) throw new Error("Could not load coordinator scenarios.");
-        const data = await res.json();
+        const data = await safeParseJson(res);
         if (active && Array.isArray(data?.questions)) {
           setExamQuestions(data.questions);
         }
@@ -214,7 +215,7 @@ export default function CoordinatorOperationsTab({
           body: JSON.stringify({ answers: examAnswers }),
         }
       );
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) {
         throw new Error(data?.message || data?.error || "Failed to grade competency exam.");
       }

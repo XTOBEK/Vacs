@@ -227,16 +227,20 @@ export async function resolveAndSyncApprovedStaffOnSignIn(
 
   try {
     const idToken = await firebaseUser.getIdToken();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 7000);
     const res = await fetch("/api/auth/approved-profile", {
       headers: { Authorization: `Bearer ${idToken}` },
-    });
-    if (res.ok) {
-      const data = await res.json();
+      signal: controller.signal,
+    }).finally(() => window.clearTimeout(timer));
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (res.ok && contentType.includes("application/json")) {
+      const data = await res.json().catch(() => ({}));
       sqliteApprovedApp = data?.application || null;
       sqliteUser = data?.user || null;
     }
   } catch {
-    // non-fatal if offline
+    // non-fatal if offline or backend route unavailable
   }
 
   const approvedApp = firestoreApprovedApp

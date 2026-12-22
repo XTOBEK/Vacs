@@ -281,15 +281,38 @@ export default function ProfileKycModule({
     const file = e.target.files?.[0];
     if (!file) return;
     setPassportFileName(file.name);
-    if (file.size <= 120_000) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setPassportPhotoUrl(reader.result);
-        }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") return;
+      if (file.size <= 120_000) {
+        setPassportPhotoUrl(reader.result);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const cropSize = Math.min(img.width, img.height);
+        const outSize = Math.min(cropSize, 500);
+        canvas.width = outSize;
+        canvas.height = outSize;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(
+          img,
+          (img.width - cropSize) / 2,
+          (img.height - cropSize) / 2,
+          cropSize,
+          cropSize,
+          0,
+          0,
+          outSize,
+          outSize
+        );
+        setPassportPhotoUrl(canvas.toDataURL("image/jpeg", 0.82));
       };
-      reader.readAsDataURL(file);
-    }
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   };
 
   const buildPayload = (overrides?: Partial<{

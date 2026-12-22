@@ -57,6 +57,15 @@ export async function detectExistingAcademyUser(params: {
         feeWaived: false,
       };
     }
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return {
+        found: false,
+        isExistingStaff: false,
+        userType: "PUBLIC",
+        feeWaived: false,
+      };
+    }
     const data = await res.json();
     return {
       found: Boolean(data?.found),

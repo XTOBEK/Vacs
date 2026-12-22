@@ -5,6 +5,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db, handleFirestoreError, OperationType } from "../../lib/firebase";
 import Logo from "../ui/Logo";
 import { sanitizeCmsBranding, sanitizeCmsContact } from "../../lib/cmsDefaults";
+import { safeParseJson } from "../../lib/safeJson";
 
 interface SiteFooterProps {
   cmsBranding?: any;
@@ -66,7 +67,7 @@ export default function SiteFooter({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleaned }),
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Could not subscribe.");
       setNewsFeedback({ type: "ok", text: "Subscribed. Care tips will arrive in your inbox." });
       setNewsletterEmail("");

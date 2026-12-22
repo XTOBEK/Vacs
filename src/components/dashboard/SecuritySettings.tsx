@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { doc, updateDoc, deleteField } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
+import { safeParseJson } from "../../lib/safeJson";
 import { QRCodeSVG } from "qrcode.react";
 import { 
   ShieldCheck, 
@@ -55,7 +56,7 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: auth.currentUser?.email })
       });
-      const data = await response.json();
+      const data = await safeParseJson(response);
       if (data.error) throw new Error(data.error);
 
       setSecret(data.secret);
@@ -93,7 +94,7 @@ export default function SecuritySettings({ currentUserProfile, onProfileUpdate }
           secret
         })
       });
-      const data = await response.json();
+      const data = await safeParseJson(response);
       if (data.error) throw new Error(data.error);
 
       if (!data.serverPersisted) {

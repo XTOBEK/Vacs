@@ -14,6 +14,7 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import { formatNaira } from "../../lib/vacsTypes";
+import { safeParseJson } from "../../lib/safeJson";
 
 export interface ProofOfPaymentModalProps {
   isOpen: boolean;
@@ -148,7 +149,7 @@ export default function ProofOfPaymentModal({
         }),
       });
 
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) {
         throw new Error(data?.message || "Failed to submit payment proof.");
       }

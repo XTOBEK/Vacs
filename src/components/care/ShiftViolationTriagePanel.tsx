@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ShieldAlert, XCircle } from "lucide-react"
 import { Button } from "../ui/Button";
 import { auth } from "../../lib/firebase";
 import { cn } from "../../lib/utils";
+import { safeParseJson } from "../../lib/safeJson";
 
 interface ShiftViolationTriagePanelProps {
   user: any;
@@ -22,7 +23,7 @@ export default function ShiftViolationTriagePanel({
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeParseJson(res);
         if (Array.isArray(data.violations)) {
           setViolations(data.violations);
         }
@@ -64,7 +65,7 @@ export default function ShiftViolationTriagePanel({
         }),
       });
 
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data?.error || "Could not process violation.");
 
       setActionNotice(
@@ -75,7 +76,8 @@ export default function ShiftViolationTriagePanel({
       loadViolations();
       setTimeout(() => setActionNotice(null), 5000);
     } catch (err: any) {
-      alert(err.message);
+      setActionNotice(err?.message || "Could not process violation right now.");
+      setTimeout(() => setActionNotice(null), 5000);
     }
   };
 

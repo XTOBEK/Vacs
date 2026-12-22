@@ -13,6 +13,7 @@ import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import { formatNaira } from "../../lib/vacsTypes";
+import { safeParseJson } from "../../lib/safeJson";
 
 export type DisputeStatus =
   | "OPEN"
@@ -221,7 +222,7 @@ export default function LegalContractsModule({
           raisedByRole: isSuper ? "SUPERADMIN" : isHrOfficer ? "HR" : "COORDINATOR",
         }),
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Could not file payment dispute.");
 
       if (data.dispute) {
@@ -261,7 +262,7 @@ export default function LegalContractsModule({
           resolutionNotes: `Updated by ${user?.fullName || user?.email || "Admin"}`,
         }),
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Update failed.");
       if (data.dispute) {
         setDisputes((prev) => prev.map((d) => (d.id === dispute.id ? data.dispute : d)));

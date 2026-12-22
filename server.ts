@@ -14105,7 +14105,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       if (!matches) {
         return res.status(400).json({ error: "Invalid image data URL format." });
       }
-      const ext = matches[1].toLowerCase() === "png" ? "png" : "webp";
+      const mimeSub = matches[1].toLowerCase();
+      const ext = mimeSub === "png" ? "png" : mimeSub === "jpeg" || mimeSub === "jpg" ? "jpg" : "webp";
       const base64Data = matches[2];
       const buffer = Buffer.from(base64Data, "base64");
 

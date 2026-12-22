@@ -14,6 +14,7 @@ import { Button } from "../ui/Button";
 import { auth } from "../../lib/firebase";
 import { cn } from "../../lib/utils";
 import { formatWatDateTime } from "../../lib/nigeriaTime";
+import { safeParseJson } from "../../lib/safeJson";
 
 interface StaffReprimandPanelProps {
   user: any;
@@ -186,7 +187,7 @@ export default function StaffReprimandPanel({
         cache: "no-store",
       });
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeParseJson(res);
         setReprimands(Array.isArray(data.reprimands) ? data.reprimands : []);
         if (isAdminViewer) {
           setLiftRequests(Array.isArray(data.liftRequests) ? data.liftRequests : []);

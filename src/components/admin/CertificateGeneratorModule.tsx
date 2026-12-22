@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { safeParseJson } from "../../lib/safeJson";
 import {
   Award,
   ShieldCheck,
@@ -106,7 +107,7 @@ export const CertificateGeneratorModule: React.FC<CertificateGeneratorModuleProp
         cache: "no-store",
       });
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeParseJson(res);
         setAcademyCerts(Array.isArray(data.certificates) ? data.certificates : []);
       }
     } catch {

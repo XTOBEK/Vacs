@@ -20,6 +20,7 @@ import { cn } from "../../lib/utils";
 import { formatNaira, SERVICE_TIERS } from "../../lib/vacsTypes";
 import { useDispatchHubs } from "../../lib/nigeriaLocations";
 import { formatWatTime } from "../../lib/nigeriaTime";
+import { safeParseJson } from "../../lib/safeJson";
 
 export type CrmStage =
   | "NEW_LEAD"
@@ -238,7 +239,7 @@ export default function CrmPipelineModule({
           notes: notes.trim(),
         }),
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Could not save lead.");
 
       if (data.lead) {
@@ -277,7 +278,7 @@ export default function CrmPipelineModule({
         },
         body: JSON.stringify({ stage: nextStage }),
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Stage update failed.");
       if (data.lead) {
         setLeads((prev) => prev.map((x) => (x.id === lead.id ? data.lead : x)));
@@ -316,7 +317,7 @@ export default function CrmPipelineModule({
           actorName: user?.fullName || user?.email || "Staff Member",
         }),
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Could not log outreach.");
       if (data.lead) {
         setLeads((prev) => prev.map((x) => (x.id === selectedLead.id ? data.lead : x)));

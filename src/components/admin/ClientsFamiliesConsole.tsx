@@ -28,6 +28,7 @@ import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import { getAuthenticatedHeaders, resolveCanonicalRole } from "../../lib/rbac";
+import { safeParseJson } from "../../lib/safeJson";
 
 type ClientFilterKey =
   | "ALL"
@@ -400,7 +401,7 @@ export default function ClientsFamiliesConsole({ user }: { user?: any }) {
           actorName: user?.fullName || user?.email || roleHeader,
         }),
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Could not record pause case.");
       setModal(null);
       setPauseForm({ admissionDate: new Date().toISOString().slice(0, 10), remainingContractValueNgn: "", caregiverRetentionPct: "25", notes: "" });
@@ -428,7 +429,7 @@ export default function ClientsFamiliesConsole({ user }: { user?: any }) {
           actorName: user?.fullName || user?.email || roleHeader,
         }),
       });
-      const data = await res.json();
+      const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Action failed.");
       setNotice(`Case updated: ${data.payoutStatus} / ${data.caseStatus}`);
     } catch (err: any) {
