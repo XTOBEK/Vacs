@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8" />
+  <title>VACS Portal, Feature &amp; Module Blueprint</title>
+  <style>
+    body { font-family: Calibri, Arial, sans-serif; color: #263044; line-height: 1.45; margin: 36px; }
+    h1 { color: #212E61; border-bottom: 3px solid #CEA663; padding-bottom: 6px; font-size: 22pt; margin-top: 24px; }
+    h2 { color: #212E61; border-bottom: 1px solid #A3C7CF; padding-bottom: 4px; font-size: 15pt; margin-top: 20px; }
+    h3 { color: #86602B; font-size: 12pt; margin-top: 14px; margin-bottom: 4px; }
+    .cover { background-color: #212E61; color: #FFFFFF; padding: 24px 28px; border-bottom: 6px solid #CEA663; margin-bottom: 24px; }
+    .cover h1 { color: #FFFFFF; border: none; margin: 0; font-size: 24pt; }
+    .cover p { color: #A3C7CF; margin: 6px 0 0 0; font-size: 11pt; }
+    .meta { background-color: #F7F8FA; border: 1px solid #E6EAF0; padding: 10px 14px; font-size: 10pt; margin-bottom: 18px; }
+    .prompt-box { background-color: #F7F8FA; border-left: 5px solid #CEA663; padding: 12px 16px; margin-top: 16px; font-style: italic; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0 18px 0; font-size: 9.5pt; }
+    th { background-color: #212E61; color: #FFFFFF; text-align: left; padding: 7px 9px; border: 1px solid #212E61; }
+    td { padding: 6px 9px; border: 1px solid #E6EAF0; vertical-align: top; }
+    tr:nth-child(even) td { background-color: #F7F8FA; }
+    code { font-family: Consolas, "Courier New", monospace; background-color: #F7F8FA; padding: 1px 4px; border: 1px solid #E6EAF0; font-size: 9pt; color: #212E61; }
+    ul { margin-top: 4px; margin-bottom: 10px; }
+    li { margin-bottom: 3px; }
+  </style>
+</head>
+<body>
+  <div class="cover">
+    <h1>Visiting Angels Caregivers Solutions (VACS)</h1>
+    <p>Complete Portal, Feature &amp; Module Blueprint — Ready for Google Docs &amp; ChatGPT Visualization Prompts</p>
+  </div>
+
+  <div class="meta">
+    <strong>Domain:</strong> visitingangels.com.ng &nbsp;|&nbsp;
+    <strong>Updated:</strong> 2026-12-22 &nbsp;|&nbsp;
+    <strong>Upload tip:</strong> Open this file in Google Drive and choose <em>File &rarr; Save as Google Docs</em> to edit directly in Google Docs.
+  </div>
+
+  <h1>Part 1 — Brand System, Shared Features &amp; All 8 Dashboards</h1>
+
+  <h2>1. Brand &amp; Visual System (Global Styling)</h2>
+  <ul>
+    <li><strong>Colours:</strong> Royal Navy <code>#212E61</code> (primary), Champagne Gold <code>#CEA663</code> (accent), Deep Gold <code>#86602B</code>, Soft Teal <code>#A3C7CF</code>, Cloud <code>#F7F8FA</code> (background), White <code>#FFFFFF</code> (cards), Borders <code>#E6EAF0</code>.</li>
+    <li><strong>Official Logo:</strong> Original navy, gold, and teal VACS emblem (never redrawn or modified).</li>
+    <li><strong>Physical ID Format:</strong> CR80 PVC card (3.375 &times; 2.125 in, landscape, front + back, live QR verification + barcode).</li>
+    <li><strong>Certificate Format:</strong> Print/PDF-ready landscape A4 layout with dark navy &amp; gold borders and dual signature blocks.</li>
+    <li><strong>Shared Top Bar / Shell (all dashboards):</strong> Open/Close navigation menu, Quick Find Page search modal, role-filtered Notification Bell, Messages / Team Cliq quick button, Pending Client Care Assessments badge, Change/Reset Password, Logout, Offline Indicator, Auto-Logout Manager, Two-Step Verification (2FA), Force First-Login Password Change, and Return to Admin floating bar.</li>
+  </ul>
+
+  <h2>2. Recently Added &amp; Upgraded Cross-Portal Features</h2>
+  <h3>A. Redesigned Certificate System (<code>CertificateGeneratorModule</code>)</h3>
+  <ul>
+    <li><strong>Fields:</strong> Full name, permanent Unique Staff ID (<code>VACS-EMP-YYYY-XXXXXX</code>) or Student ID (<code>VACS-STD-YYYY-XXXXXX</code>), rank/track (<code>NCA/HCA I</code>, <code>HCA II</code>, <code>SCA I</code>, <code>SCA II</code>, Coordinator), issue date, verification ID.</li>
+    <li><strong>Dual Signatures:</strong> Requires <strong>Coordinator Signature</strong> AND <strong>RN Supervisor Signature</strong> (name + title).</li>
+    <li><strong>Approval Gate:</strong> Download stays locked until both signatures are applied AND <strong>Head of Academy (HM)</strong> or <strong>Super Admin</strong> approves download.</li>
+    <li><strong>Buttons:</strong> <code>Preview Certificate</code>, <code>Sign as Coordinator</code>, <code>Sign as RN</code>, <code>Approve Download</code>, <code>Revoke Certificate</code>, <code>Save Record</code>, Issue Certificate modal. Public check: <code>/verify-certificate</code>.</li>
+  </ul>
+
+  <h3>B. Official CR80 Staff &amp; Student ID Card System (<code>IdCardManagementPanel</code> + <code>VacsIdCard</code>)</h3>
+  <ul>
+    <li><strong>Staff ID (<code>VACS-EMP-YYYY-000001</code>):</strong> Photo, full name, HR designation (<code>HCA</code>, <code>PCA</code>, <code>SCA I</code>, <code>SCA II</code>, <code>RN</code>, <code>Coordinator</code>), Staff ID, department, state, joining date, status, live DB QR code, barcode, HR back-side statement.</li>
+    <li><strong>Student ID (<code>VACS-STD-YYYY-000001</code>):</strong> Photo, full name, Student ID, programme, joining date, training start date, learning status, live DB QR code, barcode, Academy Secretariat back-side info.</li>
+    <li><strong>Buttons:</strong> <code>Refresh</code>, Issue Card modal, <code>Preview</code>, <code>Print / Save PDF</code>, <code>Reprint</code>, <code>Replace</code>, <code>Suspend</code>, <code>Revoke</code>, Restore, <code>View History</code> / Close.</li>
+    <li><strong>Photo &amp; Selfie Uploader:</strong> Square 500&times;500 JPEG crop/compress, <code>Take Selfie</code>, <code>Capture Photo</code>, <code>Cancel</code>, device upload, Firestore fallback. Public check: <code>/verify-id</code>, <code>/verify-staff</code>, <code>/verify-student</code>.</li>
+  </ul>
+
+  <h3>C. Unified 3-Strike Reprimand System (<code>StaffReprimandPanel</code>)</h3>
+  <ul>
+    <li><strong>Scope:</strong> HM issues warnings to Academy students; Super Admin, HR, Coordinator, and RN issue warnings to staff/caregivers.</li>
+    <li><strong>Visibility:</strong> Admins see issuer name, role, timestamp, and reason. Staff &amp; students (<code>SELF</code> mode) only see their strike count (<code>1/3</code>, <code>2/3</code>, <code>3/3</code>) and status&mdash;never who issued it.</li>
+    <li><strong>Anti-Conflict-of-Power Lift Rule:</strong> Same issuer can lift directly. Different admin is blocked and must click <code>Ask to Lift</code> with a written reason, placing it in the <strong>Pending Super Admin Approval</strong> queue.</li>
+    <li><strong>Buttons:</strong> <code>Refresh</code>, Issue Strike modal, <code>Lift Directly</code> / <code>Ask to Lift</code>, <code>Approve Lift</code>, <code>Reject</code>, <code>Confirm Decision</code>, <code>Cancel</code>.</li>
+  </ul>
+
+  <h3>D. Route Map &amp; Trip Ping (<code>StaffRouteNavigator</code> + <code>AdminTripPingsPanel</code>)</h3>
+  <ul>
+    <li>Interactive Google Map with start/destination/live GPS markers, graceful denied/timeout errors, 12-hour WAT timestamps, tied to active shift/client.</li>
+    <li><strong>Buttons:</strong> <code>Swap</code>, <code>Clear</code>, Start/End Trip tracking, <code>Send Location Ping Now</code> (manual area note + GPS fallback), Supervisor monitor feed.</li>
+  </ul>
+
+  <h3>E. E-Academy Existing User Detection &amp; F. Notification Role Isolation</h3>
+  <ul>
+    <li><strong>E-Academy Detection:</strong> Matches returning staff by Unique Staff ID, email, or UID; prevents duplicates; preserves free internal-staff status vs. paid public students; syncs rank/role.</li>
+    <li><strong>Notification Routing:</strong> Isolates Coordinator/HR alerts from HM; sends new job applications from <code>careers@</code> to <code>hr@</code> and links safely within each viewer's portal.</li>
+  </ul>
+
+  <h2>3. Complete Breakdown of All 8 Dashboards</h2>
+  <table>
+    <tr>
+      <th>Portal &amp; Route</th>
+      <th>Sidebar Sections, Menus &amp; Key Role Features</th>
+    </tr>
+    <tr>
+      <td><strong>Super Admin</strong><br/><code>/admin/superadmin/*</code></td>
+      <td><strong>Overview</strong> (KPIs, compliance donut, new requests) &bull; <strong>Clients &amp; Care:</strong> Clients &amp; Families, Care Recipients, Scheduling &amp; Shifts, Attendance, Transport &amp; Logistics, Route Map &bull; <strong>People &amp; Oversight:</strong> Staff Management, RN Oversight, Coordinators, Warnings &amp; Strikes (Super Admin Lift Approval Queue) &bull; <strong>Academy &amp; Credentials:</strong> VACS Academy (4 sub-tabs), Certificates (Approve Download), ID Cards (Staff + Student) &bull; <strong>Support &amp; Messages:</strong> Family Support Tickets, Support &amp; Safety, Team Cliq, Email &amp; Broadcast Center, Refer &amp; Earn &bull; <strong>System &amp; Governance:</strong> Roles &amp; Permissions (Users &amp; Roles, Branches &amp; Regions, App Release &amp; Reset), System Settings (CMS), Rate &amp; Split Calculator, Audit Logs, System Architecture.</td>
+    </tr>
+    <tr>
+      <td><strong>Branch Coordinator</strong><br/><code>/admin/coordinator/*</code></td>
+      <td><strong>State Operations:</strong> State Operations, Client Requests &amp; Jobs, Transport &amp; Logistics, Route Map &bull; <strong>Team &amp; Visits:</strong> Care Team, Staff Assignments, Care Schedule, Attendance &bull; <strong>Quality &amp; Reporting:</strong> Incidents &amp; Complaints, Staff Warnings, Family Support Tickets, State Performance, State Reports &bull; <strong>Workspace &amp; Support:</strong> ID &amp; Guarantors Check, Manager Guide, Communications, Support, Refer &amp; Earn, Settings &bull; Connected: Clients, CRM, Contracts, Finances, Certificates (<em>Sign as Coordinator</em>).</td>
+    </tr>
+    <tr>
+      <td><strong>Head of Academy (HM)</strong><br/><code>/admin/hm/*</code></td>
+      <td><strong>HM Overview</strong> &bull; <strong>Learners &amp; Admissions:</strong> Student Management, Admissions &amp; Enrolment &bull; <strong>Academics &amp; Curriculum:</strong> Cohorts &amp; Classes, Courses &amp; Curriculum, Training Pathways, Instructor Management &bull; <strong>Schedule &amp; Grading:</strong> Class Timetable, Attendance, Assignments, Assessments &amp; Examinations, Results &amp; Grading &bull; <strong>Credentials &amp; Reports:</strong> Certificate Management (<em>Approve Download</em>), Student ID Cards (STUDENT-only), Student Warnings (STUDENT mode), Academy Reports (CSV) &bull; <strong>Communication &amp; Admin:</strong> Announcements, Messages, Team Cliq, Refer &amp; Earn, Academy Settings, Audit History.</td>
+    </tr>
+    <tr>
+      <td><strong>HR &amp; Compliance</strong><br/><code>/admin/hr/*</code></td>
+      <td><strong>HR Overview</strong> (eligibility filter tabs) &bull; <strong>People &amp; Clients:</strong> Staff Directory &amp; KYC, Eligibility Gate, Staff Onboarding, Clients &amp; Families, Care Recipients &bull; <strong>Scheduling &amp; Verification:</strong> Scheduling &amp; Routing, Split-Shift &amp; Fatigue, Attendance &amp; Hours, Proof of Service, Transport &amp; Logistics &bull; <strong>Finance &amp; Billing:</strong> Billing &amp; Finance, Payroll &amp; Payouts, Price Quote, Tier Rates &amp; Split Pay, Referrals &amp; Payouts &bull; <strong>Growth, Legal &amp; Analytics:</strong> CRM &amp; Client Leads, Contracts &amp; Disputes, Analytics &amp; Reports &bull; <strong>Compliance &amp; Workspace:</strong> Family Support Tickets, Routine &amp; Safety Audit, Team Cliq, Route Map, Staff ID Cards, Staff Warnings, Refer &amp; Earn (My Kit), My HR Profile.</td>
+    </tr>
+    <tr>
+      <td><strong>RN Supervisor</strong><br/><code>/admin/rn/*</code>, <code>/admin/rm/*</code></td>
+      <td><strong>RN Overview</strong> &bull; <strong>Care Oversight:</strong> Assigned Beneficiaries, Client Assessments, Care Plans &amp; Routines, Service Report Reviews, Care Observations &bull; <strong>Supervision &amp; Safety:</strong> Caregiver Supervision, Visit Sign-Off Queue, Incidents &amp; Escalations &bull; <strong>Quality &amp; Reports:</strong> Care Quality, Compliance, Oversight Reports &bull; <strong>Training &amp; Workspace:</strong> Training &amp; Exams, Care Guides &amp; SOPs, Messages, Route Map, Staff Warnings, Refer &amp; Earn, Settings &bull; Connected: Certificates (<em>Sign as RN</em>). <em>Finance/payroll restricted.</em></td>
+    </tr>
+    <tr>
+      <td><strong>Caregiver / Field Staff</strong><br/><code>/portal/caregiver/*</code></td>
+      <td>Home, My Clients, Route Map (Start/End Trip &amp; Trip Ping), My Pay, Refer &amp; Earn, My Learning Plan, Training &amp; Exams, My ID Card, My Standing (private strike count only), Team Cliq, My Profile &amp; ID (passport upload / selfie / KYC).</td>
+    </tr>
+    <tr>
+      <td><strong>E-Academy Student</strong><br/><code>/portal/student/*</code></td>
+      <td><strong>Home:</strong> My Dashboard &bull; <strong>Learning:</strong> My Courses, Learning Materials, Class Timetable, Attendance &bull; <strong>Assessments:</strong> Assignments, Assessments &amp; Exams, My Results &bull; <strong>Credentials:</strong> Training Pathway, My Certificates, Student ID Card, My Standing (private strike count only) &bull; <strong>Community &amp; Support:</strong> Announcements, Messages &bull; <strong>Account:</strong> My Profile, Help &amp; Support, Refer &amp; Earn.</td>
+    </tr>
+    <tr>
+      <td><strong>Client / Family</strong><br/><code>/portal/client/*</code></td>
+      <td><strong>Family Care Manager Mode:</strong> Overview, My Beneficiaries, Care Schedule, Care Team, Service Reports, Care Plan, Billing &amp; Payments, Messages, Documents, Family Access, Support, Settings (In-App/WhatsApp/Email/SMS), Alerts, Refer &amp; Earn, Mobile App, Security Desk. <strong>Care Recipient Mode:</strong> Simplified subset. Mobile bottom nav: Home, Schedule, Reports, Support, More.</td>
+    </tr>
+  </table>
+  <p><strong>Public &amp; Verification Routes:</strong> <code>/</code>, <code>/about</code>, <code>/services</code>, <code>/faq</code>, <code>/plans</code>, <code>/contact</code>, <code>/download</code>, <code>/privacy</code>, <code>/terms</code>, <code>/careers</code>, <code>/careers/apply</code>, <code>/enroll</code>, <code>/academy</code>, <code>/dashboard/academy</code>, <code>/r/:handle</code>, <code>/portals</code>, role-locked login pages, <code>/verify-certificate</code>, <code>/verify-id</code>, <code>/verify-staff</code>, <code>/verify-student</code>.</p>
+
+  <h1>Part 2 — Deep Module-by-Module Internals</h1>
+
+  <h2>1. Email &amp; Broadcast Center (<code>SuperAdminEmailCenter.tsx</code>)</h2>
+  <p><em>Super Admin Only &bull; Views: <strong>Compose &amp; Broadcast</strong> and <strong>Email Activity Logs</strong>.</em></p>
+  <ul>
+    <li><strong>Top Controls:</strong> <code>Compose &amp; Broadcast</code> tab, <code>Email Activity Logs</code> tab, <code>Refresh</code> button.</li>
+    <li><strong>Panel 1 &mdash; Choose Recipients:</strong> Search (<code>"Search by name, email, or staff ID..."</code>), branch filter pills, 13 role/rank filter pills (All People, Super Admin, HM, Operations &amp; Clinical Supervisors, Branch Coordinators, RN Supervisors, SCA II, SCA I, HCA, PCA, HR Team, Academy Students, Active Clients), <code>Select All Filtered (N)</code>, <code>Clear Selected</code>, manual add (<code>Full name</code> + <code>email@example.com</code> + <code>Add</code>), selected tray with <code>Remove All</code>.</li>
+    <li><strong>Panel 2 &mdash; Write &amp; Send Email:</strong> 6 sender mailboxes (<code>info@</code>, <code>academy@</code>, <code>hr@</code>, <code>careers@</code>, <code>billing@</code>, <code>superadmin@visitingangels.com.ng</code>), subject input, merge tags (<code>{{full_name}}</code>, <code>{{rank}}</code>, <code>{{branch}}</code>, <code>{{staff_id}}</code>, <code>{{portal_link}}</code>), Live Preview toggle, <code>Send Test to Me (princewill.iwuoha@gmail.com)</code>, Send / Broadcast button.</li>
+    <li><strong>Email Activity Logs:</strong> Status filter buttons, search (<code>"Search email, subject, event..."</code>), <code>Refresh</code>, expandable delivery log rows.</li>
+  </ul>
+
+  <h2>2. Scheduling &amp; Care Management (<code>SchedulingManager.tsx</code>)</h2>
+  <ul>
+    <li><strong>Schedule a New Visit:</strong> Service Tier, Care Specialty, Shift role (<code>SINGLE</code> / <code>PRIMARY</code> / <code>RELIEF</code>), Caregiver, Client / Loved One, Rotation Day (1 to 7), Subsistence, Visit Date, Start Time, End Time &rarr; <code>Confirm Schedule</code>.</li>
+    <li><strong>Current Schedule Feed:</strong> Active shifts ledger.</li>
+    <li><strong>Client Home GPS Check-In Area:</strong> Select Client Home, Home Street / Estate Note, Latitude (<code>5.4926</code>), Longitude (<code>7.0342</code>), geofence radius (<code>150</code> m) &rarr; <code>Use My Current GPS</code>, <code>Save Home Check-In Area</code>.</li>
+    <li><strong>Embedded Panel:</strong> <code>TransportOperationsPanel</code> (Operations &amp; Logistics: Transport Requests).</li>
+  </ul>
+
+  <h2>3. Financial Manager (<code>FinancialManager.tsx</code>)</h2>
+  <p><em>Header: <code>Client Invoicing, Debt Protection &amp; Agreements</code> &bull; <code>Export CSV</code> &bull; 2026 Quick Quote Builder (Super Admin &amp; RN only) with <code>Use Quote (...)</code>.</em></p>
+  <table>
+    <tr>
+      <th>Tab</th>
+      <th>Sections, Modals &amp; Buttons</th>
+    </tr>
+    <tr>
+      <td><strong>Client Invoicing</strong> (<code>INVOICES</code>)</td>
+      <td><code>Create Official Invoice (VACS-INV-2026-XXX)</code>, <code>Issue Official Invoice</code>, <strong>Official Printable Invoice Modal</strong> (<code>Print</code>), <strong>Grant Written Grace Period</strong> modal (3-day grace, Super Admin only).</td>
+    </tr>
+    <tr>
+      <td><strong>Books &amp; Accounting Ledger</strong> (<code>LEDGER</code>)</td>
+      <td>Accounting ledger table + <code>Download Ledger CSV</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Bank Proofs (N)</strong> (<code>PROOFS</code>)</td>
+      <td><code>Manual Bank Transfer Proofs (UBA 1032081414)</code>, <code>Refresh Queue</code>, <code>Verify</code>, <code>Reject</code>, <strong>Uploaded Bank Receipt Preview Modal</strong>.</td>
+    </tr>
+    <tr>
+      <td><strong>Staff Payouts</strong> (<code>PAYOUTS</code>)</td>
+      <td><code>Queue New Staff Payout</code> + <code>Add to Payout Queue</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Agreements &amp; Indemnity</strong> (<code>AGREEMENTS</code>)</td>
+      <td>Episodic Client Care Plan &amp; Standby Retainer Agreement (4 numbered sections: Care Profile &amp; 5 Duties, Non-Medical Scope &amp; Emergency Contacts, Rapid Call-In Dispatch 2&ndash;4 Hr Arrival, Standby Retainer &amp; Billing) + <code>Print</code> + <code>Save Execution Record</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Payment Settings / Bank Details</strong> (<code>GATEWAYS</code>)</td>
+      <td><code>Official Invoice Bank Remittance &amp; Payment Settings</code> + <code>Save Payment Settings</code>.</td>
+    </tr>
+  </table>
+
+  <h2>4. Head of Academy (HM) Complete Module Suite</h2>
+  <p><strong>HM Overview (<code>HmOverviewView</code>):</strong> KPI/Rank cards (HCA, PCA, SCA I, SCA II, Active Cohorts, Instructors, Course Completion, Sessions, Attendance Rate, Pending Grading), Enrolment by Rank, Recent Enrolments, Class Schedule, VACS Academy Standard, Training Pathway Rules, At-Risk Students / Need Support, Latest Activities.</p>
+  <table>
+    <tr>
+      <th>#</th>
+      <th>View / Module</th>
+      <th>Table Columns / Structure</th>
+      <th>Inputs, Filters &amp; Buttons</th>
+    </tr>
+    <tr><td>1</td><td><strong>Student Management</strong></td><td>Student / Staff, Programme &amp; Pace, Role / Stage, Progress &amp; Attendance, Verified Field Work, Actions</td><td>Search: name, email, role, or ID; open individual learning plan</td></tr>
+    <tr><td>2</td><td><strong>Admissions &amp; Enrolment</strong></td><td>Tabs: <code>PENDING</code>, <code>UNDER_REVIEW</code></td><td>Full legal name input; <code>Enrol Student</code>, <code>Decline</code></td></tr>
+    <tr><td>3</td><td><strong>Cohorts &amp; Classes</strong></td><td>Cohort creation form + list</td><td>Cohort name, instructor; <code>Save Cohort</code></td></tr>
+    <tr><td>4</td><td><strong>Courses &amp; Curriculum</strong></td><td>Module creation form + list</td><td>Module title; <code>Publish Module</code></td></tr>
+    <tr><td>5</td><td><strong>Training Pathways</strong></td><td>Pathway rules &amp; prerequisites form</td><td><code>Save Pathway Rules</code></td></tr>
+    <tr><td>6</td><td><strong>Instructor Management</strong></td><td>Instructor directory &amp; add form</td><td><code>Add Instructor</code></td></tr>
+    <tr><td>7</td><td><strong>Class Timetable</strong></td><td>Session scheduler + live/recorded list</td><td>Session title, instructor; <code>Add to Timetable</code></td></tr>
+    <tr><td>8</td><td><strong>Attendance</strong></td><td>Student, Overall Rate, Session Status, Mark Attendance</td><td>Present / absent / late / excused</td></tr>
+    <tr><td>9</td><td><strong>Assignments</strong></td><td>Filter tab: <code>GRADED</code> + coursework list</td><td>Feedback input; <code>Publish Assignment</code>, <code>Grade Work</code>, <code>Save Grade</code></td></tr>
+    <tr><td>10</td><td><strong>Academy Reports</strong></td><td>Learner, Programme, Stage, Lessons, Attendance, Field Hours</td><td><code>Download CSV Report</code></td></tr>
+    <tr><td>11</td><td><strong>Announcements</strong></td><td>Broadcast notice composer + feed</td><td><code>Publish Update</code></td></tr>
+    <tr><td>12</td><td><strong>Messages</strong></td><td>HM inbox / composer</td><td>Subject input; <code>Send Message</code></td></tr>
+    <tr><td>13</td><td><strong>Academy Settings</strong></td><td>Rules &amp; at-risk threshold form</td><td><code>Save Academy Settings</code></td></tr>
+    <tr><td>14</td><td><strong>Audit History</strong></td><td>Date &amp; Time, Person, Action, Summary</td><td>Read-only accountability log</td></tr>
+  </table>
+
+  <div class="prompt-box">
+    <strong>Ready-to-Use ChatGPT Prompt:</strong> "Using the exact VACS architecture, modules, tabs, table columns, and button labels in this document&mdash;with Royal Navy #212E61, Champagne Gold #CEA663, Soft Teal #A3C7CF, and Cloud #F7F8FA&mdash;generate clean, high-fidelity UI layout prompts, sitemap diagrams, and interactive user-flow charts for [pick dashboard(s) or module(s)]. Keep all labels in plain English and do not invent extra roles or remove required approval gates."
+  </div>
+</body>
+</html>
