@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
-import { ArrowLeft, ShieldAlert, Eye, EyeOff, Lock, Check, Copy, Clock } from "lucide-react";
+import { ArrowLeft, ShieldAlert, Eye, EyeOff, Lock, Clock } from "lucide-react";
 import { auth, db, handleFirestoreError, OperationType } from "../../lib/firebase";
 import {
   signInWithEmailAndPassword,
@@ -91,7 +91,6 @@ export default function LoginPage({
   const [showPassword, setShowPassword] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
   const [clientAuthMode, setClientAuthMode] = useState<"signin" | "register">("signin");
   const [regFullName, setRegFullName] = useState("");
   const [regPhone, setRegPhone] = useState("");
@@ -107,20 +106,6 @@ export default function LoginPage({
     : null;
 
   const meta = portalSlug ? PORTAL_META[portalSlug] : null;
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://visitingangels.com.ng";
-  const dedicatedUrl = meta ? `${origin}${meta.path}` : null;
-
-  const handleCopyDedicatedLink = async () => {
-    if (!dedicatedUrl) return;
-    try {
-      await navigator.clipboard.writeText(dedicatedUrl);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    } catch {
-      // ignore clipboard errors
-    }
-  };
 
   const handlePasswordReset = async () => {
     const cleanEmail = await resolveLoginEmail(email);
@@ -481,25 +466,6 @@ export default function LoginPage({
                 >
                   Open Dashboard
                 </Button>
-              </div>
-            )}
-
-            {dedicatedUrl && (
-              <div className="p-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#667085]">Portal Link</p>
-                  <p className="text-xs font-mono font-semibold text-[#212E61] truncate">
-                    {dedicatedUrl}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCopyDedicatedLink}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:bg-[#EEF6F6] cursor-pointer shrink-0"
-                >
-                  {copiedLink ? <Check size={13} className="text-[#065F46]" /> : <Copy size={13} />}
-                  <span>{copiedLink ? "Copied" : "Copy"}</span>
-                </button>
               </div>
             )}
 
