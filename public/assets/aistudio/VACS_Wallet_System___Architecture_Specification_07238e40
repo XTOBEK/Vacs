@@ -1,0 +1,271 @@
+﻿VACS Wallet System & Architecture Specification
+Enterprise Technical Architecture & Operating Specification for Visiting Angels Caregivers Solutions (visitingangels.com.ng)
+1. Executive Summary & Core Philosophy
+System Purpose
+The VACS Wallet System operates as a closed-loop prepaid credit engine branded as VACS Service Credits. It enforces Visiting Angels Caregivers Solutions' (VACS) mandatory upfront/first-day payment policy while establishing high transparency and trust for both home-care families and public students enrolled in the VACS E-Academy.
+Operational Mechanics & Value Proposition
+* Client Trust Assurance: Mitigates family hesitation toward multi-month prepayments by proving transparent, tamper-proof accounting. Shifts that are formally paused incur an explicit ledger entry of ₦0.00.
+* Separation of Concerns: Distinctly quarantines operational care prepayments from E-Academy vocational tuition, exam fees, and practical clinical carryover fees.
+* Revenue Protection: Eliminates uncollectible debt through automated pre-funding checks before shifts or educational modules are unlocked.
+Legal Positioning & Regulatory Scope
+* Non-Banking Classification: Strictly defined and marketed as closed-loop, non-interest-bearing VACS Service Credits.
+* Zero Outward Interoperability: Credits possess no cash surrender value and are not redeemable outside the VACS operational ecosystem.
+* Redemption Bounds: Solely redeemable for qualified non-medical home care shifts, certified E-Academy tuition tracks, or clinical practical carryovers. Cash withdrawals are explicitly disallowed, except under standard, written company cancellation policies managed via administrative refund procedures.
+2. Dual-Pocket Ledger Structure
+The financial core relies on an isolated dual-pocket architecture. Operational care revenue and educational tuition never co-mingle within the same account ledger.
+
+
+                           ┌───────────────────────────────┐
+                           │      VACS User Account        │
+                           └──────────────┬────────────────┘
+                                          │
+                  ┌───────────────────────┴───────────────────────┐
+                  ▼                                               ▼
+   ┌──────────────────────────────┐                ┌──────────────────────────────┐
+   │         Care Wallet          │                │        Academy Wallet        │
+   ├──────────────────────────────┤                ├──────────────────────────────┤
+   │ * Client / Family Portal     │                │ * Public E-Academy Portal    │
+   │ * Multi-month shift deposits │                │ * Student tuition & modules  │
+   │ * Verified shift deductions  │                │ * Practical clinical fees    │
+   │ * Paused day tracking        │                │ * Clinical carryovers        │
+   │ * Isolated operational care  │                │ * Isolated training revenue  │
+   └──────────────────────────────┘                └──────────────────────────────┘
+Care Wallet (Client / Family Portal)
+* Hold Scope: Dedicated exclusively to advance payments for non-medical home care shifts (daily, 12-hour, or 24-hour residential placements).
+* Isolation Rule: Cannot be applied against educational coursework or caregiver registration fees. Protects client liability funds from operational training overhead.
+Academy Wallet (Public Student Portal)
+* Hold Scope: Holds pre-funded tuition credits, examination retake fees, and clinical practical carryovers for public caregiver trainees.
+* Internal Staff Exemption: Certified internal VACS staff taking continuing professional development maintain separate, fee-waived tracking; the public Academy Wallet prevents mix-ups with standard agency billings.
+3. Four Core Business Rules (Safeguards)
+Rule 1: Closed-Loop Credit Enforceability
+No cash disbursements, peer-to-peer transfers, or external withdrawals can be executed from either wallet pocket. Any balance liquidation occurs strictly through the formal VACS written contract termination and refund review procedure.
+Rule 2: Verified Shift Deductions Only
+Care balances are debited only upon confirmed shift fulfillment. A shift is verified exclusively when:
+
+
+* Caregiver triggers clock-in via the 12-hour GPS/time tracker.
+* Caregiver submits end-of-shift real-time camera proof of presence (static gallery file uploads are disallowed by client application policies).
+* Supervisor validation is confirmed.
+* Paused Shift Logging: On formally paused days, the ledger appends a visible entry: PAUSED — ₦0.00, ensuring the client sees zero deduction.
+Rule 3: Pause Notice Window
+* Window Cutoff: Clients must trigger a schedule pause at least 6 to 12 hours prior to shift commencement (or prior to 20:00 WAT on the preceding day).
+* Zero Deduction: Pauses submitted within the allowable window incur ₦0.00 charge.
+* Late Pause Penalty: Cancellations submitted inside the critical cutoff trigger an automated LATE_CANCEL_FEE deduction to cover caregiver mobilization, standby, and transit stipends.
+Rule 4: Role-Isolated Financial Control
+All wallet mutations are automated via system triggers (gateway webhooks, verified timesheet events). Manual balance adjustments, credit overrides, or refund processing can only be executed by the Super Admin via /superadmin. Field Coordinators and Registered Nurse (RN) Supervisors possess zero write access to ledger entries.
+4. Database / Ledger Schema
+The system uses three core relational database entities designed for implementation in Google AI Studio, PostgreSQL, or Cloud Spanner architectures.
+Relational Schema Blueprint
+Table Name
+	Column Name
+	Data Type
+	Constraints / Attributes
+	Description
+	wallets
+	wallet_id
+	UUID
+	PRIMARY KEY, NOT NULL
+	Unique internal wallet identifier
+	wallets
+	user_id
+	UUID
+	FOREIGN KEY (users.id), INDEX
+	Unique owner identifier
+	wallets
+	wallet_type
+	ENUM
+	'CARE', 'ACADEMY'
+	Type isolating balance context
+	wallets
+	currency
+	VARCHAR(3)
+	DEFAULT 'NGN'
+	Fixed ISO currency denomination
+	wallets
+	available_balance
+	DECIMAL(14,2)
+	DEFAULT 0.00, CHECK (>= 0.00)
+	Unencumbered funds ready for usage
+	wallets
+	reserved_balance
+	DECIMAL(14,2)
+	DEFAULT 0.00, CHECK (>= 0.00)
+	Funds held for active shifts
+	wallets
+	status
+	ENUM
+	'ACTIVE', 'FROZEN', 'CLOSED'
+	Ledger operational availability state
+	wallets
+	updated_at
+	TIMESTAMP
+	WITH TIME ZONE
+	Last timestamp balance modified
+	wallet_transactions
+	tx_id
+	UUID
+	PRIMARY KEY, NOT NULL
+	Unique transaction ledger entry ID
+	wallet_transactions
+	wallet_id
+	UUID
+	FOREIGN KEY (wallets.wallet_id)
+	Ledger reference mapping
+	wallet_transactions
+	tx_type
+	ENUM
+	'TOP_UP', 'SHIFT_DEDUCTION', 'PAUSED_DAY', 'LATE_CANCEL_FEE', 'TUITION_PAYMENT', 'PRACTICAL_CARRYOVER', 'REFUND', 'ADMIN_ADJUSTMENT'
+	Standardized financial operation type
+	wallet_transactions
+	amount
+	DECIMAL(14,2)
+	NOT NULL
+	Positive (credit), Negative (debit), 0.00
+	wallet_transactions
+	reference_id
+	VARCHAR(128)
+	NULLABLE, INDEX
+	Gateway ref, shift_id, or course_id
+	wallet_transactions
+	proof_status
+	ENUM
+	'VERIFIED_CAMERA', 'MANUAL_ADMIN', 'GATEWAY_WEBHOOK', 'NONE'
+	Audit validation mechanism tag
+	wallet_transactions
+	notes
+	TEXT
+	NULLABLE
+	Human-readable audit explanation
+	wallet_transactions
+	created_by
+	UUID
+	FOREIGN KEY (users.id)
+	Actor triggering mutation
+	wallet_transactions
+	created_at
+	TIMESTAMP
+	WITH TIME ZONE, DEFAULT NOW()
+	Immutable audit event timestamp
+	care_pauses
+	pause_id
+	UUID
+	PRIMARY KEY, NOT NULL
+	Unique pause request record
+	care_pauses
+	client_id
+	UUID
+	FOREIGN KEY (users.id)
+	Client requesting shift suspension
+	care_pauses
+	shift_date
+	DATE
+	NOT NULL
+	Target calendar shift date paused
+	care_pauses
+	requested_at
+	TIMESTAMP
+	WITH TIME ZONE, NOT NULL
+	Exact system time request submitted
+	care_pauses
+	qualifies_for_zero_fee
+	BOOLEAN
+	NOT NULL
+	TRUE if >= cutoff threshold
+	care_pauses
+	late_fee_applied
+	DECIMAL(14,2)
+	DEFAULT 0.00
+	Financial standby charge if triggered
+	care_pauses
+	status
+	ENUM
+	'PENDING', 'APPROVED', 'LOGGED_ZERO', 'REJECTED'
+	State machine handling pause progress
+	5. Portal Views & User Flows (Role-Based Access Control)
+Client / Family Portal View
+* Wallet Balance Summary Card: Real-time visibility displaying Available Care Balance (₦), Total Deposited to Date (₦), and Total Days Successfully Paused.
+* Funding Flow: Integrated modal handling multi-month upfront deposits via Flutterwave/Paystack webhooks or verified bank wire reference document uploads.
+* One-Click Pause Action: Prominent "Pause Care" control embedded with a countdown timer calculating shift threshold hours. Automatically creates care_pauses records and logs the PAUSED — ₦0.00 ledger transaction.
+* Transparent Ledger Grid: Chronological, paginated table detailing caregiver name, shift timestamp, camera validation link, status, and debit amount.
+Public Student Portal (VACS E-Academy View)
+* Academy Balance Card: Displaying unencumbered tuition credits and active practical carryover balances.
+* Curriculum Billing Grid: Direct payment hooks across accredited caregiver tiers:
+   * Non-Medical Care Assistant (NCA) / Home Care Assistant I (HCA I)
+   * Home Care Assistant II (HCA II)
+   * Senior Caregiver Assistant I (SCA I)
+   * Senior Caregiver Assistant II (SCA II)
+   * Coordinator Logistics & Operations Track
+* Isolation Firewall: Clear interface cues confirming student balances cannot be used for non-medical care placements.
+Super Admin Portal (/superadmin)
+* Master System Dashboard: Comprehensive display of systemic liabilities: aggregated Care Wallet liabilities vs. aggregated Academy Wallet balances.
+* Manual Correction Engine: Audit console permitting manual credits, rate adjustments, or dispute reversals. Requires a mandatory textual rationale and enforces full identity logging.
+* Refund Disbursement Console: Review interface to process service cancellations back to source bank accounts upon contract cessation.
+Coordinator & RN Supervisor Portals (/admin/rn)
+* Read-Only Operational View: Indicators displaying whether a client account is FUNDED, UNDERFUNDED, or PAUSED.
+* Permission Constraints: Coordinator roles have zero access to wallet balances, top-up receipts, bank confirmations, or ledger modification tools.
+6. System Flow & Architecture Prompts for Visualization
+This text flow defines the transaction lifecycles for visual diagramming via ChatGPT, PlantUML, or Mermaid-compatible visual engines.
+Step-by-Step System Flowchart Logic
+[Start: User Action]
+       │
+       ├─► 1. TOP-UP FLOW
+       │      │
+       │      ├─► Client/Student initiates Top-Up via Webhook / Bank Reference
+       │      ├─► System validates gateway confirmation
+       │      ├─► Increment `wallets.available_balance`
+       │      └─► Append entry: `wallet_transactions(tx_type='TOP_UP')`
+       │
+       ├─► 2. SCHEDULED CARE SHIFT FLOW
+       │      │
+       │      ├─► [Path A: Timely Pause]
+       │      │      ├─► Client submits Pause request >= 6-12 hours prior
+       │      │      ├─► System evaluates criteria (`qualifies_for_zero_fee = TRUE`)
+       │      │      ├─► Append entry: `wallet_transactions(tx_type='PAUSED_DAY', amount=0.00)`
+       │      │      └─► Balance remains untouched
+       │      │
+       │      ├─► [Path B: Late Pause]
+       │      │      ├─► Client submits Pause request < 6 hours prior
+       │      │      ├─► System flags cutoff violation (`qualifies_for_zero_fee = FALSE`)
+       │      │      ├─► Debit `wallets.available_balance` by Standby Amount
+       │      │      └─► Append entry: `wallet_transactions(tx_type='LATE_CANCEL_FEE')`
+       │      │
+       │      └─► [Path C: Completed Shift]
+       │             ├─► Caregiver executes 12-hour clock-in / clock-out
+       │             ├─► Live camera proof captured (no static uploads)
+       │             ├─► Field supervisor confirms shift fulfillment
+       │             ├─► Debit `wallets.available_balance` for verified shift rate
+       │             └─► Append entry: `wallet_transactions(tx_type='SHIFT_DEDUCTION', proof_status='VERIFIED_CAMERA')`
+       │
+       ├─► 3. ACADEMY ENROLLMENT FLOW
+       │      │
+       │      ├─► Student selects Caregiver Rank (NCA/HCA/SCA) or Carryover
+       │      ├─► System verifies sufficient funds in `Academy Wallet`
+       │      ├─► Debit balance for selected course/module fees
+       │      ├─► Append entry: `wallet_transactions(tx_type='TUITION_PAYMENT' | 'PRACTICAL_CARRYOVER')`
+       │      └─► Release LMS course modules and unlock practical assessments
+       │
+       └─► 4. EXCEPTION & REFUND FLOW
+              │
+              ├─► User submits formal cancellation request
+              ├─► Request routes strictly to Super Admin console (`/superadmin`)
+              ├─► Super Admin reviews and logs mandatory rationale
+              ├─► Balance debited / zeroed out
+              └─► Append entry: `wallet_transactions(tx_type='REFUND', proof_status='MANUAL_ADMIN')`
+Visual Diagramming Prompt for External LLM Generators
+Copy and paste the prompt below into ChatGPT, Claude, or Mermaid diagram generators to render this architecture visually:
+
+
+Please generate a comprehensive Mermaid.js sequence diagram and an architectural flowchart based on the following system logic for the "VACS Wallet System":
+
+
+1. Structure: Represent two isolated wallets (Care Wallet and Academy Wallet) linked to a user profile, interacting with a centralized ledger (wallets, wallet_transactions, care_pauses).
+2. Actors: Client/Family, Student, Caregiver, Supervisor/RN, Super Admin, Payment Gateway.
+3. Core Branches:
+   - Account Top-Up: Webhook verification -> wallet balance credit.
+   - Shift Fulfillment: 12-hour GPS tracking + live camera submission -> verification -> wallet debit.
+   - Timely Care Pause (>=6-12h cutoff): Zero deduction entry (PAUSED — ₦0.00).
+   - Late Care Cancellation (<6h cutoff): Transport fee debit (LATE_CANCEL_FEE).
+   - Academy Operations: Tier fee enrollment (NCA/HCA/SCA) -> practical carryovers.
+   - Admin Controls: Super Admin exclusive rights for refunds, adjustments, reversals.
+4. Style: Professional, clean system sequence flowchart using standard UML shapes.
+

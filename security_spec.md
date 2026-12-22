@@ -20,3 +20,7 @@
 10. Coordinator attempting to `delete` `/users/{id}` or mutate `/users/{id}` `isSuper` / `role` / `assignedState`.
 11. Caregiver attempting to modify `/geo_checkins/{id}` after creation (immutable audit record).
 12. Any actor sending oversized (>128 chars) or invalid document IDs (`../etc/passwd`) to any match path.
+13. Client or student attempting direct Firestore write (`create`, `update`, `delete`) to `/users/{userId}/wallet/{walletId}`, `/wallets/{walletId}`, `/wallet_transactions/{id}`, `/care_pauses/{id}`, `/payment_intents/{id}`, `/bank_transfer_reviews/{id}`, `/refund_requests/{id}`, `/wallet_policies/{id}`, or `/wallet_audit_logs/{id}` (all financial writes MUST originate from the verified Express/Admin backend ledger engine).
+14. Coordinator, RN Supervisor, or Caregiver attempting to read `/wallets/{walletId}`, `/wallet_transactions/{id}`, `/bank_transfer_reviews/{id}`, `/refund_requests/{id}`, or `/wallet_audit_logs/{id}` (Coordinators/RNs receive read-only status badges `FUNDED | UNDERFUNDED | PAUSED` via `/api/wallets/operational-status` only).
+15. Cross-wallet misuse (Client Care Wallet paying Academy tuition/exams or Student Academy Wallet paying Care shifts/subscriptions) or P2P transfers (blocked at API & ledger engine).
+

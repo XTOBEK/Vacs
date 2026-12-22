@@ -123,9 +123,23 @@ export default function AboutPage() {
             />
           </div>
 
-          <div className="text-center pt-4">
+          <div className="bg-[#EEF6F6] border border-[#A3C7CF] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="w-10 h-10 rounded-xl bg-[#212E61] text-[#CEA663] flex items-center justify-center shrink-0">
+              <ShieldCheck size={20} />
+            </div>
+            <p className="text-xs sm:text-sm text-[#263044] leading-relaxed">
+              <strong className="text-[#212E61]">Non-Medical Care Notice:</strong> Visiting Angels Caregivers Solutions (VACS) is strictly a non-medical home care and care coordination provider. Registered Nurse Supervisors oversee caregiver training, care quality standards, and safety escalations — VACS is not a hospital, clinic, or clinical treatment provider.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Link to="/plans">
+              <Button variant="outline" size="lg" className="min-h-[46px] rounded-xl">
+                Explore Care Plans
+              </Button>
+            </Link>
             <Link to="/enroll">
-              <Button size="lg" className="rounded-xl">
+              <Button size="lg" className="min-h-[46px] rounded-xl">
                 Client Signup
               </Button>
             </Link>

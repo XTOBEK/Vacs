@@ -389,6 +389,50 @@ If you did not make this change, please contact your VACS branch team right away
 
 VACS Account Security Desk`,
   },
+  {
+    id: "department_relay",
+    name: "Cross-Department Handoff & Reply Dispatch",
+    category: "OPERATIONS",
+    defaultSender: "info@visitingangels.com.ng",
+    description: "Route Team Cliq handoff messages between VACS departments (Point A to Point B) with reply-to feedback routing.",
+    subject: "VACS Department Dispatch ({{source_dept}} → {{target_dept}})",
+    body: `Hello {{full_name}},
+
+A cross-department message has been sent through VACS Team Cliq.
+
+From Department: {{source_dept}} (Sender: {{sender_name}})
+To Department: {{target_dept}}
+Branch Hub: {{branch}}
+Reference ID: {{staff_id}}
+
+Message:
+{{status_note}}
+
+Reply Feedback Instructions:
+Reply directly to this email (routes to {{reply_to_email}}) or respond inside Team Cliq here:
+{{portal_link}}
+
+VACS Team Cliq & Cross-Department Dispatch`,
+  },
+  {
+    id: "newsletter_welcome",
+    name: "Care Tips Newsletter Subscription Confirmation",
+    category: "CLIENT_CARE",
+    defaultSender: "info@visitingangels.com.ng",
+    description: "Confirm family care tips newsletter sign-up from the website footer.",
+    subject: "Welcome to VACS Family Care Tips & Updates",
+    body: `Hello,
+
+Thank you for subscribing to Visiting Angels Caregivers Solutions (VACS) Care Tips & Family Updates using {{email}}.
+
+Every update shares practical non-medical home care guidance, caregiver safety tips, and service updates from our Owerri and Nigeria care coordination team.
+
+Explore care plans or contact our desk anytime:
+{{portal_link}}
+
+Warm regards,
+VACS Client Care Desk · Owerri, Imo State`,
+  },
 ];
 
 const ALLOWED_ZOHO_REGIONS = new Set(["com", "eu", "in", "com.au", "jp", "uk"]);
@@ -430,7 +474,12 @@ export function renderTemplateString(
   });
 }
 
-export function buildVacsEmailHtml(subject: string, plainBody: string, senderEmail: string): string {
+export function buildVacsEmailHtml(
+  subject: string,
+  plainBody: string,
+  senderEmail: string,
+  replyTo?: string | null
+): string {
   const safeSubject = escapeHtml(subject);
   const paragraphs = String(plainBody || "")
     .split(/\r?\n\r?\n/)
@@ -450,6 +499,10 @@ export function buildVacsEmailHtml(subject: string, plainBody: string, senderEma
       return `<p style="margin:0 0 14px 0;line-height:1.65;color:#263044;font-size:14px;">${lines}</p>`;
     })
     .join("");
+
+  const replyLine = replyTo
+    ? `<div style="margin-top:4px;">Direct replies route back to: <strong>${escapeHtml(replyTo)}</strong></div>`
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -474,6 +527,7 @@ export function buildVacsEmailHtml(subject: string, plainBody: string, senderEma
     <tr>
       <td style="background:#F8FAFC;padding:14px 24px;border-top:1px solid #E6EAF0;font-size:12px;color:#667085;">
         Sent via VACS Official Dispatch (${escapeHtml(senderEmail)}) &middot; visitingangels.com.ng
+        ${replyLine}
       </td>
     </tr>
   </table>
@@ -554,6 +608,7 @@ export function getDefaultSenderForRoleOrEvent(
 
 export interface SendZohoEmailInput {
   senderEmail?: string;
+  replyTo?: string;
   toEmail: string;
   toName?: string;
   subject: string;
@@ -573,6 +628,8 @@ export interface SendZohoEmailResult {
   createdAtWat: string;
   recipientEmail: string;
   senderEmail: ZohoSenderEmail;
+  replyTo: string | null;
+  feedbackSummary: string;
 }
 
 export function createZohoMailService(db: Database.Database) {
@@ -698,6 +755,8 @@ export function createZohoMailService(db: Database.Database) {
   const sendEmail = async (input: SendZohoEmailInput): Promise<SendZohoEmailResult> => {
     const senderEmail = normalizeSenderEmail(input.senderEmail);
     const senderGroup = getSenderGroupForEmail(senderEmail);
+    const rawReplyTo = String(input.replyTo || "").trim().toLowerCase();
+    const replyTo = rawReplyTo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawReplyTo) ? rawReplyTo : null;
     const recipientEmail = String(input.toEmail || "").trim().toLowerCase();
     const recipientName = String(input.toName || "").trim();
     const vars = input.variables || {};
@@ -740,6 +799,8 @@ export function createZohoMailService(db: Database.Database) {
         createdAtWat,
         recipientEmail,
         senderEmail,
+        replyTo,
+        feedbackSummary: `Failed to send: ${errorMessage}`,
       };
     }
 
@@ -775,10 +836,12 @@ export function createZohoMailService(db: Database.Database) {
         createdAtWat,
         recipientEmail,
         senderEmail,
+        replyTo,
+        feedbackSummary: `Queued for ${recipientEmail} (live Zoho API keys not yet connected in this environment).`,
       };
     }
 
-    const htmlContent = buildVacsEmailHtml(subject, renderedBody, senderEmail);
+    const htmlContent = buildVacsEmailHtml(subject, renderedBody, senderEmail, replyTo);
     const sendEndpoint = `https://mail.zoho.${cfg.region}/api/accounts/${encodeURIComponent(cfg.accountId)}/messages`;
     let attempts = 0;
     let lastError = "";
@@ -801,6 +864,7 @@ export function createZohoMailService(db: Database.Database) {
           body: JSON.stringify({
             fromAddress: senderEmail,
             toAddress: recipientEmail,
+            ...(replyTo ? { replyToAddress: replyTo } : {}),
             subject,
             content: htmlContent,
             mailFormat: "html",
@@ -839,6 +903,8 @@ export function createZohoMailService(db: Database.Database) {
             createdAtWat,
             recipientEmail,
             senderEmail,
+            replyTo,
+            feedbackSummary: `Delivered to ${recipientEmail} via Zoho Mail${zohoMessageId ? ` (Ref: ${zohoMessageId})` : ""}.`,
           };
         }
 
@@ -888,12 +954,15 @@ export function createZohoMailService(db: Database.Database) {
       createdAtWat,
       recipientEmail,
       senderEmail,
+      replyTo,
+      feedbackSummary: `Failed for ${recipientEmail}: ${lastError || "Unknown delivery error"}`,
     };
   };
 
   const sendTemplateEmail = async (params: {
     templateId: string;
     senderEmail?: string;
+    replyTo?: string;
     toEmail: string;
     toName?: string;
     eventType: string;
@@ -906,6 +975,7 @@ export function createZohoMailService(db: Database.Database) {
     }
     return sendEmail({
       senderEmail: params.senderEmail || tpl.defaultSender,
+      replyTo: params.replyTo,
       toEmail: params.toEmail,
       toName: params.toName,
       subject: tpl.subject,

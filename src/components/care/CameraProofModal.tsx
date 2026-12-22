@@ -15,6 +15,7 @@ import {
   getWatNowMs,
 } from "../../lib/nigeriaTime";
 import type { ActivityProofRecord } from "../../lib/vacsTypes";
+import { getAuthenticatedHeaders } from "../../lib/rbac";
 
 interface CameraProofModalProps {
   isOpen: boolean;
@@ -57,6 +58,7 @@ export default function CameraProofModal({
   const [capturedIso, setCapturedIso] = useState<string>("");
   const [note, setNote] = useState("");
   const [rejectionNotice, setRejectionNotice] = useState<string | null>(null);
+  const [challengeNonce, setChallengeNonce] = useState<string | undefined>(undefined);
 
   const stopCamera = () => {
     requestIdRef.current += 1;
@@ -201,10 +203,29 @@ export default function CameraProofModal({
       setCapturedUrl(null);
       setNote("");
       setRejectionNotice(null);
+      setChallengeNonce(undefined);
       return;
     }
+    let cancelled = false;
+    (async () => {
+      try {
+        const headers = await getAuthenticatedHeaders({ "Content-Type": "application/json" });
+        const res = await fetch("/api/shifts/camera-challenge", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ shiftId, activityKey }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && res.ok && data?.challengeNonce) {
+          setChallengeNonce(String(data.challengeNonce));
+        }
+      } catch {
+        // non-blocking in offline mode
+      }
+    })();
     startCamera(facingMode, selectedDeviceId);
     return () => {
+      cancelled = true;
       stopCamera();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -260,7 +281,11 @@ export default function CameraProofModal({
     );
     ctx.font = "600 12px monospace";
     ctx.fillStyle = "#A3C7CF";
-    ctx.fillText(`${watStamp} · Shift ${shiftId}`, 12, h - 8);
+    ctx.fillText(
+      `${watStamp} · Shift ${shiftId}${challengeNonce ? ` · ${challengeNonce.slice(0, 8)}` : ""}`,
+      12,
+      h - 8
+    );
 
     const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
     return { dataUrl, watStamp, isoStamp };
@@ -302,6 +327,7 @@ export default function CameraProofModal({
       capturedAtIso: nowIso,
       capturedAtWat: nowWat,
       captureMethod: "LIVE_CAMERA",
+      challengeNonce,
       note: note.trim() || undefined,
     });
   };

@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Mail, MapPin, Phone, Instagram, Linkedin, Twitter, CheckCircle2, MessageCircle, Smartphone } from "lucide-react";
+import { Mail, MapPin, Phone, CheckCircle2, MessageCircle, Smartphone } from "lucide-react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db, handleFirestoreError, OperationType } from "../../lib/firebase";
 import Logo from "../ui/Logo";
+import SocialPlatformIcon from "../common/SocialPlatformIcon";
 import { sanitizeCmsBranding, sanitizeCmsContact } from "../../lib/cmsDefaults";
+import {
+  buildPublicSocialMediaList,
+  type PublicSocialMediaAccount,
+} from "../../lib/socialPlatforms";
 import { safeParseJson } from "../../lib/safeJson";
 
 interface SiteFooterProps {
@@ -18,6 +23,7 @@ export default function SiteFooter({
 }: SiteFooterProps) {
   const [cmsBranding, setCmsBranding] = useState<any>(propBranding || null);
   const [cmsContact, setCmsContact] = useState<any>(propContact || null);
+  const [socialLinks, setSocialLinks] = useState<PublicSocialMediaAccount[]>([]);
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [submittingNews, setSubmittingNews] = useState(false);
   const [newsFeedback, setNewsFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -52,6 +58,24 @@ export default function SiteFooter({
     return unsub;
   }, [propContact]);
 
+  useEffect(() => {
+    const unsub = onSnapshot(
+      doc(db, "cms", "social_media"),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setSocialLinks(buildPublicSocialMediaList(data?.accounts));
+        } else {
+          setSocialLinks([]);
+        }
+      },
+      () => {
+        setSocialLinks([]);
+      }
+    );
+    return unsub;
+  }, []);
+
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = newsletterEmail.trim();
@@ -69,7 +93,10 @@ export default function SiteFooter({
       });
       const data = await safeParseJson(res);
       if (!res.ok) throw new Error(data.error || "Could not subscribe.");
-      setNewsFeedback({ type: "ok", text: "Subscribed. Care tips will arrive in your inbox." });
+      setNewsFeedback({
+        type: "ok",
+        text: "Subscribed! Check your inbox for VACS care tips.",
+      });
       setNewsletterEmail("");
     } catch (err: any) {
       setNewsFeedback({ type: "err", text: err.message || "Could not subscribe right now." });
@@ -88,20 +115,15 @@ export default function SiteFooter({
   const telHref = `tel:${rawPhone.replace(/[^+\d]/g, "")}`;
   const email = cleanContact.email;
 
-  const socialLinks = [
-    cleanContact.instagramUrl ? { label: "Instagram", href: cleanContact.instagramUrl, Icon: Instagram } : null,
-    cleanContact.linkedinUrl ? { label: "LinkedIn", href: cleanContact.linkedinUrl, Icon: Linkedin } : null,
-    cleanContact.twitterUrl ? { label: "Twitter", href: cleanContact.twitterUrl, Icon: Twitter } : null,
-  ].filter(Boolean) as { label: string; href: string; Icon: React.ComponentType<{ size?: number }> }[];
-
-  const whatsappHref = "https://wa.me/2348062146613?text=Hello%20VACS%20Support%2C%20I%20would%20like%20assistance.";
+  const whatsappHref =
+    "https://wa.me/2348062146613?text=Hello%20VACS%20Support%2C%20I%20would%20like%20assistance.";
 
   return (
     <footer className="bg-[#212E61] text-white border-t border-white/10 relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10 pb-[max(2rem,env(safe-area-inset-bottom))] relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
-          {/* Column 1: Brand Summary (Compact) */}
-          <div className="lg:col-span-3 space-y-2.5">
+          {/* Column 1: Brand Summary & Official Links */}
+          <div className="lg:col-span-3 space-y-3">
             <Link to="/" className="inline-flex items-center">
               <Logo
                 size="md"
@@ -131,19 +153,29 @@ export default function SiteFooter({
                 <MessageCircle size={13} className="text-[#CEA663]" />
                 <span>WhatsApp</span>
               </a>
-              {socialLinks.map(({ label, href, Icon }) => (
-                <a
-                  key={label}
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={label}
-                  className="w-8 h-8 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-white hover:bg-[#CEA663] hover:text-[#212E61] transition-colors"
-                >
-                  <Icon size={14} />
-                </a>
-              ))}
             </div>
+            {socialLinks.length > 0 && (
+              <div className="pt-1 space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#CEA663]">
+                  Follow VACS
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {socialLinks.map((acc) => (
+                    <a
+                      key={acc.id}
+                      href={acc.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`VACS on ${acc.label}`}
+                      title={acc.handle ? `${acc.label} (${acc.handle})` : acc.label}
+                      className="w-9 h-9 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-white hover:bg-[#CEA663] hover:text-[#212E61] transition-colors"
+                    >
+                      <SocialPlatformIcon platform={acc.platform} size={16} tone="current" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Columns 2 & 3: Structured 2-Column Compact Link Table on Mobile + Desktop */}

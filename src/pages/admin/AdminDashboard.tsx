@@ -57,7 +57,9 @@ import {
   MessageSquare,
   Gift,
   Navigation,
+  Wallet,
 } from "lucide-react";
+import { CareWalletOperationalList } from "../../components/common/CareWalletStatusBadge";
 import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
 import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
@@ -173,6 +175,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       keywords: "state operations new request availability missed visits",
     },
     { path: `${basePath}/clients`, label: "Clients & Beneficiaries", mobileLabel: "Clients", icon: Users, section: "State Operations", keywords: "clients active beneficiaries households families" },
+    { path: `${basePath}/wallet-status`, label: "Care Wallet Status", mobileLabel: "Funding", icon: Wallet, section: "State Operations", keywords: "care wallet funded underfunded paused operational status" },
     {
       path: `${basePath}/applicants`,
       label: "Client Requests & Jobs",
@@ -378,6 +381,14 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
           }
         />
         <Route path="clients" element={<ClientManager user={user} isSuper={isSuper} branchId={branchId} />} />
+        <Route
+          path="wallet-status"
+          element={
+            <CareWalletOperationalList
+              roleLabel={isSuper ? "Super Admin" : "State Coordinator"}
+            />
+          }
+        />
         <Route path="scheduling" element={<SchedulingManager user={user} isSuper={isSuper} />} />
         <Route
           path="care-log"

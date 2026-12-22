@@ -151,16 +151,19 @@ export default function PlanIntroPage() {
             </p>
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               <Link to="/enroll">
-                <Button size="lg" className="rounded-xl gap-2">
-                  Start Care Assessment <ArrowRight size={16} />
+                <Button size="lg" className="min-h-[46px] rounded-xl gap-2">
+                  Client Signup <ArrowRight size={16} />
                 </Button>
               </Link>
               <Link to="/plans">
-                <Button variant="outline" size="lg" className="rounded-xl">
-                  Compare Care Plans
+                <Button variant="outline" size="lg" className="min-h-[46px] rounded-xl">
+                  Compare Care Plans &amp; Tree View
                 </Button>
               </Link>
             </div>
+            <p className="text-xs text-[#667085] max-w-2xl mx-auto pt-2">
+              VACS provides strictly non-medical home care and care coordination across Nigeria. VACS does not provide hospital, clinic, emergency medical, or clinical diagnostic services.
+            </p>
           </div>
         </div>
       </div>

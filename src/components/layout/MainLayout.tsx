@@ -19,6 +19,8 @@ import {
   ArrowRight,
   GraduationCap,
   Languages,
+  Smartphone,
+  MessageCircle,
 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { db, auth, handleFirestoreError, OperationType } from "../../lib/firebase";
@@ -184,17 +186,21 @@ export default function MainLayout({ children }: MainLayoutProps) {
     return location.pathname === path || location.pathname.startsWith(`${path}/`);
   };
 
-  const carePlanSubLinks = [
-    { name: "Care Plans & Rates", path: "/plans" },
-    { name: "Home Care Services", path: "/services" },
-  ];
-
   const academySubLinks = [
     { name: "Academy Overview", path: "/dashboard/academy" },
     { name: "How School Works", path: "/dashboard/academy#how-it-works" },
     { name: "Fees & Enrollment", path: "/dashboard/academy#admissions-desk" },
     { name: "Verify a Certificate", path: "/verify-certificate" },
     { name: "Student Login", path: "/login/student" },
+  ];
+
+  const clientDeskSubLinks = [
+    { name: "Client Login", path: "/client-login" },
+    { name: "Client Signup", path: "/enroll" },
+    { name: "Verify Staff / Student ID", path: "/verify-id" },
+    { name: "Verify Certificate", path: "/verify-certificate" },
+    { name: "Help & FAQ", path: "/faq" },
+    { name: "Get App & APK", path: "/download" },
   ];
 
   return (
@@ -266,7 +272,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
           {/* Desktop Navigation (1024px+) */}
           <nav
             aria-label="Main navigation"
-            className="hidden lg:flex items-center gap-2.5 xl:gap-5 text-[13px] xl:text-sm font-semibold text-[#263044]"
+            className="hidden lg:flex items-center gap-2 xl:gap-4 text-[13px] font-semibold text-[#263044]"
           >
             <Link
               to="/"
@@ -287,75 +293,30 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   : "text-[#667085] border-transparent hover:text-[#212E61]"
               }`}
             >
-              About
+              About Us
             </Link>
 
-
-
             <Link
-              to="/verify-certificate"
+              to="/services"
               className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors ${
-                isRouteActive("/verify-certificate")
+                isRouteActive("/services")
                   ? "text-[#212E61] border-[#CEA663]"
                   : "text-[#667085] border-transparent hover:text-[#212E61]"
               }`}
             >
-              Verify Certificate
+              Services
             </Link>
 
-            {/* Care Plans Dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenDesktopDropdown("plans")}
-              onMouseLeave={() => setOpenDesktopDropdown(null)}
+            <Link
+              to="/plans"
+              className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors ${
+                isRouteActive("/plans") || isRouteActive("/care-plans")
+                  ? "text-[#212E61] border-[#CEA663]"
+                  : "text-[#667085] border-transparent hover:text-[#212E61]"
+              }`}
             >
-              <button
-                type="button"
-                aria-expanded={openDesktopDropdown === "plans"}
-                aria-haspopup="true"
-                onClick={() =>
-                  setOpenDesktopDropdown((prev) => (prev === "plans" ? null : "plans"))
-                }
-                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors cursor-pointer ${
-                  isRouteActive("/plans") || isRouteActive("/services")
-                    ? "text-[#212E61] border-[#CEA663]"
-                    : "text-[#667085] border-transparent hover:text-[#212E61]"
-                }`}
-              >
-                <span>Care Plans</span>
-                <ChevronDown
-                  size={15}
-                  className={`transition-transform duration-150 ${
-                    openDesktopDropdown === "plans" ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              {openDesktopDropdown === "plans" && (
-                <div
-                  role="menu"
-                  className="absolute left-0 top-full pt-2 w-56 z-50"
-                >
-                  <div className="bg-white rounded-xl border border-[#E6EAF0] shadow-lg py-1.5">
-                    {carePlanSubLinks.map((sub) => (
-                      <Link
-                        key={sub.path}
-                        to={sub.path}
-                        role="menuitem"
-                        onClick={() => setOpenDesktopDropdown(null)}
-                        className={`block px-4 py-2.5 text-sm font-medium transition-colors ${
-                          location.pathname === sub.path
-                            ? "bg-[#F7F0E4] text-[#212E61] font-semibold"
-                            : "text-[#263044] hover:bg-[#EEF6F6] hover:text-[#212E61]"
-                        }`}
-                      >
-                        {sub.name}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+              Care Plans
+            </Link>
 
             {/* Academy Dropdown */}
             <div
@@ -380,7 +341,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               >
                 <span>Academy</span>
                 <ChevronDown
-                  size={15}
+                  size={14}
                   className={`transition-transform duration-150 ${
                     openDesktopDropdown === "academy" ? "rotate-180" : ""
                   }`}
@@ -390,7 +351,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
               {openDesktopDropdown === "academy" && (
                 <div
                   role="menu"
-                  className="absolute left-0 top-full pt-2 w-64 z-50"
+                  className="absolute left-0 top-full pt-2 w-60 z-50"
                 >
                   <div className="bg-white rounded-xl border border-[#E6EAF0] shadow-lg py-1.5">
                     {academySubLinks.map((sub, idx) => (
@@ -426,6 +387,63 @@ export default function MainLayout({ children }: MainLayoutProps) {
               Careers
             </Link>
 
+            {/* Client & Desk Dropdown */}
+            <div
+              className="relative"
+              onMouseEnter={() => setOpenDesktopDropdown("desk")}
+              onMouseLeave={() => setOpenDesktopDropdown(null)}
+            >
+              <button
+                type="button"
+                aria-expanded={openDesktopDropdown === "desk"}
+                aria-haspopup="true"
+                onClick={() =>
+                  setOpenDesktopDropdown((prev) => (prev === "desk" ? null : "desk"))
+                }
+                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors cursor-pointer ${
+                  isRouteActive("/verify-id") ||
+                  isRouteActive("/verify-certificate") ||
+                  isRouteActive("/faq") ||
+                  isRouteActive("/download")
+                    ? "text-[#212E61] border-[#CEA663]"
+                    : "text-[#667085] border-transparent hover:text-[#212E61]"
+                }`}
+              >
+                <span>Client &amp; Desk</span>
+                <ChevronDown
+                  size={14}
+                  className={`transition-transform duration-150 ${
+                    openDesktopDropdown === "desk" ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {openDesktopDropdown === "desk" && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full pt-2 w-60 z-50"
+                >
+                  <div className="bg-white rounded-xl border border-[#E6EAF0] shadow-lg py-1.5">
+                    {clientDeskSubLinks.map((sub) => (
+                      <Link
+                        key={sub.path}
+                        to={sub.path}
+                        role="menuitem"
+                        onClick={() => setOpenDesktopDropdown(null)}
+                        className={`block px-4 py-2.5 text-sm font-medium transition-colors ${
+                          location.pathname === sub.path
+                            ? "bg-[#F7F0E4] text-[#212E61] font-semibold"
+                            : "text-[#263044] hover:bg-[#EEF6F6] hover:text-[#212E61]"
+                        }`}
+                      >
+                        {sub.name}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <Link
               to="/contact"
               className={`whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors ${
@@ -439,16 +457,31 @@ export default function MainLayout({ children }: MainLayoutProps) {
           </nav>
 
           {/* Desktop Action Buttons */}
-          <div className="hidden lg:flex items-center gap-2 shrink-0">
-            <Link to="/enroll">
-              <Button variant="outline" size="sm" className="h-10 px-4 gap-1.5 rounded-xl whitespace-nowrap">
-                <UserPlus size={15} />
+          <div className="hidden lg:flex items-center gap-1.5 xl:gap-2 shrink-0">
+            <Link to="/download" className="hidden xl:block">
+              <Button variant="outline" size="sm" className="h-9 px-3 gap-1.5 rounded-xl whitespace-nowrap text-xs">
+                <Smartphone size={14} />
+                <span>Get App</span>
+              </Button>
+            </Link>
+            <a
+              href="https://wa.me/2348062146613?text=Hello%20VACS%20Support%2C%20I%20would%20like%20assistance."
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center h-9 px-3 rounded-xl bg-[#0F766E] hover:bg-[#0D5F59] text-white text-xs font-semibold gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <MessageCircle size={14} />
+              <span>WhatsApp</span>
+            </a>
+            <Link to="/enroll" className="hidden xl:block">
+              <Button variant="outline" size="sm" className="h-9 px-3 gap-1.5 rounded-xl whitespace-nowrap text-xs">
+                <UserPlus size={14} />
                 <span>Client Signup</span>
               </Button>
             </Link>
             <Link to="/client-login">
-              <Button variant="gold" size="sm" className="h-10 px-4 gap-1.5 rounded-xl whitespace-nowrap">
-                <User size={15} />
+              <Button variant="gold" size="sm" className="h-9 px-3.5 gap-1.5 rounded-xl whitespace-nowrap text-xs">
+                <User size={14} />
                 <span>Client Login</span>
               </Button>
             </Link>
@@ -546,6 +579,8 @@ export default function MainLayout({ children }: MainLayoutProps) {
                   {[
                     { name: "Home", path: "/", Icon: Home },
                     { name: "About", path: "/about", Icon: UserCheck },
+                    { name: "Services", path: "/services", Icon: Building2 },
+                    { name: "Care Plans", path: "/plans", Icon: ClipboardList },
                     { name: "Verify Certificate", path: "/verify-certificate", Icon: ShieldCheck },
                   ].map(({ name, path, Icon }) => {
                     const active = isRouteActive(path);
@@ -568,47 +603,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
                       </Link>
                     );
                   })}
-
-                  {/* Care Plans Touch Accordion */}
-                  <div className="border-b border-white/10">
-                    <button
-                      type="button"
-                      aria-expanded={openMobileSub === "plans"}
-                      onClick={() =>
-                        setOpenMobileSub((prev) => (prev === "plans" ? null : "plans"))
-                      }
-                      className={`w-full flex items-center justify-between min-h-[46px] px-4 text-sm transition-colors cursor-pointer ${
-                        isRouteActive("/plans") || isRouteActive("/services")
-                          ? "bg-gradient-to-r from-[#C89B52] via-[#D8B272] to-[#E5C58A] text-[#212E61] font-bold rounded-xl"
-                          : "text-white font-medium hover:bg-white/10"
-                      }`}
-                    >
-                      <span className="flex items-center gap-3.5">
-                        <ClipboardList size={18} />
-                        <span>Care Plans</span>
-                      </span>
-                      <ChevronDown
-                        size={17}
-                        className={`transition-transform duration-150 ${
-                          openMobileSub === "plans" ? "rotate-180" : ""
-                        }`}
-                      />
-                    </button>
-                    {openMobileSub === "plans" && (
-                      <div className="ml-6 pl-3 border-l border-white/20 space-y-1 py-1.5">
-                        {carePlanSubLinks.map((sub) => (
-                          <Link
-                            key={sub.path}
-                            to={sub.path}
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="flex items-center min-h-[44px] px-3 rounded-lg text-sm text-[#E6EAF0] hover:bg-white/10 hover:text-white"
-                          >
-                            {sub.name}
-                          </Link>
-                        ))}
-                      </div>
-                    )}
-                  </div>
 
                   {/* Academy Touch Accordion */}
                   <div className="border-b border-white/10">

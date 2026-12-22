@@ -7,9 +7,15 @@ import { db } from "../../lib/firebase";
 import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import { sanitizeCmsContact } from "../../lib/cmsDefaults";
 import { NigeriaLocationSelector } from "../../components/ui/NigeriaLocationSelector";
+import {
+  buildPublicSocialMediaList,
+  type PublicSocialMediaAccount,
+} from "../../lib/socialPlatforms";
+import SocialPlatformIcon from "../../components/common/SocialPlatformIcon";
 
 export default function ContactPage() {
   const [cmsData, setCmsData] = useState<any>(null);
+  const [socialLinks, setSocialLinks] = useState<PublicSocialMediaAccount[]>([]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("Client Care Inquiry");
@@ -20,10 +26,24 @@ export default function ContactPage() {
   const [errorNotice, setErrorNotice] = useState("");
 
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "cms", "contact"), (snap) => {
+    const unsubContact = onSnapshot(doc(db, "cms", "contact"), (snap) => {
       if (snap.exists()) setCmsData(snap.data());
     });
-    return unsub;
+    const unsubSocial = onSnapshot(
+      doc(db, "cms", "social_media"),
+      (snap) => {
+        if (snap.exists()) {
+          setSocialLinks(buildPublicSocialMediaList(snap.data()?.accounts));
+        } else {
+          setSocialLinks([]);
+        }
+      },
+      () => setSocialLinks([])
+    );
+    return () => {
+      unsubContact();
+      unsubSocial();
+    };
   }, []);
 
   const cleanContact = sanitizeCmsContact(cmsData);
@@ -141,6 +161,38 @@ export default function ContactPage() {
                 <Clock size={18} className="text-[#86602B] shrink-0" />
                 <span>Mon to Sat 8:00 AM to 6:00 PM WAT · 24/7 On-Call Standby</span>
               </div>
+
+              {socialLinks.length > 0 && (
+                <div className="pt-4 border-t border-[#E6EAF0] space-y-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
+                    Official Social Channels
+                  </p>
+                  <div className="flex flex-wrap gap-2.5">
+                    {socialLinks.map((account) => (
+                      <a
+                        key={account.id}
+                        href={account.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={account.handle ? `${account.label} (${account.handle})` : account.label}
+                        className="inline-flex items-center gap-2 min-h-[42px] px-3.5 rounded-xl bg-white border border-[#E6EAF0] hover:border-[#212E61] text-xs font-bold text-[#212E61] transition-colors shadow-2xs"
+                      >
+                        <SocialPlatformIcon
+                          platform={account.platform}
+                          size={16}
+                          tone="brand"
+                        />
+                        <span>{account.label}</span>
+                        {account.handle && (
+                          <span className="text-[11px] font-medium text-[#667085]">
+                            {account.handle}
+                          </span>
+                        )}
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="lg:col-span-7 bg-white p-6 sm:p-10 rounded-2xl border border-[#E6EAF0] shadow-sm space-y-6">

@@ -66,7 +66,7 @@ import {
   type ProgrammeCode,
 } from "./src/lib/academyFramework";
 import { COORDINATOR_COMPETENCY_QUESTIONS } from "./src/lib/coordinatorOperationsGuide";
-import { getRankDefinition, normalizeRateCardConfig } from "./src/lib/vacsTypes";
+import { getRankDefinition, normalizeRateCardConfig, type RateCardConfig } from "./src/lib/vacsTypes";
 import {
   VACS_EMAIL_TEMPLATES,
   ZOHO_SENDERS,
@@ -75,6 +75,8 @@ import {
   getDefaultSenderForRoleOrEvent,
   normalizeSenderEmail,
 } from "./server/zohoMail";
+import { WalletEngine } from "./server/walletEngine";
+import { registerWalletRoutes } from "./server/walletRoutes";
 
 dotenv.config();
 
@@ -2006,6 +2008,58 @@ async function startServer() {
   // =========================================================================
   const zohoMail = createZohoMailService(db);
 
+  const walletEngine = new WalletEngine(db, {
+    mirror: {
+      async syncDoc(collectionName, docId, payload) {
+        try {
+          await adminDb.collection(collectionName).doc(docId).set(payload, { merge: true });
+        } catch {
+          // Non-blocking if sandbox lacks Firestore Admin IAM
+        }
+      },
+    },
+    notifier: {
+      async notify({ userId, targetRole, allowedRoles, title, message, type, severity, email, recipientName, walletType, relatedRef }) {
+        try {
+          await adminDb.collection("notifications").add({
+            userId: userId || null,
+            targetRole: targetRole || null,
+            allowedRoles: allowedRoles || null,
+            title,
+            message,
+            type: type || "WALLET_ALERT",
+            severity: severity || "LOW",
+            walletType: walletType || null,
+            relatedRef: relatedRef || null,
+            read: false,
+            createdAtIso: new Date().toISOString(),
+          });
+        } catch {
+          // Non-blocking Firestore notification
+        }
+        const contact = userId ? resolveUserContact(userId) : { email: "", fullName: "", role: "", branch: "", staffId: "" };
+        const toEmail = String(email || contact.email || "").trim();
+        if (toEmail) {
+          void zohoMail.sendEmail({
+            senderEmail: "billing@visitingangels.com.ng",
+            toEmail,
+            toName: String(recipientName || contact.fullName || toEmail),
+            subject: title,
+            bodyText: `${message}\n\nManage or review in your VACS Portal: ${getAppOrigin()}${resolvePortalPathForRole(contact.role || targetRole)}`,
+            templateId: "custom",
+            eventType: type || "WALLET_NOTIFICATION",
+            triggeredBy: "VACS_WALLET_SYSTEM",
+            variables: {
+              full_name: String(recipientName || contact.fullName || toEmail),
+              portal_link: `${getAppOrigin()}${resolvePortalPathForRole(contact.role || targetRole)}`,
+              status_note: message,
+            },
+          });
+        }
+      },
+    },
+  });
+
   const getAppOrigin = (req?: any): string => {
     const envUrl = String(process.env.APP_URL || "").trim().replace(/\/+$/, "");
     if (envUrl && envUrl !== "MY_APP_URL" && /^https?:\/\//i.test(envUrl)) {
@@ -2840,6 +2894,27 @@ async function startServer() {
           await applyTuitionPaymentToCertAndSync(userId, tuitionRow, nowIso);
           actionSummary = `TUITION_UNLOCKED:${userId}`;
         }
+      } else if (
+        reference.startsWith("VACS-CWL-") ||
+        reference.startsWith("VACS-AWL-") ||
+        Boolean(db.prepare("SELECT intent_id FROM payment_intents WHERE reference = ? LIMIT 1").get(reference))
+      ) {
+        const walletRes = await walletEngine.processGatewayVerification({
+          provider: sigCheck.provider === "PAYSTACK" ? "PAYSTACK" : "FLUTTERWAVE",
+          reference,
+          eventId: eventKey,
+          signatureValid: true,
+          gatewayStatus: String(data?.status || "success"),
+          currency: String(data?.currency || "NGN"),
+          verifiedAmountKobo: amountKobo,
+          rawResponse: JSON.stringify(body),
+        });
+        actionSummary =
+          walletRes.status === "CREDITED"
+            ? `WALLET_CREDITED:${walletRes.wallet?.walletId || reference}`
+            : walletRes.duplicate
+            ? `WALLET_DUPLICATE:${reference}`
+            : `WALLET_IGNORED:${walletRes.status || reference}`;
       } else if (amountKobo > 0) {
         const invoiceRef = String(data?.metadata?.invoiceId || reference).trim();
         const invoiceRow = db
@@ -2875,6 +2950,22 @@ async function startServer() {
           actionSummary = `INVOICE_PAID:${invoiceRow.id}`;
         }
       }
+    } else if (
+      reference &&
+      (event === "charge.failed" || event === "charge.abandoned") &&
+      Boolean(db.prepare("SELECT intent_id FROM payment_intents WHERE reference = ? LIMIT 1").get(reference))
+    ) {
+      await walletEngine.processGatewayVerification({
+        provider: sigCheck.provider === "PAYSTACK" ? "PAYSTACK" : "FLUTTERWAVE",
+        reference,
+        eventId: eventKey,
+        signatureValid: true,
+        gatewayStatus: String(data?.status || event.replace("charge.", "")),
+        currency: String(data?.currency || "NGN"),
+        verifiedAmountKobo: Number(data?.amount || 0),
+        rawResponse: JSON.stringify(body),
+      });
+      actionSummary = `WALLET_GATEWAY_${event.toUpperCase()}:${reference}`;
     }
 
     db.prepare(`
@@ -3191,6 +3282,27 @@ async function startServer() {
             const userId = String(tuitionRow.user_id || psData?.data?.metadata?.userId || "").trim();
             if (userId) {
               await applyTuitionPaymentToCertAndSync(userId, tuitionRow, nowIso);
+            }
+          } else if (
+            reference.startsWith("VACS-CWL-") ||
+            reference.startsWith("VACS-AWL-") ||
+            Boolean(db.prepare("SELECT intent_id FROM payment_intents WHERE reference = ? LIMIT 1").get(reference))
+          ) {
+            const walletVerify = await walletEngine.processGatewayVerification({
+              provider: "PAYSTACK",
+              reference,
+              eventId: `CALLBACK-PS-${reference}`,
+              signatureValid: true,
+              gatewayStatus: String(psData?.data?.status || "failed"),
+              currency: String(psData?.data?.currency || "NGN"),
+              verifiedAmountKobo: amountKobo,
+              rawResponse: JSON.stringify(psData),
+            });
+            if (!metadataReturnPath) {
+              metadataReturnPath =
+                walletVerify.wallet?.walletType === "ACADEMY"
+                  ? "/portal/student/tuition"
+                  : "/portal/client/billing";
             }
           } else if (amountKobo > 0) {
             const invoiceRef = String(psData?.data?.metadata?.invoiceId || reference).trim();
@@ -6840,7 +6952,7 @@ async function startServer() {
     )
   `).run();
 
-  app.post("/api/newsletter", (req, res) => {
+  app.post("/api/newsletter", async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: "Please enter a valid email address." });
@@ -6849,7 +6961,37 @@ async function startServer() {
     db.prepare(
       "INSERT OR IGNORE INTO newsletter_subscribers (id, email, created_at) VALUES (?, ?, ?)"
     ).run(id, email, new Date().toISOString());
-    res.json({ success: true, email });
+
+    const origin = getAppOrigin(req);
+    let emailFeedback: { status: string; logId: string | null; note: string } = {
+      status: "QUEUED",
+      logId: null,
+      note: "Subscribed cleanly.",
+    };
+    try {
+      const dispatch = await zohoMail.sendTemplateEmail({
+        templateId: "newsletter_welcome",
+        senderEmail: "info@visitingangels.com.ng",
+        replyTo: "info@visitingangels.com.ng",
+        toEmail: email,
+        toName: "VACS Newsletter Subscriber",
+        eventType: "NEWSLETTER_SUBSCRIBED",
+        triggeredBy: email,
+        variables: {
+          email,
+          portal_link: `${origin}/plans`,
+        },
+      });
+      emailFeedback = {
+        status: dispatch.status,
+        logId: dispatch.logId,
+        note: dispatch.feedbackSummary,
+      };
+    } catch {
+      // Non-blocking fallback
+    }
+
+    res.json({ success: true, email, emailFeedback });
   });
 
   // =========================================================================
@@ -17860,8 +18002,69 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     "branch-operations": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "HR", "HM", "HEAD_MASTER", "CAREGIVER"],
     "clinical-rn-desk": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "CAREGIVER"],
     "superadmin-command": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "HR", "HM", "HEAD_MASTER"],
+    "all-departments": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "HR", "HM", "HEAD_MASTER", "CAREGIVER"],
     "client-updates": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"],
     "emergency-alerts": ["SUPERADMIN", "COORDINATOR", "ADMIN", "RN", "HR", "HM", "HEAD_MASTER"],
+  };
+
+  interface DepartmentMailProfile {
+    key: string;
+    label: string;
+    senderInbox: string;
+    sqlRoles: string[];
+    portalPath: string;
+  }
+
+  const CLIQ_DEPARTMENT_PROFILES: Record<string, DepartmentMailProfile> = {
+    SUPERADMIN: {
+      key: "SUPERADMIN",
+      label: "Super Admin & Executive Office",
+      senderInbox: "superadmin@visitingangels.com.ng",
+      sqlRoles: ["SUPERADMIN"],
+      portalPath: "/admin/superadmin",
+    },
+    COORDINATOR: {
+      key: "COORDINATOR",
+      label: "Branch Operations & Coordinator",
+      senderInbox: "info@visitingangels.com.ng",
+      sqlRoles: ["ADMIN", "COORDINATOR"],
+      portalPath: "/admin/coordinator",
+    },
+    RN: {
+      key: "RN",
+      label: "RN Supervisor & Care Quality",
+      senderInbox: "hr@visitingangels.com.ng",
+      sqlRoles: ["RN"],
+      portalPath: "/admin/rn",
+    },
+    HR: {
+      key: "HR",
+      label: "HR, Payroll & Accounts",
+      senderInbox: "hr@visitingangels.com.ng",
+      sqlRoles: ["HR"],
+      portalPath: "/admin/hr",
+    },
+    HM: {
+      key: "HM",
+      label: "Training Academy (Head Master)",
+      senderInbox: "academy@visitingangels.com.ng",
+      sqlRoles: ["HM", "HEAD_MASTER"],
+      portalPath: "/admin/hm",
+    },
+    CAREGIVER: {
+      key: "CAREGIVER",
+      label: "Field Caregiver Team",
+      senderInbox: "careers@visitingangels.com.ng",
+      sqlRoles: ["CAREGIVER"],
+      portalPath: "/portal/caregiver",
+    },
+    BILLING: {
+      key: "BILLING",
+      label: "Client Billing & Invoicing",
+      senderInbox: "billing@visitingangels.com.ng",
+      sqlRoles: ["HR", "SUPERADMIN"],
+      portalPath: "/admin/hr",
+    },
   };
 
   const normalizeCliqRole = (rawRole: unknown): string => {
@@ -17876,6 +18079,34 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
   const isClientSideCliqRole = (role: string) =>
     ["CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"].includes(role);
+
+  app.get("/api/cliq/email-feedback", async (req, res) => {
+    try {
+      const caller = await resolveVerifiedStaffContext(req);
+      if (!caller) {
+        return res.status(401).json({ error: "Please sign in to inspect Team Cliq email delivery status." });
+      }
+      const role = normalizeCliqRole(caller.isSuper ? "SUPERADMIN" : caller.role);
+      if (isClientSideCliqRole(role)) {
+        return res.status(403).json({ error: "Department email delivery receipts are restricted to internal staff." });
+      }
+      const rows = db
+        .prepare(
+          `SELECT id, created_at_wat, sender_email, recipient_email, recipient_name, subject, status, zoho_message_id, error_message, triggered_by
+           FROM email_logs
+           WHERE event_type IN ('CLIQ_DEPARTMENT_RELAY', 'AGENCY_EMERGENCY_TRIGGERED')
+           ORDER BY timestamp_ms DESC
+           LIMIT 30`
+        )
+        .all();
+      res.json({
+        zohoConfigured: zohoMail.getZohoConfig().configured,
+        deliveries: rows,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Could not load email delivery feedback." });
+    }
+  });
 
   app.get("/api/cliq/messages", async (req, res) => {
     try {
@@ -17922,8 +18153,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       const role = normalizeCliqRole(caller.isSuper ? "SUPERADMIN" : caller.role);
       const body = req.body || {};
       const channelId = String(body.channelId || "branch-operations").trim();
-      const messageBody = String(body.body || "").trim().slice(0, 2000);
-      if (!messageBody) {
+      const rawMessageBody = String(body.body || "").trim().slice(0, 1800);
+      if (!rawMessageBody) {
         return res.status(400).json({ error: "Message body is required." });
       }
 
@@ -17935,12 +18166,31 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         return res.status(403).json({ error: "Only Super Admin and RN Supervisors can post into #emergency-alerts." });
       }
 
+      // Cross-department Point A -> Point B routing for internal staff
+      const rawTargets = Array.isArray(body.targetDepartments)
+        ? body.targetDepartments.map((d: unknown) => String(d || "").trim().toUpperCase()).filter(Boolean)
+        : [];
+      const expandedTargets: string[] = !isClientSideCliqRole(role)
+        ? rawTargets.includes("ALL")
+          ? Object.keys(CLIQ_DEPARTMENT_PROFILES)
+          : rawTargets.filter((k) => Boolean(CLIQ_DEPARTMENT_PROFILES[k]))
+        : [];
+      const sourceProfile = CLIQ_DEPARTMENT_PROFILES[role] || CLIQ_DEPARTMENT_PROFILES.COORDINATOR;
+      const targetLabels = expandedTargets.map((k) => CLIQ_DEPARTMENT_PROFILES[k]?.label || k);
+      const routePrefix =
+        !isClientSideCliqRole(role) && expandedTargets.length > 0
+          ? `[From ${sourceProfile.label} → To ${rawTargets.includes("ALL") ? "All Departments" : targetLabels.join(", ")}]\n`
+          : "";
+      const messageBody = `${routePrefix}${rawMessageBody}`.slice(0, 2000);
+
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       const nowWat = formatServerWatTime(nowMs, false);
       const id = `CLIQ-${nowMs}-${Math.floor(Math.random() * 1000)}`;
       const scopedClientId =
         isClientSideCliqRole(role) ? caller?.uid || String(body.clientId || body.senderUid || "") : String(body.clientId || "");
+      const senderName = String(body.senderName || caller?.email || role).trim();
+      const branchId = String(body.branchId || "owerri").trim().toLowerCase();
 
       db.prepare(`
         INSERT INTO collaboration_messages (
@@ -17953,17 +18203,139 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         scopedClientId,
         String(body.clientName || "").trim(),
         String(caller?.uid || body.senderUid || "user").trim(),
-        String(body.senderName || caller?.email || role).trim(),
+        senderName,
         role,
-        String(body.branchId || "owerri").trim().toLowerCase(),
+        branchId,
         channelId === "emergency-alerts" ? "EMERGENCY" : "CHAT",
         messageBody,
         channelId === "emergency-alerts" ? 1 : 0,
         nowIso,
         nowWat
       );
+
+      let emailDispatchSummary: {
+        triggered: boolean;
+        sourceDepartment: string;
+        targetDepartments: string[];
+        replyToEmail: string;
+        totalAttempted: number;
+        sentCount: number;
+        queuedCount: number;
+        failedCount: number;
+        zohoConfigured: boolean;
+        deliveries: Array<{
+          department: string;
+          email: string;
+          status: string;
+          logId: string;
+          zohoMessageId: string | null;
+          feedbackSummary: string;
+        }>;
+      } | null = null;
+
+      const shouldNotifyEmails =
+        !isClientSideCliqRole(role) &&
+        expandedTargets.length > 0 &&
+        body.sendEmailNotification !== false;
+
+      if (shouldNotifyEmails) {
+        const origin = getAppOrigin(req);
+        const replyToEmail =
+          caller?.email && caller.email.endsWith("@visitingangels.com.ng")
+            ? caller.email
+            : sourceProfile.senderInbox;
+        const recipientMap = new Map<string, { email: string; name: string; deptLabel: string; portalPath: string }>();
+
+        for (const deptKey of expandedTargets) {
+          const prof = CLIQ_DEPARTMENT_PROFILES[deptKey];
+          if (!prof) continue;
+          recipientMap.set(prof.senderInbox.toLowerCase(), {
+            email: prof.senderInbox.toLowerCase(),
+            name: prof.label,
+            deptLabel: prof.label,
+            portalPath: prof.portalPath,
+          });
+          if (deptKey === "SUPERADMIN") {
+            recipientMap.set("princewill.iwuoha@gmail.com", {
+              email: "princewill.iwuoha@gmail.com",
+              name: "Princewill Iwuoha (Super Admin)",
+              deptLabel: prof.label,
+              portalPath: prof.portalPath,
+            });
+          }
+          // Include registered active internal leaders (non-caregiver bulk flood avoided unless CAREGIVER explicitly chosen and active)
+          if (prof.sqlRoles.length > 0) {
+            const placeholders = prof.sqlRoles.map(() => "?").join(",");
+            const staffRows = db
+              .prepare(
+                `SELECT email, full_name FROM users WHERE UPPER(role) IN (${placeholders}) AND UPPER(COALESCE(status, 'ACTIVE')) = 'ACTIVE' LIMIT 25`
+              )
+              .all(...prof.sqlRoles) as Array<{ email?: string; full_name?: string }>;
+            for (const s of staffRows) {
+              const em = String(s.email || "").trim().toLowerCase();
+              if (!em || !em.includes("@") || em.endsWith(".test")) continue;
+              if (!recipientMap.has(em)) {
+                recipientMap.set(em, {
+                  email: em,
+                  name: String(s.full_name || prof.label).trim(),
+                  deptLabel: prof.label,
+                  portalPath: prof.portalPath,
+                });
+              }
+            }
+          }
+        }
+
+        const targets = Array.from(recipientMap.values()).slice(0, 40);
+        const dispatchResults = await Promise.all(
+          targets.map(async (target) => {
+            const result = await zohoMail.sendTemplateEmail({
+              templateId: "department_relay",
+              senderEmail: sourceProfile.senderInbox,
+              replyTo: replyToEmail,
+              toEmail: target.email,
+              toName: target.name,
+              eventType: "CLIQ_DEPARTMENT_RELAY",
+              triggeredBy: caller?.email || senderName,
+              variables: {
+                full_name: target.name,
+                source_dept: sourceProfile.label,
+                sender_name: senderName,
+                target_dept: target.deptLabel,
+                branch: inferVacsBranch(branchId),
+                staff_id: id,
+                status_note: rawMessageBody,
+                reply_to_email: replyToEmail,
+                portal_link: `${origin}${target.portalPath}`,
+              },
+            });
+            return {
+              department: target.deptLabel,
+              email: result.recipientEmail,
+              status: result.status,
+              logId: result.logId,
+              zohoMessageId: result.zohoMessageId,
+              feedbackSummary: result.feedbackSummary,
+            };
+          })
+        );
+
+        emailDispatchSummary = {
+          triggered: true,
+          sourceDepartment: sourceProfile.label,
+          targetDepartments: targetLabels,
+          replyToEmail,
+          totalAttempted: dispatchResults.length,
+          sentCount: dispatchResults.filter((d) => d.status === "SENT").length,
+          queuedCount: dispatchResults.filter((d) => d.status === "QUEUED").length,
+          failedCount: dispatchResults.filter((d) => d.status === "FAILED").length,
+          zohoConfigured: zohoMail.getZohoConfig().configured,
+          deliveries: dispatchResults,
+        };
+      }
+
       const saved = db.prepare("SELECT * FROM collaboration_messages WHERE id = ?").get(id);
-      res.status(201).json({ success: true, message: mapCliqRow(saved) });
+      res.status(201).json({ success: true, message: mapCliqRow(saved), emailDispatchSummary });
     } catch (err: any) {
       res.status(500).json({ error: err?.message || "Could not send chat message." });
     }
@@ -19692,7 +20064,162 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       targetId: id,
       branchId: record.branchId,
     });
-    res.json({ success: true, request: record });
+    res.json({ success: true, id, status: nextStatus });
+  });
+
+  // =========================================================================
+  // VACS SERVICE CREDITS — DUAL WALLET & IMMUTABLE KOBO LEDGER ROUTES
+  // =========================================================================
+  registerWalletRoutes({
+    app,
+    db,
+    engine: walletEngine,
+    resolveActor: async (req) => {
+      const caller = await verifyFirebaseUserFromReq(req);
+      if (!caller) return null;
+      const base = await resolveVerifiedStaffContext(req);
+      if (!base) return null;
+
+      // Ensure public students / client family accounts don't silently fall back to CAREGIVER
+      // when their Firestore/SQLite `users` record has not set an explicit `role` field yet.
+      let effectiveRole = base.role;
+      let effectiveName = base.fullName;
+      if (!base.isSuper && effectiveRole === "CAREGIVER") {
+        const sqlUser = db
+          .prepare("SELECT role, full_name FROM users WHERE id = ? OR lower(email) = ? LIMIT 1")
+          .get(caller.uid, caller.email) as any;
+        const explicitSqlRole = String(sqlUser?.role || "").trim().toUpperCase();
+        if (!explicitSqlRole) {
+          const certRow = db
+            .prepare("SELECT user_type, caregiver_name FROM user_certifications WHERE user_id = ? LIMIT 1")
+            .get(caller.uid) as any;
+          const famGrant = db
+            .prepare(
+              "SELECT access_role, invitee_name FROM family_access WHERE (member_uid = ? OR lower(invitee_email) = ?) AND status = 'ACCEPTED' LIMIT 1"
+            )
+            .get(caller.uid, caller.email.toLowerCase()) as any;
+          const clientRec = db
+            .prepare("SELECT id, full_name FROM beneficiaries WHERE family_manager_uid = ? OR recipient_uid = ? LIMIT 1")
+            .get(caller.uid, caller.uid) as any;
+          if (String(certRow?.user_type || "").toUpperCase() === "PUBLIC") {
+            effectiveRole = "ACADEMY_STUDENT";
+            if (certRow?.caregiver_name) effectiveName = String(certRow.caregiver_name);
+          } else if (clientRec) {
+            effectiveRole = "CLIENT";
+          } else if (famGrant?.access_role) {
+            effectiveRole = String(famGrant.access_role).toUpperCase();
+            if (famGrant.invitee_name) effectiveName = String(famGrant.invitee_name);
+          }
+        }
+      }
+
+      return {
+        ...base,
+        role: effectiveRole,
+        fullName: effectiveName,
+      };
+    },
+    resolveFamilyScopeIds: (uid: string, email?: string | null) => {
+      const cleanEmail = String(email || "").toLowerCase().trim();
+      const baseScope = resolveFamilyScopeIds(uid, cleanEmail);
+      const canManageSet = new Set<string>([uid]);
+      const grants = db
+        .prepare(
+          "SELECT family_manager_uid, access_role FROM family_access WHERE (member_uid = ? OR lower(invitee_email) = ?) AND status = 'ACCEPTED'"
+        )
+        .all(uid, cleanEmail) as Array<{ family_manager_uid: string; access_role: string }>;
+      for (const g of grants) {
+        if (String(g.access_role || "").toUpperCase() === "FAMILY_CARE_MANAGER" && g.family_manager_uid) {
+          canManageSet.add(g.family_manager_uid);
+        }
+      }
+      return {
+        managerIds: baseScope.managerIds,
+        beneficiaryIds: baseScope.beneficiaryIds,
+        canManageWalletIds: Array.from(canManageSet),
+      };
+    },
+    unlockAcademyItemFromWallet: async ({ userId, itemType, itemId, amountNgn, reference, studyPace }) => {
+      const nowIso = new Date().toISOString();
+      if (itemType === "PRACTICAL_CARRYOVER") {
+        const cert = getOrCreateCertRecord(userId);
+        (cert as any).carryoverClearedAtIso = nowIso;
+        (cert as any).carryoverReference = reference;
+        saveCertRecord(cert);
+        try {
+          await adminDb.collection("user_certifications").doc(userId).set(
+            {
+              carryoverClearedAtIso: nowIso,
+              carryoverReference: reference,
+              updatedAtIso: nowIso,
+            },
+            { merge: true }
+          );
+        } catch {}
+        return cert;
+      }
+
+      const tierMatch = ACADEMY_TIERS.find((t) => t.tierId === itemId);
+      let paymentType = "LEVEL";
+      let tierId = itemId;
+      let levelNumber = tierMatch?.tierNumber || 1;
+      if (itemType === "EXAM_RETAKE") {
+        paymentType = "PENALTY";
+        tierId = "PENALTY";
+      } else if (itemId === "FULL_PROGRAM") {
+        paymentType = "FULL_PROGRAM";
+        tierId = "FULL_PROGRAM";
+        levelNumber = 4;
+      } else if (itemType === "COURSE") {
+        const cRow = db.prepare("SELECT tier_id FROM academy_courses_tiered WHERE id = ? LIMIT 1").get(itemId) as any;
+        const resolvedTierId = String(cRow?.tier_id || itemId);
+        const mappedTier = ACADEMY_TIERS.find((t) => t.tierId === resolvedTierId);
+        tierId = resolvedTierId;
+        levelNumber = mappedTier?.tierNumber || 1;
+      }
+
+      const fakeTuitionRow = {
+        reference,
+        user_id: userId,
+        tier_id: tierId,
+        level_number: levelNumber,
+        amount_ngn: amountNgn,
+        payment_type: paymentType,
+        study_pace: studyPace || null,
+      };
+      db.prepare(`
+        INSERT OR IGNORE INTO academy_tuition_payments (
+          reference, user_id, tier_id, level_number, amount_ngn, status, provider, payment_type, study_pace, created_at_iso, verified_at_iso
+        ) VALUES (?, ?, ?, ?, ?, 'PAID', 'ACADEMY_WALLET', ?, ?, ?, ?)
+      `).run(
+        reference,
+        userId,
+        tierId,
+        levelNumber,
+        amountNgn,
+        paymentType,
+        studyPace || null,
+        nowIso,
+        nowIso
+      );
+      return applyTuitionPaymentToCertAndSync(userId, fakeTuitionRow, nowIso);
+    },
+    getRateCard: () => {
+      const row = db
+        .prepare("SELECT value FROM cms_content WHERE key = 'rate_card'")
+        .get() as { value: string } | undefined;
+      if (!row) return SERVER_DEFAULT_RATE_CARD as RateCardConfig;
+      try {
+        const parsed = JSON.parse(row.value);
+        return (parsed ? normalizeRateCardConfig(parsed) : SERVER_DEFAULT_RATE_CARD) as RateCardConfig;
+      } catch {
+        return SERVER_DEFAULT_RATE_CARD as RateCardConfig;
+      }
+    },
+    getGatewayConfigStatus: () => ({
+      paystackConfigured: Boolean(String(process.env.PAYSTACK_SECRET_KEY || "").trim()),
+      flutterwaveConfigured: Boolean(String(process.env.FLUTTERWAVE_SECRET_KEY || "").trim()),
+    }),
   });
 
   // Global API error handler to guarantee JSON responses instead of HTML error pages

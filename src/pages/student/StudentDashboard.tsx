@@ -28,8 +28,10 @@ import {
   Stethoscope,
   Unlock,
   UserCheck,
+  Wallet,
   X,
 } from "lucide-react";
+import AcademyWalletPanel from "../../components/student/AcademyWalletPanel";
 import ManualBankPaymentCard from "../../components/common/ManualBankPaymentCard";
 import DigitalStaffIdCard from "../../components/care/DigitalStaffIdCard";
 import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
@@ -543,10 +545,19 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
       section: "Account",
       keywords: "profile security password settings tuition referrals",
       subItems: [
+        { path: `${basePath}/wallet`, label: "Academy Wallet" },
         { path: `${basePath}/tuition`, label: "School Fees" },
         { path: `${basePath}/shifts`, label: "Practical Shifts" },
         { path: `${basePath}/referrals`, label: "Refer & Earn" },
       ],
+    },
+    {
+      path: `${basePath}/wallet`,
+      label: "Academy Wallet",
+      mobileLabel: "Wallet",
+      icon: Wallet,
+      section: "Account",
+      keywords: "academy wallet service credits top up paystack flutterwave bank transfer",
     },
     {
       path: `${basePath}/support`,
@@ -852,6 +863,30 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
 
         <Route
           path="tuition"
+          element={
+            <div className="space-y-4">
+              <AcademyQuickNav
+                mode="student"
+                currentSection="tuition"
+                basePath={basePath}
+                onSelectTier={handleOpenClassroomDynamic}
+              />
+              <StudentTuitionView
+                effectiveUserId={effectiveUserId}
+                user={user}
+                certification={certification}
+                examSettings={examSettings}
+                tiers={tiers}
+                classroomTarget={classroomTarget}
+                onRefresh={loadStudentData}
+                onOpenClassroom={(tierId) => handleOpenClassroomDynamic(tierId)}
+              />
+            </div>
+          }
+        />
+
+        <Route
+          path="wallet"
           element={
             <div className="space-y-4">
               <AcademyQuickNav
@@ -2505,6 +2540,15 @@ function StudentTuitionView({
           </div>
         </div>
       )}
+
+      {/* Dedicated Academy Wallet Panel */}
+      <AcademyWalletPanel
+        user={user}
+        tiers={displayTiers}
+        pendingPenaltyNgn={pendingPenaltyNgn}
+        selectedPace={selectedPace}
+        onUnlocked={onRefresh}
+      />
 
       {/* Full Tuition Fee (₦240,000) + Study Pace Selector */}
       <div className="bg-[#212E61] text-white rounded-2xl p-5 sm:p-6 space-y-5">

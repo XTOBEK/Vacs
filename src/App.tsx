@@ -669,6 +669,7 @@ export default function App() {
         <Route path="/faq" element={<FAQPage />} />
         <Route path="/plans" element={<PricingPage />} />
         <Route path="/plan" element={<Navigate to="/plans" replace />} />
+        <Route path="/care-plans" element={<Navigate to="/plans" replace />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/download" element={<DownloadAppPage />} />
         <Route path="/app" element={<Navigate to="/download" replace />} />

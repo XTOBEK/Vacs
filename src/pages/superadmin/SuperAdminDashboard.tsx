@@ -70,7 +70,11 @@ import {
   Truck,
   MessageSquare,
   Navigation,
+  Share2,
+  Wallet,
 } from "lucide-react";
+import SuperAdminWalletControlCentre from "../../components/superadmin/SuperAdminWalletControlCentre";
+import SocialMediaManager from "../../components/admin/SocialMediaManager";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import SuperAdminReferralsPage from "./SuperAdminReferralsPage";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
@@ -293,7 +297,35 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       ],
       keywords: "users roles permissions access control accounts state assignment dispatch branches regions app release launch reset",
     },
-    { path: "/admin/superadmin/cms", label: "System Settings", mobileLabel: "Settings", icon: BookOpen, section: "System & Governance", keywords: "system settings cms website content courses routines sops rate card edit" },
+    {
+      path: "/admin/superadmin/cms",
+      label: "System & Website CMS",
+      mobileLabel: "Website",
+      icon: BookOpen,
+      section: "System & Governance",
+      subItems: [
+        { path: "/admin/superadmin/cms?tab=social", label: "Social Media", icon: Share2 },
+        { path: "/admin/superadmin/cms?tab=about", label: "Website Pages & Prices", icon: Edit },
+        { path: "/admin/superadmin/cms?tab=academy", label: "Lessons & Care Guides", icon: BookOpen },
+      ],
+      keywords: "system settings cms website content social media facebook instagram tiktok courses routines sops rate card edit",
+    },
+    {
+      path: "/admin/superadmin/wallets",
+      label: "Financial Management",
+      mobileLabel: "Wallets",
+      icon: Wallet,
+      section: "Financial Management",
+      subItems: [
+        { path: "/admin/superadmin/wallets?tab=OVERVIEW", label: "Wallet Overview & Recon", icon: Wallet },
+        { path: "/admin/superadmin/wallets?tab=BANK_REVIEWS", label: "Bank Transfer Reviews", icon: Building2 },
+        { path: "/admin/superadmin/wallets?tab=REFUNDS", label: "Refund Requests", icon: RotateCcw },
+        { path: "/admin/superadmin/wallets?tab=ADJUSTMENTS", label: "Manual Adjustments", icon: Edit },
+        { path: "/admin/superadmin/wallets?tab=POLICIES", label: "Wallet Policies", icon: Lock },
+        { path: "/admin/superadmin/wallets?tab=AUDIT_LOGS", label: "Financial Audit Logs", icon: FileText },
+      ],
+      keywords: "wallet financial management ledger care academy bank transfer refund policy adjustment reconciliation",
+    },
     { path: "/admin/superadmin/calculator", label: "Rate & Split Calculator", mobileLabel: "Calculator", icon: Calculator, section: "System & Governance", keywords: "calculator price quote tier margin caregiver earnings surge" },
     { path: "/admin/superadmin/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Support & Messages", keywords: "referrals refer earn campaigns flyers share handle" },
     { path: "/admin/superadmin/audit", label: "Audit Logs", mobileLabel: "Audit", icon: FileText, section: "System & Governance", keywords: "audit logs history security actions email delivery" },
@@ -369,13 +401,20 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
             </div>
           }
         />
+        <Route path="wallets" element={<SuperAdminWalletsRouteView />} />
         <Route
           path="finances"
           element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Billing &amp; Finance Moved to HR &amp; Payroll Portal</h2>
-              <p className="text-sm text-[#667085]">Finance, Billing, Invoices, Payroll, and Financial Reports are managed exclusively in the HR &amp; Payroll Portal (/admin/hr/finances). Audit Logs remain here for Super Admin only.</p>
+            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-4 bg-white border border-[#E6EAF0] rounded-2xl">
+              <Wallet size={32} className="text-[#86602B] mx-auto" />
+              <h2 className="text-xl font-bold text-[#212E61]">Super Admin Financial Control Centre</h2>
+              <p className="text-sm text-[#667085]">Client Care Wallets, Academy Wallets, Bank Transfer Approvals, Refunds, Pause Policies, and Immutable Ledgers are managed in Financial Management. HR Payroll &amp; Invoices remain in HR (/admin/hr/finances).</p>
+              <Link
+                to="/admin/superadmin/wallets"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#212E61] text-white text-xs font-bold hover:bg-[#1A2550]"
+              >
+                Open Financial Management
+              </Link>
             </div>
           }
         />
@@ -472,6 +511,25 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
   );
 }
 
+function SuperAdminWalletsRouteView() {
+  const [searchParams] = useSearchParams();
+  const rawTab = String(searchParams.get("tab") || "OVERVIEW").toUpperCase();
+  const allowed = [
+    "OVERVIEW",
+    "CARE_WALLETS",
+    "ACADEMY_WALLETS",
+    "LEDGER",
+    "GATEWAY_INTENTS",
+    "BANK_REVIEWS",
+    "REFUNDS",
+    "ADJUSTMENTS",
+    "POLICIES",
+    "AUDIT_LOGS",
+  ];
+  const initialTab = (allowed.includes(rawTab) ? rawTab : "OVERVIEW") as any;
+  return <SuperAdminWalletControlCentre key={initialTab} initialTab={initialTab} />;
+}
+
 function SuperAdminCareLogPage({ user }: { user: any }) {
   return (
     <div className="space-y-6">
@@ -517,13 +575,15 @@ function SuperAdminStaffKycPage({ user }: { user: any }) {
 function SuperAdminUnifiedCmsPage({ user }: { user: any }) {
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab") || "";
-  const websiteTabs = new Set(["branding", "landing", "about", "services", "faq", "plans", "rate_card", "contact"]);
+  const websiteTabs = new Set(["branding", "landing", "about", "services", "faq", "plans", "rate_card", "contact", "social"]);
   const initialSection: "academy" | "website" = websiteTabs.has(requestedTab) ? "website" : "academy";
   const [cmsSection, setCmsSection] = useState<"academy" | "website">(initialSection);
 
   useEffect(() => {
     if (websiteTabs.has(requestedTab)) {
       setCmsSection("website");
+    } else if (requestedTab === "academy") {
+      setCmsSection("academy");
     }
   }, [requestedTab]);
 
@@ -4857,6 +4917,7 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
             { id: "plans", label: "Plans" },
             { id: "rate_card", label: "Rate Card & Margins" },
             { id: "contact", label: "Contact" },
+            { id: "social", label: "Social Media" },
           ].map((t) => (
             <button
               key={t.id}
@@ -4882,6 +4943,8 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
       )}
 
       <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 lg:p-8">
+        {activeTab === "social" && <SocialMediaManager user={user} />}
+
         {activeTab === "rate_card" && (
           <div className="space-y-8">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E6EAF0] pb-4">

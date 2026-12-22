@@ -436,11 +436,28 @@ service cloud.firestore {
 
     function isValidCollabMsg(data) {
       return data.keys().hasAll(['channelId', 'senderUid', 'body', 'isEmergency', 'createdAtIso']) &&
-        data.channelId is string && data.channelId in ['branch-operations', 'clinical-rn-desk', 'superadmin-command', 'executive-office', 'client-updates', 'family-updates', 'emergency-alerts'] &&
+        data.channelId is string && data.channelId in ['all-departments', 'branch-operations', 'clinical-rn-desk', 'superadmin-command', 'executive-office', 'client-updates', 'family-updates', 'emergency-alerts'] &&
         data.senderUid is string && data.senderUid.size() <= 128 &&
         data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
         data.isEmergency is bool &&
         data.createdAtIso is string && data.createdAtIso.size() <= 64;
+    }
+
+    function isValidPublicSocialMediaDoc(data) {
+      return data.keys().hasOnly(['accounts', 'updatedAt']) &&
+        data.keys().hasAll(['accounts', 'updatedAt']) &&
+        data.accounts is list &&
+        data.accounts.size() <= 30 &&
+        data.updatedAt is string &&
+        data.updatedAt.size() <= 64;
+    }
+
+    function isValidAdminSocialMediaDoc(data) {
+      return data.keys().hasAll(['accounts', 'updatedAt', 'updatedByEmail']) &&
+        data.accounts is list &&
+        data.accounts.size() <= 30 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        data.updatedByEmail is string && data.updatedByEmail.size() <= 200;
     }
 
     // ------------------------------------------------------------------------
@@ -449,7 +466,18 @@ service cloud.firestore {
     match /cms/{contentId} {
       allow get: if isValidId(contentId);
       allow list: if true;
-      allow create, update, delete: if isValidId(contentId) && isSuperAdmin();
+      allow create, update: if isValidId(contentId) && isSuperAdmin() && (
+        contentId != 'social_media' || isValidPublicSocialMediaDoc(incoming())
+      );
+      allow delete: if isValidId(contentId) && isSuperAdmin();
+    }
+
+    match /admin_settings/{settingId} {
+      allow get, list: if isSuperAdmin();
+      allow create, update: if isValidId(settingId) && isSuperAdmin() && (
+        settingId != 'social_media' || isValidAdminSocialMediaDoc(incoming())
+      );
+      allow delete: if isValidId(settingId) && isSuperAdmin();
     }
 
     match /settings/{settingId} {
@@ -576,8 +604,8 @@ service cloud.firestore {
       match /wallet/{walletId} {
         allow get: if isValidId(userId) && isValidId(walletId) && (isOwner(userId) || isSuperAdmin());
         allow list: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
-        allow create, update: if isValidId(userId) && isValidId(walletId) && (isOwner(userId) || isSuperAdmin());
-        allow delete: if isValidId(userId) && isValidId(walletId) && isSuperAdmin();
+        // Direct client-side wallet mutations are strictly forbidden; use verified Express ledger APIs.
+        allow create, update, delete: if false;
       }
     }
 
@@ -1564,6 +1592,65 @@ service cloud.firestore {
         isSuperAdmin() || isRegisteredNurse() || isStateCoordinator() || existing().staffUid == request.auth.uid
       );
       allow delete: if isValidId(pingId) && isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // VACS Service Credits — Dual Wallet & Immutable Kobo Ledger
+    // All financial mutations are server-authoritative (Admin SDK / Express).
+    // Coordinators, RNs, and Caregivers have ZERO direct Firestore wallet reads.
+    // ------------------------------------------------------------------------
+    match /wallets/{walletId} {
+      allow get: if isValidId(walletId) && (isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /wallet_transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /care_pauses/{pauseId} {
+      allow get: if isValidId(pauseId) && (isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /payment_intents/{intentId} {
+      allow get: if isValidId(intentId) && (isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /payment_webhook_events/{eventId} {
+      allow get: if isValidId(eventId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /bank_transfer_reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /refund_requests/{refundId} {
+      allow get: if isValidId(refundId) && (isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isSuperAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /wallet_policies/{policyId} {
+      allow get: if isValidId(policyId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
+    match /wallet_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create, update, delete: if false;
     }
   }
 }

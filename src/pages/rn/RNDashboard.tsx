@@ -26,7 +26,9 @@ import {
   TrendingUp,
   Gift,
   Navigation,
+  Wallet,
 } from "lucide-react";
+import { CareWalletOperationalList } from "../../components/common/CareWalletStatusBadge";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import { ApplicantManager } from "../admin/ApplicantManager";
@@ -161,6 +163,14 @@ export default function RNDashboard({ user, onLogout }: any) {
       icon: ShieldAlert,
       section: "Supervision & Safety",
       keywords: "incidents escalations emergency alerts safety",
+    },
+    {
+      path: `${basePath}/wallet-status`,
+      label: "Care Wallet Status",
+      mobileLabel: "Funding",
+      icon: Wallet,
+      section: "Supervision & Safety",
+      keywords: "care wallet funded underfunded paused status",
     },
     {
       path: `${basePath}/quality`,
@@ -298,6 +308,10 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route path="audit" element={<RNVisitSignOffQueuePage rnUser={user} basePath={basePath} />} />
 
         {/* Explicitly block financial & payroll controls from RN Oversight */}
+        <Route
+          path="wallet-status"
+          element={<CareWalletOperationalList roleLabel="RN Supervisor" />}
+        />
         <Route path="payroll-review" element={<RnRestrictedFinanceNotice />} />
         <Route path="calculator" element={<RnRestrictedFinanceNotice />} />
 

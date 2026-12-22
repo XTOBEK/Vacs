@@ -18,8 +18,6 @@ import {
   Download,
   ShieldAlert,
   X,
-  Plus,
-  ArrowDownLeft,
   Lock,
   CheckCircle2,
   Building2,
@@ -45,15 +43,13 @@ import { cn } from "../../lib/utils";
 import {
   db,
   auth,
-  handleFirestoreError,
-  OperationType,
 } from "../../lib/firebase";
+import CareWalletPanel from "../../components/client/CareWalletPanel";
 import {
   doc,
   getDoc,
   onSnapshot,
   updateDoc,
-  setDoc,
   collection,
   query,
   where,
@@ -770,10 +766,7 @@ function ClientSchedule() {
   );
 }
 
-function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
-  const [showTopUp, setShowTopUp] = useState(false);
-  const [amount, setAmount] = useState("");
-  const [loading, setLoading] = useState(false);
+function ClientBilling({ client }: { wallet?: any; client: any }) {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [selectedReceipt, setSelectedReceipt] = useState<any>(null);
   const [manualInvoicePayment, setManualInvoicePayment] = useState<{
@@ -796,36 +789,6 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
     );
     return () => unsub();
   }, []);
-
-  const balance = wallet?.balance || 0;
-
-  const handleTopUp = async () => {
-    if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) return;
-    setLoading(true);
-    try {
-      const userId = auth.currentUser?.uid;
-      if (!userId) return;
-
-      await setDoc(
-        doc(db, "users", userId, "wallet", "main"),
-        {
-          balance: balance + Number(amount),
-          lastTopUp: new Date().toISOString(),
-          currency: "NGN",
-        },
-        { merge: true }
-      );
-
-      setShowTopUp(false);
-      setAmount("");
-      setBillingMessage("Funds added to your VACS wallet.");
-      setTimeout(() => setBillingMessage(null), 4000);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, "wallet/main");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const loadClientInvoices = async () => {
     const uid = auth.currentUser?.uid || client?.uid;
@@ -903,55 +866,14 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
     });
   };
 
-  const handlePayFromWallet = async (inv: any) => {
-    const amt = Number(inv.amount || 0);
-    if (amt <= 0) return;
-    if (balance < amt) {
-      setBillingMessage("Your wallet balance is too low. Please add funds first.");
-      return;
-    }
-    const userId = auth.currentUser?.uid;
-    if (!userId) return;
-    try {
-      await setDoc(
-        doc(db, "users", userId, "wallet", "main"),
-        {
-          balance: balance - amt,
-          lastPaymentAt: new Date().toISOString(),
-          currency: "NGN",
-        },
-        { merge: true }
-      );
-      await addDoc(collection(db, "notifications"), {
-        type: "PAYMENT_SUBMITTED",
-        severity: "LOW",
-        title: `Wallet Payment for ${inv.id}`,
-        text: `${client?.fullName || "Client"} paid ₦${amt.toLocaleString()} from wallet for invoice ${inv.id}.`,
-        message: `${client?.fullName || "Client"} paid ₦${amt.toLocaleString()} from wallet for invoice ${inv.id}.`,
-        userId,
-        targetRole: "HR",
-        allowedRoles: ["HR", "SUPERADMIN"],
-        branchId: client?.branchId || "owerri",
-        read: false,
-        createdAt: new Date().toISOString(),
-      });
-      setBillingMessage(
-        `Payment of ₦${amt.toLocaleString()} submitted from your wallet.`
-      );
-      setTimeout(() => setBillingMessage(null), 4000);
-    } catch (err: any) {
-      setBillingMessage(`Payment failed: ${err.message}`);
-    }
-  };
-
   return (
     <div className="space-y-6 font-sans relative">
       <div>
         <h2 className="text-2xl sm:text-[28px] font-bold text-[#212E61] tracking-tight">
-          Billing &amp; Payments
+          Care Wallet &amp; Billing
         </h2>
         <p className="text-sm text-[#667085] mt-1">
-          Manage your care wallet, check invoices, and view payment receipts.
+          Manage your Family Care Wallet credits, pause care days, check invoices, and view payment receipts.
         </p>
       </div>
 
@@ -1039,145 +961,47 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
         </div>
       )}
 
-      {showTopUp && (
-        <div className="fixed inset-0 z-[110] bg-[#212E61]/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-2xl p-6 sm:p-8 shadow-xl border border-[#E6EAF0] space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xl font-bold text-[#212E61]">Add Funds</h3>
-                <p className="text-xs text-[#667085] mt-0.5">
-                  Add money to your family care wallet
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowTopUp(false)}
-                className="w-9 h-9 rounded-lg bg-[#F7F8FA] flex items-center justify-center text-[#667085] hover:text-[#212E61] cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X size={18} />
-              </button>
-            </div>
+      <CareWalletPanel
+        client={client}
+        onNotify={(msg) => {
+          setBillingMessage(msg);
+          setTimeout(() => setBillingMessage(null), 5000);
+        }}
+      />
 
-            <div className="space-y-4">
-              <div className="bg-[#F7F8FA] p-4 rounded-xl border border-[#E6EAF0]">
-                <label className="block text-xs font-semibold text-[#667085] mb-1.5 text-center">
-                  Amount (NGN)
-                </label>
-                <input
-                  type="number"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full bg-transparent font-bold text-3xl text-center outline-none text-[#212E61] tabular-nums"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {["50000", "100000", "250000", "500000"].map((val) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setAmount(val)}
-                    className="py-2.5 rounded-xl border border-[#E6EAF0] text-sm font-semibold text-[#212E61] hover:bg-[#F7F8FA] hover:border-[#CEA663] cursor-pointer tabular-nums"
-                  >
-                    ₦{Number(val).toLocaleString()}
-                  </button>
-                ))}
-              </div>
-
-              <div className="p-3.5 bg-[#EEF6F6] rounded-xl border border-[#A3C7CF] flex items-center gap-3">
-                <ShieldCheck size={18} className="text-[#212E61] shrink-0" />
-                <p className="text-xs text-[#212E61]">
-                  Payments are processed safely with bank-grade security.
-                </p>
-              </div>
-
-              <Button
-                disabled={loading || !amount}
-                onClick={handleTopUp}
-                className="w-full h-11 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-sm font-semibold"
-              >
-                {loading ? "Saving deposit..." : "Confirm Wallet Deposit"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="grid md:grid-cols-2 gap-5">
-        <div className="bg-[#212E61] text-white p-6 sm:p-8 rounded-2xl relative overflow-hidden">
-          <div className="relative z-10 space-y-5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[#A3C7CF]">
-                Family Wallet Balance
-              </p>
-              <span className="text-xs font-semibold text-[#212E61] bg-[#CEA663] px-2.5 py-0.5 rounded-md">
-                Active
-              </span>
-            </div>
-            <h3 className="text-4xl font-extrabold tracking-tight tabular-nums">
-              ₦{balance.toLocaleString()}
+      <div className="bg-white p-6 sm:p-8 rounded-2xl border border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <div>
+          <div className="flex items-center gap-2 mb-1.5">
+            <h3 className="font-bold text-[#212E61] text-lg">
+              Hospital Standby Protection
             </h3>
-            <div className="flex flex-wrap gap-3">
-              <Button
-                onClick={() => setShowTopUp(true)}
-                className="h-11 px-5 rounded-xl text-sm font-semibold bg-[#CEA663] text-[#212E61] hover:bg-[#C1964F] gap-2"
-              >
-                <Plus size={16} /> Add Money
-              </Button>
-              <Button
-                onClick={() =>
-                  setSelectedReceipt({
-                    id: "WALLET-SUMMARY",
-                    period: "Current Balance",
-                    amount: balance,
-                    status: "ACTIVE",
-                  })
-                }
-                variant="outline"
-                className="h-11 px-5 rounded-xl text-sm font-semibold text-white border-white/25 hover:bg-white/10 gap-2"
-              >
-                Statement <ArrowDownLeft size={16} />
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-[#E6EAF0] flex flex-col justify-between gap-5">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h3 className="font-bold text-[#212E61] text-lg">
-                Hospital Standby Protection
-              </h3>
-              <span className="text-xs font-semibold bg-[#EEF6F6] text-[#212E61] px-2.5 py-0.5 rounded-md border border-[#A3C7CF]">
-                Included
-              </span>
-            </div>
-            <p className="text-sm text-[#667085] leading-relaxed">
-              If a client is admitted to a hospital, billing drops to 25% so your caregiver stays reserved for their return home.
-            </p>
-          </div>
-          <div className="p-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs text-[#667085]">Current Plan Mode</p>
-              <p className="text-sm font-bold text-[#212E61]">
-                {client?.status === "HOSPITALIZED"
-                  ? "25% Hospital Standby"
-                  : "Standard Home Care"}
-              </p>
-            </div>
-            <span
-              className={cn(
-                "text-xs font-semibold px-3 py-1 rounded-md border",
-                client?.status === "HOSPITALIZED"
-                  ? "text-[#92400E] bg-[#FEF3C7] border-[#FDE68A]"
-                  : "text-[#065F46] bg-[#D1FAE5] border-[#A7F3D0]"
-              )}
-            >
-              {client?.status === "HOSPITALIZED" ? "Standby" : "Standard"}
+            <span className="text-xs font-semibold bg-[#EEF6F6] text-[#212E61] px-2.5 py-0.5 rounded-md border border-[#A3C7CF]">
+              Included
             </span>
           </div>
+          <p className="text-sm text-[#667085] leading-relaxed max-w-2xl">
+            If a client is admitted to a hospital, billing drops to 25% so your caregiver stays reserved for their return home.
+          </p>
+        </div>
+        <div className="p-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] flex items-center justify-between gap-4 shrink-0">
+          <div>
+            <p className="text-xs text-[#667085]">Current Plan Mode</p>
+            <p className="text-sm font-bold text-[#212E61]">
+              {client?.status === "HOSPITALIZED"
+                ? "25% Hospital Standby"
+                : "Standard Home Care"}
+            </p>
+          </div>
+          <span
+            className={cn(
+              "text-xs font-semibold px-3 py-1 rounded-md border",
+              client?.status === "HOSPITALIZED"
+                ? "text-[#92400E] bg-[#FEF3C7] border-[#FDE68A]"
+                : "text-[#065F46] bg-[#D1FAE5] border-[#A7F3D0]"
+            )}
+          >
+            {client?.status === "HOSPITALIZED" ? "Standby" : "Standard"}
+          </span>
         </div>
       </div>
 
@@ -1186,7 +1010,7 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
           <div>
             <h3 className="font-bold text-[#212E61] text-lg">Invoices &amp; Payments</h3>
             <p className="text-xs text-[#667085] mt-0.5">
-              Clear records of your home care billing
+              Clear records of your home care invoices
             </p>
           </div>
           <span className="text-xs font-semibold text-[#212E61] bg-white px-3 py-1.5 rounded-lg border border-[#E6EAF0]">
@@ -1227,11 +1051,6 @@ function ClientBilling({ wallet, client }: { wallet: any; client: any }) {
                     onManualPay={
                       inv.status !== "PAID" && inv.status !== "VOIDED"
                         ? () => handleStartManualInvoicePayment(inv)
-                        : undefined
-                    }
-                    onPay={
-                      inv.status !== "PAID" && inv.status !== "VOIDED"
-                        ? () => handlePayFromWallet(inv)
                         : undefined
                     }
                   />

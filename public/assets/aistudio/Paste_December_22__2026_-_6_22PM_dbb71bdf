@@ -1,0 +1,945 @@
+# MASTER BUILD PROMPT
+# VACS SERVICE CREDITS — DUAL WALLET AND FINANCIAL LEDGER SYSTEM
+
+**Target model:** Gemini 4 Hydrogen  
+**Platform:** Google AI Studio  
+**Existing application:** Visiting Angels Caregivers Solutions (VACS)  
+**Production website:** https://visitingangels.com.ng/  
+**Primary architecture:** Firebase Authentication, Cloud Firestore, Firebase Cloud Functions and Firebase Storage.
+
+---
+
+## 1. YOUR ROLE AND MISSION
+
+Act as a senior full-stack engineer, Firebase architect, financial systems engineer, security engineer and enterprise UI/UX specialist.
+
+Your assignment is to inspect and upgrade the existing VACS application by implementing a complete, production-oriented financial module branded:
+
+**VACS SERVICE CREDITS**
+
+This module must introduce two isolated wallet accounts:
+
+1. Care Wallet — Client and Family Portal.
+2. Academy Wallet — Public Student Portal.
+
+The implementation must integrate with existing VACS authentication, user profiles, client records, care schedules, caregiver shifts, academy enrolments, payments and Super Admin dashboard.
+
+This is an existing operational platform.
+
+DO NOT rebuild the application.
+
+DO NOT create a separate wallet application.
+
+DO NOT replace the existing Firebase architecture.
+
+DO NOT destroy or overwrite existing working features.
+
+DO NOT create duplicate user accounts, payment records, portals or administrative permission systems.
+
+Your objective is to integrate the new financial functionality into the existing system with minimal disruption.
+
+## 2. BACKUP AND PRE-IMPLEMENTATION PROTECTION
+
+Before making any code changes:
+
+1. Inspect the complete existing repository and its GitHub state.
+2. Identify the current production branch and recent working commit.
+3. Create a safe code checkpoint or dedicated feature branch where supported.
+4. Identify existing Firestore collections and their relationships.
+5. Inspect Firebase Authentication, custom claims, Firestore Security Rules and Cloud Functions.
+6. Identify current payment gateway integrations.
+7. Inspect existing service schedules, shift verification and Academy billing logic.
+8. Document all existing files that the new module must interact with.
+
+If a Firestore backup facility is configured, preserve a pre-change backup using the established project process.
+
+Never delete or overwrite production records.
+
+Never run destructive database migrations.
+
+Never expose API keys, service account credentials, Firebase secrets or private user records.
+
+If the backup cannot be completed, report the limitation before making any destructive or irreversible operation.
+
+Produce a concise architecture assessment and implementation plan, then proceed with the actual code changes where the working environment permits.
+
+## 3. FINANCIAL BUSINESS MODEL
+
+VACS Service Credits is a closed-loop, non-interest-bearing prepaid credit system.
+
+The wallets are internal VACS service-payment accounts.
+
+They are not bank accounts, investment accounts, savings accounts or transferable digital currencies.
+
+### Core rules
+
+- Currency: Nigerian Naira (NGN).
+- Balances represent prepaid VACS service credits.
+- No peer-to-peer transfers.
+- No outward cash withdrawals.
+- No interest or financial returns.
+- No cross-wallet transfers.
+- No wallet balance may be used outside its permitted VACS category.
+- No unverified service can generate an automatic Care Wallet deduction.
+- Refunds are permitted only through VACS's documented cancellation and administrative refund procedure.
+
+Wallet balances must remain separated throughout payment, reporting, reconciliation and administration.
+
+## 4. DUAL WALLET ARCHITECTURE
+
+### A. CARE WALLET
+
+**Primary users:** Clients and authorised family representatives.
+
+Purpose: Advance payment for approved non-medical home-care services.
+
+Permitted transactions:
+
+- Care wallet top-ups.
+- Verified daily shift deductions.
+- 12-hour shift deductions where applicable.
+- 24-hour live-in care deductions.
+- Approved late cancellation charges.
+- Zero-value paused-day entries.
+- Authorised contractual refunds.
+
+Client dashboard must display:
+
+- Available Care Balance.
+- Reserved Care Balance, where active shift reservations are supported by the existing system.
+- Total Deposited to Date.
+- Total Successfully Paused Days.
+- Recent transactions.
+- Transaction reference.
+- Service date.
+- Caregiver or assigned shift reference.
+- Verification status.
+- Deduction amount.
+
+Do not confuse a monthly care-plan price with an individual shift deduction.
+
+Use the existing VACS service-plan and shift-rate configuration.
+
+### B. ACADEMY WALLET
+
+**Primary users:** Public VACS E-Academy students.
+
+Purpose: Prepaid education and training credits.
+
+Permitted transactions:
+
+- Tuition top-ups.
+- Course enrolment payments.
+- Module fees.
+- Examination and retake fees.
+- Approved practical-training carryovers.
+- Authorised refunds.
+
+The Academy Wallet must not pay for:
+
+- Home-care shifts.
+- Client service subscriptions.
+- Caregiver deployment costs.
+- Agency operational expenditure.
+
+The existing Academy course catalogue is the source of truth for course names, fees and eligibility.
+
+The uploaded specification references these educational tracks:
+
+- Non-Medical Care Assistant (NCA) / Home Care Assistant I (HCA I).
+- Home Care Assistant II (HCA II).
+- Senior Caregiver Assistant I (SCA I).
+- Senior Caregiver Assistant II (SCA II).
+- Coordinator Logistics & Operations Track.
+
+Do not overwrite the existing VACS certificate or staff-rank architecture to accommodate these labels. Map the billing system to existing approved course identifiers and preserve existing training records.
+
+### Internal VACS staff exemption
+
+Certified internal VACS staff receiving fee-waived professional development must have a separate fee-waived training record.
+
+Do not charge their Academy Wallet for eligible internal training.
+
+Do not silently extend the staff exemption to public students.
+
+## 5. FINANCIAL LEDGER ARCHITECTURE
+
+The financial ledger must be authoritative.
+
+A displayed wallet balance is a derived operational summary, not an independent source of financial truth.
+
+Use the existing Firestore architecture.
+
+If equivalent collections already exist, extend them instead of creating duplicates.
+
+### Core data entities
+
+#### wallets
+
+Recommended document fields:
+
+- walletId
+- ownerUid
+- ownerRole
+- walletType: CARE or ACADEMY
+- currency: NGN
+- availableBalanceKobo
+- reservedBalanceKobo
+- status
+- createdAt
+- updatedAt
+
+Enforce one active wallet of each permitted type per eligible owner.
+
+#### walletTransactions
+
+Recommended fields:
+
+- transactionId
+- walletId
+- ownerUid
+- walletType
+- transactionType
+- amountKobo
+- direction
+- balanceBeforeKobo
+- balanceAfterKobo
+- referenceId
+- referenceType
+- proofStatus
+- description
+- createdBy
+- createdAt
+- idempotencyKey
+
+Transaction types must include, where applicable:
+
+- TOP_UP
+- SHIFT_DEDUCTION
+- PAUSED_DAY
+- LATE_CANCEL_FEE
+- TUITION_PAYMENT
+- PRACTICAL_CARRYOVER
+- REFUND
+- ADJUSTMENT
+- REVERSAL
+
+Use an immutable transaction history.
+
+Never edit an old transaction to correct a mistake. Append a traceable reversal or adjustment.
+
+#### carePauses
+
+Recommended fields:
+
+- pauseId
+- clientId
+- ownerUid
+- shiftId
+- shiftDate
+- requestedAt
+- scheduledStartAt
+- timezone: Africa/Lagos
+- qualifiesForZeroFee
+- lateFeeKobo
+- status
+- decisionReason
+- processedAt
+
+#### Supporting collections
+
+Create or extend the following only when equivalent structures do not already exist:
+
+- paymentIntents
+- paymentWebhookEvents
+- bankTransferReviews
+- refundRequests
+- walletPolicies
+- walletAuditLogs
+
+Use subcollections or references where appropriate.
+
+Avoid embedding an unlimited transaction history inside a wallet document.
+
+### Monetary representation
+
+CRITICAL:
+
+All monetary operations must use integer kobo.
+
+Example:
+
+₦10,500.00 = 1,050,000 kobo.
+
+Never use JavaScript floating-point arithmetic as the authoritative money calculation mechanism.
+
+Format Naira for display only at the presentation layer.
+
+All backend operations must validate currency, wallet ownership, transaction direction, available funds and idempotency.
+
+## 6. AUTOMATED PAYMENT AND TOP-UP PROCESS
+
+Support the existing configured Flutterwave and/or Paystack integration.
+
+Do not invent credentials, webhook signing rules or pretend that a payment gateway is connected when it is not.
+
+### Gateway top-up workflow
+
+1. Client or student selects the appropriate wallet.
+2. System creates a pending payment intent.
+3. User selects or enters an approved funding amount.
+4. System initiates the configured payment gateway checkout.
+5. Payment provider processes the payment.
+6. Backend receives the gateway webhook.
+7. Backend validates the webhook signature and payment reference.
+8. Backend confirms the successful payment using the appropriate trusted gateway verification method.
+9. Backend checks the payment amount, currency, wallet owner, status and idempotency.
+10. A Firestore transaction credits the correct wallet and appends the ledger entry.
+11. The portal displays the updated balance and transaction receipt.
+
+Never credit a wallet merely because the browser returns a successful-payment message.
+
+Never credit an account twice because a webhook was delivered repeatedly.
+
+A failed, cancelled, pending or unverified payment must not increase a wallet balance.
+
+### Bank transfer funding
+
+Provide an option to submit:
+
+- Bank transfer reference.
+- Payment date.
+- Amount.
+- Wallet selection.
+- Supporting payment evidence.
+
+Uploaded evidence must enter a pending verification queue.
+
+Uploading a receipt is NOT proof that money has reached the company's account.
+
+Only verified bank reconciliation or an authorised verification process may release the wallet credit.
+
+Every approval or rejection must be recorded.
+
+## 7. CARE SHIFT VERIFICATION AND DEDUCTION
+
+The Care Wallet must never be debited simply because a shift was scheduled.
+
+A deduction is permitted only after the shift satisfies the required verification conditions.
+
+### Required verification sequence
+
+1. A valid care schedule exists.
+2. The assigned caregiver is authorised for the shift.
+3. Caregiver clocks in using the existing GPS/time tracking system.
+4. Required location and timestamp checks pass.
+5. Caregiver completes the scheduled shift.
+6. Caregiver submits end-of-shift real-time camera evidence through the approved capture flow.
+7. Gallery-file uploads must not be accepted as substitutes for the required capture flow.
+8. Supervisor validates fulfilment.
+9. Backend verifies the shift, rate, wallet ownership and available balance.
+10. Backend executes one atomic deduction.
+11. Backend creates a SHIFT_DEDUCTION transaction.
+12. Client sees the completed transaction.
+
+Use a server-issued challenge or nonce where suitable for validating camera submissions, and retain the server timestamp and evidence metadata.
+
+Do not claim that a frontend camera-only control makes image manipulation impossible. Treat evidence authenticity as a security requirement with appropriate server-side verification.
+
+Use secure Firebase Storage access controls for proof files.
+
+The assigned caregiver's scheduled shift duration must come from the existing service agreement and shift record. Do not assume every VACS shift is 12 hours.
+
+### Insufficient funds
+
+When the available Care Wallet funds are insufficient:
+
+- Mark the financial status UNDERFUNDED.
+- Notify the authorised client/family user.
+- Notify the appropriate operations workflow.
+- Do not perform a partial or unauthorised deduction.
+- Do not falsely mark the shift as financially cleared.
+- Do not automatically cancel an existing care agreement.
+
+Preserve existing emergency escalation and service-continuity procedures.
+
+## 8. CARE PAUSE AND CANCELLATION ENGINE
+
+The system must provide the client with a prominent Pause Care action.
+
+The interface must display a clear countdown or deadline before the relevant shift begins.
+
+### Timely pause
+
+When a pause meets the approved VACS notice policy:
+
+- Record the pause.
+- Mark qualifiesForZeroFee as true.
+- Create a ledger transaction of type PAUSED_DAY.
+- Record an amount of exactly 0 kobo.
+- Display: PAUSED — ₦0.00.
+- Do not modify the wallet balance.
+
+### Late pause
+
+When the request falls inside the configured cancellation cutoff:
+
+- Mark qualifiesForZeroFee as false.
+- Apply the authorised late cancellation charge.
+- Record LATE_CANCEL_FEE.
+- Explain the reason to the client.
+- Preserve the audit history.
+
+### Critical unresolved policy
+
+The specification mentions:
+
+- A 6–12-hour notice window.
+- A cutoff before 20:00 WAT on the preceding day.
+- A late-cancellation charge equal to an applicable standby amount.
+
+These are not sufficiently precise to hardcode as one universal rule.
+
+Implement a configurable policy structure containing:
+
+- pauseNoticeHours
+- previousDayCutoffTime
+- timezone
+- evaluationMode
+- lateCancellationFeeKobo
+- effectiveFrom
+- active
+
+Allow only authorised Super Admin management.
+
+Require the business owner to explicitly select the active cancellation policy before automatic late fees can be enabled.
+
+Until a valid policy and fee are configured, disable automatic late-fee deduction.
+
+Never invent a charge.
+
+Apply the active policy consistently to the countdown, backend decision and client transaction explanation.
+
+Do not allow a client-side timestamp to determine fee eligibility.
+
+## 9. ACADEMY ENROLMENT AND MODULE BILLING
+
+When a public student selects an eligible course:
+
+1. Retrieve the course and approved fee from the existing Academy catalogue.
+2. Confirm student eligibility.
+3. Confirm the student owns the Academy Wallet.
+4. Check available balance.
+5. Verify the selected module or course has not already been paid for.
+6. Process the debit atomically.
+7. Append the corresponding ledger transaction.
+8. Release the authorised learning module or enrolment access.
+9. Unlock practical assessments only when the existing academic eligibility conditions are met.
+
+Do not unlock a paid course through a frontend flag alone.
+
+An unsuccessful payment or insufficient balance must not unlock paid modules.
+
+Keep examination retakes and practical-training carryovers separately identifiable.
+
+Never use the Care Wallet to settle Academy charges.
+
+## 10. SUPER ADMIN — FINANCIAL CONTROL CENTRE
+
+Integrate a new section into the existing `/superadmin` dashboard.
+
+Suggested navigation:
+
+**Financial Management**
+- Wallet Overview
+- Care Wallets
+- Academy Wallets
+- Transactions & Ledger
+- Payment Verification
+- Bank Transfer Reviews
+- Refund Requests
+- Manual Adjustments
+- Wallet Policies
+- Financial Audit Logs
+
+Use the existing VACS design system:
+
+- Royal Navy #212E61
+- Champagne Gold #CEA663
+- Soft Teal #A3C7CF
+- Deep Gold #86602B
+- Cloud #F7F8FA
+- White #FFFFFF
+
+Do not create an excessively crowded financial dashboard.
+
+### A. Wallet overview
+
+Display separate sections for:
+
+Care Wallet:
+- Total available Care Wallet balances.
+- Total reserved Care Wallet balances.
+- Total Care Wallet top-ups.
+- Verified service deductions.
+- Outstanding refunds.
+
+Academy Wallet:
+- Total available Academy Wallet balances.
+- Total Academy top-ups.
+- Tuition payments.
+- Examination fees.
+- Practical-training carryovers.
+
+Display Care and Academy financial totals separately.
+
+Provide transaction filters, search and date ranges.
+
+Do not combine Care Wallet and Academy Wallet funds into one spendable balance.
+
+### B. Manual correction engine
+
+Only an authorised Super Admin may execute manual financial corrections.
+
+Provide:
+
+- Credit adjustment.
+- Debit adjustment where contractually authorised.
+- Transaction reversal.
+- Dispute correction.
+- Rate configuration management.
+
+Mandatory requirements:
+
+- Select wallet.
+- Identify wallet owner.
+- Enter amount.
+- Select adjustment type.
+- Supply a mandatory written reason.
+- Confirm the transaction.
+- Log administrator identity.
+- Log server timestamp.
+- Save before/after balance snapshots.
+- Create an immutable ledger entry.
+
+Never delete historical transactions.
+
+Historical shift transactions must retain the original rate used at the time of fulfilment.
+
+New rate changes must not silently rewrite past transactions.
+
+### C. Refund management
+
+Create a formal refund-review console.
+
+Refunds must follow the existing written VACS cancellation policy.
+
+Workflow:
+
+1. Client submits a formal cancellation/refund request.
+2. Request appears in the Super Admin queue.
+3. Super Admin reviews the agreement and transaction history.
+4. Administrator records the decision and mandatory rationale.
+5. Approved refund is processed through the authorised refund workflow.
+6. The external payout or source-bank settlement is verified.
+7. Ledger is updated with an appropriate REFUND entry.
+8. Client receives a clear outcome and transaction reference.
+
+A failed payout must not be represented as a completed refund.
+
+Prevent duplicate refunds against the same eligible source transaction.
+
+Do not add a general-purpose cash-out feature.
+
+### D. Wallet policy configuration
+
+Provide Super Admin controls for:
+
+- Active gateway configuration status.
+- Bank-transfer review requirements.
+- Pause notice policy.
+- Late cancellation fee.
+- Shift deduction rules.
+- Refund policy references.
+- Wallet activation/suspension.
+
+Changes must be validated and audited.
+
+Never let a frontend-only settings value override backend financial controls.
+
+## 11. CLIENT / FAMILY PORTAL
+
+Integrate the Care Wallet into the existing Client Dashboard.
+
+Create a professional wallet overview:
+
+- Available Balance.
+- Total Deposited.
+- Reserved Balance, where applicable.
+- Pause history.
+- Recent transactions.
+- Fund Wallet action.
+- Downloadable receipt.
+- Pause Care action.
+
+Use clear transaction labels:
+
+- Care Wallet Top-Up.
+- Verified Shift Deduction.
+- PAUSED — ₦0.00.
+- Late Cancellation Charge.
+- Refund Processed.
+
+Include transaction date, amount, reference and relevant care shift.
+
+The client must only view the wallet associated with their own authorised account.
+
+An approved family representative may act only within the existing account relationship and permission model.
+
+Never expose another family's wallet information.
+
+## 12. PUBLIC STUDENT PORTAL
+
+Integrate the Academy Wallet into the existing student portal.
+
+Provide:
+
+- Available Academy Balance.
+- Total Deposited.
+- Course payment history.
+- Examination payment history.
+- Practical carryover history.
+- Fund Academy Wallet action.
+- Transaction receipts.
+
+When a student selects an eligible course, show its approved fee and the available balance before payment.
+
+Keep the Academy Wallet visibly separate from Care Wallet services.
+
+Do not expose other student financial records.
+
+## 13. COORDINATOR AND RN SUPERVISOR PORTALS
+
+The uploaded VACS specification explicitly restricts coordinator and RN Supervisor financial permissions.
+
+Implement a READ-ONLY financial-status indicator only.
+
+Allowed information:
+
+- FUNDED.
+- UNDERFUNDED.
+- PAUSED.
+
+Do not expose:
+
+- Exact wallet balances.
+- Top-up amounts.
+- Payment receipts.
+- Bank verification details.
+- Transaction history.
+- Manual adjustment controls.
+- Refund controls.
+- Financial ledger write access.
+
+Coordinators and RN Supervisors must never be able to alter financial records.
+
+Caregiver roles must not receive wallet-management permissions.
+
+## 14. FIREBASE SECURITY ARCHITECTURE
+
+All financial writes must pass through trusted Firebase Cloud Functions or an equivalent trusted backend already used by the application.
+
+Do not let frontend components directly modify:
+
+- Wallet balances.
+- Reserved balances.
+- Wallet transactions.
+- Payment confirmation records.
+- Refund records.
+- Financial policy settings.
+
+### Authentication and access
+
+Reuse existing VACS Firebase Authentication and authorisation.
+
+Use the existing Super Admin role and trusted server-side role validation.
+
+Do not trust editable client-side role fields.
+
+### Firestore Security Rules
+
+Implement the minimum necessary access.
+
+- Clients read only their permitted Care Wallet records.
+- Students read only their permitted Academy Wallet records.
+- Coordinators/RN users receive only allowed operational status.
+- Caregivers do not read private financial records.
+- Public users receive no private financial information.
+- Super Admin write operations are controlled through verified server-side authorisation.
+
+Deny direct client writes to authoritative financial records.
+
+Test Firestore Security Rules using Firebase Emulator Suite or the project's established security-testing framework.
+
+## 15. FINANCIAL INTEGRITY AND FAILURE PROTECTION
+
+Implement the following safeguards:
+
+1. Idempotent payment processing.
+2. Idempotent shift deduction processing.
+3. Atomic balance and ledger updates.
+4. Duplicate webhook prevention.
+5. Duplicate refund prevention.
+6. Insufficient-funds prevention.
+7. Invalid wallet-type prevention.
+8. Cross-wallet transfer prevention.
+9. Server-side amount validation.
+10. Immutable audit history.
+11. Safe concurrency handling.
+12. Timezone-aware pause processing.
+13. Secure evidence access.
+14. Payment reconciliation.
+15. Error handling and retry safety.
+
+A completed transaction must not be lost if a later frontend refresh fails.
+
+Use Cloud Functions or backend transaction boundaries to ensure the wallet balance and ledger remain consistent.
+
+Create a reconciliation mechanism capable of comparing wallet balances with the transaction ledger.
+
+Do not silently repair discrepancies. Flag them for authorised review and record the correction.
+
+## 16. NOTIFICATIONS AND RECEIPTS
+
+Integrate the wallet module with existing VACS notification infrastructure.
+
+Notify relevant users when:
+
+- A top-up is confirmed.
+- A bank transfer requires verification.
+- A payment is rejected.
+- A shift deduction is recorded.
+- A care pause is accepted.
+- A late cancellation fee is applied.
+- A refund is approved.
+- A refund is completed or fails.
+- A wallet becomes insufficient for planned care.
+
+Use existing email, in-app and notification services where available.
+
+Generate transaction receipts with:
+
+- VACS identity.
+- Transaction reference.
+- Wallet type.
+- Transaction date.
+- Amount and currency.
+- Transaction description.
+- Payment/verification status.
+
+Do not disclose one user's account information to another.
+
+## 17. DESIGN AND USER EXPERIENCE
+
+Maintain a premium, uncluttered VACS design.
+
+Use the established colour palette and official VACS logo.
+
+Build responsive wallet interfaces for:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Prioritise readability and simple actions.
+
+Use clear financial labels rather than internal technical terminology.
+
+Use well-designed empty states, loading states, validation messages and confirmation dialogs.
+
+Do not use decorative charts where a balance summary or clear transaction table would be more useful.
+
+## 18. TESTING REQUIREMENTS
+
+Do not consider this feature complete merely because the wallet screens render.
+
+Test the complete financial lifecycle.
+
+### Wallet tests
+
+- New eligible client wallet creation.
+- New eligible public student wallet creation.
+- Correct wallet-type assignment.
+- Wallet isolation.
+- Balance display.
+- Empty wallet.
+- Suspended wallet.
+- Insufficient balance.
+
+### Payment tests
+
+- Successful top-up.
+- Failed top-up.
+- Pending payment.
+- Duplicate webhook.
+- Invalid webhook signature.
+- Incorrect amount.
+- Incorrect currency.
+- Unverified bank transfer.
+- Verified bank transfer.
+- Duplicate payment reference.
+
+### Care shift tests
+
+- Successful clock-in.
+- Failed GPS permission.
+- Missing camera proof.
+- Invalid proof reference.
+- Shift awaiting supervisor validation.
+- Verified shift deduction.
+- Duplicate shift-processing attempt.
+- Insufficient balance.
+- Cancelled shift.
+
+### Pause tests
+
+- Timely pause.
+- Boundary-time pause.
+- Late pause.
+- Zero-value ledger entry.
+- Correct fee.
+- Missing policy configuration.
+- Incorrect timezone handling.
+
+### Academy tests
+
+- Successful tuition payment.
+- Insufficient tuition balance.
+- Duplicate course payment.
+- Practical carryover payment.
+- Course unlock only after successful backend confirmation.
+- Internal staff fee exemption.
+
+### Permission tests
+
+- Client cannot access another client's wallet.
+- Student cannot access another student's wallet.
+- Student cannot access Care Wallet.
+- Client cannot access Academy Wallet.
+- Coordinator cannot see exact wallet balances.
+- RN Supervisor cannot modify the ledger.
+- Caregiver cannot perform financial adjustments.
+- Non-Super Admin cannot perform manual refunds or corrections.
+
+### Audit tests
+
+- Mandatory adjustment rationale.
+- Actor identity.
+- Server timestamp.
+- Before/after balances.
+- Reversal history.
+- Duplicate operation rejection.
+
+## 19. IMPLEMENTATION STANDARDS
+
+Follow the project's existing coding conventions and architecture.
+
+Inspect before creating.
+
+Reuse before duplicating.
+
+Extend before replacing.
+
+Keep business logic out of presentation components.
+
+Validate all financial inputs on the backend.
+
+Use typed interfaces and maintainable modules.
+
+Never simulate payment success.
+
+Never use hardcoded production credentials.
+
+Never introduce sample production balances.
+
+Never fabricate transactions.
+
+Do not change unrelated VACS modules.
+
+Do not modify the existing certificate hierarchy, payroll, HR, staff records, care plans or public website functionality unless a specific integration is essential and documented.
+
+## 20. REQUIRED IMPLEMENTATION DELIVERABLES
+
+Complete the work and provide:
+
+**A. Architecture**
+- Existing architecture findings.
+- Wallet integration architecture.
+- Firestore collection/document structure.
+- Financial transaction flow.
+- Role and permission matrix.
+
+**B. Code**
+- Exact files created.
+- Exact files modified.
+- Firebase Cloud Functions.
+- Firestore Security Rules.
+- Wallet interfaces.
+- Payment gateway integration.
+- Tests.
+
+**C. Backup**
+- Backup/checkpoint status.
+- Branch or commit reference where available.
+- Firestore backup status.
+- Recovery procedure.
+
+**D. Verification**
+- Build results.
+- Type-check results.
+- Unit test results.
+- Security test results.
+- Payment-flow test results.
+- Portal permission results.
+- Known outstanding issues.
+
+**E. Deployment**
+- Exact commands.
+- Required configuration names.
+- Required Firebase secrets.
+- Firebase deployment steps.
+- Safe staging verification.
+- Production deployment checklist.
+
+Use phone-friendly, practical command sequences where possible, and follow the existing repository deployment workflow.
+
+Never claim that a deployment, payment integration or security test succeeded unless it was actually executed and verified.
+
+Do not deploy to production without explicit authorisation.
+
+---
+
+# FINAL ACCEPTANCE CRITERIA
+
+The VACS Service Credits feature is complete only when:
+
+1. Care Wallet and Academy Wallet operate independently.
+2. All money is represented in integer kobo at the backend.
+3. Top-ups are credited only after trusted verification.
+4. Care shifts are deducted only after complete verification.
+5. Timely care pauses create visible ₦0.00 records.
+6. Late cancellation fees follow the authorised policy.
+7. Academy fees are deducted only from Academy Wallet.
+8. Internal staff exemptions are respected.
+9. Super Admin has exclusive financial correction authority.
+10. Coordinators and RN Supervisors have read-only status access.
+11. Clients and students can see only their own permitted financial records.
+12. Refunds are properly approved, processed and reconciled.
+13. Firestore Security Rules prevent unauthorised writes and access.
+14. All financial mutations are idempotent and auditable.
+15. Existing VACS functions continue working.
+
+**BUILD THIS AS A REAL VACS PLATFORM FEATURE, NOT A VISUAL DEMONSTRATION.**
+
+Preserve the existing application, protect production data, implement the financial controls at the backend and verify every critical transaction before declaring completion.

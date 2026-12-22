@@ -62,6 +62,7 @@ export interface ActivityProofRecord {
   capturedAtIso: string;
   capturedAtWat: string;
   captureMethod: "LIVE_CAMERA";
+  challengeNonce?: string;
   note?: string;
 }
 

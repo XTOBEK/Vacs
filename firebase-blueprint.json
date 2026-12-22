@@ -764,11 +764,11 @@
     },
     "CollaborationMessage": {
       "title": "VACS Cliq Collaboration Message",
-      "description": "Intra-agency communication, scoped client updates, and Super Admin/RN emergency alert broadcasts.",
+      "description": "Intra-agency communication, cross-department dispatches, scoped client updates, and Super Admin/RN emergency alert broadcasts.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "channelId": { "type": "string", "enum": ["branch-operations", "clinical-rn-desk", "executive-office", "family-updates", "emergency-alerts"] },
+        "channelId": { "type": "string", "enum": ["all-departments", "branch-operations", "clinical-rn-desk", "superadmin-command", "executive-office", "client-updates", "family-updates", "emergency-alerts"] },
         "clientId": { "type": "string", "maxLength": 128 },
         "senderUid": { "type": "string", "maxLength": 128 },
         "senderRole": { "type": "string", "maxLength": 40 },
@@ -777,6 +777,28 @@
         "createdAtIso": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "channelId", "senderUid", "body", "isEmergency", "createdAtIso"]
+    },
+    "SocialMediaPublicSettings": {
+      "title": "Public Active Social Media Links",
+      "description": "Sanitized list of active VACS social media profiles rendered in the public website footer and contact desk.",
+      "type": "object",
+      "properties": {
+        "accounts": { "type": "array", "items": { "type": "object" } },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["accounts", "updatedAt"]
+    },
+    "SocialMediaAdminSettings": {
+      "title": "Super Admin Social Media Management Settings",
+      "description": "Complete active and hidden social media account list with Super Admin audit metadata stored under admin_settings.",
+      "type": "object",
+      "properties": {
+        "accounts": { "type": "array", "items": { "type": "object" } },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedByEmail": { "type": "string", "maxLength": 200 },
+        "updatedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["accounts", "updatedAt", "updatedByEmail"]
     },
     "SystemConfig": {
       "title": "System Configuration Node",
@@ -1151,6 +1173,156 @@
         "caseStatus": { "type": "string", "maxLength": 80 }
       },
       "required": ["clientId"]
+    },
+    "ServiceCreditWallet": {
+      "title": "VACS Service Credit Wallet",
+      "description": "Server-derived Care or Academy NGN wallet stored strictly in integer kobo.",
+      "type": "object",
+      "properties": {
+        "walletId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "ownerRole": { "type": "string", "maxLength": 64 },
+        "walletType": { "type": "string", "enum": ["CARE", "ACADEMY"] },
+        "currency": { "type": "string", "enum": ["NGN"] },
+        "availableBalanceKobo": { "type": "number" },
+        "reservedBalanceKobo": { "type": "number" },
+        "totalDepositedKobo": { "type": "number" },
+        "totalSpentKobo": { "type": "number" },
+        "pausedDaysCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "CLOSED"] },
+        "operationalStatus": { "type": "string", "enum": ["FUNDED", "UNDERFUNDED", "PAUSED"] },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["walletId", "ownerUid", "walletType", "currency", "availableBalanceKobo", "status", "operationalStatus"]
+    },
+    "WalletTransaction": {
+      "title": "Immutable Wallet Ledger Transaction",
+      "description": "Append-only integer-kobo financial ledger transaction.",
+      "type": "object",
+      "properties": {
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "walletId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "walletType": { "type": "string", "enum": ["CARE", "ACADEMY"] },
+        "transactionType": { "type": "string", "enum": ["TOP_UP", "SHIFT_DEDUCTION", "PAUSED_DAY", "LATE_CANCEL_FEE", "TUITION_PAYMENT", "PRACTICAL_CARRYOVER", "EXAM_FEE", "REFUND", "ADJUSTMENT", "REVERSAL"] },
+        "direction": { "type": "string", "enum": ["CREDIT", "DEBIT", "NEUTRAL"] },
+        "amountKobo": { "type": "number" },
+        "balanceBeforeKobo": { "type": "number" },
+        "balanceAfterKobo": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "COMPLETED", "FAILED", "REVERSED"] },
+        "idempotencyKey": { "type": "string", "maxLength": 160 },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["transactionId", "walletId", "ownerUid", "walletType", "transactionType", "direction", "amountKobo", "status", "createdAtIso"]
+    },
+    "CarePause": {
+      "title": "Home Care Pause Record",
+      "description": "Audited home care day pause evaluated against Africa/Lagos notice rules.",
+      "type": "object",
+      "properties": {
+        "pauseId": { "type": "string", "maxLength": 128 },
+        "walletId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "pauseDate": { "type": "string", "maxLength": 32 },
+        "noticeCompliant": { "type": "boolean" },
+        "lateFeeChargedKobo": { "type": "number" },
+        "status": { "type": "string", "enum": ["PAUSED", "LATE_CANCELLED", "RELEASED"] },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["pauseId", "walletId", "ownerUid", "pauseDate", "status", "createdAtIso"]
+    },
+    "PaymentIntent": {
+      "title": "Wallet Funding Payment Intent",
+      "description": "Gateway funding intent tracked prior to webhook or Super Admin verification.",
+      "type": "object",
+      "properties": {
+        "intentId": { "type": "string", "maxLength": 128 },
+        "walletId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "walletType": { "type": "string", "enum": ["CARE", "ACADEMY"] },
+        "gateway": { "type": "string", "enum": ["PAYSTACK", "FLUTTERWAVE", "BANK_TRANSFER"] },
+        "amountKobo": { "type": "number" },
+        "currency": { "type": "string", "enum": ["NGN"] },
+        "reference": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "FAILED", "CANCELLED"] },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["intentId", "walletId", "ownerUid", "walletType", "gateway", "amountKobo", "reference", "status"]
+    },
+    "PaymentWebhookEvent": {
+      "title": "Gateway Webhook Event",
+      "description": "Idempotent record of verified payment gateway webhook callbacks.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 160 },
+        "provider": { "type": "string", "enum": ["PAYSTACK", "FLUTTERWAVE"] },
+        "reference": { "type": "string", "maxLength": 128 },
+        "signatureValid": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "processedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["eventId", "provider", "reference", "signatureValid", "processedAtIso"]
+    },
+    "BankTransferReview": {
+      "title": "Manual Bank Transfer Verification Queue",
+      "description": "Client or student bank transfer proof awaiting Super Admin confirmation.",
+      "type": "object",
+      "properties": {
+        "reviewId": { "type": "string", "maxLength": 128 },
+        "walletId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "walletType": { "type": "string", "enum": ["CARE", "ACADEMY"] },
+        "reference": { "type": "string", "maxLength": 128 },
+        "amountKobo": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING_REVIEW", "APPROVED", "REJECTED"] },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["reviewId", "walletId", "ownerUid", "walletType", "reference", "amountKobo", "status"]
+    },
+    "RefundRequest": {
+      "title": "Wallet Refund Request",
+      "description": "Formal Super Admin-approved outward refund request backed by server-side payout verification.",
+      "type": "object",
+      "properties": {
+        "refundId": { "type": "string", "maxLength": 128 },
+        "walletId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "walletType": { "type": "string", "enum": ["CARE", "ACADEMY"] },
+        "requestedAmountKobo": { "type": "number" },
+        "status": { "type": "string", "enum": ["REQUESTED", "APPROVED", "PROCESSING", "COMPLETED", "FAILED", "REJECTED"] },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["refundId", "walletId", "ownerUid", "walletType", "requestedAmountKobo", "status"]
+    },
+    "WalletPolicy": {
+      "title": "VACS Financial Policy Config",
+      "description": "Super Admin pause cutoff, late fee, gateway, and refund policy configuration.",
+      "type": "object",
+      "properties": {
+        "policyId": { "type": "string", "maxLength": 64 },
+        "pauseNoticeHours": { "type": "number" },
+        "previousDayCutoffTime": { "type": "string", "maxLength": 16 },
+        "evaluationMode": { "type": "string", "enum": ["HOURS_BEFORE_SHIFT", "PREVIOUS_DAY_CUTOFF"] },
+        "lateCancellationFeeKobo": { "type": "number" },
+        "lateFeeEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "updatedAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["policyId", "lateFeeEnabled", "active"]
+    },
+    "WalletAuditLog": {
+      "title": "Financial Audit Log Entry",
+      "description": "Immutable Super Admin and financial engine audit log.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "createdAtIso": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["logId", "actorUid", "action", "details", "createdAtIso"]
     }
   },
   "firestore": {
@@ -1168,7 +1340,43 @@
     },
     "/users/{userId}/wallet/main": {
       "schema": "Wallet",
-      "description": "Financial state for payments"
+      "description": "Legacy read-only client wallet mirror (writes disabled)"
+    },
+    "/wallets/{walletId}": {
+      "schema": "ServiceCreditWallet",
+      "description": "Server-derived Care and Academy Service Credit wallets (integer kobo)"
+    },
+    "/wallet_transactions/{transactionId}": {
+      "schema": "WalletTransaction",
+      "description": "Immutable financial ledger transactions (no client writes)"
+    },
+    "/care_pauses/{pauseId}": {
+      "schema": "CarePause",
+      "description": "Server-evaluated home care day pauses"
+    },
+    "/payment_intents/{intentId}": {
+      "schema": "PaymentIntent",
+      "description": "Payment gateway top-up intents"
+    },
+    "/payment_webhook_events/{eventId}": {
+      "schema": "PaymentWebhookEvent",
+      "description": "Verified payment webhook delivery audit records"
+    },
+    "/bank_transfer_reviews/{reviewId}": {
+      "schema": "BankTransferReview",
+      "description": "Pending bank transfer verification requests"
+    },
+    "/refund_requests/{refundId}": {
+      "schema": "RefundRequest",
+      "description": "Formal Super Admin wallet refund workflow"
+    },
+    "/wallet_policies/{policyId}": {
+      "schema": "WalletPolicy",
+      "description": "Super Admin pause notice, late fee, and gateway configuration"
+    },
+    "/wallet_audit_logs/{logId}": {
+      "schema": "WalletAuditLog",
+      "description": "Immutable financial audit log (Super Admin read only)"
     },
     "/shifts/{shiftId}": {
       "schema": "Shift",
@@ -1200,7 +1408,11 @@
     },
     "/cms/{contentId}": {
       "schema": "CMSEntity",
-      "description": "Dynamic content and branding"
+      "description": "Dynamic public content, branding, and active public social media links (/cms/social_media)"
+    },
+    "/admin_settings/{settingId}": {
+      "schema": "SocialMediaAdminSettings",
+      "description": "Super Admin private website management drafts, disabled links, and audit metadata"
     },
     "/applications/{applicationId}": {
       "schema": "Application",
