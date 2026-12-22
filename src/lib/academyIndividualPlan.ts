@@ -9,7 +9,8 @@ export type IndividualLearningPace =
   | "FAST_TRACK"
   | "STANDARD"
   | "EXTENDED"
-  | "CUSTOM";
+  | "CUSTOM"
+  | "UNLIMITED";
 
 export type IndividualClassFormat =
   | "RECORDED"
@@ -278,24 +279,27 @@ export interface LearnerIndividualPlanProfile {
 }
 
 export const PACE_LABELS: Record<IndividualLearningPace, string> = {
-  FAST_TRACK: "Fast-track",
-  STANDARD: "Standard",
-  EXTENDED: "Extended",
-  CUSTOM: "Custom",
+  STANDARD: "1 Chapter / Day (Default)",
+  FAST_TRACK: "5 Chapters / Day (Fast Pace)",
+  UNLIMITED: "Unlimited Pace (Self-Paced)",
+  EXTENDED: "Extended Review Pace",
+  CUSTOM: "Custom Pace",
 };
 
 export const PACE_DESCRIPTIONS: Record<IndividualLearningPace, string> = {
-  FAST_TRACK: "Faster personal schedule for learners who meet all standards.",
-  STANDARD: "Regular individual learning schedule.",
+  STANDARD: "Default daily habit: 1 new chapter unlocks each day.",
+  FAST_TRACK: "Focused pace: up to 5 new chapters unlock each day.",
+  UNLIMITED: "No daily chapter limit inside your unlocked level.",
   EXTENDED: "Extra study time for learners who need a slower pace.",
   CUSTOM: "Personal timetable set by the Head of Academy.",
 };
 
 export const PACE_DEFAULT_DAYS: Record<IndividualLearningPace, number> = {
-  FAST_TRACK: 2,
-  STANDARD: 5,
-  EXTENDED: 10,
-  CUSTOM: 3,
+  FAST_TRACK: 0,
+  STANDARD: 1,
+  UNLIMITED: 0,
+  EXTENDED: 2,
+  CUSTOM: 1,
 };
 
 export const TRAINING_STATUS_LABELS: Record<TrainingTrackerStatus, string> = {
@@ -313,8 +317,9 @@ export const TRAINING_FILTER_OPTIONS: {
   { id: "ALL", label: "All Learners" },
   { id: "STUDENTS", label: "Students" },
   { id: "STAFF", label: "Existing VACS staff" },
-  { id: "FAST_TRACK", label: "Fast-track" },
-  { id: "STANDARD", label: "Standard" },
+  { id: "STANDARD", label: "1 Chapter / Day" },
+  { id: "FAST_TRACK", label: "5 Chapters / Day" },
+  { id: "UNLIMITED", label: "Unlimited Pace" },
   { id: "EXTENDED", label: "Extended" },
   { id: "CUSTOM", label: "Custom" },
   { id: "NOT_YET_STARTED", label: "Not yet started" },
@@ -358,15 +363,24 @@ export function normalizeLearningPace(
   const norm = String(raw || "")
     .toUpperCase()
     .replace(/[\s-]+/g, "_");
-  if (norm === "FAST_TRACK" || norm === "FASTTRACK" || norm === "EXPRESS_TWO_DAY") {
+  const legacyNorm = String(legacyStudyPace || "")
+    .toUpperCase()
+    .replace(/[\s-]+/g, "_");
+  if (norm === "UNLIMITED" || norm === "UNLIMITED_PACE" || legacyNorm === "UNLIMITED_PACE") {
+    return "UNLIMITED";
+  }
+  if (
+    norm === "FAST_TRACK" ||
+    norm === "FASTTRACK" ||
+    norm === "EXPRESS_TWO_DAY" ||
+    norm === "FIVE_CHAPTERS_DAY" ||
+    legacyNorm === "FIVE_CHAPTERS_DAY" ||
+    legacyNorm === "EXPRESS_TWO_DAY"
+  ) {
     return "FAST_TRACK";
   }
   if (norm === "EXTENDED") return "EXTENDED";
   if (norm === "CUSTOM") return "CUSTOM";
-  if (norm === "STANDARD" || norm === "STANDARD_FOUR_MONTH") return "STANDARD";
-  if (String(legacyStudyPace || "").toUpperCase() === "EXPRESS_TWO_DAY") {
-    return "FAST_TRACK";
-  }
   return "STANDARD";
 }
 

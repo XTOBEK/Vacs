@@ -40,11 +40,14 @@ import { cn } from "../../lib/utils";
 import { auth } from "../../lib/firebase";
 import {
   ACADEMY_TIERS,
+  CHAPTER_STUDY_PACE_OPTIONS,
   EXAM_RETAKE_PENALTY_NGN,
   EXPRESS_MISSED_WINDOW_PENALTY_NGN,
   FULL_PROGRAM_TUITION_NGN,
   formatCooldownRemaining,
+  getDailyChapterStatus,
   getFullProgramBalanceNgn,
+  normalizeChapterStudyPace,
   resolveEffectiveLearnerPacing,
   type AcademyPacingMode,
   type AcademyTierId,
@@ -98,6 +101,7 @@ import {
   loadProgressWithFallback,
   resolveClassroomTarget,
   saveProgressWithFallback,
+  updateStudyPaceWithFallback,
   verifyTuitionWithFallback,
   type ClassroomTargetResolution,
   type StudentOverviewPayload,
@@ -183,14 +187,14 @@ function formatNaira(amount: number): string {
   return `₦${Number(amount || 0).toLocaleString("en-NG")}`;
 }
 
-function formatPaceLabel(mode: AcademyPacingMode, daysPerSubject: number): string {
-  if (mode === "ACCELERATED" || daysPerSubject === 2) {
-    return `Express Study Pace (${daysPerSubject || 2} days per subject · ~5 weeks)`;
+function formatPaceLabel(mode: AcademyPacingMode, _daysPerSubject: number): string {
+  if (mode === "FLEXIBLE") {
+    return "Unlimited Pace (Self-Paced · No daily limit)";
   }
-  if (mode === "FOUR_MONTH") {
-    return `Standard Track (${daysPerSubject || 5} days per subject · 3–4 months)`;
+  if (mode === "ACCELERATED") {
+    return "5 Chapters / Day (Fast Pace)";
   }
-  return "Self-Paced (All subjects open immediately)";
+  return "1 Chapter / Day (Default Pace)";
 }
 
 export default function StudentDashboard({ user, onLogout }: StudentDashboardProps) {
@@ -239,9 +243,9 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
     examOpen: true,
     durationMinutes: 30,
     pacingMode: "FOUR_MONTH",
-    daysPerSubject: 5,
+    daysPerSubject: 1,
     windowNote:
-      "Study one subject at a time across your 3–4 month schedule before sitting your timed exam.",
+      "Default pace: 1 new chapter per day. Switch to 5 chapters/day or Unlimited Pace anytime.",
   });
 
   const [academyProgress, setAcademyProgress] = useState<CaregiverAcademyProgress>(() =>
@@ -385,13 +389,27 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
     return count;
   }, [academyProgress]);
 
+  const isPcaOnlyTrack = useMemo(() => {
+    const highest = Number(certification?.highestCertifiedLevel || 0);
+    const tier2Unlocked = tiers.some((t) => t.tierId === "TIER_2" && (t.unlocked || t.passed));
+    return highest < 1 && !tier2Unlocked;
+  }, [certification?.highestCertifiedLevel, tiers]);
+
   const practicalReadinessPct = useMemo(() => {
+    if (isPcaOnlyTrack) {
+      // PCA (Tier 1 Companionship): only Starting Steps (Gate 1) + Ending Steps (Gate 4) are required.
+      // Glove removal, TED stockings, and wellness/vitals SBAR belong to HCA (Level 2+)!
+      let pcaDone = 0;
+      if (academyProgress.beginningGatePassed) pcaDone += 1;
+      if (academyProgress.endingGatePassed) pcaDone += 1;
+      return Math.round((pcaDone / 2) * 100);
+    }
     const gatePct = (trackAGatesDone / 4) * 50;
     const sbarCount = Math.min(3, (academyProgress.sbarCompletedIds || []).length);
     const sbarPct = (sbarCount / 3) * 30;
     const simExamPct = academyProgress.bestExamScore >= 85 ? 20 : academyProgress.bestExamScore > 0 ? 10 : 0;
     return Math.round(gatePct + sbarPct + simExamPct);
-  }, [trackAGatesDone, academyProgress.sbarCompletedIds, academyProgress.bestExamScore]);
+  }, [isPcaOnlyTrack, trackAGatesDone, academyProgress.beginningGatePassed, academyProgress.endingGatePassed, academyProgress.sbarCompletedIds, academyProgress.bestExamScore]);
 
   const menuItems = [
     {
@@ -823,6 +841,7 @@ export default function StudentDashboard({ user, onLogout }: StudentDashboardPro
                 tiers={tiers}
                 examSettings={examSettings}
                 trackAGatesDone={trackAGatesDone}
+                academyProgress={academyProgress}
                 classroomTarget={classroomTarget}
                 onOpenSkillsLab={() => navigate(`${basePath}/skills-lab`)}
                 onOpenClassroom={() => handleOpenClassroomDynamic()}
@@ -1647,6 +1666,12 @@ function StudentSimulationsWorkspace({
         </Button>
       </div>
 
+      {/* Clear scope note: wellness checks & SBAR begin at Level 2 (HCA) */}
+      <div className="p-4 rounded-2xl bg-[#EEF6F6] border border-[#A3C7CF] text-xs sm:text-sm text-[#212E61] leading-relaxed">
+        <strong>Rank Note:</strong> Daily wellness checks (Temp, BP, HR, SpO2) and Nurse Eunice SBAR escalation calls belong to{" "}
+        <strong>Level 2 (HCA · Assisted Living)</strong> and above. Level 1 (PCA · Companionship) students are welcome to preview these tools, though they are <strong>not required</strong> for a PCA certificate.
+      </div>
+
       {/* Segmented Navigation Bar */}
       <div className="flex flex-wrap gap-2 bg-white border border-[#E6EAF0] rounded-2xl p-3">
         {[
@@ -1714,6 +1739,7 @@ function StudentPracticalShiftsView({
   tiers,
   examSettings,
   trackAGatesDone,
+  academyProgress,
   classroomTarget,
   onOpenSkillsLab,
   onOpenClassroom,
@@ -1730,6 +1756,7 @@ function StudentPracticalShiftsView({
     windowNote: string;
   };
   trackAGatesDone: number;
+  academyProgress: CaregiverAcademyProgress;
   classroomTarget?: ClassroomTargetResolution;
   onOpenSkillsLab: () => void;
   onOpenClassroom: () => void;
@@ -1789,32 +1816,51 @@ function StudentPracticalShiftsView({
     return dates;
   }, []);
 
+  const pcaPassed = tiers.some((t) => t.tierId === "TIER_1" && t.passed);
+  const hcaPassed = tiers.some((t) => t.tierId === "TIER_2" && t.passed);
+  const pcaGatesDone = academyProgress.beginningGatePassed && academyProgress.endingGatePassed;
+
   const practicalSessions = [
     {
       id: "prac-1",
-      title: "Morning Bedside Safety & Handwashing Practical",
+      rankTag: "Tier 1 · PCA (Companionship · ~6 hrs/day)",
+      title: "Companionship, Meal Reheating & Handwashing Practical",
       hub: "New Owerri Training Center (Plot 14, Commercial Layout)",
       window: "08:00 AM - 02:00 PM WAT",
-      isEligible: trackAGatesDone >= 2,
-      requirementText: "Complete Gate 1 & 2 in Skills Lab first",
+      isEligible: academyProgress.beginningGatePassed,
+      requirementText:
+        "Complete Gate 1 (Starting Steps & 20s Handwashing) in Skills Lab first. No bathing or wellness checks required for PCA.",
     },
     {
       id: "prac-2",
-      title: "Simulated Home Visit & SBAR Escalation Check",
+      rankTag: "Tier 2 · HCA (Assisted Living · ~8 hrs/day)",
+      title: "Personal Hygiene, Safe Transfers & Wellness Checks (Temp, BP, HR, SpO2)",
       hub: "Works Layout Hub (VACS Simulation Suite)",
       window: "02:00 PM - 06:00 PM WAT",
-      isEligible: trackAGatesDone === 4,
-      requirementText: "Complete all 4 Track A Gates first",
+      isEligible: pcaPassed && trackAGatesDone === 4,
+      requirementText:
+        "For Level 2 (HCA) & above — NOT required for PCA. Pass Level 1 (PCA) and all 4 Track A Skills Lab Gates first.",
+    },
+    {
+      id: "prac-3-sca",
+      rankTag: "Tier 3 · SCA I (Intensive Care · ~12 hrs/day)",
+      title: "Extended Care, Continuous Wellness & Nurse SBAR Escalation Check",
+      hub: "Works Layout Hub (VACS Simulation Suite)",
+      window: "08:00 AM - 02:00 PM WAT",
+      isEligible: hcaPassed && trackAGatesDone === 4,
+      requirementText:
+        "For Level 3 (SCA I) & above. Pass Level 2 (HCA) and complete all 4 Skills Lab Gates first.",
     },
     {
       id: "prac-3",
+      rankTag: unlockedTier ? `Level ${unlockedTier.tierNumber} · ${unlockedTier.shortName}` : "Certification Exam",
       title: "Timed Proctored Certification Window",
       hub: "Online E-Academy Portal",
       window: `${examSettings.durationMinutes} minutes · ${
         examSettings.examOpen ? "Exam Open" : "Closed for Study"
       }`,
       isEligible: unlockedTier?.state === "EXAM_READY",
-      requirementText: "Pass weekly subjects to unlock final exam",
+      requirementText: "Finish all subjects in your current level to unlock the final exam",
       isOnlineExam: true,
     },
   ];
@@ -1926,9 +1972,19 @@ function StudentPracticalShiftsView({
             {scheduledBookingsCount} Booked &middot; {attendedBookingsCount} Completed
           </p>
           <p className="text-xs text-[#667085]">
-            {trackAGatesDone} / 4 Track A Skills Lab Procedures Passed
+            {pcaPassed
+              ? `${trackAGatesDone} / 4 Skills Lab Gates Passed (HCA+)`
+              : `PCA Basics: ${pcaGatesDone ? "Ready" : "Complete Gate 1 & 4"} · ${trackAGatesDone}/4 Total`}
           </p>
         </div>
+      </div>
+
+      {/* Clear 4-Tier Care Scope Guide */}
+      <div className="bg-[#EEF6F6] border border-[#A3C7CF] rounded-2xl p-4 sm:p-5 text-xs sm:text-sm text-[#212E61] leading-relaxed">
+        <strong>Which practical shift applies to me?</strong>{" "}
+        <strong>Tier 1 (PCA · ₦100,000/mo)</strong> covers companionship, Mind Jog games, meal reheating, and light home help — no bathing, safe transfers, or wellness checks.{" "}
+        <strong>Tier 2 (HCA · ₦140,000/mo)</strong> adds personal hygiene, safe transfers, and daily wellness checks (Temp, BP, HR, SpO2).{" "}
+        <strong>Tier 3 (SCA I · ₦185,000/mo)</strong> and <strong>Tier 4 (24/7 Live-In · ₦240,000/mo)</strong> add continuous wellness tracking, outings, and shift handovers.
       </div>
 
       {/* Practical Shift Sessions List */}
@@ -1947,6 +2003,7 @@ function StudentPracticalShiftsView({
               className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
             >
               <div className="space-y-1 min-w-0">
+                <p className="text-xs font-bold text-[#86602B]">{session.rankTag}</p>
                 <p className="text-base font-bold text-[#212E61]">{session.title}</p>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#667085]">
                   <span className="inline-flex items-center gap-1">
@@ -2180,9 +2237,10 @@ function StudentTuitionView({
 }) {
   const navigate = useNavigate();
   const [payingKey, setPayingKey] = useState<string | null>(null);
-  const [selectedPace, setSelectedPace] = useState<LearnerStudyPace>(
-    certification?.studyPace || "STANDARD_FOUR_MONTH"
+  const [selectedPace, setSelectedPace] = useState<LearnerStudyPace>(() =>
+    normalizeChapterStudyPace(certification?.studyPace, certification?.learningPace)
   );
+  const [savingPace, setSavingPace] = useState(false);
   const [pendingCheckout, setPendingCheckout] =
     useState<PendingPaystackCheckout | null>(null);
   const [manualBankCheckout, setManualBankCheckout] = useState<{
@@ -2198,10 +2256,35 @@ function StudentTuitionView({
   } | null>(null);
 
   useEffect(() => {
-    if (certification?.studyPace) {
-      setSelectedPace(certification.studyPace);
+    setSelectedPace(
+      normalizeChapterStudyPace(certification?.studyPace, certification?.learningPace)
+    );
+  }, [certification?.studyPace, certification?.learningPace]);
+
+  const handleSaveStudyPace = async (nextPace: LearnerStudyPace) => {
+    setSavingPace(true);
+    setBanner(null);
+    try {
+      const res = await updateStudyPaceWithFallback(effectiveUserId, nextPace);
+      if (res.ok) {
+        setSelectedPace(nextPace);
+        setBanner({
+          type: "success",
+          text: res.data?.message || "Your daily study pace has been updated.",
+        });
+        await onRefresh();
+      } else {
+        setBanner({
+          type: "error",
+          text: res.data?.message || "Could not update study pace right now.",
+        });
+      }
+    } catch {
+      setBanner({ type: "error", text: "Could not update study pace right now." });
+    } finally {
+      setSavingPace(false);
     }
-  }, [certification?.studyPace]);
+  };
 
   const fullSummary = useMemo(
     () => getFullProgramBalanceNgn(certification),
@@ -2343,17 +2426,17 @@ function StudentTuitionView({
   const displayTiers =
     tiers.length > 0 ? tiers : buildDefaultTiersFromCert(certification);
 
-  const currentEffectivePace = certification?.studyPace || "STANDARD_FOUR_MONTH";
+  const dailyPaceStatus = getDailyChapterStatus(certification);
 
   return (
     <div className="space-y-6 font-sans">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight">
-            School Fees, Full Tuition &amp; Paystack Checkout
+            School Fees, Study Pace &amp; Checkout
           </h2>
           <p className="text-xs sm:text-sm text-[#667085] mt-0.5 tabular-nums">
-            Pay full 4-level tuition ({formatNaira(FULL_PROGRAM_TUITION_NGN)}) or one level at a time, and choose your Express (2 days/subject) or Standard (5 days/subject) study pace.
+            Pay full 4-level tuition ({formatNaira(FULL_PROGRAM_TUITION_NGN)}) or one level at a time. Default study pace is 1 chapter per day.
           </p>
         </div>
         {classroomTarget.hasAnyPaidClass && classroomTarget.classroomTier && (
@@ -2439,9 +2522,8 @@ function StudentTuitionView({
               )}
             </h3>
             <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
-              Covers tuition for all 4 levels (PCA, HCA, SCA I, and SCA II). Choose the{" "}
-              <strong className="text-white">Express Study Pace (2 days per subject)</strong>{" "}
-              to finish in ~5 weeks, or the Standard 3–4 month schedule (5 days per subject).
+              Covers tuition for all 4 levels (PCA, HCA, SCA I, and SCA II). Choose your daily chapter pace below — default is{" "}
+              <strong className="text-white">1 chapter per day</strong>.
             </p>
           </div>
 
@@ -2462,10 +2544,7 @@ function StudentTuitionView({
                       tierId: "FULL_PROGRAM",
                       paymentType: "FULL_PROGRAM",
                       studyPace: selectedPace,
-                      fallbackTitle:
-                        selectedPace === "EXPRESS_TWO_DAY"
-                          ? "Full Tuition (Express 2-Day Pace)"
-                          : "Full 4-Level School Tuition",
+                      fallbackTitle: "Full 4-Level School Tuition",
                       fallbackAmount: fullSummary.remainingBalanceNgn,
                     })
                   }
@@ -2496,29 +2575,78 @@ function StudentTuitionView({
           </div>
         </div>
 
-        {/* Assigned Individual Learning Pace (View Only — Review Requestable in My Learning Plan) */}
-        <div className="pt-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
-              Your Assigned Learning Speed
-            </p>
-            <p className="text-sm font-bold text-white">
-              {currentEffectivePace === "EXPRESS_TWO_DAY"
-                ? "Fast-Track Schedule (2 days per subject)"
-                : "Standard Individual Schedule (set by Head of Academy)"}
-            </p>
-            <p className="text-xs text-white/80">
-              Only the Head of Academy can change your speed. Need a different pace? Ask for a review in My Learning Plan.
-            </p>
+        {/* Interactive Chapter-Based Study Pace Selector */}
+        <div className="pt-4 border-t border-white/15 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
+                Daily Study Pace
+              </p>
+              <p className="text-xs text-white/80 mt-0.5 tabular-nums">
+                Active: <strong className="text-white">{dailyPaceStatus.paceLabel}</strong> ({dailyPaceStatus.paceShortTag})
+                {" · "}
+                {dailyPaceStatus.chaptersPerDay === null
+                  ? "No daily limit"
+                  : `${dailyPaceStatus.chaptersReadToday} of ${dailyPaceStatus.chaptersPerDay} read today`}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate("/portal/student/learning-plan")}
+              className="h-9 px-3.5 rounded-xl text-xs font-bold border-white/35 text-white hover:bg-white/10 shrink-0"
+            >
+              Open My Learning Plan
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => navigate("/portal/student/learning-plan")}
-            className="h-10 px-4 rounded-xl text-xs font-bold border-white/40 text-white hover:bg-white/10 shrink-0"
-          >
-            Open My Learning Plan
-          </Button>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {CHAPTER_STUDY_PACE_OPTIONS.map((opt) => {
+              const active = selectedPace === opt.code;
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  disabled={savingPace}
+                  onClick={() => handleSaveStudyPace(opt.code)}
+                  className={cn(
+                    "text-left p-3.5 rounded-xl border transition-colors cursor-pointer space-y-1",
+                    active
+                      ? "bg-white text-[#212E61] border-[#CEA663] shadow-sm"
+                      : "bg-white/10 text-white border-white/20 hover:bg-white/15"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold">{opt.label}</span>
+                    <span
+                      className={cn(
+                        "text-[11px] font-bold",
+                        active ? "text-[#86602B]" : "text-[#CEA663]"
+                      )}
+                    >
+                      {active ? "Active" : opt.shortTag}
+                    </span>
+                  </div>
+                  <p
+                    className={cn(
+                      "text-xs leading-relaxed",
+                      active ? "text-[#475569]" : "text-white/80"
+                    )}
+                  >
+                    {opt.description}
+                  </p>
+                  <p
+                    className={cn(
+                      "text-[11px] font-semibold",
+                      active ? "text-[#212E61]" : "text-[#CEA663]"
+                    )}
+                  >
+                    {opt.approxDuration}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

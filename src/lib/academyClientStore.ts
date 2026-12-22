@@ -21,9 +21,11 @@ import {
   deriveHighestCertifiedLevel,
   evaluateTierSubjects,
   formatCooldownRemaining,
+  getDailyChapterStatus,
   getFullProgramBalanceNgn,
   getTierAccessEvaluation,
   normalizeAcademyUserType,
+  normalizeChapterStudyPace,
   normalizeToAcademyRank,
   resolveEffectiveLearnerPacing,
   type AcademyLevelState,
@@ -151,9 +153,9 @@ const DEFAULT_EXAM_SETTINGS: AcademyExamSettingsClient = {
   examOpen: true,
   durationMinutes: 30,
   pacingMode: "FOUR_MONTH",
-  daysPerSubject: 5,
+  daysPerSubject: 1,
   windowNote:
-    "Study one subject each week across the 3-4 month program before taking the final exam.",
+    "Default pace: 1 new chapter per day. Switch to 5 chapters/day or Unlimited Pace anytime.",
 };
 
 const CERT_STORAGE_PREFIX = "vacs_academy_cert_v1_";
@@ -267,7 +269,7 @@ export function createStarterCertRecord(
     highestCertifiedLevel: highestLevel,
     paidLevels: initialPaid,
     fullTuitionPaid: initialPaid.length === 4,
-    studyPace: "STANDARD_FOUR_MONTH",
+    studyPace: "ONE_CHAPTER_DAY",
     pendingPenaltyNgn: 0,
     penaltyType: null,
     penaltyTierId: null,
@@ -378,7 +380,7 @@ function mergeCertRecords(
     fullTuitionPaid:
       Boolean(a.fullTuitionPaid || b.fullTuitionPaid) ||
       ([1, 2, 3, 4] as AcademyTierNumber[]).every((lvl) => paidLevels.includes(lvl)),
-    studyPace: newer.studyPace || "STANDARD_FOUR_MONTH",
+    studyPace: normalizeChapterStudyPace(newer.studyPace, newer.learningPace),
     passedTiers,
     unlockedTiers,
     completedModuleIds,
@@ -450,8 +452,7 @@ export async function syncCertRecordToFirestore(
       highestCertifiedLevel: deriveHighestCertifiedLevel(cert),
       paidLevels: Array.from(new Set(cert.paidLevels || [])).slice(0, 4),
       fullTuitionPaid: Boolean(cert.fullTuitionPaid),
-      studyPace:
-        cert.studyPace === "EXPRESS_TWO_DAY" ? "EXPRESS_TWO_DAY" : "STANDARD_FOUR_MONTH",
+      studyPace: normalizeChapterStudyPace(cert.studyPace, cert.learningPace),
       pendingPenaltyNgn: Math.max(0, Number(cert.pendingPenaltyNgn || 0)),
       penaltyType: cert.penaltyType || null,
       penaltyTierId: cert.penaltyTierId || null,
@@ -466,6 +467,7 @@ export async function syncCertRecordToFirestore(
       cooldowns: cert.cooldowns || {},
       recentAttempts: (cert.recentAttempts || []).slice(0, 20),
       subjectProgress: cert.subjectProgress || {},
+      dailyChapterReads: cert.dailyChapterReads || {},
       enrolledAtIso: cert.enrolledAtIso || nowIso,
       updatedAtIso: nowIso,
     };
@@ -591,7 +593,7 @@ export function buildClientCurriculumPayload(
       ...settings,
       pacingMode: effectivePace.pacingMode,
       daysPerSubject: effectivePace.daysPerSubject,
-      learnerStudyPace: cert.studyPace || "STANDARD_FOUR_MONTH",
+      learnerStudyPace: normalizeChapterStudyPace(cert.studyPace, cert.learningPace),
     },
     fullTuitionSummary: getFullProgramBalanceNgn(cert),
     penaltyPolicy: {
@@ -943,18 +945,54 @@ export async function markChapterCompleteWithFallback(
 
   const curr = cert.subjectProgress?.[courseId] || {
     chaptersRead: [],
+    chapterReadTimestamps: {},
     practicePassed: false,
     startedAtIso: new Date(nowMs).toISOString(),
   };
+  const alreadyRead = (curr.chaptersRead || []).includes(chapterId);
+  const dailyStatus = getDailyChapterStatus(cert, nowMs);
+
+  if (!alreadyRead && dailyStatus.limitReached) {
+    return {
+      ok: false,
+      status: 429,
+      data: {
+        error: "DAILY_CHAPTER_LIMIT_REACHED",
+        dailyStatus,
+        message: `Daily pace limit reached (${dailyStatus.chaptersReadToday} of ${dailyStatus.chaptersPerDay} chapter${
+          dailyStatus.chaptersPerDay === 1 ? "" : "s"
+        } read today under ${dailyStatus.paceLabel}). Come back tomorrow or switch your pace to 5 Chapters / Day or Unlimited Pace.`,
+      },
+      networkOrHtmlFallback: true,
+    };
+  }
+
+  const nowIso = new Date(nowMs).toISOString();
   const nextChapters = Array.from(new Set([...(curr.chaptersRead || []), chapterId]));
+  const nextTimestamps = {
+    ...(curr.chapterReadTimestamps || {}),
+    ...(!alreadyRead ? { [chapterId]: nowIso } : {}),
+  };
   cert.subjectProgress = {
     ...(cert.subjectProgress || {}),
     [courseId]: {
       ...curr,
-      startedAtIso: curr.startedAtIso || new Date(nowMs).toISOString(),
+      startedAtIso: curr.startedAtIso || nowIso,
       chaptersRead: nextChapters,
+      chapterReadTimestamps: nextTimestamps,
     },
   };
+  if (!alreadyRead) {
+    const existingToday = Array.isArray(cert.dailyChapterReads?.[dailyStatus.dateKeyWat])
+      ? cert.dailyChapterReads![dailyStatus.dateKeyWat]
+      : [];
+    cert.dailyChapterReads = {
+      ...(cert.dailyChapterReads || {}),
+      [dailyStatus.dateKeyWat]: Array.from(
+        new Set([...existingToday, `${courseId}:${chapterId}`])
+      ),
+    };
+  }
   await syncCertRecordToFirestore(cert);
 
   return {
@@ -1632,8 +1670,15 @@ export async function updateStudyPaceWithFallback(
     return apiRes;
   }
 
+  const normalizedPace = normalizeChapterStudyPace(studyPace);
   const cert = await loadOrCreateCertRecord(userId);
-  cert.studyPace = studyPace;
+  cert.studyPace = normalizedPace;
+  cert.learningPace =
+    normalizedPace === "UNLIMITED_PACE"
+      ? "UNLIMITED"
+      : normalizedPace === "FIVE_CHAPTERS_DAY"
+      ? "FAST_TRACK"
+      : "STANDARD";
   await syncCertRecordToFirestore(cert);
 
   return {
@@ -1641,12 +1686,14 @@ export async function updateStudyPaceWithFallback(
     status: 200,
     data: {
       success: true,
-      studyPace,
+      studyPace: normalizedPace,
       certification: cert,
       message:
-        studyPace === "EXPRESS_TWO_DAY"
-          ? "Express Study Pace active: subjects unlock every 2 days."
-          : "Standard 3–4 Month Pace active: subjects unlock every 5 days.",
+        normalizedPace === "UNLIMITED_PACE"
+          ? "Unlimited Pace active: study as many chapters per day as you like."
+          : normalizedPace === "FIVE_CHAPTERS_DAY"
+          ? "Fast Pace active: up to 5 new chapters unlock each day."
+          : "Default Daily Pace active: 1 new chapter unlocks each day.",
     },
     networkOrHtmlFallback: !apiRes.ok,
   };
@@ -2068,8 +2115,8 @@ export async function saveExamSettingsWithFallback(
       ...readLocalSettings(),
       ...settingsPatch,
     };
-    if (merged.pacingMode === "FOUR_MONTH") merged.daysPerSubject = 5;
-    else if (merged.pacingMode === "ACCELERATED") merged.daysPerSubject = 2;
+    if (merged.pacingMode === "FOUR_MONTH") merged.daysPerSubject = 1;
+    else if (merged.pacingMode === "ACCELERATED") merged.daysPerSubject = 0;
     else if (merged.pacingMode === "FLEXIBLE") merged.daysPerSubject = 0;
 
     try {

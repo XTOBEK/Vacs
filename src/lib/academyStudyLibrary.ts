@@ -314,7 +314,7 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
     recommendedDays: 7,
     estimatedHours: 6,
     subjectSummary:
-      "Serve approved meals upright at 90 degrees, spot choking/aspiration warning sounds immediately, and write exact %, mL, and wellness logs.",
+      "Serve approved meals upright at 90 degrees, spot choking/aspiration warning sounds immediately, and write exact meal %, water mL, and daily care notes.",
     chapters: [
       {
         chapterId: "c1",
@@ -1554,9 +1554,13 @@ export const STUDY_LIBRARY_UNITS: Record<string, StudyLibrarySubjectUnit> = Obje
 export const COURSE_PROGRAM_SUMMARY = {
   totalWeeks: 16,
   totalMonthsLabel: "3–4 Months (16 Weeks)",
-  expressDaysPerSubject: 2,
-  expressTotalDays: Object.keys(STUDY_LIBRARY_UNITS).length * 2,
-  expressDurationLabel: "Express Track (~5 Weeks · 2 Days/Subject)",
+  defaultChaptersPerDay: 1,
+  fastChaptersPerDay: 5,
+  expressDaysPerSubject: 1,
+  expressTotalDays: Object.keys(STUDY_LIBRARY_UNITS).length,
+  expressDurationLabel: "5 Chapters / Day (Fast Pace)",
+  defaultPaceLabel: "1 Chapter / Day (Default Pace)",
+  unlimitedPaceLabel: "Unlimited Pace (Self-Paced)",
   totalSubjects: Object.keys(STUDY_LIBRARY_UNITS).length,
   totalChapters: Object.values(STUDY_LIBRARY_UNITS).reduce((sum, u) => sum + u.chapters.length, 0),
   totalHours: Object.values(STUDY_LIBRARY_UNITS).reduce((sum, u) => sum + u.estimatedHours, 0),

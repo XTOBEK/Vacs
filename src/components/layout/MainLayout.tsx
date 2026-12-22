@@ -190,14 +190,11 @@ export default function MainLayout({ children }: MainLayoutProps) {
   ];
 
   const academySubLinks = [
-    { name: "Academy Home & Fees", path: "/dashboard/academy" },
+    { name: "Academy Overview", path: "/dashboard/academy" },
+    { name: "How School Works", path: "/dashboard/academy#how-it-works" },
+    { name: "Fees & Enrollment", path: "/dashboard/academy#admissions-desk" },
+    { name: "Verify a Certificate", path: "/verify-certificate" },
     { name: "Student Login", path: "/login/student" },
-    { name: "Level 1: Personal Care (PCA)", path: "/portal/student/classroom?tier=TIER_1" },
-    { name: "Level 2: Home Care (HCA)", path: "/portal/student/classroom?tier=TIER_2" },
-    { name: "Level 3: Senior Care I (SCA I)", path: "/portal/student/classroom?tier=TIER_3" },
-    { name: "Level 4: Senior Care II (SCA II)", path: "/portal/student/classroom?tier=TIER_4" },
-    { name: "Hands-On Skills Lab", path: "/portal/student/skills-lab" },
-    { name: "Nurse Calls & Practice Exams", path: "/portal/student/simulations" },
   ];
 
   return (

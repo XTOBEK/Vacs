@@ -30,6 +30,7 @@ import {
   FULL_PROGRAM_TUITION_NGN,
   evaluateTierSubjects,
   formatCooldownRemaining,
+  getDailyChapterStatus,
   resolveEffectiveLearnerPacing,
   type AcademyLevelState,
   type AcademyPacingMode,
@@ -554,6 +555,7 @@ export default function TieredCurriculumTab({
     certification,
     examSettings || serverExamSettings
   );
+  const dailyChapterStatus = getDailyChapterStatus(certification, nowTick);
   const effectivePacingMode: AcademyPacingMode = resolvedLearnerPace.pacingMode;
   const effectiveDaysPerSubject: number = resolvedLearnerPace.daysPerSubject;
 
@@ -1412,7 +1414,8 @@ export default function TieredCurriculumTab({
                               : (rec.paidLevels || []).length > 0
                               ? `L${(rec.paidLevels || []).join(", L")}`
                               : "None yet"}{" "}
-                            · Pace: {recPace.isExpress ? "Express (2d/subj)" : "Standard (5d/subj)"}{" "}
+                            · Pace:{" "}
+                            {recPace.paceLabel} ({recPace.paceTag}){" "}
                             · Passed: {rec.passedTiers.length > 0 ? rec.passedTiers.join(", ") : "None"}
                           </p>
                         </div>
@@ -2543,6 +2546,13 @@ export default function TieredCurriculumTab({
                                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#065F46]">
                                         <CheckCircle2 size={16} /> Chapter {activeChapter.chapterNumber} Read
                                       </span>
+                                    ) : dailyChapterStatus.limitReached ? (
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-xs font-bold text-[#92400E]">
+                                          <Clock size={14} />
+                                          Daily limit reached ({dailyChapterStatus.chaptersReadToday}/{dailyChapterStatus.chaptersPerDay} today · {dailyChapterStatus.paceLabel})
+                                        </span>
+                                      </div>
                                     ) : (
                                       <Button
                                         type="button"
@@ -2565,6 +2575,10 @@ export default function TieredCurriculumTab({
 
                                     <span className="text-xs font-semibold text-[#667085] tabular-nums">
                                       {readList.length} of {activeUnit.chapters.length} chapters read
+                                      {" · "}
+                                      {dailyChapterStatus.chaptersPerDay === null
+                                        ? "Unlimited Pace"
+                                        : `${dailyChapterStatus.chaptersReadToday}/${dailyChapterStatus.chaptersPerDay} today`}
                                     </span>
                                   </div>
                                 </div>

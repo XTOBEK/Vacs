@@ -98,7 +98,16 @@ export interface MintedAcademyCertificate {
 }
 
 export type AcademyPacingMode = "FOUR_MONTH" | "ACCELERATED" | "FLEXIBLE";
-export type LearnerStudyPace = "STANDARD_FOUR_MONTH" | "EXPRESS_TWO_DAY";
+export type LearnerStudyPace =
+  | "ONE_CHAPTER_DAY"
+  | "FIVE_CHAPTERS_DAY"
+  | "UNLIMITED_PACE"
+  | "STANDARD_FOUR_MONTH"
+  | "EXPRESS_TWO_DAY";
+export type NormalizedChapterPace =
+  | "ONE_CHAPTER_DAY"
+  | "FIVE_CHAPTERS_DAY"
+  | "UNLIMITED_PACE";
 export type AcademyPenaltyType =
   | "EXAM_RETAKE"
   | "EXPRESS_LATE_WINDOW"
@@ -106,6 +115,7 @@ export type AcademyPenaltyType =
 
 export interface SubjectStudyProgress {
   chaptersRead: string[];
+  chapterReadTimestamps?: Record<string, string>;
   practicePassed: boolean;
   bestPracticePct?: number;
   startedAtIso?: string;
@@ -142,12 +152,13 @@ export interface UserCertificationRecord {
   cooldowns: Partial<Record<AcademyTierId, string>>;
   recentAttempts: TierExamAttemptRecord[];
   enrolledAtIso?: string;
-  learningPace?: "FAST_TRACK" | "STANDARD" | "EXTENDED" | "CUSTOM";
+  learningPace?: "FAST_TRACK" | "STANDARD" | "EXTENDED" | "CUSTOM" | "UNLIMITED";
   customDaysPerModule?: number | null;
   trainingStartDate?: string | null;
   targetCompletionDate?: string | null;
   assignedInstructorName?: string | null;
   subjectProgress?: Record<string, SubjectStudyProgress>;
+  dailyChapterReads?: Record<string, string[]>;
   subjectUnlockOverrides?: Record<string, boolean>;
   updatedAtIso?: string;
 }
@@ -1676,11 +1687,127 @@ export const COOLDOWN_HOURS = 24;
 export const COOLDOWN_MS = COOLDOWN_HOURS * 60 * 60 * 1000;
 
 export const FULL_PROGRAM_TUITION_NGN = 240000;
-export const STANDARD_PACE_DAYS_PER_SUBJECT = 5;
-export const EXPRESS_PACE_DAYS_PER_SUBJECT = 2;
+export const STANDARD_PACE_DAYS_PER_SUBJECT = 1;
+export const EXPRESS_PACE_DAYS_PER_SUBJECT = 0;
 export const EXPRESS_GRACE_HOURS = 24;
 export const EXAM_RETAKE_PENALTY_NGN = 5000;
 export const EXPRESS_MISSED_WINDOW_PENALTY_NGN = 3000;
+
+export interface StudyPaceOptionMeta {
+  code: NormalizedChapterPace;
+  label: string;
+  shortTag: string;
+  chaptersPerDay: number | null;
+  approxDuration: string;
+  description: string;
+  isDefault?: boolean;
+}
+
+export const CHAPTER_STUDY_PACE_OPTIONS: StudyPaceOptionMeta[] = [
+  {
+    code: "ONE_CHAPTER_DAY",
+    label: "1 Chapter / Day",
+    shortTag: "Default Pace",
+    chaptersPerDay: 1,
+    approxDuration: "~7–8 weeks total (3 days/subject)",
+    description:
+      "Steady daily habit: 1 new chapter unlocks each day so you remember what you learn.",
+    isDefault: true,
+  },
+  {
+    code: "FIVE_CHAPTERS_DAY",
+    label: "5 Chapters / Day",
+    shortTag: "Fast Pace",
+    chaptersPerDay: 5,
+    approxDuration: "~11 days total (1–2 subjects/day)",
+    description:
+      "Focused fast track: unlock up to 5 new chapters each day when you have more study time.",
+  },
+  {
+    code: "UNLIMITED_PACE",
+    label: "Unlimited Pace",
+    shortTag: "Self-Paced",
+    chaptersPerDay: null,
+    approxDuration: "At your own speed",
+    description:
+      "No daily chapter limit inside your paid level. Study as many chapters per day as you like.",
+  },
+];
+
+export function normalizeChapterStudyPace(
+  rawStudyPace?: string | null,
+  rawLearningPace?: string | null
+): NormalizedChapterPace {
+  const s = String(rawStudyPace || "").toUpperCase().trim();
+  const l = String(rawLearningPace || "").toUpperCase().trim();
+  if (s === "UNLIMITED_PACE" || s === "UNLIMITED" || l === "UNLIMITED" || l === "FLEXIBLE") {
+    return "UNLIMITED_PACE";
+  }
+  if (s === "FIVE_CHAPTERS_DAY" || s === "EXPRESS_TWO_DAY" || l === "FAST_TRACK") {
+    return "FIVE_CHAPTERS_DAY";
+  }
+  return "ONE_CHAPTER_DAY";
+}
+
+export function getStudyPaceMeta(
+  rawStudyPace?: string | null,
+  rawLearningPace?: string | null
+): StudyPaceOptionMeta {
+  const code = normalizeChapterStudyPace(rawStudyPace, rawLearningPace);
+  return (
+    CHAPTER_STUDY_PACE_OPTIONS.find((opt) => opt.code === code) ||
+    CHAPTER_STUDY_PACE_OPTIONS[0]
+  );
+}
+
+export function getWatDateKey(nowMs: number = Date.now()): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Lagos",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(nowMs));
+  } catch {
+    return new Date(nowMs + 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
+}
+
+export function getDailyChapterStatus(
+  cert: Partial<UserCertificationRecord> | null | undefined,
+  nowMs: number = Date.now()
+): {
+  paceCode: NormalizedChapterPace;
+  paceLabel: string;
+  paceShortTag: string;
+  chaptersPerDay: number | null;
+  chaptersReadToday: number;
+  remainingToday: number | null;
+  limitReached: boolean;
+  dateKeyWat: string;
+} {
+  const meta = getStudyPaceMeta(cert?.studyPace, cert?.learningPace);
+  const dateKeyWat = getWatDateKey(nowMs);
+  const readTodayList = Array.isArray(cert?.dailyChapterReads?.[dateKeyWat])
+    ? cert!.dailyChapterReads![dateKeyWat]
+    : [];
+  const chaptersReadToday = new Set(readTodayList).size;
+  const chaptersPerDay = meta.chaptersPerDay;
+  const remainingToday =
+    chaptersPerDay === null ? null : Math.max(0, chaptersPerDay - chaptersReadToday);
+  const limitReached = chaptersPerDay !== null && chaptersReadToday >= chaptersPerDay;
+
+  return {
+    paceCode: meta.code,
+    paceLabel: meta.label,
+    paceShortTag: meta.shortTag,
+    chaptersPerDay,
+    chaptersReadToday,
+    remainingToday,
+    limitReached,
+    dateKeyWat,
+  };
+}
 
 export function getFullProgramBalanceNgn(cert?: Partial<UserCertificationRecord> | null): {
   fullTotalNgn: number;
@@ -1733,39 +1860,46 @@ export function resolveEffectiveLearnerPacing(
   pacingMode: AcademyPacingMode;
   daysPerSubject: number;
   isExpress: boolean;
-  individualPace: "FAST_TRACK" | "STANDARD" | "EXTENDED" | "CUSTOM";
+  individualPace: "FAST_TRACK" | "STANDARD" | "EXTENDED" | "CUSTOM" | "UNLIMITED";
+  chaptersPerDay: number | null;
+  paceCode: NormalizedChapterPace;
+  paceLabel: string;
+  paceTag: string;
 } {
-  const rawIndPace = String(cert?.learningPace || "").toUpperCase();
-  if (rawIndPace === "FAST_TRACK" || cert?.studyPace === "EXPRESS_TWO_DAY") {
+  const meta = getStudyPaceMeta(cert?.studyPace, cert?.learningPace);
+  if (meta.code === "UNLIMITED_PACE") {
+    return {
+      pacingMode: "FLEXIBLE",
+      daysPerSubject: 0,
+      isExpress: false,
+      individualPace: "UNLIMITED",
+      chaptersPerDay: null,
+      paceCode: meta.code,
+      paceLabel: meta.label,
+      paceTag: meta.shortTag,
+    };
+  }
+  if (meta.code === "FIVE_CHAPTERS_DAY") {
     return {
       pacingMode: "ACCELERATED",
-      daysPerSubject: EXPRESS_PACE_DAYS_PER_SUBJECT,
+      daysPerSubject: 0,
       isExpress: true,
       individualPace: "FAST_TRACK",
-    };
-  }
-  if (rawIndPace === "EXTENDED") {
-    return {
-      pacingMode: "FOUR_MONTH",
-      daysPerSubject: 10,
-      isExpress: false,
-      individualPace: "EXTENDED",
-    };
-  }
-  if (rawIndPace === "CUSTOM") {
-    const customDays = Math.max(0, Number(cert?.customDaysPerModule ?? 3));
-    return {
-      pacingMode: customDays === 0 ? "FLEXIBLE" : customDays <= 2 ? "ACCELERATED" : "FOUR_MONTH",
-      daysPerSubject: customDays,
-      isExpress: customDays <= 2,
-      individualPace: "CUSTOM",
+      chaptersPerDay: 5,
+      paceCode: meta.code,
+      paceLabel: meta.label,
+      paceTag: meta.shortTag,
     };
   }
   return {
     pacingMode: "FOUR_MONTH",
-    daysPerSubject: STANDARD_PACE_DAYS_PER_SUBJECT,
+    daysPerSubject: 0,
     isExpress: false,
     individualPace: "STANDARD",
+    chaptersPerDay: 1,
+    paceCode: meta.code,
+    paceLabel: meta.label,
+    paceTag: meta.shortTag,
   };
 }
 

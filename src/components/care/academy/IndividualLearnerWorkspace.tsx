@@ -61,8 +61,9 @@ interface IndividualLearnerWorkspaceProps {
 }
 
 const PACE_OPTIONS: IndividualLearningPace[] = [
-  "FAST_TRACK",
   "STANDARD",
+  "FAST_TRACK",
+  "UNLIMITED",
   "EXTENDED",
   "CUSTOM",
 ];

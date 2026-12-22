@@ -261,7 +261,8 @@ export default function TrackASkillsLabTab({
             Handwashing &amp; Bedside Safety Steps
           </h3>
           <p className="text-xs sm:text-sm text-[#263044]/80">
-            Follow the 7 starting steps in order to unlock safe glove removal, leg stockings, and the 6 ending steps.
+            <strong>PCA (Level 1)</strong> completes Gate 1, 20s Handwashing &amp; Gate 4.{" "}
+            <strong>HCA (Level 2+)</strong> adds Safe Glove Removal and Compression Stockings.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -280,8 +281,8 @@ export default function TrackASkillsLabTab({
 
       {/* 1. Starting Steps Gate */}
       <CareSequenceLab
-        title="Gate 1: Starting Steps at the Bedside (7 Steps)"
-        subtitle="Complete in exact order before any personal care or health check in a client's home."
+        title="Gate 1: Starting Steps at the Bedside (7 Steps · PCA Level 1+)"
+        subtitle="Required for all levels (PCA, HCA, SCA I & SCA II) before beginning any client home visit."
         steps={UNIVERSAL_BEGINNING_STEPS}
         passed={progress.beginningGatePassed}
         onPass={() => onUpdateProgress({ beginningGatePassed: true })}
@@ -296,10 +297,10 @@ export default function TrackASkillsLabTab({
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-bold text-[#212E61]">
-                20-Second Handwashing Practice
+                20-Second Handwashing Practice (PCA Level 1+)
               </h3>
               <p className="text-xs sm:text-sm text-[#667085]">
-                Run the 20-second scrub timer and check off all 6 handwashing areas.
+                Required for all levels. Run the 20-second scrub timer and check off all 6 handwashing areas.
               </p>
             </div>
           </div>
@@ -370,8 +371,8 @@ export default function TrackASkillsLabTab({
 
       {/* 3. Glove Removal Lab */}
       <CareSequenceLab
-        title="Lab 2: Safe Glove Removal (7 Steps)"
-        subtitle="Keep dirty glove outsides off your bare skin and uniform."
+        title="Lab 2: Safe Glove Removal (7 Steps · HCA Level 2+)"
+        subtitle="Required for HCA, SCA I & SCA II personal hygiene visits. Optional preview for PCA learners."
         steps={GLOVE_DOFFING_STEPS}
         passed={progress.gloveDoffingPassed}
         locked={!progress.beginningGatePassed}
@@ -381,8 +382,8 @@ export default function TrackASkillsLabTab({
 
       {/* 4. TED Compression Stocking Lab */}
       <CareSequenceLab
-        title="Lab 3: Compression Stockings (6 Steps)"
-        subtitle="Put stockings on smoothly while the client lies flat in bed before standing up."
+        title="Lab 3: Compression Stockings (6 Steps · HCA Level 2+)"
+        subtitle="Required for HCA (Assisted Living) & above — NOT required for Tier 1 PCA companionship studies."
         steps={TED_STOCKING_STEPS}
         passed={progress.tedStockingPassed}
         locked={!progress.beginningGatePassed}
@@ -422,8 +423,8 @@ export default function TrackASkillsLabTab({
 
       {/* 6. Ending Steps Gate */}
       <CareSequenceLab
-        title="Gate 4: Safe Ending Steps (6 Steps)"
-        subtitle="Check bed height, call bell reach, handwashing, and shift notes before leaving the client's room."
+        title="Gate 4: Safe Ending Steps (6 Steps · PCA Level 1+)"
+        subtitle="Required for all levels. Check home safety, handwashing, and daily care notes before leaving."
         steps={UNIVERSAL_ENDING_STEPS}
         passed={progress.endingGatePassed}
         locked={!progress.beginningGatePassed}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -102,8 +102,20 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const location = useLocation();
   const [resetSent, setResetSent] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
+
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = location.hash.replace(/^#/, "");
+    const el = document.getElementById(id);
+    if (el) {
+      window.setTimeout(() => {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 120);
+    }
+  }, [location.hash]);
 
   useEffect(() => {
     const cleanEmail = emailInput.trim().toLowerCase();
@@ -616,11 +628,11 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-sm font-semibold">
                 <a
-                  href="#school-syllabus"
+                  href="#school-levels"
                   className="text-[#212E61] hover:text-[#86602B] inline-flex items-center gap-1.5 transition-colors py-1"
                 >
                   <BookOpen size={15} />
-                  <span>Browse 16-Week Syllabus</span>
+                  <span>Explore 4 Training Levels</span>
                 </a>
               </div>
             </div>
@@ -713,164 +725,147 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
         </div>
       </section>
 
-      {/* 3. Academic Prospectus & 16-Week Syllabus Explorer */}
+      {/* 3. High-Level 4-Level Program Overview (Full lessons live inside the Student Classroom) */}
       <section
-        id="school-syllabus"
+        id="school-levels"
         className="py-14 sm:py-18 px-4 sm:px-6 lg:px-8 bg-white border-b border-[#E6EAF0] scroll-mt-24"
       >
         <div className="max-w-7xl mx-auto space-y-8">
-          <AcademyQuickNav
-            mode="public"
-            currentTierId={selectedProspectusTierId}
-            onSelectTier={(tierId) => {
-              setSelectedProspectusTierId(tierId);
-              document.getElementById("school-syllabus")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          />
-
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-bold text-[#86602B] tracking-wide">
-                Course Guide &amp; Weekly Lessons
+                4 Progressive Caregiver Ranks
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold text-[#212E61] tracking-tight">
-                What You Study Across All 4 School Levels
+                Training Levels Built Around Real Care Tiers
               </h2>
               <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-                Pick any level below to see every weekly subject, exam topic, study hours, and school fee before you join.
+                Start at Level 1 (PCA) and grow step by step. Weekly lessons, chapters, practical labs, and exam guides open inside your private Student Classroom once enrolled.
               </p>
             </div>
-
-            {/* Functional Level Tabs (Segmented Button Bar) */}
-            <div
-              role="tablist"
-              aria-label="Academy Certification Levels"
-              className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl shrink-0"
+            <Link
+              to="/login/student"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl border border-[#212E61]/25 bg-white hover:bg-[#EEF6F6] text-xs font-bold text-[#212E61] whitespace-nowrap shrink-0 transition-colors"
             >
-              {ACADEMY_TIERS.map((tier) => {
-                const active = selectedProspectusTier.tierId === tier.tierId;
-                return (
-                  <button
-                    key={tier.tierId}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setSelectedProspectusTierId(tier.tierId)}
-                    className={`px-3.5 py-2.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
-                      active
-                        ? "bg-[#212E61] text-white shadow-xs"
-                        : "text-[#475569] hover:text-[#212E61]"
-                    }`}
-                  >
-                    Level {tier.tierNumber} · {tier.shortName}
-                  </button>
-                );
-              })}
-            </div>
+              <span>Already Enrolled? Sign In</span>
+              <ArrowRight size={14} />
+            </Link>
           </div>
 
-          {/* Selected Level Syllabus Card */}
-          <div className="rounded-2xl border border-[#E6EAF0] bg-[#FAFBFD] overflow-hidden">
-            {/* Level Header Summary */}
-            <div className="p-6 sm:p-8 bg-white border-b border-[#E6EAF0] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-2 max-w-3xl">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-[#475569] tabular-nums">
-                  <span className="font-bold text-[#86602B]">
-                    Level {selectedProspectusTier.tierNumber} · {selectedProspectusTier.shortName}
-                  </span>
-                  <span aria-hidden="true">&middot;</span>
-                  <span>{COURSE_PROGRAM_SUMMARY.weeksByTier[selectedProspectusTier.tierId]}</span>
-                  <span aria-hidden="true">&middot;</span>
-                  <span>Pass Mark {selectedProspectusTier.passMarkPct}%</span>
-                  <span aria-hidden="true">&middot;</span>
-                  <span>{selectedProspectusTier.targetRankLabel}</span>
-                </div>
-
-                <h3 className="text-xl sm:text-2xl font-bold text-[#212E61]">
-                  {selectedProspectusTier.title}
-                </h3>
-
-                <p className="text-sm text-[#475569] leading-relaxed">
-                  {selectedProspectusTier.coreOperationalScope}
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-3 shrink-0 pt-2 lg:pt-0">
-                <div className="lg:text-right tabular-nums">
-                  <p className="text-2xl font-bold text-[#212E61]">
-                    ₦{selectedProspectusTier.publicTuitionNgn.toLocaleString("en-NG")}
-                  </p>
-                  <p className="text-xs font-medium text-[#667085]">
-                    Level {selectedProspectusTier.tierNumber} School Fee (Paystack)
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  onClick={() => scrollToAdmissions("register")}
-                  className="h-11 px-5 rounded-xl text-xs font-bold gap-2 whitespace-nowrap shrink-0"
-                >
-                  <span>Apply for Level {selectedProspectusTier.tierNumber}</span>
-                  <ArrowRight size={15} />
-                </Button>
-              </div>
-            </div>
-
-            {/* Weekly Subjects Syllabus Table */}
-            <div className="divide-y divide-[#E6EAF0]">
-              {selectedProspectusCourses.map((course, idx) => {
-                const unit = STUDY_LIBRARY_UNITS[course.id];
-                return (
-                  <div
-                    key={course.id}
-                    className="p-5 sm:px-8 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-white transition-colors"
-                  >
-                    <div className="space-y-1.5 min-w-0 max-w-3xl">
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-[#667085] tabular-nums">
-                        <span className="font-bold text-[#212E61]">
-                          {unit?.weekLabel || `Subject ${idx + 1}`}
-                        </span>
-                        <span aria-hidden="true">&middot;</span>
-                        <span>Subject {idx + 1} of {selectedProspectusCourses.length}</span>
-                        <span aria-hidden="true">&middot;</span>
-                        <span>3 Study Chapters</span>
-                        <span aria-hidden="true">&middot;</span>
-                        <span>~{unit?.estimatedHours || 6} Hours Guided Study</span>
-                      </div>
-
-                      <h4 className="text-base font-bold text-[#212E61]">
-                        {course.title}
-                      </h4>
-
-                      <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-                        {unit?.subjectSummary || course.summary}
-                      </p>
-
-                      {unit?.examTopicsCovered && unit.examTopicsCovered.length > 0 && (
-                        <p className="text-xs text-[#263044] font-medium pt-0.5">
-                          <span className="font-bold text-[#86602B]">Exam Topics:</span>{" "}
-                          {unit.examTopicsCovered.join(" · ")}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#475569] shrink-0 tabular-nums">
-                      <Clock size={14} className="text-[#86602B]" />
-                      <span>1 Practice Check &middot; {unit?.recommendedDays || 5}d Paced</span>
-                    </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {[
+              {
+                tier: ACADEMY_TIERS[0],
+                careTier: "Tier 1 · Companionship (~6 Hrs Daily)",
+                rankLabel: "PCA · Personal Care Assistant",
+                carePrice: "₦100,000 / mo client care tier",
+                highlights: [
+                  "Warm companionship, conversation & Mind Jog games",
+                  "Meal reheating, hydration reminders & light housekeeping",
+                  "Daily care log & Registered Nurse quality review",
+                  "Companionship & home safety only — no bathing or vitals checks",
+                ],
+              },
+              {
+                tier: ACADEMY_TIERS[1],
+                careTier: "Tier 2 · Assisted Living (~8 Hrs Daily)",
+                rankLabel: "HCA · Home Care Assistant",
+                carePrice: "₦140,000 / mo client care tier",
+                highlights: [
+                  "Personal hygiene, bathing, grooming & dressing support",
+                  "Meal prep, guided daily exercise & safe indoor transfers",
+                  "Daily wellness checks (Temp, BP, HR, SpO2) with RN review",
+                  "Includes safe glove removal & compression stocking training",
+                ],
+              },
+              {
+                tier: ACADEMY_TIERS[2],
+                careTier: "Tier 3 · Intensive Care (~12 Hrs Daily)",
+                rankLabel: "SCA I · Senior Care Assistant I",
+                carePrice: "₦185,000 / mo client care tier",
+                highlights: [
+                  "Extended 12-hour day or night intensive home support",
+                  "Continuous wellness tracking (Temp, BP, HR, SpO2) & RN review",
+                  "Accompanied errands, clinic visits & memory/dementia support",
+                  "Scheduled relief handovers & structured Nurse SBAR calls",
+                ],
+              },
+              {
+                tier: ACADEMY_TIERS[3],
+                careTier: "Tier 4 · Live-In 24/7 (7-Day Rotation)",
+                rankLabel: "SCA II · Senior Care Assistant II",
+                carePrice: "₦240,000 / mo client care tier",
+                highlights: [
+                  "Round-the-clock live-in care & 7-day caregiver rotation mastery",
+                  "Day-and-night wellness tracking with priority RN escalation",
+                  "Verified digital shift handovers between rotating caregivers",
+                  "Peer coaching, bedside comfort & quality assurance leadership",
+                ],
+              },
+            ].map(({ tier, careTier, rankLabel, highlights }) => (
+              <div
+                key={tier.tierId}
+                className="rounded-2xl border border-[#E6EAF0] bg-[#FAFBFD] p-6 flex flex-col justify-between gap-5"
+              >
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                    <span className="text-[#86602B]">{careTier}</span>
+                    <span className="text-[#212E61] tabular-nums">
+                      Pass {tier.passMarkPct}% &middot; ₦{tier.publicTuitionNgn.toLocaleString("en-NG")}
+                    </span>
                   </div>
-                );
-              })}
-            </div>
+                  <div>
+                    <h3 className="text-lg sm:text-xl font-bold text-[#212E61]">
+                      Level {tier.tierNumber}: {tier.shortName}
+                    </h3>
+                    <p className="text-xs font-semibold text-[#667085] mt-0.5">
+                      {rankLabel} &middot; {COURSE_PROGRAM_SUMMARY.weeksByTier[tier.tierId]}
+                    </p>
+                  </div>
+                  <ul className="space-y-2 text-sm text-[#475569] leading-relaxed">
+                    {highlights.map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <CheckCircle2 size={15} className="text-[#065F46] shrink-0 mt-1" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
 
-            <div className="px-6 sm:px-8 py-4 bg-white border-t border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#475569] tabular-nums">
-              <span>
-                Pay Full Tuition upfront ({`₦${COURSE_PROGRAM_SUMMARY.tuitionTotalNgn.toLocaleString("en-NG")}`}) with Express Pace (2 days/subject) or pay one level at a time.
-              </span>
-              <span className="font-bold text-[#212E61]">
-                Full 4-Level Tuition: ₦{COURSE_PROGRAM_SUMMARY.tuitionTotalNgn.toLocaleString("en-NG")}
-              </span>
+                <div className="pt-4 border-t border-[#E6EAF0] flex items-center justify-between gap-3">
+                  <span className="text-xs text-[#667085]">
+                    {tier.tierNumber === 4 ? "5 weekly subjects" : "4 weekly subjects"} inside portal
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => scrollToAdmissions("register")}
+                    className="rounded-xl text-xs font-bold"
+                  >
+                    Enroll for Level {tier.tierNumber}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-2xl bg-[#EEF6F6] border border-[#A3C7CF] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-[#212E61]">
+                Study Chapters &amp; Practice Checks Stay Inside Your Classroom
+              </p>
+              <p className="text-xs sm:text-sm text-[#475569]">
+                For quality and privacy, full lesson notes, Skills Lab exercises, and exam questions unlock only after student sign-in and enrollment.
+              </p>
             </div>
+            <Button
+              type="button"
+              onClick={() => scrollToAdmissions("register")}
+              className="rounded-xl text-xs font-bold whitespace-nowrap shrink-0"
+            >
+              Enroll Now
+            </Button>
           </div>
         </div>
       </section>
@@ -909,13 +904,13 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                 },
                 {
                   num: "03",
-                  title: "Choose Standard (5 Days) or Express Pace (2 Days/Subject)",
-                  body: "Read all 3 short chapters and pass the 2-question check. Standard Pace opens subjects every 5 days (3 to 4 months). Express Pace opens every 2 days (about 5 weeks).",
+                  title: "Pick Your Daily Study Pace",
+                  body: "Default pace is 1 chapter per day so you build steady habits. Switch anytime to 5 chapters per day (Fast Pace) or Unlimited Pace inside your Student Classroom.",
                 },
                 {
                   num: "04",
-                  title: "Pass Exams & Avoid Retake Penalties",
-                  body: "Score 80%+ (85%+ for Level 4) to earn a verified Certificate ID. Exam retakes carry a ₦5,000 fee, and missed Express 2-day windows carry a ₦3,000 reset fee.",
+                  title: "Pass Exams & Earn Verified Certificates",
+                  body: "Score 80%+ (85%+ for Level 4) to earn a verified Certificate ID. Practical shifts match your level — wellness checks and safe transfers begin at Level 2 (HCA).",
                 },
               ].map((step) => (
                 <div key={step.num} className="p-5 sm:p-6 flex items-start gap-4">
@@ -960,7 +955,7 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                   </p>
                 </div>
                 <p className="text-xs text-[#475569] leading-relaxed">
-                  VACS Training Academy teaches safe non-medical home care: bathing, grooming, safe transfers, meals, companionship, and spotting warning signs. Caregivers never diagnose illness, prescribe drugs, or give injections.
+                  Level 1 (PCA) teaches warm companionship, meal reheating, hydration reminders, and light home help. Personal hygiene, safe transfers, and daily wellness checks (Temp, BP, HR, SpO2) begin at Level 2 (HCA) and above. Caregivers never diagnose illness, prescribe drugs, or give injections.
                 </p>
               </div>
 
@@ -1015,7 +1010,7 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                 <div className="min-w-0">
                   <p className="text-sm font-bold">Full 4-Level Tuition (All 4 Levels)</p>
                   <p className="text-xs text-white/80 mt-0.5">
-                    Includes Express (2 days/subject) or Standard (5 days/subject) pace
+                    Includes 1 Chapter/Day (Default), 5 Chapters/Day, or Unlimited Pace
                   </p>
                 </div>
                 <div className="text-right shrink-0 tabular-nums">

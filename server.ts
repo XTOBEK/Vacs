@@ -8220,19 +8220,40 @@ async function startServer() {
     });
   });
 
-  // Allow learner or supervisor to update personal Express (2-day/subject) vs Standard (5-day/subject) Study Pace
+  // Allow learner or supervisor to update personal chapter-based Study Pace
+  // Default: ONE_CHAPTER_DAY (1 chapter/day), FAST: FIVE_CHAPTERS_DAY (5 chapters/day), UNLIMITED: UNLIMITED_PACE
   app.post("/api/academy/study-pace/:userId", (req, res) => {
     const userId = String(req.params.userId || "").trim().slice(0, 128);
     const requestedPace = String(req.body?.studyPace || "").toUpperCase();
-    if (!userId || !["STANDARD_FOUR_MONTH", "EXPRESS_TWO_DAY"].includes(requestedPace)) {
+    const allowedPaces = [
+      "ONE_CHAPTER_DAY",
+      "FIVE_CHAPTERS_DAY",
+      "UNLIMITED_PACE",
+      "STANDARD_FOUR_MONTH",
+      "EXPRESS_TWO_DAY",
+    ];
+    if (!userId || !allowedPaces.includes(requestedPace)) {
       return res.status(400).json({
         error: "INVALID_STUDY_PACE",
-        message: "Choose either Standard (5 days/subject) or Express (2 days/subject).",
+        message: "Choose 1 Chapter / Day (Default), 5 Chapters / Day (Fast Pace), or Unlimited Pace.",
       });
     }
 
+    const normalized: LearnerStudyPace =
+      requestedPace === "UNLIMITED_PACE"
+        ? "UNLIMITED_PACE"
+        : requestedPace === "FIVE_CHAPTERS_DAY" || requestedPace === "EXPRESS_TWO_DAY"
+        ? "FIVE_CHAPTERS_DAY"
+        : "ONE_CHAPTER_DAY";
+
     const cert = getOrCreateCertRecord(userId);
-    cert.studyPace = requestedPace as LearnerStudyPace;
+    cert.studyPace = normalized;
+    cert.learningPace =
+      normalized === "UNLIMITED_PACE"
+        ? "UNLIMITED"
+        : normalized === "FIVE_CHAPTERS_DAY"
+        ? "FAST_TRACK"
+        : "STANDARD";
     saveCertRecord(cert);
 
     res.json({
@@ -8240,9 +8261,11 @@ async function startServer() {
       studyPace: cert.studyPace,
       certification: cert,
       message:
-        cert.studyPace === "EXPRESS_TWO_DAY"
-          ? "Express Study Pace active: subjects unlock every 2 days."
-          : "Standard 3–4 Month Pace active: subjects unlock every 5 days.",
+        normalized === "UNLIMITED_PACE"
+          ? "Unlimited Pace active: study as many chapters per day as you like."
+          : normalized === "FIVE_CHAPTERS_DAY"
+          ? "Fast Pace active: up to 5 new chapters unlock each day."
+          : "Default Daily Pace active: 1 new chapter unlocks each day.",
     });
   });
 
@@ -8789,18 +8812,54 @@ async function startServer() {
 
     const curr = cert.subjectProgress?.[courseId] || {
       chaptersRead: [],
+      chapterReadTimestamps: {},
       practicePassed: false,
       startedAtIso: new Date(nowMs).toISOString(),
     };
+    const alreadyRead = (curr.chaptersRead || []).includes(chapterId);
+    const watDateKey = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Lagos",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(nowMs));
+    const readTodayList = Array.isArray(cert.dailyChapterReads?.[watDateKey])
+      ? cert.dailyChapterReads![watDateKey]
+      : [];
+    const dailyCount = new Set(readTodayList).size;
+    const cap = effectivePace.chaptersPerDay;
+
+    if (!alreadyRead && cap !== null && dailyCount >= cap) {
+      return res.status(429).json({
+        error: "DAILY_CHAPTER_LIMIT_REACHED",
+        chaptersPerDay: cap,
+        chaptersReadToday: dailyCount,
+        message: `Daily pace limit reached (${dailyCount} of ${cap} chapter${
+          cap === 1 ? "" : "s"
+        } read today under ${effectivePace.paceLabel}). Come back tomorrow or switch your pace to 5 Chapters / Day or Unlimited Pace.`,
+      });
+    }
+
+    const nowIso = new Date(nowMs).toISOString();
     const nextChapters = Array.from(new Set([...(curr.chaptersRead || []), chapterId]));
     cert.subjectProgress = {
       ...(cert.subjectProgress || {}),
       [courseId]: {
         ...curr,
-        startedAtIso: curr.startedAtIso || new Date(nowMs).toISOString(),
+        startedAtIso: curr.startedAtIso || nowIso,
         chaptersRead: nextChapters,
+        chapterReadTimestamps: {
+          ...(curr.chapterReadTimestamps || {}),
+          ...(!alreadyRead ? { [chapterId]: nowIso } : {}),
+        },
       },
     };
+    if (!alreadyRead) {
+      cert.dailyChapterReads = {
+        ...(cert.dailyChapterReads || {}),
+        [watDateKey]: Array.from(new Set([...readTodayList, `${courseId}:${chapterId}`])),
+      };
+    }
     saveCertRecord(cert);
 
     res.json({

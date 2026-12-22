@@ -91,8 +91,9 @@ const EXAM_TYPE_LABELS: Record<string, string> = {
 };
 
 const PACE_OPTIONS: IndividualLearningPace[] = [
-  "FAST_TRACK",
   "STANDARD",
+  "FAST_TRACK",
+  "UNLIMITED",
   "EXTENDED",
   "CUSTOM",
 ];
