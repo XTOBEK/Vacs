@@ -123,13 +123,31 @@ export default function PricingPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="Care Plans & Naira Pricing | VACS Non-Medical Home Care"
-        description="Transparent Naira (₦) pricing for Gentle Companionship, Assisted Daily Living, Intensive Care & Support, Complete Live-In Care, and On-Call Home Standby across Nigeria."
+        title="Live-In Home Caregiver Plans & Rates | VACS"
+        description="Compare Naira plans for a home caregiver or 24/7 live-in home caregiver service in Nigeria—companionship, assisted living, and respite."
+        keywords="live-in home caregiver, home caregiver plans, caregiver service pricing Nigeria, 24/7 live-in care Owerri Lagos Abuja, Naira home care rates"
+        canonicalPath="/plans"
         schema={{
-          "@type": "WebPage",
-          name: "VACS Care Plans & Naira Pricing",
-          description:
-            "Non-medical home care plans in Nigeria priced transparently in Naira.",
+          "@type": "Service",
+          name: "VACS Home Caregiver & Live-In Home Caregiver Plans",
+          serviceType: "Non-Medical Home Caregiver Service",
+          provider: {
+            "@type": "LocalBusiness",
+            name: "Visiting Angels Caregivers Solutions (VACS Nigeria)",
+            url: "https://visitingangels.com.ng",
+          },
+          areaServed: { "@type": "Country", name: "Nigeria" },
+          hasOfferCatalog: {
+            "@type": "OfferCatalog",
+            name: "VACS Caregiver Service Tiers (NGN)",
+            itemListElement: SERVICE_TIERS.map((tier) => ({
+              "@type": "Offer",
+              name: tier.name,
+              description: tier.tagline,
+              priceCurrency: "NGN",
+              url: "https://visitingangels.com.ng/plans",
+            })),
+          },
         }}
       />
 
@@ -144,7 +162,7 @@ export default function PricingPage() {
               Clear Care Plans for Families in Owerri &amp; Across Nigeria
             </h1>
             <p className="text-sm sm:text-base text-[#E6EAF0]/90 max-w-2xl leading-relaxed">
-              Choose the daily care level that fits your household. Each higher plan includes everything from the plan before it and adds more hours, mobility help, or 24-hour live-in care.
+              Choose the home caregiver level that fits your household. Each higher plan includes everything from the plan before it and adds more hours, mobility help, or a 24-hour live-in home caregiver.
             </p>
           </div>
 

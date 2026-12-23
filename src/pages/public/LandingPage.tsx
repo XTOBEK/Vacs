@@ -42,23 +42,44 @@ export default function LandingPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="VACS | Visiting Angels Caregivers Solutions Nigeria – Non-Medical Home Care"
-        description="Safe, dignified, and accountable non-medical home care in Nigeria. Companionship, daily living support, meal prep, and errands with Registered Nurse quality-of-care oversight."
-        schema={{
-          "@type": "LocalBusiness",
-          "name": "Visiting Angels Caregivers Solutions (VACS)",
-          "alternateName": "VACS Nigeria",
-          "url": "https://visitingangels.com.ng",
-          "logo": "https://visitingangels.com.ng/assets/vacs-icon-192.png",
-          "description": "Safe, dignified, and accountable non-medical home care in Nigeria with Registered Nurse quality-of-care oversight.",
-          "address": {
-            "@type": "PostalAddress",
-            "addressLocality": "Owerri",
-            "addressRegion": "Imo State",
-            "addressCountry": "NG"
+        title="Home Caregiver & Caregiver Service Nigeria | VACS"
+        description="Trusted home caregiver and live-in home caregiver service in Owerri, Lagos, and Abuja. RN-overseen non-medical daily living support."
+        keywords="home caregiver, live-in home caregiver, caregiver service, caregiver jobs, caregiver jobs near me, non-medical home care Nigeria, VACS Nigeria"
+        canonicalPath="/"
+        schema={[
+          {
+            "@type": "LocalBusiness",
+            name: "Visiting Angels Caregivers Solutions (VACS)",
+            alternateName: "VACS Nigeria",
+            url: "https://visitingangels.com.ng",
+            logo: "https://visitingangels.com.ng/pwa-512x512.png",
+            description:
+              "Trusted home caregiver and live-in home caregiver service in Nigeria with Registered Nurse quality-of-care oversight.",
+            address: {
+              "@type": "PostalAddress",
+              addressLocality: "Owerri",
+              addressRegion: "Imo State",
+              addressCountry: "NG",
+            },
+            areaServed: ["Owerri", "Lagos", "Abuja", "Port Harcourt", "Enugu", "Nigeria"],
+            telephone: "+2348062146613",
           },
-          "telephone": "+2348062146613"
-        }}
+          {
+            "@type": "Service",
+            name: "Home Caregiver & Live-In Home Caregiver Service",
+            serviceType: [
+              "Home Caregiver Service",
+              "Live-In Home Caregiver",
+              "Senior Companion Care",
+              "Assisted Daily Living Support",
+            ],
+            provider: {
+              "@type": "LocalBusiness",
+              name: "Visiting Angels Caregivers Solutions (VACS)",
+            },
+            areaServed: "Nigeria",
+          },
+        ]}
       />
       {/* Hero Section: Balanced 7/5 Grid Above the Fold + Clean Mobile Card */}
       <section className="pt-[64px] sm:pt-[80px] lg:pt-[116px] bg-[#F5F7FA] border-b border-[#E6EAF0] overflow-hidden relative">

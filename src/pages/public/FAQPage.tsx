@@ -62,11 +62,15 @@ export default function FAQPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="Frequently Asked Questions (FAQ) | VACS Non-Medical Home Care Nigeria"
-        description="Find answers about VACS non-medical home care plans, RN quality oversight, caregiver vetting, Naira pricing, and care schedules in Nigeria."
+        title="Home Caregiver & Live-In Care FAQ | VACS Nigeria"
+        description="Get clear answers about VACS home caregiver service pricing, vetting, live-in home caregiver schedules, and caregiver jobs in Nigeria."
+        keywords="home caregiver FAQ, live-in home caregiver schedule, caregiver service cost Nigeria, caregiver jobs FAQ, VACS Nigeria"
+        canonicalPath="/faq"
         schema={{
           "@type": "FAQPage",
-          "name": "VACS Home Care FAQ"
+          name: "Home Caregiver & Live-In Care FAQ | VACS Nigeria",
+          description:
+            "Clear answers about VACS non-medical home caregiver service pricing, vetting, live-in schedules, and caregiver jobs in Nigeria.",
         }}
       />
       <section className="pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">

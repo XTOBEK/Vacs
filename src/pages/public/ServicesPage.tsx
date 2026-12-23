@@ -62,12 +62,32 @@ export default function ServicesPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="Non-Medical Home Care & Caregiver Services in Nigeria | VACS"
-        description="Explore VACS non-medical home care services including companionship, bathing and grooming assistance, meal prep, errands, and RN quality-of-care oversight in Nigeria."
+        title="Caregiver Service & Home Caregiver Support | VACS"
+        description="Book a dependable home caregiver service in Nigeria: companionship, personal care, meal prep, errands, and live-in home caregiver support."
+        keywords="caregiver service, home caregiver, live-in home caregiver, non-medical caregiver service Nigeria, senior companion care Owerri Lagos Abuja"
+        canonicalPath="/services"
         schema={{
-          "@type": "WebPage",
-          "name": "VACS Non-Medical Home Care Services",
-          "description": "Non-medical home care services and daily living support across Nigeria with RN quality-of-care oversight."
+          "@type": "Service",
+          name: "VACS Non-Medical Home Caregiver Service",
+          serviceType: [
+            "Home Caregiver Service",
+            "Live-In Home Caregiver",
+            "Senior Companion Care",
+            "Personal Care & Daily Living Assistance",
+          ],
+          provider: {
+            "@type": "LocalBusiness",
+            name: "Visiting Angels Caregivers Solutions (VACS Nigeria)",
+            url: "https://visitingangels.com.ng",
+          },
+          areaServed: [
+            { "@type": "City", name: "Owerri" },
+            { "@type": "City", name: "Lagos" },
+            { "@type": "City", name: "Abuja" },
+            { "@type": "Country", name: "Nigeria" },
+          ],
+          description:
+            "Non-medical home caregiver service and live-in daily living support across Nigeria with Registered Nurse quality-of-care oversight.",
         }}
       />
       <section className="pt-20 sm:pt-24 lg:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">
@@ -75,7 +95,7 @@ export default function ServicesPage() {
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
             <div className="max-w-2xl space-y-3">
               <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                Non-Medical Home Care Services
+                Non-Medical Home Caregiver Service
               </p>
               <h1 className="text-[clamp(2rem,4vw,3.25rem)] font-extrabold text-[#212E61] tracking-tight leading-tight break-words">
                 {cmsData?.headerTitle || "Quality-Guided"}{" "}
@@ -83,7 +103,7 @@ export default function ServicesPage() {
               </h1>
               <p className="text-base text-[#667085] leading-relaxed">
                 {cmsData?.headerSummary ||
-                  "VACS provides strictly non-medical daily living help at home. Registered Nurse Supervisors oversee caregiver training, care quality standards, and safety escalations."}
+                  "VACS provides a trusted, strictly non-medical caregiver service at home—including hourly visits and live-in home caregiver support. Registered Nurse Supervisors oversee training, care quality standards, and safety escalations."}
               </p>
             </div>
             <div className="flex gap-4 shrink-0">

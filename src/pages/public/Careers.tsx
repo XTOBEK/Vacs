@@ -74,12 +74,66 @@ export default function CareersPage() {
   return (
     <MainLayout>
       <SEOHead
-        title="Caregiver Careers & Nursing Quality Jobs in Nigeria | VACS Recruitment"
-        description="Join VACS across 4 non-medical Caregiver Ranks (PCA, HCA, SCA I, SCA II), RN Supervisor (quality & coaching), Branch Coordinator, or Academy Head Master. Transparent monthly and hourly Naira pay."
+        title="Caregiver Jobs Near Me in Nigeria | VACS Careers"
+        description="Apply for caregiver jobs near me in Owerri, Lagos, Abuja & more. Fair Naira pay for day, night, and live-in home caregiver roles."
+        keywords="caregiver jobs, caregiver jobs near me, live-in home caregiver jobs, home caregiver vacancies Nigeria, PCA HCA SCA caregiver jobs Owerri Lagos Abuja"
+        canonicalPath="/careers"
         schema={{
           "@type": "WebPage",
-          "name": "VACS Caregiver Careers & Team Roles",
-          "description": "Apply for non-medical caregiving, RN quality oversight, and care coordination roles with Visiting Angels Caregivers Solutions in Nigeria."
+          name: "Caregiver Jobs Near Me in Nigeria | VACS Careers",
+          description:
+            "Apply for non-medical home caregiver jobs, live-in home caregiver shifts, RN quality oversight, and care coordination roles across Owerri, Lagos, Abuja, and Nigeria.",
+          mainEntity: {
+            "@type": "JobPosting",
+            title: "Home Caregiver & Live-In Home Caregiver (PCA, HCA, SCA)",
+            description:
+              "Non-medical home caregiver positions delivering companionship, personal care, meal preparation, and daily living support across Nigeria with Registered Nurse quality-of-care oversight and free internal Training Academy growth.",
+            employmentType: ["FULL_TIME", "PART_TIME"],
+            hiringOrganization: {
+              "@type": "Organization",
+              name: "Visiting Angels Caregivers Solutions (VACS Nigeria)",
+              sameAs: "https://visitingangels.com.ng",
+            },
+            jobLocation: [
+              {
+                "@type": "Place",
+                address: {
+                  "@type": "PostalAddress",
+                  addressLocality: "Owerri",
+                  addressRegion: "Imo State",
+                  addressCountry: "NG",
+                },
+              },
+              {
+                "@type": "Place",
+                address: {
+                  "@type": "PostalAddress",
+                  addressLocality: "Lagos",
+                  addressRegion: "Lagos State",
+                  addressCountry: "NG",
+                },
+              },
+              {
+                "@type": "Place",
+                address: {
+                  "@type": "PostalAddress",
+                  addressLocality: "Abuja",
+                  addressRegion: "FCT",
+                  addressCountry: "NG",
+                },
+              },
+            ],
+            baseSalary: {
+              "@type": "MonetaryAmount",
+              currency: "NGN",
+              value: {
+                "@type": "QuantitativeValue",
+                minValue: Math.round(rateCard.tiers.TIER_1.caregiverMonthlyPayNgn ?? 65000),
+                maxValue: Math.round(rateCard.tiers.TIER_4.caregiverMonthlyPayNgn ?? 155000),
+                unitText: "MONTH",
+              },
+            },
+          },
         }}
       />
       <div className="min-h-dvh bg-[#F7F8FA] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 font-sans text-[#263044]">
@@ -98,13 +152,13 @@ export default function CareersPage() {
 
           <div className="text-center space-y-3 max-w-3xl mx-auto">
             <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-              VACS Careers &amp; 2026 Nigeria Pay Schedule
+              Caregiver Jobs Near Me &amp; 2026 Nigeria Pay Schedule
             </p>
             <h1 className="text-[clamp(1.85rem,4vw,3.1rem)] font-extrabold tracking-tight text-[#212E61] break-words text-balance">
-              Build a Steady Care Career in Owerri &amp; Across Nigeria
+              Caregiver Jobs in Owerri, Lagos, Abuja &amp; Across Nigeria
             </h1>
             <p className="text-[15px] sm:text-base text-[#667085] leading-relaxed">
-              Good care takes patience, steady hands, and honesty. VACS gives you clear shift rules, fair Naira pay tied to your rank ({STANDARD_MONTHLY_WORK_HOURS} hrs/mo basis), and free internal Academy training so you grow safely.
+              Good care takes patience, steady hands, and honesty. VACS offers day, night, and live-in home caregiver roles with clear shift rules, fair Naira pay tied to your rank ({STANDARD_MONTHLY_WORK_HOURS} hrs/mo basis), and free internal Academy training so you grow safely.
             </p>
           </div>
 

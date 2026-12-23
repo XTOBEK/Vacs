@@ -3,6 +3,7 @@ import React, { useEffect } from "react";
 interface SEOHeadProps {
   title: string;
   description: string;
+  keywords?: string;
   canonicalPath?: string;
   ogType?: string;
   ogImage?: string;
@@ -12,6 +13,7 @@ interface SEOHeadProps {
 export const SEOHead: React.FC<SEOHeadProps> = ({
   title,
   description,
+  keywords,
   canonicalPath = "",
   ogType = "website",
   ogImage = "/og-vacs-preview.jpg",
@@ -54,7 +56,8 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
     setMetaName("perplexitybot", "index, follow");
     setMetaName(
       "keywords",
-      "VACS, Visiting Angels Caregivers Solutions, VACS Training Academy, Caregiver School Nigeria, Non-Medical Home Care Owerri Lagos Abuja, Caregiver Jobs Nigeria, PCA HCA SCA"
+      keywords ||
+        "home caregiver, live-in home caregiver, caregiver service, caregiver jobs, caregiver jobs near me, non-medical home care Nigeria, VACS, Visiting Angels Caregivers Solutions"
     );
 
     const updateOgTag = (property: string, content: string) => {
@@ -174,7 +177,7 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
       });
     }
     document.head.appendChild(script);
-  }, [title, description, canonicalPath, ogType, ogImage, schema]);
+  }, [title, description, keywords, canonicalPath, ogType, ogImage, schema]);
 
   return null;
 };

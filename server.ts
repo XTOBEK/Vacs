@@ -21390,14 +21390,72 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     return clean.replace(/\/+$/, "") || "/";
   };
 
-  const injectCanonicalIntoHtml = (html: string, pathname: string): string => {
-    const normalizedPath = normalizeSeoPath(pathname);
-    const canonicalUrl = `${CANONICAL_SITE_ORIGIN}${normalizedPath}`;
-    const safeUrl = canonicalUrl
+  const ROUTE_SEO_META: Record<
+    string,
+    { title: string; description: string; keywords: string }
+  > = {
+    "/": {
+      title: "Home Caregiver & Caregiver Service Nigeria | VACS",
+      description:
+        "Trusted home caregiver and live-in home caregiver service in Owerri, Lagos, and Abuja. RN-overseen non-medical daily living support.",
+      keywords:
+        "home caregiver, live-in home caregiver, caregiver service, caregiver jobs, caregiver jobs near me, non-medical home care Nigeria, VACS Nigeria",
+    },
+    "/services": {
+      title: "Caregiver Service & Home Caregiver Support | VACS",
+      description:
+        "Book a dependable home caregiver service in Nigeria: companionship, personal care, meal prep, errands, and live-in home caregiver support.",
+      keywords:
+        "caregiver service, home caregiver, live-in home caregiver, non-medical caregiver service Nigeria, senior companion care Owerri Lagos Abuja",
+    },
+    "/plans": {
+      title: "Live-In Home Caregiver Plans & Rates | VACS",
+      description:
+        "Compare Naira plans for a home caregiver or 24/7 live-in home caregiver service in Nigeria—companionship, assisted living, and respite.",
+      keywords:
+        "live-in home caregiver, home caregiver plans, caregiver service pricing Nigeria, 24/7 live-in care Owerri Lagos Abuja, Naira home care rates",
+    },
+    "/careers": {
+      title: "Caregiver Jobs Near Me in Nigeria | VACS Careers",
+      description:
+        "Apply for caregiver jobs near me in Owerri, Lagos, Abuja & more. Fair Naira pay for day, night, and live-in home caregiver roles.",
+      keywords:
+        "caregiver jobs, caregiver jobs near me, live-in home caregiver jobs, home caregiver vacancies Nigeria, PCA HCA SCA caregiver jobs Owerri Lagos Abuja",
+    },
+    "/about": {
+      title: "About VACS | Trusted Home Caregiver Service Nigeria",
+      description:
+        "Learn how Visiting Angels Caregivers Solutions delivers safe, RN-overseen non-medical home caregiver services across Nigeria.",
+      keywords:
+        "home caregiver, caregiver service Nigeria, Visiting Angels Caregivers Solutions, live-in home caregiver agency Owerri Lagos Abuja",
+    },
+    "/contact": {
+      title: "Contact VACS | Book Caregiver Service or Ask Us",
+      description:
+        "Contact VACS in Owerri, Lagos, and Abuja to book a home caregiver service, live-in care, or ask about open caregiver jobs.",
+      keywords:
+        "caregiver service contact, book home caregiver Nigeria, live-in home caregiver inquiry, caregiver jobs near me Owerri Lagos Abuja",
+    },
+    "/faq": {
+      title: "Home Caregiver & Live-In Care FAQ | VACS Nigeria",
+      description:
+        "Get clear answers about VACS home caregiver service pricing, vetting, live-in home caregiver schedules, and caregiver jobs in Nigeria.",
+      keywords:
+        "home caregiver FAQ, live-in home caregiver schedule, caregiver service cost Nigeria, caregiver jobs FAQ, VACS Nigeria",
+    },
+  };
+
+  const escapeHtmlAttr = (value: string): string =>
+    String(value || "")
       .replace(/&/g, "&amp;")
       .replace(/"/g, "&quot;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
+
+  const injectCanonicalIntoHtml = (html: string, pathname: string): string => {
+    const normalizedPath = normalizeSeoPath(pathname);
+    const canonicalUrl = `${CANONICAL_SITE_ORIGIN}${normalizedPath}`;
+    const safeUrl = escapeHtmlAttr(canonicalUrl);
     let next = html.replace(
       /<link\s+rel=["']canonical["']\s+href=["'][^"']*["']\s*\/?>/i,
       `<link rel="canonical" href="${safeUrl}" />`
@@ -21406,6 +21464,38 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       /<meta\s+property=["']og:url["']\s+content=["'][^"']*["']\s*\/?>/i,
       `<meta property="og:url" content="${safeUrl}" />`
     );
+
+    const routeMeta = ROUTE_SEO_META[normalizedPath.toLowerCase()];
+    if (routeMeta) {
+      const safeTitle = escapeHtmlAttr(routeMeta.title);
+      const safeDesc = escapeHtmlAttr(routeMeta.description);
+      const safeKw = escapeHtmlAttr(routeMeta.keywords);
+      next = next.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+      next = next.replace(
+        /<meta\s+name=["']description["'][\s\S]*?\/?>/i,
+        `<meta name="description" content="${safeDesc}" />`
+      );
+      next = next.replace(
+        /<meta\s+name=["']keywords["'][\s\S]*?\/?>/i,
+        `<meta name="keywords" content="${safeKw}" />`
+      );
+      next = next.replace(
+        /<meta\s+property=["']og:title["'][\s\S]*?\/?>/i,
+        `<meta property="og:title" content="${safeTitle}" />`
+      );
+      next = next.replace(
+        /<meta\s+property=["']og:description["'][\s\S]*?\/?>/i,
+        `<meta property="og:description" content="${safeDesc}" />`
+      );
+      next = next.replace(
+        /<meta\s+name=["']twitter:title["'][\s\S]*?\/?>/i,
+        `<meta name="twitter:title" content="${safeTitle}" />`
+      );
+      next = next.replace(
+        /<meta\s+name=["']twitter:description["'][\s\S]*?\/?>/i,
+        `<meta name="twitter:description" content="${safeDesc}" />`
+      );
+    }
     return next;
   };
 
