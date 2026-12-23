@@ -16891,7 +16891,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const caller = await verifyFirebaseUserFromReq(req);
     if (!caller || caller.email !== "princewill.iwuoha@gmail.com") {
       return res.status(403).json({
-        error: "Only the signed-in Super Admin can delete staff or user records.",
+        error: "Only the signed-in Super Admin (CEO) can delete staff, HR, HM, student, or user records.",
       });
     }
 
@@ -16905,18 +16905,26 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       targetId === caller.uid ||
       targetEmail === "princewill.iwuoha@gmail.com"
     ) {
-      return res.status(400).json({ error: "The primary Super Admin account cannot be deleted." });
+      return res.status(400).json({ error: "The primary Super Admin (CEO) account cannot be deleted." });
     }
 
     const removed: Record<string, number> = {};
+    let resolvedEmail = targetEmail;
+    let resolvedUsername = "";
+    let resolvedReferralCode = "";
+
     const tx = db.transaction(() => {
       const existing = db
-        .prepare("SELECT id, email FROM users WHERE id = ? OR (lower(email) = ? AND ? != '')")
-        .get(targetId, targetEmail, targetEmail) as { id?: string; email?: string } | undefined;
+        .prepare("SELECT id, email, username_key, username, referral_code FROM users WHERE id = ? OR (lower(email) = ? AND ? != '')")
+        .get(targetId, targetEmail, targetEmail) as { id?: string; email?: string; username_key?: string; username?: string; referral_code?: string } | undefined;
 
       if (existing?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com") {
         throw new Error("PROTECTED_SUPER_ADMIN");
       }
+
+      if (existing?.email) resolvedEmail = existing.email.toLowerCase().trim();
+      resolvedUsername = String(existing?.username_key || existing?.username || "").toLowerCase().trim();
+      resolvedReferralCode = String(existing?.referral_code || "").toUpperCase().trim();
 
       const idsToClean = Array.from(new Set([targetId, existing?.id].filter(Boolean) as string[]));
       const userTables: Array<[string, string]> = [
@@ -16924,22 +16932,52 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         ["user_training_progress", "user_id"],
         ["academy_progress", "user_id"],
         ["academy_certificates", "user_id"],
+        ["academy_learner_plans", "user_id"],
+        ["academy_class_assignments", "learner_id"],
+        ["academy_scheduled_exams", "learner_id"],
+        ["academy_practical_bookings", "user_id"],
+        ["academy_attendance", "student_id"],
+        ["academy_submissions", "student_id"],
+        ["academy_timeline_events", "learner_id"],
+        ["academy_instructors", "user_id"],
+        ["identity_cards", "owner_uid"],
+        ["applications", "applicant_uid"],
+        ["staff_reprimands", "staff_uid"],
         ["user_referrals_profile", "uid"],
         ["certificates", "user_id"],
+        ["shifts", "caregiver_id"],
       ];
 
       for (const uidVal of idsToClean) {
         for (const [tbl, col] of userTables) {
           try {
-            db.prepare(`DELETE FROM ${tbl} WHERE ${col} = ?`).run(uidVal);
+            const r = db.prepare(`DELETE FROM ${tbl} WHERE ${col} = ?`).run(uidVal);
+            if (r.changes > 0) {
+              removed[tbl] = (removed[tbl] || 0) + r.changes;
+            }
           } catch {
             // table may not exist yet
           }
         }
-        try {
-          db.prepare("DELETE FROM shifts WHERE caregiver_id = ?").run(uidVal);
-        } catch {
-          // ignore
+      }
+
+      if (resolvedEmail && resolvedEmail !== "princewill.iwuoha@gmail.com") {
+        const emailTables: Array<[string, string]> = [
+          ["academy_applications", "email"],
+          ["academy_instructors", "email"],
+          ["applications", "email"],
+          ["identity_cards", "email"],
+          ["user_referrals_profile", "email"],
+        ];
+        for (const [tbl, col] of emailTables) {
+          try {
+            const r = db.prepare(`DELETE FROM ${tbl} WHERE lower(${col}) = ?`).run(resolvedEmail);
+            if (r.changes > 0) {
+              removed[tbl] = (removed[tbl] || 0) + r.changes;
+            }
+          } catch {
+            // ignore
+          }
         }
       }
 
@@ -16947,16 +16985,62 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         .prepare(
           "DELETE FROM users WHERE (id = ? OR (lower(email) = ? AND ? != '')) AND lower(email) != 'princewill.iwuoha@gmail.com'"
         )
-        .run(targetId, targetEmail, targetEmail);
+        .run(targetId, resolvedEmail, resolvedEmail);
       removed.users = r1.changes;
     });
 
     try {
       tx();
-      return res.json({ success: true, deletedId: targetId, removed });
+
+      // Best-effort Firestore cleanup when server Admin SDK has IAM
+      let firestoreServerDeleted = false;
+      try {
+        const uSnap = await adminDb.collection("users").doc(targetId).get();
+        const uData = uSnap.exists ? (uSnap.data() as any) : null;
+        const fsEmail = String(uData?.email || "").toLowerCase().trim();
+        if (fsEmail !== "princewill.iwuoha@gmail.com") {
+          const unameKey = String(uData?.usernameKey || uData?.username || resolvedUsername || "").toLowerCase().trim();
+          const refCode = String(uData?.referralCode || resolvedReferralCode || "").toUpperCase().trim();
+          if (unameKey) {
+            const uDoc = await adminDb.collection("usernames").doc(unameKey).get();
+            if (uDoc.exists && uDoc.data()?.uid === targetId) {
+              await adminDb.collection("usernames").doc(unameKey).delete();
+            }
+          }
+          if (refCode) {
+            const cDoc = await adminDb.collection("referralCodes").doc(refCode).get();
+            if (cDoc.exists && cDoc.data()?.uid === targetId) {
+              await adminDb.collection("referralCodes").doc(refCode).delete();
+            }
+          }
+          await adminDb.collection("user_certifications").doc(targetId).delete().catch(() => {});
+          await adminDb.collection("academy_learner_plans").doc(targetId).delete().catch(() => {});
+          await adminDb.collection("users").doc(targetId).delete();
+          firestoreServerDeleted = true;
+        }
+      } catch {
+        // client SDK handles Firestore deletion directly on Starter Tier preview
+      }
+
+      // Best-effort Firebase Auth login deletion when IAM allows it
+      let authDeleted = false;
+      try {
+        await gdAdmin.auth().deleteUser(targetId);
+        authDeleted = true;
+      } catch {
+        // Starter Tier preview lacks IAM for Admin Auth deletion
+      }
+
+      return res.json({
+        success: true,
+        deletedId: targetId,
+        removed,
+        firestoreServerDeleted,
+        authDeleted,
+      });
     } catch (err: any) {
       if (err?.message === "PROTECTED_SUPER_ADMIN") {
-        return res.status(400).json({ error: "The primary Super Admin account cannot be deleted." });
+        return res.status(400).json({ error: "The primary Super Admin (CEO) account cannot be deleted." });
       }
       return res.status(500).json({ error: err?.message || "Failed to delete user record." });
     }

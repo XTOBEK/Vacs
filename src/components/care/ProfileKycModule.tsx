@@ -599,13 +599,13 @@ export default function ProfileKycModule({
     const targetEmail = String(targetProfile?.email || "").toLowerCase().trim();
     if (!targetUid || !isSuperAdminView) return;
     if (
-      targetProfile?.isSuper ||
       targetEmail === "princewill.iwuoha@gmail.com" ||
-      targetUid === user?.uid
+      targetUid === user?.uid ||
+      targetUid === "admin-1"
     ) {
       setFeedback({
         type: "err",
-        text: "The primary Super Admin account cannot be deleted.",
+        text: "The primary Super Admin (CEO) account cannot be deleted.",
       });
       setConfirmDeleteStaff(false);
       return;
@@ -614,32 +614,44 @@ export default function ProfileKycModule({
     setFeedback(null);
     try {
       await deleteDoc(doc(db, "users", targetUid));
+      const unameKey = String(targetProfile?.usernameKey || targetProfile?.username || "").toLowerCase().trim();
+      const refCode = String(targetProfile?.referralCode || "").toUpperCase().trim();
+      if (unameKey) await deleteDoc(doc(db, "usernames", unameKey)).catch(() => {});
+      if (refCode) await deleteDoc(doc(db, "referralCodes", refCode)).catch(() => {});
+      await deleteDoc(doc(db, "user_certifications", targetUid)).catch(() => {});
+      await deleteDoc(doc(db, "academy_learner_plans", targetUid)).catch(() => {});
+
+      let serverNote = "";
       const idToken = await auth.currentUser?.getIdToken().catch(() => null);
       if (idToken) {
-        await fetch(
+        const res = await fetch(
           `/api/superadmin/users/${encodeURIComponent(targetUid)}?email=${encodeURIComponent(targetEmail)}`,
           {
             method: "DELETE",
             headers: { Authorization: `Bearer ${idToken}` },
           }
-        ).catch(() => {});
+        ).catch(() => null);
+        if (res && !res.ok) {
+          const data = await res.json().catch(() => ({}));
+          serverNote = ` (Server cleanup warning: ${data?.error || `HTTP ${res.status}`})`;
+        }
       }
       await logAudit(
         user?.email || auth.currentUser?.email || "superadmin",
         "STAFF_RECORD_DELETED",
-        `Manually deleted staff profile: ${fullName || targetEmail} (${targetUid})`,
+        `CEO / Super Admin permanently deleted profile: ${fullName || targetEmail} (${targetUid})`,
         targetProfile?.branchId || "owerri"
-      );
+      ).catch(() => {});
       setConfirmDeleteStaff(false);
       setSelectedCgId("");
       setFeedback({
         type: "ok",
-        text: `Removed ${fullName || targetEmail} from VACS staff records.`,
+        text: `Removed ${fullName || targetEmail} from VACS records.${serverNote}`,
       });
     } catch (err: any) {
       setFeedback({
         type: "err",
-        text: err?.message || "Could not delete this staff member right now.",
+        text: err?.message || "Could not delete this profile right now.",
       });
     } finally {
       setDeletingStaff(false);

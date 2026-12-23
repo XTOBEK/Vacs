@@ -12,7 +12,7 @@ import {
 } from "firebase/firestore";
 import { createUserWithEmailAndPassword, getAuth } from "firebase/auth";
 import { getApps, initializeApp } from "firebase/app";
-import { db, handleFirestoreError, OperationType, firebaseConfig } from "../../lib/firebase";
+import { auth, db, handleFirestoreError, OperationType, firebaseConfig } from "../../lib/firebase";
 import {
   UserPlus,
   ShieldCheck,
@@ -124,12 +124,38 @@ export default function RNSupervisorManager() {
 
   const handleDeleteSupervisor = async (id: string) => {
     try {
+      const target = supervisors.find((s) => s.id === id);
+      const targetEmail = String(target?.email || "").toLowerCase().trim();
+      if (
+        targetEmail === "princewill.iwuoha@gmail.com" ||
+        id === auth.currentUser?.uid ||
+        id === "admin-1"
+      ) {
+        setMessage({ type: "error", text: "The primary Super Admin (CEO) account cannot be deleted." });
+        setConfirmDeleteId(null);
+        return;
+      }
       await deleteDoc(doc(db, "users", id));
+      const unameKey = String(target?.usernameKey || target?.username || "").toLowerCase().trim();
+      const refCode = String(target?.referralCode || "").toUpperCase().trim();
+      if (unameKey) await deleteDoc(doc(db, "usernames", unameKey)).catch(() => {});
+      if (refCode) await deleteDoc(doc(db, "referralCodes", refCode)).catch(() => {});
+      await deleteDoc(doc(db, "user_certifications", id)).catch(() => {});
+      const idToken = await auth.currentUser?.getIdToken().catch(() => null);
+      if (idToken) {
+        await fetch(
+          `/api/superadmin/users/${encodeURIComponent(id)}?email=${encodeURIComponent(targetEmail)}`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${idToken}` },
+          }
+        ).catch(() => {});
+      }
       setConfirmDeleteId(null);
-      setMessage({ type: "success", text: "RN Supervisor account removed." });
+      setMessage({ type: "success", text: "RN Supervisor account removed from VACS records." });
     } catch (error: any) {
       handleFirestoreError(error, OperationType.DELETE, `users/${id}`);
-      setMessage({ type: "error", text: "Could not remove supervisor. Check your access rights." });
+      setMessage({ type: "error", text: "Could not remove supervisor. Only the Super Admin (CEO) can delete accounts." });
     }
   };
 

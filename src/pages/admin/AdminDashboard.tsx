@@ -2056,32 +2056,47 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
       staffId === user?.uid ||
       staffId === "admin-1"
     ) {
-      setStaffMsg("The primary Super Admin account cannot be deleted.");
+      setStaffMsg("The primary Super Admin (CEO) account cannot be deleted.");
       setTimeout(() => setStaffMsg(null), 4000);
       return;
     }
     try {
+      const targetRow = staff.find((s) => s.id === staffId);
       await deleteDoc(doc(db, "users", staffId));
+      const unameKey = String(targetRow?.usernameKey || targetRow?.username || "").toLowerCase().trim();
+      const refCode = String(targetRow?.referralCode || "").toUpperCase().trim();
+      if (unameKey) await deleteDoc(doc(db, "usernames", unameKey)).catch(() => {});
+      if (refCode) await deleteDoc(doc(db, "referralCodes", refCode)).catch(() => {});
+      await deleteDoc(doc(db, "user_certifications", staffId)).catch(() => {});
+      await deleteDoc(doc(db, "academy_learner_plans", staffId)).catch(() => {});
+
+      let serverNote = "";
       const idToken = await auth.currentUser?.getIdToken().catch(() => null);
       if (idToken) {
-        await fetch(
+        const res = await fetch(
           `/api/superadmin/users/${encodeURIComponent(staffId)}?email=${encodeURIComponent(cleanEmail)}`,
           {
             method: "DELETE",
             headers: { Authorization: `Bearer ${idToken}` },
           }
-        ).catch(() => {});
+        ).catch(() => null);
+        if (res && !res.ok) {
+          const data = await res.json().catch(() => ({}));
+          serverNote = ` (Server cleanup warning: ${data?.error || `HTTP ${res.status}`})`;
+        }
       }
       await logAudit(
         user?.email || auth.currentUser?.email || "superadmin",
         "STAFF_RECORD_DELETED",
-        `Manually deleted staff profile: ${staffName || cleanEmail || staffId} (${staffId})`,
+        `CEO / Super Admin deleted profile: ${staffName || cleanEmail || staffId} (${staffId})`,
         branchId
       ).catch(() => {});
-      setStaffMsg(`Removed ${staffName || cleanEmail || "staff member"} from records.`);
-      setTimeout(() => setStaffMsg(null), 4000);
+      setStaffMsg(`Removed ${staffName || cleanEmail || "staff member"} from records.${serverNote}`);
+      setTimeout(() => setStaffMsg(null), 5000);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `users/${staffId}`);
+      setStaffMsg("Could not delete this account. Make sure you are signed in as Super Admin.");
+      setTimeout(() => setStaffMsg(null), 5000);
     }
   };
 

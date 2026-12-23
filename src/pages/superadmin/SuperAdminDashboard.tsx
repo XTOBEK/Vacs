@@ -2532,15 +2532,21 @@ function AccessControlManager({ user: superAdminUser }: any) {
     }
   };
 
+  const isProtectedRootCeo = (target: any) => {
+    const tEmail = String(target?.email || "").toLowerCase().trim();
+    const tId = String(target?.id || target?.uid || "").trim();
+    return (
+      tEmail === "princewill.iwuoha@gmail.com" ||
+      tId === "admin-1" ||
+      (Boolean(superAdminUser?.uid) && tId === superAdminUser.uid)
+    );
+  };
+
   const handleDeleteUserAccount = async (targetUser: any) => {
     if (!targetUser?.id) return;
     const targetEmail = String(targetUser.email || "").toLowerCase().trim();
-    if (
-      targetUser.isSuper ||
-      targetEmail === "princewill.iwuoha@gmail.com" ||
-      targetUser.id === superAdminUser?.uid
-    ) {
-      setErrorMessage("The primary Super Admin account cannot be deleted.");
+    if (isProtectedRootCeo(targetUser)) {
+      setErrorMessage("The primary Super Admin (CEO) account cannot be deleted.");
       setConfirmDeleteUid(null);
       return;
     }
@@ -2550,30 +2556,74 @@ function AccessControlManager({ user: superAdminUser }: any) {
     setErrorMessage("");
     const displayName = targetUser.fullName || targetUser.full_name || targetEmail || targetUser.id;
     try {
+      // 1. Delete Firestore profile first (primary source of truth)
       await deleteDoc(doc(db, "users", targetUser.id));
+
+      // 2. Clean up unique username, referral code index, and student certification/plan docs
+      const unameKey = String(targetUser.usernameKey || targetUser.username || "").toLowerCase().trim();
+      const refCode = String(targetUser.referralCode || "").toUpperCase().trim();
+      if (unameKey) {
+        await deleteDoc(doc(db, "usernames", unameKey)).catch(() => {});
+      }
+      if (refCode) {
+        await deleteDoc(doc(db, "referralCodes", refCode)).catch(() => {});
+      }
+      await deleteDoc(doc(db, "user_certifications", targetUser.id)).catch(() => {});
+      await deleteDoc(doc(db, "academy_learner_plans", targetUser.id)).catch(() => {});
+
+      // 3. Remove matching SQLite user, HR/HM/student records, ID cards & applications
+      let serverWarning = "";
+      let authDeleted = false;
       const idToken = await auth.currentUser?.getIdToken().catch(() => null);
       if (idToken) {
-        await fetch(
+        const res = await fetch(
           `/api/superadmin/users/${encodeURIComponent(targetUser.id)}?email=${encodeURIComponent(targetEmail)}`,
           {
             method: "DELETE",
             headers: { Authorization: `Bearer ${idToken}` },
           }
-        ).catch(() => {});
+        ).catch(() => null);
+        if (!res) {
+          serverWarning = " (Server database cleanup could not be reached.)";
+        } else {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            serverWarning = ` (Server cleanup warning: ${data?.error || `HTTP ${res.status}`})`;
+          } else {
+            authDeleted = Boolean(data?.authDeleted);
+          }
+        }
       }
+
+      // 4. Reflect removal immediately in UI state
+      setUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
+      if (targetEmail) {
+        setApprovedStaffApps((prev) =>
+          prev.filter((a: any) => String(a?.email || "").toLowerCase().trim() !== targetEmail)
+        );
+      }
+
       await logAudit(
         superAdminUser?.email || "princewill.iwuoha@gmail.com",
         "STAFF_OR_USER_DELETED",
-        `Super Admin manually deleted account: ${displayName} (${targetEmail || targetUser.id})`,
+        `CEO / Super Admin permanently deleted account: ${displayName} (${targetEmail || targetUser.id}, role: ${targetUser.role || "USER"})`,
         targetUser.branchId || "owerri"
       ).catch(() => {});
+
       setConfirmDeleteUid(null);
       if (selectedUser?.id === targetUser.id) {
         setSelectedUser(null);
       }
-      setSuccessMessage(`Deleted "${displayName}" from VACS staff & user records.`);
+      setSuccessMessage(
+        `Removed "${displayName}" from VACS records${authDeleted ? " and sign-in." : " (portal access revoked immediately)."}${serverWarning}`
+      );
     } catch (err: any) {
-      setErrorMessage("Failed to delete account: " + (err?.message || "Please try again."));
+      setErrorMessage(
+        "Failed to delete account: " +
+          (err?.code === "permission-denied"
+            ? "Permission denied by security rules. Make sure you are signed in as princewill.iwuoha@gmail.com."
+            : err?.message || "Please try again.")
+      );
     } finally {
       setDeletingUserUid(null);
     }
@@ -3230,6 +3280,20 @@ function AccessControlManager({ user: superAdminUser }: any) {
 
       {activeSubTab === "users" && (
         <>
+          {successMessage && (
+            <div className="p-3.5 bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] rounded-xl text-xs font-semibold flex items-center gap-2">
+              <CheckCircle size={16} className="shrink-0" />
+              <span className="min-w-0 break-words">{successMessage}</span>
+            </div>
+          )}
+
+          {errorMessage && (
+            <div className="p-3.5 bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] rounded-xl text-xs font-semibold flex items-center gap-2">
+              <ShieldAlert size={16} className="shrink-0" />
+              <span className="min-w-0 break-words">{errorMessage}</span>
+            </div>
+          )}
+
           {unlinkedApprovedApps.length > 0 && (
             <div className="bg-[#FEF3C7] border border-[#FDE68A] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="min-w-0">
@@ -3325,8 +3389,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
                 ) : (
                   <div className="divide-y divide-[#E6EAF0]">
                     {filteredUsers.map((u) => {
-                      const isUserSuper =
-                        u.isSuper || u.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com";
+                      const isUserSuper = isProtectedRootCeo(u);
                       const displayRole = resolveDisplayRole(u);
                       const isUserSelected = selectedUser?.id === u.id;
                       const statusLower = String(u.status || "active").toLowerCase();
@@ -3836,9 +3899,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
                         Preview As Selected User
                       </Button>
 
-                      {!selectedUser.isSuper &&
-                        String(selectedUser.email || "").toLowerCase().trim() !==
-                          "princewill.iwuoha@gmail.com" && (
+                      {!isProtectedRootCeo(selectedUser) && (
                           confirmDeleteUid === selectedUser.id ? (
                             <div className="p-3 rounded-xl bg-[#FEE2E2] border border-[#FECACA] space-y-2">
                               <p className="text-xs font-semibold text-[#991B1B]">

@@ -636,7 +636,7 @@ service cloud.firestore {
         )
       );
       allow delete: if isValidId(userId) && isSuperAdmin() &&
-        existing().email != 'princewill.iwuoha@gmail.com' &&
+        (!('email' in existing()) || existing().email != 'princewill.iwuoha@gmail.com') &&
         userId != request.auth.uid;
 
       match /wallet/{walletId} {
