@@ -155,17 +155,19 @@ export default function RegistrationPage() {
         const data = await res.json().catch(() => null);
         if (!active) return;
         if (res.ok && (data?.valid || data?.found)) {
-          setStoredReferralAttribution(data.handle || clean);
+          const canonical = data.referralCode || data.handle || clean;
+          const unameLabel = data.username ? ` (@${data.username})` : "";
+          setStoredReferralAttribution(canonical);
           setReferralStatus({
             state: "valid",
-            handle: data.handle || clean,
+            handle: canonical,
             referrerName: data.referrerFirstName || data.referrerName || "VACS Partner",
-            message: `Referred by @${data.handle || clean} · 5% off your Month 1 bill is active.`,
+            message: `Referred by ${canonical}${unameLabel} · 5% off your Month 1 bill is active.`,
           });
         } else {
           setReferralStatus({
             state: "invalid",
-            message: "We could not find that referral username. Check the spelling or leave blank.",
+            message: "We could not find that referral code or username. Check the spelling or leave blank.",
           });
         }
       } catch {

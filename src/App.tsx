@@ -29,6 +29,7 @@ import HeadMasterDashboard from "./pages/hm/HeadMasterDashboard";
 import SuperAdminReferralsPage from "./pages/superadmin/SuperAdminReferralsPage";
 import ReferralsDashboardPanel from "./pages/shared/ReferralsDashboardView";
 import ReferralRedirectPage from "./pages/public/ReferralRedirectPage";
+import SignupPage from "./pages/public/SignupPage";
 import AdminLoginPage from "./pages/public/AdminLoginPage";
 import PortalDirectoryPage from "./pages/public/PortalDirectoryPage";
 import NotFound from "./pages/public/NotFound";
@@ -345,23 +346,36 @@ export default function App() {
 
   useEffect(() => {
     if (!user || user.needsProfile || !user.uid) return;
-    const storedRef = getStoredReferralAttribution()?.handle || undefined;
-    fetch("/api/referrals/ensure-profile", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        uid: user.uid,
-        email: user.email,
-        role: user.role,
-        userType: user.userType,
-        fullName: user.fullName || user.full_name || user.displayName,
-        phone: user.phone || user.phoneNumber,
-        address: user.address,
-        bankInfo: user.bankInfo,
-        referredByHandle: user.referred_by_handle || storedRef,
-      }),
-    }).catch(() => {});
-  }, [user?.uid, user?.needsProfile, user?.role, user?.email, user?.fullName]);
+    const storedRef = getStoredReferralAttribution()?.code || getStoredReferralAttribution()?.handle || undefined;
+    let active = true;
+    (async () => {
+      const idToken = (await auth.currentUser?.getIdToken().catch(() => null)) || null;
+      if (!active || !idToken) return;
+      fetch("/api/referrals/ensure-profile", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          uid: user.uid,
+          email: user.email,
+          role: user.role,
+          userType: user.userType,
+          fullName: user.fullName || user.full_name || user.displayName,
+          phone: user.phone || user.phoneNumber,
+          address: user.address,
+          bankInfo: user.bankInfo,
+          username: user.usernameKey || user.username,
+          referralCode: user.referralCode,
+          referredByCode: user.referredByCode || user.referred_by_handle || storedRef,
+        }),
+      }).catch(() => {});
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user?.uid, user?.needsProfile, user?.role, user?.email, user?.fullName, user?.usernameKey, user?.referralCode]);
 
   useEffect(() => {
     const buildAppUser = (firebaseUser: any, profile?: Record<string, any> | null) => ({
@@ -678,6 +692,27 @@ export default function App() {
         <Route path="/careers/apply" element={<ApplicationForm />} />
         <Route path="/apply" element={<ApplicationForm />} />
         <Route path="/r/:handle" element={<ReferralRedirectPage />} />
+        <Route
+          path="/signup"
+          element={
+            <SignupPage
+              currentUser={user}
+              onIdentityUpdated={(patch) =>
+                setUser((prev: any) =>
+                  prev
+                    ? {
+                        ...prev,
+                        username: patch.username,
+                        usernameKey: patch.usernameKey,
+                        referralCode: patch.referralCode,
+                        usernameSetupRequired: false,
+                      }
+                    : prev
+                )
+              }
+            />
+          }
+        />
         <Route path="/enroll" element={<RegistrationPage />} />
         <Route path="/book" element={<RegistrationPage />} />
         <Route path="/register" element={<RegistrationPage />} />

@@ -154,17 +154,37 @@ const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
   },
 ];
 
-export default function CampaignArtifactsPanel({ handle }: { handle: string }) {
-  const safeHandle = handle || "vacs-member";
-  const urls = useMemo(() => buildReferralUrls(safeHandle), [safeHandle]);
+export default function CampaignArtifactsPanel({
+  handle,
+  referralCode,
+}: {
+  handle?: string;
+  referralCode?: string;
+}) {
+  const cleanHandle = String(handle || "").trim().replace(/^@+/, "");
+  const cleanCode = String(referralCode || "").trim().toUpperCase();
+  const shareIdentifier = cleanCode || cleanHandle;
+  const displayIdentity = cleanCode
+    ? cleanHandle
+      ? `${cleanCode} (@${cleanHandle})`
+      : cleanCode
+    : cleanHandle
+    ? `@${cleanHandle}`
+    : "Setup Required";
+  const urls = useMemo(
+    () => (shareIdentifier ? buildReferralUrls(shareIdentifier) : null),
+    [shareIdentifier]
+  );
   const [activeTab, setActiveTab] = useState<CampaignCategory>("SERVICE");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [flyerCampaign, setFlyerCampaign] = useState<CampaignTemplate | null>(null);
 
   const visibleCampaigns = CAMPAIGN_TEMPLATES.filter((c) => c.category === activeTab);
 
-  const getCampaignUrl = (c: CampaignTemplate) =>
-    c.targetLinkType === "HOME_CARE" ? urls.canonicalHomeCareUrl : urls.canonicalAcademyUrl;
+  const getCampaignUrl = (c: CampaignTemplate) => {
+    if (!urls) return "https://visitingangels.com.ng/signup";
+    return c.targetLinkType === "HOME_CARE" ? urls.canonicalHomeCareUrl : urls.canonicalAcademyUrl;
+  };
 
   const copyText = async (id: string, value: string) => {
     try {
@@ -187,7 +207,8 @@ export default function CampaignArtifactsPanel({ handle }: { handle: string }) {
             Service &amp; School Campaign Kit
           </h3>
           <p className="text-xs sm:text-sm text-[#667085] mt-1">
-            Every flyer and message already includes your personal link (<span className="font-mono font-semibold text-[#212E61]">@{safeHandle}</span>).
+            Every flyer and message already includes your unique referral code:{" "}
+            <span className="font-mono font-semibold text-[#212E61]">{displayIdentity}</span>.
           </p>
         </div>
 
@@ -224,8 +245,9 @@ export default function CampaignArtifactsPanel({ handle }: { handle: string }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
         {visibleCampaigns.map((c) => {
           const link = getCampaignUrl(c);
-          const waText = c.whatsappMessage(link, safeHandle);
-          const socialText = c.socialCaption(link, safeHandle);
+          const captionToken = cleanCode || cleanHandle || "VACS";
+          const waText = c.whatsappMessage(link, captionToken);
+          const socialText = c.socialCaption(link, captionToken);
           const smsText = c.smsCopy(link);
           const waHref = `https://wa.me/?text=${encodeURIComponent(waText)}`;
 
@@ -398,7 +420,10 @@ export default function CampaignArtifactsPanel({ handle }: { handle: string }) {
                         {flyerCampaign.offer}
                       </p>
                       <p className="text-[11px] text-[#A3C7CF]">
-                        Referral code: <strong className="text-white font-mono">@{safeHandle}</strong>
+                        Referral code:{" "}
+                        <strong className="text-white font-mono">
+                          {cleanCode || (cleanHandle ? `@${cleanHandle}` : "VACS")}
+                        </strong>
                       </p>
                       <p className="text-[11px] font-mono text-white/90 break-all">
                         {getCampaignUrl(flyerCampaign)}

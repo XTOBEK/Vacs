@@ -23,7 +23,12 @@ import {
   getStoredReferralAttribution,
   normalizeReferralHandle,
   setStoredReferralAttribution,
+  validateUsernameFormat,
 } from "../../lib/referralEngine";
+import {
+  checkUsernameAvailabilityDual,
+  completeAtomicUserIdentitySetup,
+} from "../../lib/identityClient";
 import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -80,6 +85,11 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const [selectedProspectusTierId, setSelectedProspectusTierId] =
     useState<AcademyTierId>("TIER_1");
   const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
+  const [usernameStatus, setUsernameStatus] = useState<{
+    state: "idle" | "checking" | "available" | "taken" | "invalid";
+    message?: string;
+  }>({ state: "idle" });
   const [phone, setPhone] = useState("");
   const [stateLga, setStateLga] = useState("Imo State: Owerri Municipal");
   const [branchId, setBranchId] = useState("owerri");
@@ -92,7 +102,7 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const [referralCode, setReferralCode] = useState<string>(() => {
     const fromUrl = normalizeReferralHandle(searchParams.get("ref") || "");
     if (fromUrl) return fromUrl;
-    return getStoredReferralAttribution()?.handle || "";
+    return getStoredReferralAttribution()?.code || getStoredReferralAttribution()?.handle || "";
   });
   const [referralStatus, setReferralStatus] = useState<{
     state: "idle" | "checking" | "valid" | "invalid";
@@ -152,6 +162,36 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   }, [searchParams]);
 
   useEffect(() => {
+    const raw = username.trim();
+    if (!raw) {
+      setUsernameStatus({ state: "idle" });
+      return;
+    }
+    const fmt = validateUsernameFormat(raw);
+    if (!fmt.valid) {
+      setUsernameStatus({ state: "invalid", message: fmt.error });
+      return;
+    }
+    let active = true;
+    setUsernameStatus({ state: "checking" });
+    const t = window.setTimeout(async () => {
+      const res = await checkUsernameAvailabilityDual(
+        fmt.normalized,
+        auth.currentUser?.uid || undefined
+      );
+      if (!active) return;
+      setUsernameStatus({
+        state: res.available ? "available" : "taken",
+        message: res.message,
+      });
+    }, 280);
+    return () => {
+      active = false;
+      window.clearTimeout(t);
+    };
+  }, [username]);
+
+  useEffect(() => {
     const clean = normalizeReferralHandle(referralCode);
     if (!clean) {
       setReferralStatus({ state: "idle" });
@@ -165,16 +205,17 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
         const data = await res.json().catch(() => null);
         if (!active) return;
         if (res.ok && (data?.valid || data?.found)) {
-          setStoredReferralAttribution(data.handle || clean);
+          const canonical = data.referralCode || data.handle || clean;
+          setStoredReferralAttribution(canonical);
           setReferralStatus({
             state: "valid",
-            handle: data.handle || clean,
-            message: `Referred by @${data.handle || clean} · Your 5% tuition discount is ready.`,
+            handle: canonical,
+            message: `Referred by ${canonical}${data.username ? ` (@${data.username})` : ""} · Your 5% tuition discount is ready.`,
           });
         } else {
           setReferralStatus({
             state: "invalid",
-            message: "We could not find that referral username. Check it or leave blank.",
+            message: "We could not find that referral code or username. Check it or leave blank.",
           });
         }
       } catch {
@@ -293,9 +334,14 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
     const cleanName = fullName.trim().slice(0, 100);
     const cleanEmail = emailInput.trim().toLowerCase();
     const cleanPhone = phone.trim().slice(0, 40);
+    const unameFmt = validateUsernameFormat(username);
 
     if (cleanName.length < 3) {
       setError("Please enter your full name as it should appear on your certificate.");
+      return;
+    }
+    if (!unameFmt.valid) {
+      setError(unameFmt.error || "Please choose a unique username (3–20 lowercase letters, numbers, or underscores).");
       return;
     }
     if (!isValidEmailFormat(cleanEmail)) {
@@ -312,8 +358,15 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
     }
 
     setLoading(true);
+    let createdAuthUser: any = null;
     try {
-      // Check for existing staff/user record before creating a new public student account
+      const avail = await checkUsernameAvailabilityDual(unameFmt.normalized);
+      if (!avail.available) {
+        setError(avail.message);
+        setLoading(false);
+        return;
+      }
+
       const detected = await detectExistingAcademyUser({
         email: cleanEmail,
         staffId: staffIdInput.trim().toUpperCase() || undefined,
@@ -330,52 +383,38 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
       }
 
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      createdAuthUser = cred.user;
       await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+      const idToken = await cred.user.getIdToken().catch(() => null);
 
-      const activeRefHandle =
+      const activeRefInput =
         referralStatus.state === "valid"
           ? referralStatus.handle
           : normalizeReferralHandle(referralCode) || undefined;
 
-      const profile: Record<string, any> = {
-        uid: cred.user.uid,
-        fullName: cleanName,
-        email: cleanEmail,
-        role: "ACADEMY_STUDENT",
-        userType: "PUBLIC",
-        status: "ACTIVE",
-        stateLga: (stateLga || "Imo State: Owerri Municipal").slice(0, 120),
-        branchId: branchId || "owerri",
-        createdAt: new Date().toISOString(),
-      };
-      if (cleanPhone) {
-        profile.phone = cleanPhone;
-      }
-      if (activeRefHandle) {
-        profile.referred_by_handle = activeRefHandle;
-      }
-
       try {
-        await setDoc(doc(db, "users", cred.user.uid), profile);
-      } catch (fsErr) {
-        handleFirestoreError(fsErr, OperationType.CREATE, `users/${cred.user.uid}`);
-      }
-
-      fetch("/api/referrals/ensure-profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        await completeAtomicUserIdentitySetup({
           uid: cred.user.uid,
           email: cleanEmail,
-          role: "ACADEMY_STUDENT",
-          userType: "PUBLIC",
           fullName: cleanName,
-          phone: cleanPhone || undefined,
-          referredByHandle: activeRefHandle,
-        }),
-      }).catch(() => {});
+          role: "ACADEMY_STUDENT",
+          usernameInput: unameFmt.normalized,
+          referralCodeInput: activeRefInput,
+          programType: "ACADEMY",
+          profilePatch: {
+            userType: "PUBLIC",
+            status: "ACTIVE",
+            stateLga: (stateLga || "Imo State: Owerri Municipal").slice(0, 120),
+            branchId: branchId || "owerri",
+            ...(cleanPhone ? { phone: cleanPhone } : {}),
+          },
+          idToken,
+        });
+      } catch (setupErr: any) {
+        await createdAuthUser.delete().catch(() => {});
+        throw setupErr;
+      }
 
-      // Initialize Academy student record in Firestore + local store immediately
       await loadOrCreateCertRecord(cred.user.uid, {
         name: cleanName,
         userType: "PUBLIC",
@@ -412,6 +451,11 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
   const handleCompleteStudentSetup = async () => {
     const activeAuthUser = auth.currentUser;
     if (!activeAuthUser) return;
+    const unameFmt = validateUsernameFormat(username);
+    if (!unameFmt.valid) {
+      setError(unameFmt.error || "Please enter a unique username below before finishing setup.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -422,42 +466,29 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
         "Academy Student"
       ).slice(0, 100);
       const resolvedEmail = (activeAuthUser.email || emailInput.trim()).toLowerCase();
-      const activeRefHandle =
+      const activeRefInput =
         referralStatus.state === "valid"
           ? referralStatus.handle
           : normalizeReferralHandle(referralCode) || undefined;
+      const idToken = await activeAuthUser.getIdToken().catch(() => null);
 
-      const profile: Record<string, any> = {
+      await completeAtomicUserIdentitySetup({
         uid: activeAuthUser.uid,
-        fullName: resolvedName,
         email: resolvedEmail,
+        fullName: resolvedName,
         role: "ACADEMY_STUDENT",
-        userType: "PUBLIC",
-        status: "ACTIVE",
-        stateLga: (stateLga || "Imo State: Owerri Municipal").slice(0, 120),
-        branchId: branchId || "owerri",
-        createdAt: new Date().toISOString(),
-      };
-      if (activeRefHandle) {
-        profile.referred_by_handle = activeRefHandle;
-      }
-      try {
-        await setDoc(doc(db, "users", activeAuthUser.uid), profile);
-      } catch (fsErr) {
-        handleFirestoreError(fsErr, OperationType.CREATE, `users/${activeAuthUser.uid}`);
-      }
-      fetch("/api/referrals/ensure-profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          uid: activeAuthUser.uid,
-          email: resolvedEmail,
-          role: "ACADEMY_STUDENT",
+        usernameInput: unameFmt.normalized,
+        referralCodeInput: activeRefInput,
+        programType: "ACADEMY",
+        profilePatch: {
           userType: "PUBLIC",
-          fullName: resolvedName,
-          referredByHandle: activeRefHandle,
-        }),
-      }).catch(() => {});
+          status: "ACTIVE",
+          stateLga: (stateLga || "Imo State: Owerri Municipal").slice(0, 120),
+          branchId: branchId || "owerri",
+        },
+        idToken,
+      });
+
       await loadOrCreateCertRecord(activeAuthUser.uid, {
         name: resolvedName,
         userType: "PUBLIC",
@@ -1184,6 +1215,32 @@ export default function AcademyPortalPage({ user, onLogout }: AcademyPortalPageP
                       onChange={(e) => setFullName(e.target.value)}
                       className="w-full h-12 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-medium outline-none"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
+                      Unique Username *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. chidinma_care"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full h-11 px-4 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] focus:border-[#212E61] focus:bg-white text-[#263044] text-sm font-mono lowercase outline-none"
+                    />
+                    <p className="text-[11px] text-[#667085] mt-1">
+                      3–20 lowercase letters, numbers, or underscores. Must be unique across VACS.
+                    </p>
+                    {usernameStatus.state === "checking" && (
+                      <p className="text-xs text-[#667085] mt-1">Checking username availability...</p>
+                    )}
+                    {usernameStatus.state === "available" && (
+                      <p className="text-xs font-semibold text-[#065F46] mt-1">{usernameStatus.message}</p>
+                    )}
+                    {(usernameStatus.state === "taken" || usernameStatus.state === "invalid") && (
+                      <p className="text-xs font-semibold text-[#991B1B] mt-1">{usernameStatus.message}</p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -1,6 +1,10 @@
 import type { ServiceTierId } from "./vacsTypes";
 
-export const REFERRAL_HANDLE_REGEX = /^[a-z0-9-]{3,20}$/;
+export const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
+export const LEGACY_HANDLE_REGEX = /^[a-z0-9_-]{3,20}$/;
+export const REFERRAL_HANDLE_REGEX = USERNAME_REGEX;
+export const REFERRAL_CODE_REGEX = /^VACS-[A-Z0-9]{6,10}$/;
+export const REFERRAL_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export const RESERVED_REFERRAL_HANDLES = [
   "admin",
@@ -8,18 +12,54 @@ export const RESERVED_REFERRAL_HANDLES = [
   "coordinator",
   "nurse",
   "rn",
+  "hr",
+  "hm",
+  "headmaster",
   "vacs",
   "academy",
   "login",
   "register",
+  "signup",
   "book",
   "care",
   "support",
   "billing",
+  "staff",
+  "client",
+  "student",
+  "portal",
+  "portals",
+  "root",
+  "system",
+  "null",
+  "undefined",
+  "user",
+  "member",
+  "vacs_member",
+  "vacsmember",
+  "vacs-member",
+  "anonymous",
 ] as const;
+
+export const RESERVED_USERNAMES = new Set<string>(RESERVED_REFERRAL_HANDLES);
+
+export const GENERIC_PLACEHOLDER_IDENTIFIERS = new Set<string>([
+  "user",
+  "member",
+  "vacs-member",
+  "vacs_member",
+  "vacsmember",
+  "user@vacs-member",
+  "@vacs-member",
+  "unknown",
+  "guest",
+  "null",
+  "undefined",
+]);
 
 export const REFERRAL_COOKIE_DAYS = 30;
 export const REFERRAL_STORAGE_HANDLE_KEY = "vacs_ref_handle";
+export const REFERRAL_STORAGE_CODE_KEY = "vacs_ref_code";
 export const REFERRAL_STORAGE_TS_KEY = "vacs_ref_timestamp";
 export const MIN_REFERRAL_PAYOUT_NGN = 5000;
 export const REFEREE_FIRST_DISCOUNT_PCT = 0.05;
@@ -45,45 +85,100 @@ export type ReferralProgramType = "ACADEMY" | "HOME_CARE";
 export type ReferralRewardMode = "CASH" | "INVOICE_CREDIT";
 export type ReferralStatus = "PENDING_PAYMENT" | "ACTIVE" | "COMPLETED" | "VOIDED";
 export type ReferralPayoutStatus = "REQUESTED" | "APPROVED" | "PAID" | "REJECTED";
+export type ReferralMigrationStatus =
+  | "NATIVE"
+  | "MIGRATED"
+  | "AMBIGUOUS_REVIEW"
+  | "UNRESOLVED";
 
-export function normalizeReferralHandle(raw: string): string {
+export function normalizeUsername(raw: string): string {
   return String(raw || "")
     .trim()
     .toLowerCase()
     .replace(/^@+/, "");
 }
 
-export function validateReferralHandleFormat(raw: string): {
+export function normalizeReferralHandle(raw: string): string {
+  const trimmed = String(raw || "").trim().replace(/^@+/, "");
+  if (/^vacs-[a-z0-9]{6,10}$/i.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  return trimmed.toLowerCase();
+}
+
+export function normalizeReferralCode(raw: string): string {
+  return String(raw || "")
+    .trim()
+    .toUpperCase()
+    .replace(/^@+/, "");
+}
+
+export function isReferralCodeFormat(raw: string): boolean {
+  return REFERRAL_CODE_REGEX.test(normalizeReferralCode(raw));
+}
+
+export function isGenericPlaceholderIdentifier(raw: string): boolean {
+  const clean = String(raw || "").trim().toLowerCase();
+  return !clean || GENERIC_PLACEHOLDER_IDENTIFIERS.has(clean) || clean.endsWith("@vacs-member");
+}
+
+export function validateUsernameFormat(raw: string): {
   valid: boolean;
   normalized: string;
   error?: string;
 } {
-  const normalized = normalizeReferralHandle(raw);
+  const normalized = normalizeUsername(raw);
   if (!normalized) {
-    return { valid: false, normalized, error: "Please enter a referral username." };
+    return { valid: false, normalized, error: "Please choose a username." };
   }
-  if (!REFERRAL_HANDLE_REGEX.test(normalized)) {
+  if (!USERNAME_REGEX.test(normalized)) {
     return {
       valid: false,
       normalized,
-      error: "Use 3 to 20 lowercase letters, numbers, or hyphens only.",
+      error: "Use 3 to 20 lowercase letters, numbers, or underscores only (e.g. john_care).",
     };
   }
-  if (normalized.startsWith("-") || normalized.endsWith("-")) {
+  if (normalized.startsWith("_") || normalized.endsWith("_")) {
     return {
       valid: false,
       normalized,
-      error: "Username cannot start or end with a hyphen.",
+      error: "Username cannot start or end with an underscore.",
     };
   }
-  if ((RESERVED_REFERRAL_HANDLES as readonly string[]).includes(normalized)) {
+  if (/^_+$/.test(normalized) || normalized.includes("__")) {
     return {
       valid: false,
       normalized,
-      error: `"${normalized}" is a protected VACS name. Choose another username.`,
+      error: "Use single underscores between letters or numbers.",
+    };
+  }
+  if (RESERVED_USERNAMES.has(normalized)) {
+    return {
+      valid: false,
+      normalized,
+      error: `"${normalized}" is a reserved VACS name. Please pick another username.`,
     };
   }
   return { valid: true, normalized };
+}
+
+export const validateReferralHandleFormat = validateUsernameFormat;
+
+export function generateReferralCodeCandidate(): string {
+  let code = "";
+  const len = 6;
+  if (typeof globalThis !== "undefined" && globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(len);
+    globalThis.crypto.getRandomValues(bytes);
+    for (let i = 0; i < len; i++) {
+      code += REFERRAL_CODE_ALPHABET[bytes[i] % REFERRAL_CODE_ALPHABET.length];
+    }
+  } else {
+    for (let i = 0; i < len; i++) {
+      code += REFERRAL_CODE_ALPHABET[Math.floor(Math.random() * REFERRAL_CODE_ALPHABET.length)];
+    }
+  }
+  return `VACS-${code}`;
 }
 
 export function getRoleHandleCode(role: string): string {
@@ -107,30 +202,36 @@ export function maskRefereeName(fullName: string): string {
   return `${first} ${lastInitial}.`;
 }
 
-export function buildReferralUrls(handle: string, origin?: string) {
+export function buildReferralUrls(codeOrUsername: string, origin?: string) {
   const base =
     origin ||
     (typeof window !== "undefined" && window.location?.origin
       ? window.location.origin
       : "https://visitingangels.com.ng");
-  const cleanHandle = encodeURIComponent(normalizeReferralHandle(handle));
+  const normalized = normalizeReferralHandle(codeOrUsername);
+  const encoded = encodeURIComponent(normalized);
   return {
-    landingUrl: `${base}/r/${cleanHandle}`,
-    homeCareUrl: `${base}/book?ref=${cleanHandle}`,
-    academyUrl: `${base}/academy?ref=${cleanHandle}`,
-    canonicalLandingUrl: `https://visitingangels.com.ng/r/${cleanHandle}`,
-    canonicalHomeCareUrl: `https://visitingangels.com.ng/book?ref=${cleanHandle}`,
-    canonicalAcademyUrl: `https://visitingangels.com.ng/academy?ref=${cleanHandle}`,
+    signupUrl: `${base}/signup?ref=${encoded}`,
+    landingUrl: `${base}/r/${encoded}`,
+    homeCareUrl: `${base}/book?ref=${encoded}`,
+    academyUrl: `${base}/academy?ref=${encoded}`,
+    canonicalSignupUrl: `https://visitingangels.com.ng/signup?ref=${encoded}`,
+    canonicalLandingUrl: `https://visitingangels.com.ng/r/${encoded}`,
+    canonicalHomeCareUrl: `https://visitingangels.com.ng/book?ref=${encoded}`,
+    canonicalAcademyUrl: `https://visitingangels.com.ng/academy?ref=${encoded}`,
   };
 }
 
-export function setStoredReferralAttribution(handle: string) {
+export function setStoredReferralAttribution(codeOrHandle: string) {
   if (typeof window === "undefined") return;
-  const normalized = normalizeReferralHandle(handle);
-  if (!normalized) return;
+  const normalized = normalizeReferralHandle(codeOrHandle);
+  if (!normalized || isGenericPlaceholderIdentifier(normalized)) return;
   const nowStr = String(Date.now());
   try {
     localStorage.setItem(REFERRAL_STORAGE_HANDLE_KEY, normalized);
+    if (isReferralCodeFormat(normalized)) {
+      localStorage.setItem(REFERRAL_STORAGE_CODE_KEY, normalized);
+    }
     localStorage.setItem(REFERRAL_STORAGE_TS_KEY, nowStr);
   } catch {
     // ignore storage limits
@@ -144,14 +245,16 @@ export function setStoredReferralAttribution(handle: string) {
   }
 }
 
-export function getStoredReferralAttribution(): { handle: string; timestamp: number } | null {
+export function getStoredReferralAttribution(): { handle: string; code?: string; timestamp: number } | null {
   if (typeof window === "undefined") return null;
   const maxAgeMs = REFERRAL_COOKIE_DAYS * 24 * 60 * 60 * 1000;
   let handle = "";
+  let code = "";
   let ts = 0;
 
   try {
     handle = normalizeReferralHandle(localStorage.getItem(REFERRAL_STORAGE_HANDLE_KEY) || "");
+    code = normalizeReferralCode(localStorage.getItem(REFERRAL_STORAGE_CODE_KEY) || "");
     ts = Number(localStorage.getItem(REFERRAL_STORAGE_TS_KEY) || 0);
   } catch {
     // ignore
@@ -168,18 +271,24 @@ export function getStoredReferralAttribution(): { handle: string; timestamp: num
     }
   }
 
-  if (!handle) return null;
+  const effective = code && isReferralCodeFormat(code) ? code : handle;
+  if (!effective || isGenericPlaceholderIdentifier(effective)) return null;
   if (ts > 0 && Date.now() - ts > maxAgeMs) {
     clearStoredReferralAttribution();
     return null;
   }
-  return { handle, timestamp: ts || Date.now() };
+  return {
+    handle: effective,
+    code: isReferralCodeFormat(effective) ? effective : code || undefined,
+    timestamp: ts || Date.now(),
+  };
 }
 
 export function clearStoredReferralAttribution() {
   if (typeof window === "undefined") return;
   try {
     localStorage.removeItem(REFERRAL_STORAGE_HANDLE_KEY);
+    localStorage.removeItem(REFERRAL_STORAGE_CODE_KEY);
     localStorage.removeItem(REFERRAL_STORAGE_TS_KEY);
   } catch {
     // ignore

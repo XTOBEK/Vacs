@@ -128,6 +128,16 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     // Entity Validation Blueprints
     // ------------------------------------------------------------------------
+    function isValidUsernameKey(key) {
+      return key is string &&
+        key.matches('^[a-z0-9_]{3,20}$') &&
+        !(key in ['admin', 'superadmin', 'coordinator', 'nurse', 'rn', 'hr', 'hm', 'headmaster', 'vacs', 'academy', 'login', 'register', 'signup', 'book', 'care', 'support', 'billing', 'staff', 'client', 'student', 'portal', 'portals', 'root', 'system', 'null', 'undefined', 'user', 'member', 'vacs_member', 'vacsmember', 'vacs-member', 'anonymous']);
+    }
+
+    function isValidReferralCode(code) {
+      return code is string && code.matches('^VACS-[A-Z0-9]{6,10}$');
+    }
+
     function isValidUser(data) {
       return data.keys().hasAll(['email', 'role']) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
@@ -140,6 +150,12 @@ service cloud.firestore {
         (!('assignedState' in data) || (data.assignedState is string && data.assignedState.size() <= 60)) &&
         (!('subRole' in data) || (data.subRole is string && data.subRole.size() <= 40)) &&
         (!('username' in data) || (data.username is string && data.username.size() <= 80)) &&
+        (!('usernameKey' in data) || data.usernameKey == '' || isValidUsernameKey(data.usernameKey)) &&
+        (!('usernameSetupRequired' in data) || data.usernameSetupRequired is bool) &&
+        (!('referralCode' in data) || data.referralCode == '' || isValidReferralCode(data.referralCode)) &&
+        (!('referredByUid' in data) || data.referredByUid == null || (data.referredByUid is string && data.referredByUid.size() <= 128)) &&
+        (!('referredByCode' in data) || data.referredByCode == null || (data.referredByCode is string && data.referredByCode.size() <= 32)) &&
+        (!('referralMigrationStatus' in data) || (data.referralMigrationStatus is string && data.referralMigrationStatus in ['NATIVE', 'MIGRATED', 'AMBIGUOUS_REVIEW', 'UNRESOLVED'])) &&
         (!('mustChangePassword' in data) || data.mustChangePassword is bool) &&
         (!('familyManagerUid' in data) || (data.familyManagerUid is string && data.familyManagerUid.size() <= 128)) &&
         (!('rank' in data) || (data.rank is string && data.rank.size() <= 80)) &&
@@ -466,8 +482,9 @@ service cloud.firestore {
     match /cms/{contentId} {
       allow get: if isValidId(contentId);
       allow list: if true;
-      allow create, update: if isValidId(contentId) && isSuperAdmin() && (
-        contentId != 'social_media' || isValidPublicSocialMediaDoc(incoming())
+      allow create, update: if isValidId(contentId) && (
+        (isSuperAdmin() && (contentId != 'social_media' || isValidPublicSocialMediaDoc(incoming()))) ||
+        (contentId in ['academy_sops', 'routine_templates'] && isAcademySupervisor())
       );
       allow delete: if isValidId(contentId) && isSuperAdmin();
     }
@@ -540,6 +557,11 @@ service cloud.firestore {
         existing().assignedCaregiverId == request.auth.uid
       );
       allow create: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) && (
+        !('referredByUid' in incoming()) ||
+        incoming().referredByUid == null ||
+        incoming().referredByUid == '' ||
+        (incoming().referredByUid != userId && userDocExists(incoming().referredByUid))
+      ) && (
         isSuperAdmin() ||
         (
           isOwner(userId) &&
@@ -554,7 +576,7 @@ service cloud.firestore {
             ) ||
             (
               incoming().role in ['CAREGIVER', 'RN', 'CLIENT', 'PATIENT', 'ACADEMY_STUDENT'] &&
-              (!('status' in incoming()) || incoming().status in ['PENDING', 'pending_review', 'locked_pending_review', 'active'])
+              (!('status' in incoming()) || incoming().status in ['PENDING', 'pending_review', 'locked_pending_review', 'active', 'ACTIVE'])
             )
           )
         )
@@ -566,7 +588,8 @@ service cloud.firestore {
           matchesCallerState(existing()) &&
           existing().email != 'princewill.iwuoha@gmail.com' &&
           !incoming().diff(existing()).affectedKeys().hasAny([
-            'isSuper', 'role', 'assignedState', 'assignedStates', 'referral_wallet_balance_ngn'
+            'isSuper', 'role', 'assignedState', 'assignedStates', 'referral_wallet_balance_ngn',
+            'referralCode', 'referredByUid', 'referredByCode'
           ])
         ) ||
         (
@@ -574,7 +597,10 @@ service cloud.firestore {
           existing().email != 'princewill.iwuoha@gmail.com' &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'hrFixedClientEligible', 'attendanceHold', 'hrComplianceNote', 'hrReviewedBy', 'hrReviewedAt',
-            'assignedBeneficiaryIds', 'assignedCaregiverIds', 'availabilityState', 'updatedAt'
+            'assignedBeneficiaryIds', 'assignedCaregiverIds', 'availabilityState',
+            'fullName', 'phone', 'address', 'stateLga', 'rank', 'requestedRank',
+            'kyc', 'guarantors', 'guarantorStatus', 'guarantorVerified', 'kycCompletionPct',
+            'idVerified', 'verificationStatus', 'onboardingUpdatedAt', 'onboardingReviewedBy', 'updatedAt'
           ])
         ) ||
         (
@@ -583,12 +609,24 @@ service cloud.firestore {
           (!('isSuper' in existing()) || existing().isSuper != true) &&
           (!('isSuper' in incoming()) || incoming().isSuper == false) &&
           !incoming().diff(existing()).affectedKeys().hasAny([
-            'isSuper', 'role', 'referral_wallet_balance_ngn'
+            'isSuper', 'role', 'referral_wallet_balance_ngn', 'referralCode', 'referredByUid', 'referredByCode'
           ])
         ) ||
         (
           isOwner(userId) &&
           !('isSuper' in incoming() && incoming().isSuper == true) &&
+          // Immutable attribution & referral code ownership guarantees
+          (!('referredByUid' in existing()) || existing().referredByUid == null || existing().referredByUid == '' || incoming().referredByUid == existing().referredByUid) &&
+          (!('referred_by_uid' in existing()) || existing().referred_by_uid == null || existing().referred_by_uid == '' || incoming().referred_by_uid == existing().referred_by_uid) &&
+          (!('referredByUid' in incoming()) || incoming().referredByUid == null || incoming().referredByUid == '' || (incoming().referredByUid != userId && userDocExists(incoming().referredByUid))) &&
+          (!('referralCode' in existing()) || existing().referralCode == null || existing().referralCode == '' || incoming().referralCode == existing().referralCode) &&
+          (!('usernameKey' in incoming()) || incoming().usernameKey == '' || (
+            isValidUsernameKey(incoming().usernameKey) &&
+            (
+              ('usernameKey' in existing() && incoming().usernameKey == existing().usernameKey) ||
+              getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameKey)).data.uid == request.auth.uid
+            )
+          )) &&
           (
             hasApprovedApplicationForSelf(incoming()) ||
             !incoming().diff(existing()).affectedKeys().hasAny([
@@ -607,6 +645,41 @@ service cloud.firestore {
         // Direct client-side wallet mutations are strictly forbidden; use verified Express ledger APIs.
         allow create, update, delete: if false;
       }
+    }
+
+    // ------------------------------------------------------------------------
+    // Unique Username & Permanent Referral Code Indexes
+    // ------------------------------------------------------------------------
+    match /usernames/{usernameKey} {
+      allow get: if isValidId(usernameKey);
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(usernameKey) &&
+        isValidUsernameKey(usernameKey) &&
+        isSignedIn() &&
+        incoming().keys().hasAll(['uid', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'username', 'createdAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt is string &&
+        (!('username' in incoming()) || incoming().username == usernameKey);
+      allow update: if false;
+      allow delete: if isValidId(usernameKey) && isSignedIn() && (
+        existing().uid == request.auth.uid || isSuperAdmin()
+      );
+    }
+
+    match /referralCodes/{referralCode} {
+      allow get: if isValidId(referralCode);
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(referralCode) &&
+        isValidReferralCode(referralCode) &&
+        isSignedIn() &&
+        incoming().keys().hasAll(['uid', 'status', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'status', 'createdAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        incoming().createdAt is string;
+      allow update: if isValidId(referralCode) && isSuperAdmin();
+      allow delete: if isValidId(referralCode) && isSuperAdmin();
     }
 
     // ------------------------------------------------------------------------

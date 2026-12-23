@@ -23,10 +23,15 @@ import {
   buildReferralUrls,
   CLIENT_REFERRAL_INVOICE_CREDITS_NGN,
   HOME_CARE_COMMISSION_RATES,
+  isGenericPlaceholderIdentifier,
   MIN_REFERRAL_PAYOUT_NGN,
-  normalizeReferralHandle,
-  validateReferralHandleFormat,
+  normalizeUsername,
+  validateUsernameFormat,
 } from "../../lib/referralEngine";
+import {
+  checkUsernameAvailabilityDual,
+  updateMemberUsernameClientAtomic,
+} from "../../lib/identityClient";
 import CampaignArtifactsPanel from "../../components/referrals/CampaignArtifactsPanel";
 
 const NIGERIAN_BANKS = [
@@ -80,6 +85,17 @@ interface ReferralDashboardResponse {
     role: string;
     userType: string;
     fullName: string;
+    username: string;
+    usernameKey: string;
+    usernameSetupRequired: boolean;
+    referralCode: string;
+    referredByUid?: string | null;
+    referredByCode?: string | null;
+    referrerInfo?: {
+      uid: string;
+      username: string | null;
+      referralCode: string | null;
+    } | null;
     referralHandle: string;
     previousHandles: string[];
     handleCustomized: boolean;
@@ -102,6 +118,8 @@ interface ReferralDashboardResponse {
   };
   referrals: Array<{
     id: string;
+    refereeUid?: string;
+    refereeUsername?: string | null;
     refereeNameMasked: string;
     handleUsed: string;
     programType: "ACADEMY" | "HOME_CARE";
@@ -144,20 +162,25 @@ export function ReferAndEarnWidget({
     let active = true;
     (async () => {
       try {
+        const authHeaders = await getAuthenticatedHeaders();
         await fetch("/api/referrals/ensure-profile", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: authHeaders,
           body: JSON.stringify({
             uid,
             email: user?.email,
             role: user?.role || "CAREGIVER",
             userType: user?.userType || "PUBLIC",
             fullName: user?.fullName || user?.full_name || "VACS Member",
+            username: user?.username,
+            referralCode: user?.referralCode,
+            referredByCode: user?.referredByCode,
             phone: user?.phone || user?.phoneNumber || "",
             address: user?.address || "",
           }),
         }).catch(() => {});
         const res = await fetch(`/api/referrals/dashboard/${encodeURIComponent(uid)}`, {
+          headers: authHeaders,
           cache: "no-store",
         });
         const json = await res.json().catch(() => null);
@@ -171,16 +194,29 @@ export function ReferAndEarnWidget({
     return () => {
       active = false;
     };
-  }, [uid, user?.email, user?.fullName, user?.full_name, user?.role, user?.userType]);
+  }, [
+    uid,
+    user?.email,
+    user?.fullName,
+    user?.full_name,
+    user?.role,
+    user?.userType,
+    user?.username,
+    user?.referralCode,
+  ]);
 
-  const handle = data?.profile?.referralHandle || "vacs-member";
-  const urls = useMemo(() => buildReferralUrls(handle), [handle]);
+  const rawUsername = data?.profile?.username || user?.username || "";
+  const activeUsername = isGenericPlaceholderIdentifier(rawUsername) ? "" : rawUsername;
+  const referralCode = data?.profile?.referralCode || user?.referralCode || "";
+  const shareToken = referralCode || activeUsername;
+  const urls = useMemo(() => (shareToken ? buildReferralUrls(shareToken) : null), [shareToken]);
   const balance = data?.stats?.availableBalanceNgn ?? 0;
   const activeRefs = (data?.stats?.activeCount ?? 0) + (data?.stats?.completedCount ?? 0);
 
   const handleCopy = async () => {
+    if (!urls) return;
     try {
-      await navigator.clipboard.writeText(urls.landingUrl);
+      await navigator.clipboard.writeText(urls.signupUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -194,8 +230,18 @@ export function ReferAndEarnWidget({
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#86602B]">
           <Gift size={15} />
           <span>Refer &amp; Earn</span>
-          <span aria-hidden="true">&middot;</span>
-          <span className="font-mono text-[#212E61]">@{handle}</span>
+          {referralCode && (
+            <>
+              <span aria-hidden="true">&middot;</span>
+              <span className="font-mono text-[#212E61]">{referralCode}</span>
+            </>
+          )}
+          {activeUsername && (
+            <>
+              <span aria-hidden="true">&middot;</span>
+              <span className="font-mono text-[#212E61]">@{activeUsername}</span>
+            </>
+          )}
         </div>
         <h3 className="text-lg font-bold text-[#212E61]">
           Invite Families or Students &amp; Earn Cash or Credits
@@ -213,15 +259,27 @@ export function ReferAndEarnWidget({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={handleCopy}
-          className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap shrink-0"
-        >
-          {copied ? <Check size={14} className="text-[#065F46]" /> : <Copy size={14} />}
-          <span>{copied ? "Link Copied" : "Copy Link"}</span>
-        </Button>
+        {urls ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleCopy}
+            className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap shrink-0"
+          >
+            {copied ? <Check size={14} className="text-[#065F46]" /> : <Copy size={14} />}
+            <span>{copied ? "Link Copied" : "Copy Invite Link"}</span>
+          </Button>
+        ) : (
+          <Link to="/signup?setup=username">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 px-4 rounded-xl text-xs font-bold gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <span>Set Username First</span>
+            </Button>
+          </Link>
+        )}
 
         <Link to={referralsPath}>
           <Button
@@ -278,15 +336,19 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
     }
     setLoading(true);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       await fetch("/api/referrals/ensure-profile", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders,
         body: JSON.stringify({
           uid,
           email: user?.email || "",
           role: user?.role || "CAREGIVER",
           userType: user?.userType || "PUBLIC",
           fullName: user?.fullName || user?.full_name || "VACS Member",
+          username: user?.username,
+          referralCode: user?.referralCode,
+          referredByCode: user?.referredByCode,
           phone: user?.phone || user?.phoneNumber || "",
           address: user?.address || "",
           bankInfo: user?.bankName || user?.accountNumber
@@ -300,12 +362,21 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
       });
 
       const res = await fetch(`/api/referrals/dashboard/${encodeURIComponent(uid)}`, {
+        headers: authHeaders,
         cache: "no-store",
       });
       const json = await res.json();
       if (res.ok && json?.profile) {
         setDashboard(json);
-        setHandleInput(json.profile.referralHandle || "");
+        const loadedUsername = isGenericPlaceholderIdentifier(
+          json.profile.username || json.profile.referralHandle
+        )
+          ? ""
+          : json.profile.username || json.profile.referralHandle || "";
+        setHandleInput(loadedUsername);
+        if (json.profile.usernameSetupRequired) {
+          setEditingHandle(true);
+        }
         if (json.profile.bankName) setBankName(json.profile.bankName);
         if (json.profile.bankAccountNumber) setAccountNumber(json.profile.bankAccountNumber);
         if (json.profile.bankAccountName) setAccountName(json.profile.bankAccountName);
@@ -331,20 +402,29 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
     user?.phoneNumber,
     user?.role,
     user?.userType,
+    user?.username,
+    user?.referralCode,
+    user?.referredByUid,
+    user?.referredByCode,
   ]);
 
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
 
+  const currentCleanUsername = useMemo(() => {
+    const raw = dashboard?.profile?.username || dashboard?.profile?.referralHandle || "";
+    return isGenericPlaceholderIdentifier(raw) ? "" : raw;
+  }, [dashboard?.profile?.username, dashboard?.profile?.referralHandle]);
+
   const verifyHandleAvailability = useCallback(
     async (rawCandidate: string, externalSignal?: AbortSignal): Promise<boolean> => {
-      const candidate = normalizeReferralHandle(rawCandidate);
+      const candidate = normalizeUsername(rawCandidate);
       if (!candidate) {
         setHandleCheck(null);
         return false;
       }
-      const formatCheck = validateReferralHandleFormat(candidate);
+      const formatCheck = validateUsernameFormat(candidate);
       if (!formatCheck.valid) {
         setHandleCheck({
           checking: false,
@@ -353,7 +433,10 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
         });
         return false;
       }
-      if (candidate === dashboard?.profile?.referralHandle) {
+      if (
+        candidate === currentCleanUsername &&
+        !dashboard?.profile?.usernameSetupRequired
+      ) {
         setHandleCheck({
           checking: false,
           available: true,
@@ -364,84 +447,38 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
       }
 
       setHandleCheck({ checking: true, available: false, message: "Checking availability..." });
-
-      const controller = new AbortController();
-      const onExternalAbort = () => controller.abort();
-      if (externalSignal) {
-        if (externalSignal.aborted) {
-          controller.abort();
-        } else {
-          externalSignal.addEventListener("abort", onExternalAbort, { once: true });
-        }
-      }
-      const timeoutId = setTimeout(() => controller.abort(), 7000);
-
       try {
-        const res = await fetch(
-          `/api/referrals/check-handle/${encodeURIComponent(candidate)}?uid=${encodeURIComponent(uid)}`,
-          { cache: "no-store", signal: controller.signal }
-        );
-        const rawText = await res.text().catch(() => "");
-        let data: any = null;
-        try {
-          data = rawText ? JSON.parse(rawText) : null;
-        } catch {
-          data = null;
-        }
-
+        const result = await checkUsernameAvailabilityDual(candidate, uid);
         if (externalSignal?.aborted) return false;
-
-        if (res.ok && data && typeof data.available === "boolean") {
-          const confirmed = Boolean(data.available);
-          setHandleCheck({
-            checking: false,
-            available: confirmed,
-            message: confirmed
-              ? `Confirmed! @${data.handle || candidate} is available to save.`
-              : data.error || data.reason || "That username is already taken.",
-          });
-          return confirmed;
-        }
-
+        setHandleCheck({
+          checking: false,
+          available: result.available,
+          isCurrent: result.isCurrent,
+          message: result.message,
+        });
+        return result.available;
+      } catch {
+        if (externalSignal?.aborted) return false;
         setHandleCheck({
           checking: false,
           available: false,
-          message:
-            data?.error ||
-            data?.reason ||
-            "Could not confirm username availability right now. Please tap Check Availability again.",
+          message: "Could not verify username availability right now. Please retry.",
         });
         return false;
-      } catch (err: any) {
-        if (externalSignal?.aborted) return false;
-        const timedOut = err?.name === "AbortError";
-        setHandleCheck({
-          checking: false,
-          available: false,
-          message: timedOut
-            ? "Availability check timed out. Please tap Check Availability to retry."
-            : "Could not reach the server to confirm availability. Please retry.",
-        });
-        return false;
-      } finally {
-        clearTimeout(timeoutId);
-        if (externalSignal) {
-          externalSignal.removeEventListener("abort", onExternalAbort);
-        }
       }
     },
-    [dashboard?.profile?.referralHandle, uid]
+    [currentCleanUsername, dashboard?.profile?.usernameSetupRequired, uid]
   );
 
-  // Real-time custom handle availability checker
+  // Real-time unique username availability checker
   useEffect(() => {
     if (!editingHandle) return;
-    const candidate = normalizeReferralHandle(handleInput);
+    const candidate = normalizeUsername(handleInput);
     if (!candidate) {
       setHandleCheck(null);
       return;
     }
-    const formatCheck = validateReferralHandleFormat(candidate);
+    const formatCheck = validateUsernameFormat(candidate);
     if (!formatCheck.valid) {
       setHandleCheck({
         checking: false,
@@ -450,7 +487,10 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
       });
       return;
     }
-    if (candidate === dashboard?.profile?.referralHandle) {
+    if (
+      candidate === currentCleanUsername &&
+      !dashboard?.profile?.usernameSetupRequired
+    ) {
       setHandleCheck({
         checking: false,
         available: true,
@@ -470,26 +510,47 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [handleInput, editingHandle, dashboard?.profile?.referralHandle, verifyHandleAvailability]);
+  }, [
+    handleInput,
+    editingHandle,
+    currentCleanUsername,
+    dashboard?.profile?.usernameSetupRequired,
+    verifyHandleAvailability,
+  ]);
 
   const handleSaveCustomHandle = async (e: React.FormEvent) => {
     e.preventDefault();
-    const candidate = normalizeReferralHandle(handleInput);
-    const fmt = validateReferralHandleFormat(candidate);
+    const fmt = validateUsernameFormat(handleInput);
     if (!fmt.valid) {
       setBanner({ type: "error", text: fmt.error || "Invalid username." });
       return;
     }
+    const candidate = fmt.normalized;
     setSavingHandle(true);
     setBanner(null);
     try {
+      const idToken = (await auth.currentUser?.getIdToken().catch(() => null)) || null;
+
+      // 1. Atomic Firestore transaction reserving usernames/{key} + updating users/{uid} with read-back check
+      let syncedCode = dashboard?.profile?.referralCode || "";
+      if (auth.currentUser?.uid) {
+        const atomicResult = await updateMemberUsernameClientAtomic({
+          uid,
+          newUsername: candidate,
+          idToken,
+        });
+        syncedCode = atomicResult.referralCode || syncedCode;
+      }
+
+      // 2. Persist cleanly in SQLite & audit ledger while keeping permanent referralCode intact
       const authHeaders = await getAuthenticatedHeaders();
-      const res = await fetch("/api/referrals/customize-handle", {
+      const res = await fetch("/api/users/update-username", {
         method: "POST",
         headers: authHeaders,
         body: JSON.stringify({
           uid,
-          newHandle: candidate,
+          newUsername: candidate,
+          referralCode: syncedCode || undefined,
           email: user?.email || "",
           role: user?.role || "CAREGIVER",
           fullName: user?.fullName || user?.full_name || "VACS Member",
@@ -497,18 +558,28 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data) {
-        setBanner({ type: "error", text: data?.error || "Could not update username." });
+        setBanner({
+          type: "error",
+          text:
+            data?.error ||
+            "Saved in cloud, but server sync failed. Please refresh and try saving once more.",
+        });
         return;
       }
       setEditingHandle(false);
       setHandleCheck(null);
       setBanner({
         type: "success",
-        text: data.message || `Your referral username is now @${data.handle}.`,
+        text:
+          data.message ||
+          `Username saved as @${data.username || candidate}. Your referral code (${data.referralCode || syncedCode}) and referral history remain unchanged.`,
       });
       await loadDashboard();
-    } catch {
-      setBanner({ type: "error", text: "Could not update username right now." });
+    } catch (err: any) {
+      setBanner({
+        type: "error",
+        text: err?.message || "Could not update username right now.",
+      });
     } finally {
       setSavingHandle(false);
     }
@@ -519,9 +590,10 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
     setSavingMode(true);
     setBanner(null);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       const res = await fetch("/api/referrals/reward-mode", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders,
         body: JSON.stringify({ uid, rewardMode: mode }),
       });
       const data = await res.json();
@@ -555,20 +627,21 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
   };
 
   const handleOpenWhatsApp = (program: "GENERAL" | "HOME_CARE" | "ACADEMY") => {
-    if (!dashboard?.profile?.referralHandle) return;
-    const urls = buildReferralUrls(dashboard.profile.referralHandle);
+    const shareToken = dashboard?.profile?.referralCode || currentCleanUsername;
+    if (!shareToken) return;
+    const urls = buildReferralUrls(shareToken);
     const link =
       program === "HOME_CARE"
         ? urls.canonicalHomeCareUrl
         : program === "ACADEMY"
         ? urls.canonicalAcademyUrl
-        : urls.canonicalLandingUrl;
+        : urls.canonicalSignupUrl;
     const text =
       program === "HOME_CARE"
-        ? `Need trusted home care for a loved one in Nigeria? Use my VACS link to get 5% off your first month: ${link}`
+        ? `Need trusted home care for a loved one in Nigeria? Use my VACS link (${shareToken}) to get 5% off your first month: ${link}`
         : program === "ACADEMY"
-        ? `Interested in caregiver certification training? Join VACS Academy using my link for 5% off your first course fee: ${link}`
-        : `Book VACS home care or join VACS Academy with 5% off your first payment using my link: ${link}`;
+        ? `Interested in caregiver certification training? Join VACS Academy using my code (${shareToken}) for 5% off your first course fee: ${link}`
+        : `Sign up on VACS for home care or Academy training with 5% off your first payment using my code (${shareToken}): ${link}`;
     const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
     const anchor = document.createElement("a");
     anchor.href = waUrl;
@@ -602,9 +675,10 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
     setSubmittingPayout(true);
     setBanner(null);
     try {
+      const authHeaders = await getAuthenticatedHeaders();
       const res = await fetch("/api/referrals/payout-request", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders,
         body: JSON.stringify({
           uid,
           amountNgn: numericAmt,
@@ -633,8 +707,10 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
 
   const profile = dashboard?.profile;
   const stats = dashboard?.stats;
-  const activeHandle = profile?.referralHandle || "vacs-member";
-  const urls = useMemo(() => buildReferralUrls(activeHandle), [activeHandle]);
+  const activeUsername = currentCleanUsername;
+  const permanentCode = profile?.referralCode || "";
+  const shareToken = permanentCode || activeUsername;
+  const urls = useMemo(() => (shareToken ? buildReferralUrls(shareToken) : null), [shareToken]);
   const availableBalance = Number(stats?.availableBalanceNgn || 0);
   const canRequestPayout = availableBalance >= MIN_REFERRAL_PAYOUT_NGN;
 
@@ -753,35 +829,68 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
         </div>
       </div>
 
-      {/* Custom Handle + Share Links */}
+      {/* Identity + Referral Code + Share Links */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Custom Handle Editor */}
+        {/* Left: Permanent Referral Code & Editable Unique Username */}
         <div className="lg:col-span-5 bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
+          <div className="p-4 rounded-xl bg-[#212E61] text-white space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
+                Permanent Referral Code
+              </p>
+              {permanentCode && (
+                <button
+                  type="button"
+                  onClick={() => handleCopyText("code-only", permanentCode)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer"
+                >
+                  {copiedKey === "code-only" ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copiedKey === "code-only" ? "Copied" : "Copy Code"}</span>
+                </button>
+              )}
+            </div>
+            <p className="text-2xl font-mono font-extrabold tracking-wide">
+              {permanentCode || "Generating..."}
+            </p>
+            <p className="text-[11px] text-[#A3C7CF]">
+              This code is tied permanently to your account. Changing your username never changes this code or breaks referral history.
+            </p>
+          </div>
+
+          <div className="flex items-start justify-between gap-3 pt-1">
             <div>
-              <h3 className="text-base font-bold text-[#212E61]">Your Referral Username</h3>
+              <h3 className="text-base font-bold text-[#212E61]">Unique Member Username</h3>
               <p className="text-xs text-[#667085] mt-0.5">
-                Pick a clean name so people remember your link easily.
+                Pick a unique username. Your referral code stays intact if you change it later.
               </p>
             </div>
-            {!editingHandle && !profile?.handleCustomized && (
+            {!editingHandle && (
               <button
                 type="button"
                 onClick={() => setEditingHandle(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:bg-white text-xs font-bold text-[#212E61] cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <Pencil size={13} />
-                <span>Customize</span>
+                <span>{activeUsername ? "Change" : "Set Username"}</span>
               </button>
             )}
           </div>
 
-          <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] space-y-1">
+          <div
+            className={cn(
+              "p-4 rounded-xl border space-y-1",
+              profile?.usernameSetupRequired || !activeUsername
+                ? "bg-[#FEF3C7] border-[#FDE68A]"
+                : "bg-[#EEF6F6] border-[#A3C7CF]"
+            )}
+          >
             <p className="text-xs font-semibold text-[#475569]">Active Username</p>
-            <p className="text-xl font-mono font-bold text-[#212E61]">@{activeHandle}</p>
+            <p className="text-xl font-mono font-bold text-[#212E61]">
+              {activeUsername ? `@${activeUsername}` : "Username Setup Required"}
+            </p>
             {profile?.previousHandles && profile.previousHandles.length > 0 && (
               <p className="text-xs text-[#475569] pt-1">
-                Old links still work:{" "}
+                Previous usernames:{" "}
                 <span className="font-mono">
                   {profile.previousHandles.map((h) => `@${h}`).join(", ")}
                 </span>
@@ -789,25 +898,35 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
             )}
           </div>
 
+          {profile?.referrerInfo && (
+            <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs space-y-0.5">
+              <p className="font-bold text-[#212E61]">Referred By</p>
+              <p className="text-[#475569]">
+                {profile.referrerInfo.username ? `@${profile.referrerInfo.username}` : "VACS Member"}
+                {profile.referrerInfo.referralCode ? ` · ${profile.referrerInfo.referralCode}` : ""}
+              </p>
+            </div>
+          )}
+
           {editingHandle ? (
             <form onSubmit={handleSaveCustomHandle} className="space-y-3 pt-1">
               <div>
                 <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                  Choose Custom Username (one-time change)
+                  Choose Unique Username
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={handleInput}
                     onChange={(e) => setHandleInput(e.target.value.toLowerCase())}
-                    placeholder="e.g. adaeze or nursechidi"
+                    placeholder="e.g. john_care or adaeze_care"
                     maxLength={20}
                     className="flex-1 min-w-0 h-11 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] focus:border-[#212E61] text-sm font-mono font-semibold text-[#212E61] outline-none"
                   />
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={Boolean(handleCheck?.checking) || !normalizeReferralHandle(handleInput)}
+                    disabled={Boolean(handleCheck?.checking) || !normalizeUsername(handleInput)}
                     onClick={() => void verifyHandleAvailability(handleInput)}
                     className="h-11 px-4 rounded-xl text-xs font-bold whitespace-nowrap shrink-0"
                   >
@@ -815,7 +934,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
                   </Button>
                 </div>
                 <p className="text-[11px] text-[#667085] mt-1">
-                  3–20 lowercase letters, numbers, or hyphens. Your old code stays active as a backup link.
+                  3–20 lowercase letters, numbers, or underscores (e.g. john_care). Your permanent referral code stays valid.
                 </p>
               </div>
 
@@ -847,7 +966,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
                   variant="outline"
                   onClick={() => {
                     setEditingHandle(false);
-                    setHandleInput(activeHandle);
+                    setHandleInput(activeUsername);
                     setHandleCheck(null);
                   }}
                   className="flex-1 h-10 rounded-xl text-xs font-bold"
@@ -870,9 +989,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
             </form>
           ) : (
             <p className="text-xs text-[#667085] leading-relaxed">
-              {profile?.handleCustomized
-                ? "Your custom username is locked. Contact a Super Admin if you ever need another change."
-                : "You can customize your username once for free (e.g., adaeze, nursechidi, or owerri-care)."}
+              You can update your username anytime without affecting your permanent referral code ({permanentCode || "assigned"}) or referral history.
             </p>
           )}
 
@@ -923,80 +1040,93 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
         <div className="lg:col-span-7 bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-[#212E61]">Share Your Links</h3>
+              <h3 className="text-base font-bold text-[#212E61]">Share Your Referral Links</h3>
               <p className="text-xs text-[#667085] mt-0.5">
-                Copy any link below or send directly via WhatsApp.
+                All links below encode your permanent referral code (<span className="font-mono font-semibold text-[#212E61]">{shareToken || "pending"}</span>).
               </p>
             </div>
             <Share2 size={18} className="text-[#86602B] shrink-0" />
           </div>
 
-          <div className="space-y-3">
-            {[
-              {
-                id: "general",
-                label: "All-in-One Welcome Link (Care + Academy)",
-                displayUrl: urls.canonicalLandingUrl,
-                copyUrl: urls.landingUrl,
-                waMode: "GENERAL" as const,
-              },
-              {
-                id: "homecare",
-                label: "Home Care Booking Link (5% Off Month 1)",
-                displayUrl: urls.canonicalHomeCareUrl,
-                copyUrl: urls.homeCareUrl,
-                waMode: "HOME_CARE" as const,
-              },
-              {
-                id: "academy",
-                label: "VACS Academy Enrollment Link (5% Off Tuition)",
-                displayUrl: urls.canonicalAcademyUrl,
-                copyUrl: urls.academyUrl,
-                waMode: "ACADEMY" as const,
-              },
-            ].map((item) => (
-              <div
-                key={item.id}
-                className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-[#212E61]">{item.label}</p>
-                  <p className="text-xs font-mono text-[#475569] truncate mt-0.5">
-                    {item.displayUrl}
-                  </p>
-                </div>
+          {urls ? (
+            <div className="space-y-3">
+              {[
+                {
+                  id: "signup",
+                  label: "Member Sign-Up Invite Link",
+                  displayUrl: urls.canonicalSignupUrl,
+                  copyUrl: urls.signupUrl,
+                  waMode: "GENERAL" as const,
+                },
+                {
+                  id: "homecare",
+                  label: "Home Care Booking Link (5% Off Month 1)",
+                  displayUrl: urls.canonicalHomeCareUrl,
+                  copyUrl: urls.homeCareUrl,
+                  waMode: "HOME_CARE" as const,
+                },
+                {
+                  id: "academy",
+                  label: "VACS Academy Enrollment Link (5% Off Tuition)",
+                  displayUrl: urls.canonicalAcademyUrl,
+                  copyUrl: urls.academyUrl,
+                  waMode: "ACADEMY" as const,
+                },
+                {
+                  id: "landing",
+                  label: "Short Welcome Redirect Link",
+                  displayUrl: urls.canonicalLandingUrl,
+                  copyUrl: urls.landingUrl,
+                  waMode: "GENERAL" as const,
+                },
+              ].map((item) => (
+                <div
+                  key={item.id}
+                  className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-[#212E61]">{item.label}</p>
+                    <p className="text-xs font-mono text-[#475569] truncate mt-0.5">
+                      {item.displayUrl}
+                    </p>
+                  </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleCopyText(item.id, item.copyUrl)}
-                    className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-white border border-[#E6EAF0] hover:border-[#212E61] text-xs font-bold text-[#212E61] cursor-pointer whitespace-nowrap"
-                  >
-                    {copiedKey === item.id ? (
-                      <>
-                        <Check size={14} className="text-[#065F46]" />
-                        <span className="text-[#065F46]">Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={14} />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText(item.id, item.copyUrl)}
+                      className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-white border border-[#E6EAF0] hover:border-[#212E61] text-xs font-bold text-[#212E61] cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedKey === item.id ? (
+                        <>
+                          <Check size={14} className="text-[#065F46]" />
+                          <span className="text-[#065F46]">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={14} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleOpenWhatsApp(item.waMode)}
-                    className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-[#065F46] hover:bg-[#044E3A] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
-                  >
-                    <MessageCircle size={14} />
-                    <span>WhatsApp</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenWhatsApp(item.waMode)}
+                      className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-[#065F46] hover:bg-[#044E3A] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      <MessageCircle size={14} />
+                      <span>WhatsApp</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-xs text-[#92400E] font-medium">
+              Complete your unique username setup on the left to activate all referral sharing links.
+            </div>
+          )}
 
           <div className="pt-2 border-t border-[#E6EAF0] grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#475569]">
             <div>
@@ -1018,7 +1148,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
       </div>
 
       {/* Ready-to-Share Service & School Campaign Artifacts */}
-      <CampaignArtifactsPanel handle={activeHandle} />
+      <CampaignArtifactsPanel handle={activeUsername} referralCode={permanentCode} />
 
       {/* Referral History Table */}
       <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
@@ -1026,7 +1156,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
           <div>
             <h3 className="text-base font-bold text-[#212E61]">Referral History</h3>
             <p className="text-xs text-[#667085]">
-              Last names are shortened for family and student privacy.
+              Tracked by permanent member ID. Last names, emails, and phone numbers are masked for privacy.
             </p>
           </div>
           <span className="text-xs font-semibold text-[#475569] tabular-nums">
@@ -1054,15 +1184,20 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
                       No referrals recorded yet
                     </p>
                     <p className="text-xs text-[#667085]">
-                      Share your link above. People who sign up with @{activeHandle} appear here immediately.
+                      Share your referral code ({permanentCode || activeUsername || "above"}). People who sign up with it appear here immediately.
                     </p>
                   </td>
                 </tr>
               ) : (
                 dashboard.referrals.map((ref) => (
                   <tr key={ref.id} className="hover:bg-[#F7F8FA]">
-                    <td className="px-5 py-3.5 font-bold text-[#212E61]">
-                      {ref.refereeNameMasked}
+                    <td className="px-5 py-3.5">
+                      <p className="font-bold text-[#212E61]">{ref.refereeNameMasked}</p>
+                      <p className="text-[11px] font-mono text-[#667085]">
+                        {ref.refereeUsername ? `@${ref.refereeUsername}` : ""}
+                        {ref.refereeUsername && ref.createdAtIso ? " · " : ""}
+                        {ref.createdAtIso ? ref.createdAtIso.slice(0, 10) : ""}
+                      </p>
                     </td>
                     <td className="px-5 py-3.5 text-xs font-semibold text-[#475569]">
                       {ref.programType === "ACADEMY" ? "VACS Academy" : "Home Care"}

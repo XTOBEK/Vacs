@@ -15,6 +15,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   setDoc,
   updateDoc,
@@ -218,7 +219,9 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
             },
           ];
 
-      await setDoc(doc(db, "exams", courseId), {
+      const savedStamp = new Date().toISOString();
+      const courseDocRef = doc(db, "exams", courseId);
+      await setDoc(courseDocRef, {
         id: courseId,
         title: courseTitle.trim(),
         category: courseCategory.trim(),
@@ -228,8 +231,12 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
         passingScore: 66,
         isPublished: coursePublished,
         questions,
-        updatedAt: new Date().toISOString(),
+        updatedAt: savedStamp,
       });
+      const verifyCourse = await getDoc(courseDocRef);
+      if (!verifyCourse.exists()) {
+        throw new Error("Could not verify Academy module save in database.");
+      }
 
       await logAudit(
         user?.email || auth.currentUser?.email || "cms_editor",
@@ -280,6 +287,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
     if (!sopTitle.trim() || !sopStepsText.trim()) return;
     setSaving(true);
     try {
+      const savedStamp = new Date().toISOString();
       const steps = sopStepsText
         .split("\n")
         .map((s) => s.trim())
@@ -290,16 +298,21 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
         category: sopCategory.trim(),
         steps,
         isPublished: true,
-        updatedAt: new Date().toISOString(),
+        updatedAt: savedStamp,
       };
       const nextList = editingSopId
         ? sops.map((s) => (s.id === editingSopId ? nextItem : s))
         : [nextItem, ...sops];
 
-      await setDoc(doc(db, "cms", "academy_sops"), {
+      const sopRef = doc(db, "cms", "academy_sops");
+      await setDoc(sopRef, {
         items: nextList,
-        updatedAt: new Date().toISOString(),
+        updatedAt: savedStamp,
       });
+      const verifySop = await getDoc(sopRef);
+      if (!verifySop.exists()) {
+        throw new Error("Could not verify SOP guideline save.");
+      }
       setSops(nextList);
       setEditingSopId(null);
       setSopTitle("");
@@ -313,11 +326,22 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
   };
 
   const handleToggleSopPublish = async (id: string) => {
-    const nextList = sops.map((s) =>
-      s.id === id ? { ...s, isPublished: !s.isPublished } : s
-    );
-    await setDoc(doc(db, "cms", "academy_sops"), { items: nextList });
-    setSops(nextList);
+    setSaving(true);
+    try {
+      const nextList = sops.map((s) =>
+        s.id === id ? { ...s, isPublished: !s.isPublished } : s
+      );
+      await setDoc(doc(db, "cms", "academy_sops"), {
+        items: nextList,
+        updatedAt: new Date().toISOString(),
+      });
+      setSops(nextList);
+      notify("ok", "SOP visibility updated.");
+    } catch (err: any) {
+      notify("err", err?.message || "Could not update SOP visibility.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDeleteSop = async (id: string) => {
@@ -325,9 +349,20 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
       notify("err", "Only Super Admin can delete SOPs. RN Supervisors can hide them.");
       return;
     }
-    const nextList = sops.filter((s) => s.id !== id);
-    await setDoc(doc(db, "cms", "academy_sops"), { items: nextList });
-    setSops(nextList);
+    setSaving(true);
+    try {
+      const nextList = sops.filter((s) => s.id !== id);
+      await setDoc(doc(db, "cms", "academy_sops"), {
+        items: nextList,
+        updatedAt: new Date().toISOString(),
+      });
+      setSops(nextList);
+      notify("ok", "Deleted SOP guideline.");
+    } catch (err: any) {
+      notify("err", err?.message || "Could not delete SOP.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSaveTemplate = async (e: React.FormEvent) => {
@@ -335,6 +370,7 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
     if (!tplTitle.trim() || !tplTasksText.trim()) return;
     setSaving(true);
     try {
+      const savedStamp = new Date().toISOString();
       const tasks = tplTasksText
         .split("\n")
         .map((s) => s.trim())
@@ -345,16 +381,21 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
         careLevel: tplLevel,
         tasks,
         isPublished: true,
-        updatedAt: new Date().toISOString(),
+        updatedAt: savedStamp,
       };
       const nextList = editingTplId
         ? templates.map((t) => (t.id === editingTplId ? nextItem : t))
         : [nextItem, ...templates];
 
-      await setDoc(doc(db, "cms", "routine_templates"), {
+      const tplRef = doc(db, "cms", "routine_templates");
+      await setDoc(tplRef, {
         items: nextList,
-        updatedAt: new Date().toISOString(),
+        updatedAt: savedStamp,
       });
+      const verifyTpl = await getDoc(tplRef);
+      if (!verifyTpl.exists()) {
+        throw new Error("Could not verify routine template save.");
+      }
       setTemplates(nextList);
       setEditingTplId(null);
       setTplTitle("");
@@ -368,11 +409,22 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
   };
 
   const handleToggleTplPublish = async (id: string) => {
-    const nextList = templates.map((t) =>
-      t.id === id ? { ...t, isPublished: !t.isPublished } : t
-    );
-    await setDoc(doc(db, "cms", "routine_templates"), { items: nextList });
-    setTemplates(nextList);
+    setSaving(true);
+    try {
+      const nextList = templates.map((t) =>
+        t.id === id ? { ...t, isPublished: !t.isPublished } : t
+      );
+      await setDoc(doc(db, "cms", "routine_templates"), {
+        items: nextList,
+        updatedAt: new Date().toISOString(),
+      });
+      setTemplates(nextList);
+      notify("ok", "Routine template visibility updated.");
+    } catch (err: any) {
+      notify("err", err?.message || "Could not update routine template.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDeleteTpl = async (id: string) => {
@@ -380,9 +432,20 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
       notify("err", "Only Super Admin can delete routine templates. RN Supervisors can hide them.");
       return;
     }
-    const nextList = templates.filter((t) => t.id !== id);
-    await setDoc(doc(db, "cms", "routine_templates"), { items: nextList });
-    setTemplates(nextList);
+    setSaving(true);
+    try {
+      const nextList = templates.filter((t) => t.id !== id);
+      await setDoc(doc(db, "cms", "routine_templates"), {
+        items: nextList,
+        updatedAt: new Date().toISOString(),
+      });
+      setTemplates(nextList);
+      notify("ok", "Deleted routine template.");
+    } catch (err: any) {
+      notify("err", err?.message || "Could not delete routine template.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const selectedClient = clients.find((c) => c.id === selectedClientId) || clients[0] || null;
@@ -966,11 +1029,16 @@ export default function CmsManagerModule({ user }: CmsManagerModuleProps) {
                         type="button"
                         onClick={async () => {
                           if (!selectedClient) return;
-                          const next = clientTasks.filter((_, i) => i !== idx);
-                          await updateDoc(doc(db, "clients", selectedClient.id), {
-                            routineTasks: next,
-                            updatedAt: new Date().toISOString(),
-                          });
+                          try {
+                            const next = clientTasks.filter((_, i) => i !== idx);
+                            await updateDoc(doc(db, "clients", selectedClient.id), {
+                              routineTasks: next,
+                              updatedAt: new Date().toISOString(),
+                            });
+                            notify("ok", "Removed activity from client routine.");
+                          } catch (err: any) {
+                            notify("err", err?.message || "Could not remove activity.");
+                          }
                         }}
                         className="w-9 h-9 rounded-lg text-[#991B1B] hover:bg-[#FEE2E2] flex items-center justify-center cursor-pointer shrink-0"
                         aria-label={`Remove ${task}`}

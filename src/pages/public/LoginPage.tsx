@@ -13,6 +13,14 @@ import { AUTO_USERS, isValidEmailFormat } from "../../lib/autoUsers";
 import { resolveLoginEmail } from "../../lib/usernameResolver";
 import { resolveAndSyncApprovedStaffOnSignIn } from "../../lib/staffProfileResolver";
 import { loadOrCreateCertRecord } from "../../lib/academyClientStore";
+import {
+  checkUsernameAvailabilityDual,
+  completeAtomicUserIdentitySetup,
+} from "../../lib/identityClient";
+import {
+  getStoredReferralAttribution,
+  validateUsernameFormat,
+} from "../../lib/referralEngine";
 import Logo from "../../components/ui/Logo";
 import MainLayout from "../../components/layout/MainLayout";
 
@@ -93,11 +101,53 @@ export default function LoginPage({
   const [resetLoading, setResetLoading] = useState(false);
   const [clientAuthMode, setClientAuthMode] = useState<"signin" | "register">("signin");
   const [regFullName, setRegFullName] = useState("");
+  const [regUsername, setRegUsername] = useState("");
+  const [regUsernameStatus, setRegUsernameStatus] = useState<{
+    state: "idle" | "checking" | "available" | "taken" | "invalid";
+    message?: string;
+  }>({ state: "idle" });
   const [regPhone, setRegPhone] = useState("");
   const [regAccountType, setRegAccountType] = useState<"FAMILY_CARE_MANAGER" | "CARE_RECIPIENT">("FAMILY_CARE_MANAGER");
   const [regInviteCode, setRegInviteCode] = useState("");
+  const [regReferralCode, setRegReferralCode] = useState(() => {
+    const stored = getStoredReferralAttribution();
+    return stored?.code || stored?.handle || "";
+  });
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+
+  React.useEffect(() => {
+    const qRef = String(searchParams.get("ref") || "").trim();
+    if (qRef) setRegReferralCode(qRef);
+  }, [searchParams]);
+
+  React.useEffect(() => {
+    if (portalSlug !== "client" || clientAuthMode !== "register") return;
+    const raw = regUsername.trim();
+    if (!raw) {
+      setRegUsernameStatus({ state: "idle" });
+      return;
+    }
+    const fmt = validateUsernameFormat(raw);
+    if (!fmt.valid) {
+      setRegUsernameStatus({ state: "invalid", message: fmt.error });
+      return;
+    }
+    let active = true;
+    setRegUsernameStatus({ state: "checking" });
+    const t = window.setTimeout(async () => {
+      const res = await checkUsernameAvailabilityDual(fmt.normalized);
+      if (!active) return;
+      setRegUsernameStatus({
+        state: res.available ? "available" : "taken",
+        message: res.message,
+      });
+    }, 280);
+    return () => {
+      active = false;
+      window.clearTimeout(t);
+    };
+  }, [regUsername, portalSlug, clientAuthMode]);
 
   const allowedRolesList = Array.isArray(allowedRole)
     ? allowedRole
@@ -265,22 +315,45 @@ export default function LoginPage({
           setLoading(false);
           return;
         }
+        const unameFmt = validateUsernameFormat(regUsername);
+        if (!unameFmt.valid) {
+          setError(unameFmt.error || "Please choose a valid unique username.");
+          setLoading(false);
+          return;
+        }
+        const avail = await checkUsernameAvailabilityDual(unameFmt.normalized);
+        if (!avail.available) {
+          setError(avail.message);
+          setLoading(false);
+          return;
+        }
+
         const regCred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         const uid = regCred.user.uid;
         const nowIso = new Date().toISOString();
-        const newProfile = {
-          uid,
-          email: cleanEmail,
-          fullName: regFullName.trim(),
-          phone: regPhone.trim(),
-          role: "CLIENT",
-          subRole: regAccountType,
-          status: "active",
-          accountRef: `VACS-${uid.slice(-6).toUpperCase()}`,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        };
-        await setDoc(doc(db, "users", uid), newProfile, { merge: true });
+        const token = await regCred.user.getIdToken().catch(() => null);
+
+        try {
+          await completeAtomicUserIdentitySetup({
+            uid,
+            email: cleanEmail,
+            fullName: regFullName.trim(),
+            role: "CLIENT",
+            usernameInput: unameFmt.normalized,
+            referralCodeInput: regReferralCode.trim() || undefined,
+            programType: "HOME_CARE",
+            profilePatch: {
+              phone: regPhone.trim(),
+              subRole: regAccountType,
+              status: "active",
+              accountRef: `VACS-${uid.slice(-6).toUpperCase()}`,
+            },
+            idToken: token,
+          });
+        } catch (setupErr: any) {
+          await regCred.user.delete().catch(() => {});
+          throw setupErr;
+        }
 
         try {
           await addDoc(collection(db, "notifications"), {
@@ -297,7 +370,6 @@ export default function LoginPage({
           // non-blocking
         }
 
-        const token = await regCred.user.getIdToken().catch(() => null);
         if (token) {
           fetch("/api/client/welcome", {
             method: "POST",
@@ -534,6 +606,28 @@ export default function LoginPage({
                       className="w-full h-11 px-3.5 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] text-sm"
                     />
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#667085] mb-1">
+                      Unique Username *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={regUsername}
+                      onChange={(e) => setRegUsername(e.target.value)}
+                      placeholder="e.g. folake_care"
+                      className="w-full h-11 px-3.5 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] text-sm font-mono lowercase"
+                    />
+                    {regUsernameStatus.state === "checking" && (
+                      <p className="text-[11px] text-[#667085] mt-1">Checking username availability...</p>
+                    )}
+                    {regUsernameStatus.state === "available" && (
+                      <p className="text-[11px] font-semibold text-[#065F46] mt-1">{regUsernameStatus.message}</p>
+                    )}
+                    {(regUsernameStatus.state === "taken" || regUsernameStatus.state === "invalid") && (
+                      <p className="text-[11px] font-semibold text-[#991B1B] mt-1">{regUsernameStatus.message}</p>
+                    )}
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-semibold text-[#667085] mb-1">Phone Number</label>
@@ -557,17 +651,31 @@ export default function LoginPage({
                       </select>
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1">
-                      Family Invitation Code (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={regInviteCode}
-                      onChange={(e) => setRegInviteCode(e.target.value)}
-                      placeholder="VACS-XXXXXX"
-                      className="w-full h-11 px-3.5 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] text-sm uppercase"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
+                        Family Invite Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={regInviteCode}
+                        onChange={(e) => setRegInviteCode(e.target.value)}
+                        placeholder="Family code"
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] text-sm uppercase"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#667085] mb-1">
+                        Referral Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={regReferralCode}
+                        onChange={(e) => setRegReferralCode(e.target.value)}
+                        placeholder="VACS-XXXXXX"
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] rounded-xl border border-[#E6EAF0] text-sm font-mono"
+                      />
+                    </div>
                   </div>
                 </div>
               )}

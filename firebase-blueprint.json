@@ -64,11 +64,19 @@
           }
         },
         "geoFence": { "type": "object" },
-        "referral_handle": { "type": "string", "pattern": "^[a-z0-9-]{3,20}$", "maxLength": 20 },
+        "username": { "type": "string", "pattern": "^[a-zA-Z0-9_]{3,20}$", "maxLength": 20 },
+        "usernameKey": { "type": "string", "pattern": "^[a-z0-9_]{3,20}$", "maxLength": 20 },
+        "usernameSetupRequired": { "type": "boolean" },
+        "referralCode": { "type": "string", "pattern": "^VACS-[A-Z0-9]{6,10}$", "maxLength": 24 },
+        "referredByUid": { "type": "string", "maxLength": 128 },
+        "referredByCode": { "type": "string", "maxLength": 32 },
+        "referralMigrationStatus": { "type": "string", "enum": ["NATIVE", "MIGRATED", "AMBIGUOUS_REVIEW", "UNRESOLVED"] },
+        "legacyReferralSnapshot": { "type": "object" },
+        "referral_handle": { "type": "string", "pattern": "^[a-z0-9_-]{3,20}$", "maxLength": 20 },
         "previous_handles": { "type": "array", "items": { "type": "string", "maxLength": 20 } },
         "handle_customized": { "type": "boolean" },
         "referred_by_uid": { "type": "string", "maxLength": 128 },
-        "referred_by_handle": { "type": "string", "maxLength": 20 },
+        "referred_by_handle": { "type": "string", "maxLength": 32 },
         "referral_wallet_balance_ngn": { "type": "number" },
         "hrFixedClientEligible": { "type": "boolean" },
         "attendanceHold": { "type": "boolean" },
@@ -1323,6 +1331,28 @@
         "createdAtIso": { "type": "string", "maxLength": 64 }
       },
       "required": ["logId", "actorUid", "action", "details", "createdAtIso"]
+    },
+    "UsernameIndex": {
+      "title": "Unique Username Lookup Index",
+      "description": "Case-insensitive lowercase username reservation mapping uniquely to Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "pattern": "^[a-z0-9_]{3,20}$", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "ReferralCodeIndex": {
+      "title": "Unique Referral Code Lookup Index",
+      "description": "Permanent individual referral code (e.g., VACS-J8K4P2) mapping to referrer UID without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -1333,6 +1363,14 @@
     "/users/{userId}": {
       "schema": "User",
       "description": "Primary identity registry"
+    },
+    "/usernames/{usernameKey}": {
+      "schema": "UsernameIndex",
+      "description": "Atomic lowercase username uniqueness index mapped to UID"
+    },
+    "/referralCodes/{referralCode}": {
+      "schema": "ReferralCodeIndex",
+      "description": "Individual referral code lookup index mapped to UID"
     },
     "/security_incidents/{incidentId}": {
       "schema": "SecurityIncident",

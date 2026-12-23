@@ -50,18 +50,32 @@ export default function CoordinatorOperationsTab({
   );
 
   // Parameterized Role Operations Guide State
-  const [guideConfig, setGuideConfig] = useState<RoleGuideConfig>(
-    DEFAULT_COORDINATOR_GUIDE_CONFIG
-  );
+  const resolvedGuideStorageKey = `vacs_coord_guide_${effectiveUserId || user?.id || user?.uid || "default"}`;
+  const [guideConfig, setGuideConfig] = useState<RoleGuideConfig>(() => {
+    if (progressPayload?.coordinatorGuideConfig?.roleName) {
+      return progressPayload.coordinatorGuideConfig;
+    }
+    try {
+      const saved = typeof window !== "undefined" ? localStorage.getItem(resolvedGuideStorageKey) : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.roleName) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_COORDINATOR_GUIDE_CONFIG;
+  });
   const [showParamEditor, setShowParamEditor] = useState(false);
   const [showPromptTemplate, setShowPromptTemplate] = useState(false);
   const [sectionsInput, setSectionsInput] = useState(
-    DEFAULT_COORDINATOR_GUIDE_CONFIG.dashboardSections.join(", ")
+    guideConfig.dashboardSections.join(", ")
   );
   const [escalationInput, setEscalationInput] = useState(
-    DEFAULT_COORDINATOR_GUIDE_CONFIG.escalationTargets.join(", ")
+    guideConfig.escalationTargets.join(", ")
   );
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [savedGuideMessage, setSavedGuideMessage] = useState<string | null>(null);
 
   // Persisted Coordinator progress fields
   const completedModuleIds: string[] = Array.isArray(
@@ -144,12 +158,28 @@ export default function CoordinatorOperationsTab({
     [guideConfig]
   );
 
+  const persistGuideConfig = (nextConfig: RoleGuideConfig) => {
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.setItem(resolvedGuideStorageKey, JSON.stringify(nextConfig));
+      }
+    } catch {
+      // ignore
+    }
+    if (onSaveCoordinatorProgress) {
+      onSaveCoordinatorProgress({ coordinatorGuideConfig: nextConfig });
+    }
+  };
+
   const handleApplyPreset = (presetId: string) => {
     const found = ROLE_GUIDE_PRESETS.find((p) => p.id === presetId);
     if (!found) return;
     setGuideConfig(found);
     setSectionsInput(found.dashboardSections.join(", "));
     setEscalationInput(found.escalationTargets.join(", "));
+    persistGuideConfig(found);
+    setSavedGuideMessage(`Switched and saved playbook preset: ${found.roleName}`);
+    setTimeout(() => setSavedGuideMessage(null), 3500);
   };
 
   const handleApplyCustomParams = () => {
@@ -161,12 +191,16 @@ export default function CoordinatorOperationsTab({
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    setGuideConfig((prev) => ({
-      ...prev,
+    const nextConfig: RoleGuideConfig = {
+      ...guideConfig,
       id: "custom",
-      dashboardSections: cleanSections.length > 0 ? cleanSections : prev.dashboardSections,
-      escalationTargets: cleanEsc.length > 0 ? cleanEsc : prev.escalationTargets,
-    }));
+      dashboardSections: cleanSections.length > 0 ? cleanSections : guideConfig.dashboardSections,
+      escalationTargets: cleanEsc.length > 0 ? cleanEsc : guideConfig.escalationTargets,
+    };
+    setGuideConfig(nextConfig);
+    persistGuideConfig(nextConfig);
+    setSavedGuideMessage(`Saved customized role parameters for ${nextConfig.roleName}.`);
+    setTimeout(() => setSavedGuideMessage(null), 3500);
   };
 
   const handleCopyPrompt = async () => {
@@ -613,6 +647,9 @@ export default function CoordinatorOperationsTab({
                 >
                   Apply Role Parameters
                 </Button>
+                {savedGuideMessage && (
+                  <p className="text-xs font-semibold text-[#065F46]">{savedGuideMessage}</p>
+                )}
               </div>
             )}
           </div>

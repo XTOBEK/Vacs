@@ -18,7 +18,7 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import { collection, deleteDoc, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, onSnapshot, query, setDoc, where } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { NigeriaLocationSelector } from "../ui/NigeriaLocationSelector";
@@ -464,11 +464,16 @@ export default function ProfileKycModule({
     setFeedback(null);
 
     try {
+      if (!auth.currentUser) {
+        throw new Error("Please sign in again before saving your profile.");
+      }
       const payload = buildPayload(overrides);
+      const savedStamp = new Date().toISOString();
       const updateBody: any = {
         uid: targetUid,
-        email: targetProfile.email,
+        email: targetProfile.email || auth.currentUser.email || "",
         role: targetProfile.role || "CAREGIVER",
+        updatedAt: savedStamp,
         ...payload,
       };
 
@@ -485,7 +490,7 @@ export default function ProfileKycModule({
           (payload.guarantorStatus === "VERIFIED" && payload.kyc.ninStatus === "VERIFIED"
             ? "VERIFIED"
             : "PENDING");
-        updateBody.onboardingUpdatedAt = new Date().toISOString();
+        updateBody.onboardingUpdatedAt = savedStamp;
         updateBody.onboardingReviewedBy =
           user?.fullName || auth.currentUser?.email || (isSuperAdminView ? "Super Admin" : isHrView ? "HR & Compliance" : "RN Supervisor");
       } else {
@@ -496,7 +501,12 @@ export default function ProfileKycModule({
         }
       }
 
-      await updateDoc(doc(db, "users", targetUid), updateBody);
+      const userDocRef = doc(db, "users", targetUid);
+      await setDoc(userDocRef, updateBody, { merge: true });
+      const verifySnap = await getDoc(userDocRef);
+      if (!verifySnap.exists() || verifySnap.data()?.updatedAt !== savedStamp) {
+        throw new Error("Profile changes could not be verified in database. Please retry.");
+      }
 
       if (canVerifyKyc) {
         await logAudit(
@@ -555,11 +565,15 @@ export default function ProfileKycModule({
     setSaving(true);
     setFeedback(null);
     try {
-      await updateDoc(doc(db, "users", targetUid), {
-        verificationStatus: "DRAFT",
-        onboardingUpdatedAt: new Date().toISOString(),
-        onboardingReviewedBy: user?.fullName || auth.currentUser?.email || "Super Admin",
-      });
+      await setDoc(
+        doc(db, "users", targetUid),
+        {
+          verificationStatus: "DRAFT",
+          onboardingUpdatedAt: new Date().toISOString(),
+          onboardingReviewedBy: user?.fullName || auth.currentUser?.email || "Super Admin",
+        },
+        { merge: true }
+      );
       await logAudit(
         user?.email || auth.currentUser?.email || "superadmin",
         "CAREGIVER_KYC_UNLOCKED",

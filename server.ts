@@ -77,6 +77,18 @@ import {
 } from "./server/zohoMail";
 import { WalletEngine } from "./server/walletEngine";
 import { registerWalletRoutes } from "./server/walletRoutes";
+import {
+  USERNAME_REGEX_SERVER,
+  REFERRAL_CODE_REGEX_SERVER,
+  RESERVED_USERNAMES_SERVER,
+  normalizeUsernameServer,
+  normalizeReferralCodeServer,
+  validateUsernameServer,
+  isGenericUsernameValue,
+  generateUniqueReferralCode,
+  planLegacyReferralMigration,
+  type LegacyMemberRecord,
+} from "./server/referralMigration";
 
 dotenv.config();
 
@@ -102,7 +114,7 @@ async function startServer() {
       "Content-Security-Policy",
       [
         "default-src 'self' https: data: blob:",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://js.paystack.co https://checkout.flutterwave.com https://cliq.zoho.com https://*.zoho.com https://*.zohocdn.com https://translate.google.com https://translate.googleapis.com",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://js.paystack.co https://checkout.flutterwave.com https://cliq.zoho.com https://*.zoho.com https://*.zohocdn.com https://translate.google.com https://translate.googleapis.com https://analytics.ahrefs.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.zohocdn.com https://translate.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com https://*.zohocdn.com",
         "img-src 'self' data: blob: https:",
@@ -729,6 +741,11 @@ async function startServer() {
     "ALTER TABLE applications ADD COLUMN created_at TEXT",
     "ALTER TABLE users ADD COLUMN created_at TEXT",
     "ALTER TABLE users ADD COLUMN username TEXT",
+    "ALTER TABLE users ADD COLUMN username_key TEXT",
+    "ALTER TABLE users ADD COLUMN referral_code TEXT",
+    "ALTER TABLE users ADD COLUMN referred_by_uid TEXT",
+    "ALTER TABLE users ADD COLUMN referred_by_code TEXT",
+    "ALTER TABLE users ADD COLUMN username_setup_required INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN must_change_password INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN family_manager_uid TEXT",
     "ALTER TABLE users ADD COLUMN beneficiary_id TEXT",
@@ -1635,11 +1652,18 @@ async function startServer() {
       bank_name TEXT,
       account_number TEXT,
       account_name TEXT,
+      username TEXT,
+      username_key TEXT,
+      username_setup_required INTEGER NOT NULL DEFAULT 0,
+      referral_code TEXT,
       referral_handle TEXT UNIQUE NOT NULL,
       previous_handles_json TEXT NOT NULL DEFAULT '[]',
       handle_customized INTEGER NOT NULL DEFAULT 0,
       referred_by_uid TEXT,
+      referred_by_code TEXT,
       referred_by_handle TEXT,
+      referral_migration_status TEXT NOT NULL DEFAULT 'NATIVE',
+      legacy_referral_snapshot_json TEXT,
       reward_mode TEXT NOT NULL DEFAULT 'CASH',
       referral_wallet_balance_ngn REAL NOT NULL DEFAULT 0,
       referral_invoice_credit_balance_ngn REAL NOT NULL DEFAULT 0,
@@ -1649,6 +1673,32 @@ async function startServer() {
       updated_at_iso TEXT NOT NULL
     );
   `);
+
+  const referralProfileMigrations = [
+    "ALTER TABLE user_referrals_profile ADD COLUMN username TEXT",
+    "ALTER TABLE user_referrals_profile ADD COLUMN username_key TEXT",
+    "ALTER TABLE user_referrals_profile ADD COLUMN username_setup_required INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE user_referrals_profile ADD COLUMN referral_code TEXT",
+    "ALTER TABLE user_referrals_profile ADD COLUMN referred_by_code TEXT",
+    "ALTER TABLE user_referrals_profile ADD COLUMN referral_migration_status TEXT NOT NULL DEFAULT 'NATIVE'",
+    "ALTER TABLE user_referrals_profile ADD COLUMN legacy_referral_snapshot_json TEXT",
+    "ALTER TABLE referrals ADD COLUMN referrer_code TEXT",
+  ];
+  for (const sql of referralProfileMigrations) {
+    try {
+      db.exec(sql);
+    } catch {
+      // column already exists
+    }
+  }
+  try {
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_ref_profile_username_key ON user_referrals_profile(username_key) WHERE username_key IS NOT NULL AND username_key != '';
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_ref_profile_referral_code ON user_referrals_profile(referral_code) WHERE referral_code IS NOT NULL AND referral_code != '';
+    `);
+  } catch {
+    // ignore if legacy data temporarily prevents unique index until migration
+  }
 
   const existingRefCols = db.prepare("PRAGMA table_info(referrals)").all() as Array<{ name: string }>;
   if (existingRefCols.length > 0 && !existingRefCols.some((c) => c.name === "referrer_uid")) {
@@ -2228,7 +2278,7 @@ async function startServer() {
     "support",
     "billing",
   ]);
-  const REFERRAL_HANDLE_REGEX = /^[a-z0-9-]{3,20}$/;
+  const REFERRAL_HANDLE_REGEX = /^[a-z0-9_-]{3,20}$/;
   const HOME_CARE_COMMISSION_RATES: Record<string, number> = {
     TIER_1: 0.05,
     TIER_2: 0.05,
@@ -2283,13 +2333,38 @@ async function startServer() {
     `).run(id, actorUid, actorRole, action, targetId, details, new Date().toISOString());
   };
 
+  const collectUsedReferralCodes = (): Set<string> => {
+    const used = new Set<string>();
+    const rows = db
+      .prepare("SELECT referral_code FROM user_referrals_profile WHERE referral_code IS NOT NULL AND referral_code != ''")
+      .all() as Array<{ referral_code?: string }>;
+    for (const r of rows) {
+      if (r.referral_code) used.add(normalizeReferralCodeServer(r.referral_code));
+    }
+    const uRows = db
+      .prepare("SELECT referral_code FROM users WHERE referral_code IS NOT NULL AND referral_code != ''")
+      .all() as Array<{ referral_code?: string }>;
+    for (const u of uRows) {
+      if (u.referral_code) used.add(normalizeReferralCodeServer(u.referral_code));
+    }
+    return used;
+  };
+
   const isHandleTaken = (candidate: string, excludeUid?: string): boolean => {
     const clean = normHandle(candidate);
-    if (!clean) return true;
-    const direct = db
-      .prepare("SELECT uid FROM user_referrals_profile WHERE lower(referral_handle) = ?")
-      .get(clean) as any;
-    if (direct && direct.uid !== excludeUid) return true;
+    if (!clean || isGenericUsernameValue(clean)) return true;
+
+    const directProfile = db
+      .prepare(
+        "SELECT uid FROM user_referrals_profile WHERE lower(username_key) = ? OR lower(username) = ? OR lower(referral_handle) = ? LIMIT 1"
+      )
+      .get(clean, clean, clean) as any;
+    if (directProfile && directProfile.uid !== excludeUid) return true;
+
+    const directUser = db
+      .prepare("SELECT id FROM users WHERE lower(username_key) = ? OR lower(username) = ? LIMIT 1")
+      .get(clean, clean) as any;
+    if (directUser && directUser.id !== excludeUid) return true;
 
     const allProfiles = db
       .prepare("SELECT uid, previous_handles_json FROM user_referrals_profile")
@@ -2309,12 +2384,58 @@ async function startServer() {
   };
 
   const lookupProfileByHandle = (rawHandle: string): any | null => {
-    const clean = normHandle(rawHandle);
-    if (!clean) return null;
+    const rawTrimmed = String(rawHandle || "").trim();
+    if (!rawTrimmed || isGenericUsernameValue(rawTrimmed)) return null;
+
+    const upperCode = normalizeReferralCodeServer(rawTrimmed);
+    if (REFERRAL_CODE_REGEX_SERVER.test(upperCode)) {
+      const byCode = db
+        .prepare("SELECT * FROM user_referrals_profile WHERE upper(referral_code) = ? LIMIT 1")
+        .get(upperCode) as any;
+      if (byCode) return byCode;
+
+      const userByCode = db
+        .prepare("SELECT * FROM users WHERE upper(referral_code) = ? LIMIT 1")
+        .get(upperCode) as any;
+      if (userByCode) {
+        return ensureReferralProfile({
+          uid: userByCode.id,
+          email: userByCode.email,
+          role: userByCode.role,
+          fullName: userByCode.full_name,
+          phone: userByCode.phone,
+          address: userByCode.address,
+          username: userByCode.username_key || userByCode.username,
+          referralCode: userByCode.referral_code,
+        });
+      }
+    }
+
+    const clean = normHandle(rawTrimmed);
+    if (!clean || isGenericUsernameValue(clean)) return null;
+
     const direct = db
-      .prepare("SELECT * FROM user_referrals_profile WHERE lower(referral_handle) = ?")
-      .get(clean) as any;
+      .prepare(
+        "SELECT * FROM user_referrals_profile WHERE lower(username_key) = ? OR lower(username) = ? OR lower(referral_handle) = ? LIMIT 1"
+      )
+      .get(clean, clean, clean) as any;
     if (direct) return direct;
+
+    const userRow = db
+      .prepare("SELECT * FROM users WHERE lower(username_key) = ? OR lower(username) = ? LIMIT 1")
+      .get(clean, clean) as any;
+    if (userRow) {
+      return ensureReferralProfile({
+        uid: userRow.id,
+        email: userRow.email,
+        role: userRow.role,
+        fullName: userRow.full_name,
+        phone: userRow.phone,
+        address: userRow.address,
+        username: userRow.username_key || userRow.username,
+        referralCode: userRow.referral_code,
+      });
+    }
 
     const allProfiles = db.prepare("SELECT * FROM user_referrals_profile").all() as any[];
     for (const p of allProfiles) {
@@ -2344,10 +2465,10 @@ async function startServer() {
               : "cg";
     for (let i = 0; i < 40; i++) {
       const digits = String(Math.floor(1000 + Math.random() * 9000));
-      const candidate = `vacs-${roleTag}-${digits}`;
+      const candidate = `vacs_${roleTag}_${digits}`;
       if (!isHandleTaken(candidate)) return candidate;
     }
-    return `vacs-${roleTag}-${crypto.randomBytes(2).toString("hex")}`;
+    return `vacs_${roleTag}_${crypto.randomBytes(3).toString("hex")}`;
   };
 
   const ensureReferralProfile = (params: {
@@ -2361,6 +2482,11 @@ async function startServer() {
     bankName?: string;
     accountNumber?: string;
     accountName?: string;
+    username?: string;
+    referralCode?: string;
+    referredByUid?: string;
+    referredByCode?: string;
+    usernameSetupRequired?: boolean;
   }) => {
     const uid = String(params.uid || "").trim().slice(0, 128);
     if (!uid) return null;
@@ -2368,6 +2494,20 @@ async function startServer() {
     const existing = db
       .prepare("SELECT * FROM user_referrals_profile WHERE uid = ?")
       .get(uid) as any;
+
+    const validProvidedUsername = (() => {
+      if (!params.username) return "";
+      const check = validateUsernameServer(params.username);
+      if (check.valid && !isGenericUsernameValue(check.normalized) && !isHandleTaken(check.normalized, uid)) {
+        return check.normalized;
+      }
+      return "";
+    })();
+
+    const validProvidedCode = (() => {
+      const norm = normalizeReferralCodeServer(params.referralCode || "");
+      return REFERRAL_CODE_REGEX_SERVER.test(norm) ? norm : "";
+    })();
 
     if (existing) {
       const nextEmail = params.email ? normText(params.email) : existing.email;
@@ -2380,10 +2520,33 @@ async function startServer() {
       const nextAcctNum = params.accountNumber ? String(params.accountNumber).trim() : existing.account_number;
       const nextAcctName = params.accountName ? String(params.accountName).trim() : existing.account_name;
 
+      let nextCode = normalizeReferralCodeServer(existing.referral_code || "");
+      if (!REFERRAL_CODE_REGEX_SERVER.test(nextCode)) {
+        nextCode = validProvidedCode || generateUniqueReferralCode(collectUsedReferralCodes());
+      }
+
+      const nextUsernameKey = validProvidedUsername || existing.username_key || existing.username || "";
+      const nextReferralHandle = validProvidedUsername || existing.referral_handle;
+      const nextSetupReq =
+        params.usernameSetupRequired !== undefined
+          ? params.usernameSetupRequired
+            ? 1
+            : 0
+          : validProvidedUsername
+            ? 0
+            : Number(existing.username_setup_required || (!existing.username_key ? 1 : 0));
+
+      const nextReferredByUid = existing.referred_by_uid || (params.referredByUid && params.referredByUid !== uid ? params.referredByUid : null);
+      const nextReferredByCode = existing.referred_by_code || params.referredByCode || existing.referred_by_handle || null;
+
       db.prepare(`
         UPDATE user_referrals_profile
         SET email = ?, role = ?, user_type = ?, full_name = ?, phone = ?, address = ?,
-            bank_name = ?, account_number = ?, account_name = ?, updated_at_iso = ?
+            bank_name = ?, account_number = ?, account_name = ?,
+            username = ?, username_key = ?, username_setup_required = ?,
+            referral_code = ?, referral_handle = ?,
+            referred_by_uid = ?, referred_by_code = ?,
+            updated_at_iso = ?
         WHERE uid = ?
       `).run(
         nextEmail,
@@ -2395,6 +2558,13 @@ async function startServer() {
         nextBankName,
         nextAcctNum,
         nextAcctName,
+        nextUsernameKey || null,
+        nextUsernameKey || null,
+        nextSetupReq,
+        nextCode,
+        nextReferralHandle,
+        nextReferredByUid,
+        nextReferredByCode,
         nowIso,
         uid
       );
@@ -2408,16 +2578,20 @@ async function startServer() {
         : ["CAREGIVER", "RN", "ADMIN"].includes(role)
           ? "STAFF"
           : "PUBLIC";
-    const handle = generateUniqueFallbackHandle(role);
+    const tempOrChosenHandle = validProvidedUsername || generateUniqueFallbackHandle(role);
+    const setupRequiredFlag = validProvidedUsername ? 0 : 1;
+    const assignedCode = validProvidedCode || generateUniqueReferralCode(collectUsedReferralCodes());
 
     db.prepare(`
       INSERT INTO user_referrals_profile (
         uid, email, role, user_type, full_name, phone, address,
-        bank_name, account_number, account_name, referral_handle,
-        previous_handles_json, handle_customized, reward_mode,
-        referral_wallet_balance_ngn, referral_invoice_credit_balance_ngn,
+        bank_name, account_number, account_name,
+        username, username_key, username_setup_required, referral_code,
+        referral_handle, previous_handles_json, handle_customized,
+        referred_by_uid, referred_by_code, referral_migration_status,
+        reward_mode, referral_wallet_balance_ngn, referral_invoice_credit_balance_ngn,
         total_clicks, first_purchase_discount_used, created_at_iso, updated_at_iso
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, 'CASH', 0, 0, 0, 0, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, 'NATIVE', 'CASH', 0, 0, 0, 0, ?, ?)
     `).run(
       uid,
       normText(params.email || ""),
@@ -2429,7 +2603,14 @@ async function startServer() {
       String(params.bankName || "").trim(),
       String(params.accountNumber || "").trim(),
       String(params.accountName || "").trim(),
-      handle,
+      tempOrChosenHandle,
+      tempOrChosenHandle,
+      setupRequiredFlag,
+      assignedCode,
+      tempOrChosenHandle,
+      validProvidedUsername ? 1 : 0,
+      params.referredByUid && params.referredByUid !== uid ? params.referredByUid : null,
+      params.referredByCode || null,
       nowIso,
       nowIso
     );
@@ -2492,10 +2673,12 @@ async function startServer() {
     serviceTier?: string | null;
     discountAppliedNgn?: number;
   }): { ok: boolean; error?: string; referral?: any } => {
-    const cleanHandle = normHandle(params.handleUsed);
-    if (!cleanHandle) return { ok: false, error: "Referral code is empty." };
-    const referrer = lookupProfileByHandle(cleanHandle);
-    if (!referrer) return { ok: false, error: "Referral username was not found." };
+    const rawUsed = String(params.handleUsed || "").trim();
+    if (!rawUsed || isGenericUsernameValue(rawUsed)) {
+      return { ok: false, error: "Referral code is missing or generic." };
+    }
+    const referrer = lookupProfileByHandle(rawUsed);
+    if (!referrer) return { ok: false, error: "Referral code or username was not found." };
 
     const fraud = checkSelfReferralFraud(referrer, {
       uid: params.refereeUid,
@@ -2509,12 +2692,12 @@ async function startServer() {
         "SYSTEM_ANTIFRAUD",
         "SELF_REFERRAL_BLOCKED",
         referrer.uid,
-        `${fraud.reason} (Handle attempted: @${cleanHandle})`
+        `${fraud.reason} (Code attempted: ${rawUsed})`
       );
       notifyFraudAlertToSuperAdmin({
-        flaggedName: `${referrer.full_name || referrer.uid} (@${cleanHandle})`,
+        flaggedName: `${referrer.full_name || referrer.uid} (${referrer.referral_code || referrer.username_key || referrer.referral_handle})`,
         refId: referrer.uid,
-        reason: `${fraud.reason} (Handle attempted: @${cleanHandle})`,
+        reason: `${fraud.reason} (Code attempted: ${rawUsed})`,
       });
       return { ok: false, error: fraud.reason };
     }
@@ -2530,6 +2713,16 @@ async function startServer() {
       return { ok: true, referral: existing };
     }
 
+    const refereeProfile = db
+      .prepare("SELECT uid, referred_by_uid FROM user_referrals_profile WHERE uid = ?")
+      .get(params.refereeUid) as any;
+    if (refereeProfile?.referred_by_uid && refereeProfile.referred_by_uid !== referrer.uid) {
+      return {
+        ok: false,
+        error: "Referral attribution is already locked to a different referring member.",
+      };
+    }
+
     const rewardMode =
       referrer.role === "CLIENT" && referrer.reward_mode === "INVOICE_CREDIT"
         ? "INVOICE_CREDIT"
@@ -2537,26 +2730,32 @@ async function startServer() {
     const maxCycles = params.programType === "HOME_CARE" ? 3 : 1;
     const id = `REF-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
     const maskedName = maskNamePrivacy(params.refereeName || "VACS Member");
+    const referrerCode = referrer.referral_code || normalizeReferralCodeServer(rawUsed);
+    const referrerLiveUsername = referrer.username_key || referrer.username || referrer.referral_handle;
+    const normalizedUsed = REFERRAL_CODE_REGEX_SERVER.test(normalizeReferralCodeServer(rawUsed))
+      ? normalizeReferralCodeServer(rawUsed)
+      : normHandle(rawUsed);
 
     db.prepare(`
       INSERT INTO referrals (
-        id, referrer_uid, referrer_handle, referee_uid, referee_name, referee_masked_name,
+        id, referrer_uid, referrer_handle, referrer_code, referee_uid, referee_name, referee_masked_name,
         referee_email, referee_phone, referee_address, handle_used, program_type,
         service_tier, reward_mode, cycles_paid, max_cycles, total_earned_ngn,
         last_invoice_amount_ngn, discount_applied_ngn, status, settled_refs_json,
         created_at_iso, updated_at_iso
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, ?, 'PENDING_PAYMENT', '[]', ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, ?, 'PENDING_PAYMENT', '[]', ?, ?)
     `).run(
       id,
       referrer.uid,
-      referrer.referral_handle,
+      referrerLiveUsername,
+      referrerCode,
       params.refereeUid,
       String(params.refereeName || "").trim(),
       maskedName,
       normText(params.refereeEmail || ""),
       String(params.refereePhone || "").trim(),
       String(params.refereeAddress || "").trim(),
-      cleanHandle,
+      normalizedUsed,
       params.programType,
       params.serviceTier || null,
       rewardMode,
@@ -2566,14 +2765,17 @@ async function startServer() {
       nowIso
     );
 
-    // Link referred_by on referee profile if they have one
-    const refereeProfile = db
-      .prepare("SELECT uid, referred_by_uid FROM user_referrals_profile WHERE uid = ?")
-      .get(params.refereeUid) as any;
     if (refereeProfile && !refereeProfile.referred_by_uid) {
       db.prepare(
-        "UPDATE user_referrals_profile SET referred_by_uid = ?, referred_by_handle = ?, updated_at_iso = ? WHERE uid = ?"
-      ).run(referrer.uid, cleanHandle, nowIso, params.refereeUid);
+        "UPDATE user_referrals_profile SET referred_by_uid = ?, referred_by_code = ?, referred_by_handle = ?, updated_at_iso = ? WHERE uid = ?"
+      ).run(referrer.uid, referrerCode, referrerLiveUsername, nowIso, params.refereeUid);
+    }
+    try {
+      db.prepare(
+        "UPDATE users SET referred_by_uid = COALESCE(NULLIF(referred_by_uid, ''), ?), referred_by_code = COALESCE(NULLIF(referred_by_code, ''), ?) WHERE id = ?"
+      ).run(referrer.uid, referrerCode, params.refereeUid);
+    } catch {
+      // users row might be client enrollment without auth user row yet
     }
 
     writeReferralAuditLog(
@@ -2581,7 +2783,7 @@ async function startServer() {
       "ATTRIBUTION",
       "REFERRAL_ATTRIBUTED",
       id,
-      `${maskedName} attributed to @${referrer.referral_handle} for ${params.programType} (${params.serviceTier || "GENERAL"})`
+      `${maskedName} attributed to UID ${referrer.uid} (${referrerCode} / @${referrerLiveUsername}) for ${params.programType} (${params.serviceTier || "GENERAL"})`
     );
 
     const created = db.prepare("SELECT * FROM referrals WHERE id = ?").get(id);
@@ -4893,9 +5095,9 @@ async function startServer() {
     );
 
     const saved = db.prepare("SELECT * FROM client_enrollments WHERE id = ?").get(id);
-    if (body.referralHandle) {
+    if (body.referralCode || body.referralHandle) {
       createOrAttributeReferral({
-        handleUsed: String(body.referralHandle),
+        handleUsed: String(body.referralCode || body.referralHandle),
         refereeUid: id,
         refereeName: clientName,
         refereeEmail: sanitizedPayload.whatsappOrEmail.includes("@") ? sanitizedPayload.whatsappOrEmail : "",
@@ -8621,7 +8823,7 @@ async function startServer() {
     let referralDiscountNgn = 0;
     let appliedRefHandle: string | null = null;
     if (cert.userType !== "STAFF" && paymentType !== "PENALTY" && amountNgn > 0) {
-      const incomingRef = normHandle(String(req.body?.referralHandle || ""));
+      const incomingRef = String(req.body?.referralCode || req.body?.referralHandle || "").trim();
       if (incomingRef) {
         createOrAttributeReferral({
           handleUsed: incomingRef,
@@ -13353,35 +13555,297 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   });
 
   // =========================================================================
-  // VACS REFERRAL & AFFILIATE SYSTEM API ROUTES
+  // VACS IDENTITY & REFERRAL SYSTEM API ROUTES
   // =========================================================================
-  app.post("/api/referrals/ensure-profile", (req, res) => {
+  app.get("/api/auth/check-username/:username", async (req, res) => {
+    const raw = String(req.params.username || "").trim();
+    const excludeUid = String(req.query?.uid || "").trim() || undefined;
+    const validation = validateUsernameServer(raw);
+
+    if (!validation.valid) {
+      return res.json({
+        available: false,
+        username: validation.normalized,
+        usernameKey: validation.normalized,
+        error: validation.error,
+        reason: validation.error,
+      });
+    }
+
+    if (isHandleTaken(validation.normalized, excludeUid)) {
+      const msg = `@${validation.normalized} is already taken. Please choose another username.`;
+      return res.json({
+        available: false,
+        username: validation.normalized,
+        usernameKey: validation.normalized,
+        error: msg,
+        reason: msg,
+      });
+    }
+
+    // Best-effort Firestore uniqueness check when Admin SDK IAM is active
+    try {
+      const snap = await adminDb.collection("usernames").doc(validation.normalized).get();
+      if (snap.exists && String(snap.data()?.uid || "") !== (excludeUid || "")) {
+        const msg = `@${validation.normalized} is already registered to another member.`;
+        return res.json({
+          available: false,
+          username: validation.normalized,
+          usernameKey: validation.normalized,
+          error: msg,
+          reason: msg,
+        });
+      }
+    } catch {
+      // ignore if preview Admin SDK IAM is unavailable (client SDK also verifies in Firestore transaction)
+    }
+
+    return res.json({
+      available: true,
+      username: validation.normalized,
+      usernameKey: validation.normalized,
+      reason: `@${validation.normalized} is available!`,
+    });
+  });
+
+  app.post("/api/users/sync-identity", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to save your member identity." });
+    }
+    const actor = await resolveVerifiedStaffContext(req);
     const body = req.body || {};
-    const uid = String(body.uid || "").trim();
+    const uid = String(body.uid || caller.uid || "").trim().slice(0, 128);
+    if (!uid) return res.status(400).json({ error: "User ID is required." });
+
+    const isSuper = actor?.isSuper || caller.email === "princewill.iwuoha@gmail.com";
+    if (!isSuper && uid !== caller.uid) {
+      return res.status(403).json({ error: "Forbidden: You can only update your own account identity." });
+    }
+
+    const rawUsername = String(body.username || body.usernameKey || "").trim();
+    const validation = validateUsernameServer(rawUsername);
+    if (!validation.valid) {
+      return res.status(400).json({ error: validation.error, code: "INVALID_USERNAME" });
+    }
+
+    if (isHandleTaken(validation.normalized, uid)) {
+      return res.status(409).json({
+        error: `@${validation.normalized} is already taken. Please pick another username.`,
+        code: "USERNAME_TAKEN",
+      });
+    }
+
+    // Resolve optional referral code/username to referrer UID (if provided & not already attributed)
+    let resolvedReferrerUid: string | null = null;
+    let resolvedReferrerCode: string | null = null;
+    const rawRefInput = String(body.referralInput || body.referredByCode || body.referredByHandle || "").trim();
+    const existingProf = db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid) as any;
+
+    if (rawRefInput && !existingProf?.referred_by_uid) {
+      const refProfile = lookupProfileByHandle(rawRefInput);
+      if (!refProfile) {
+        return res.status(404).json({
+          error: "The referral code entered does not match any active VACS member.",
+          code: "INVALID_REFERRAL_CODE",
+        });
+      }
+      const fraud = checkSelfReferralFraud(refProfile, {
+        uid,
+        email: body.email || caller.email,
+        phone: body.phone,
+        address: body.address,
+      });
+      if (fraud.blocked) {
+        return res.status(400).json({ error: fraud.reason, code: "SELF_REFERRAL_BLOCKED" });
+      }
+      resolvedReferrerUid = refProfile.uid;
+      resolvedReferrerCode = refProfile.referral_code || normalizeReferralCodeServer(rawRefInput);
+    }
+
+    const requestedCode = normalizeReferralCodeServer(String(body.referralCode || ""));
+    const usedCodes = collectUsedReferralCodes();
+    const existingCode = normalizeReferralCodeServer(existingProf?.referral_code || "");
+    const finalReferralCode = REFERRAL_CODE_REGEX_SERVER.test(existingCode)
+      ? existingCode
+      : REFERRAL_CODE_REGEX_SERVER.test(requestedCode) && !usedCodes.has(requestedCode)
+        ? requestedCode
+        : generateUniqueReferralCode(usedCodes);
+
+    const profile = ensureReferralProfile({
+      uid,
+      email: body.email || caller.email,
+      role: body.role || "CLIENT",
+      userType: body.userType,
+      fullName: body.fullName,
+      phone: body.phone,
+      address: body.address,
+      username: validation.normalized,
+      referralCode: finalReferralCode,
+      referredByUid: resolvedReferrerUid || undefined,
+      referredByCode: resolvedReferrerCode || undefined,
+      usernameSetupRequired: false,
+    });
+
+    // Keep SQLite users table synchronized if user row exists
+    try {
+      db.prepare(`
+        UPDATE users
+        SET username = ?,
+            username_key = ?,
+            referral_code = COALESCE(NULLIF(referral_code, ''), ?),
+            referred_by_uid = COALESCE(NULLIF(referred_by_uid, ''), ?),
+            referred_by_code = COALESCE(NULLIF(referred_by_code, ''), ?),
+            username_setup_required = 0
+        WHERE id = ? OR lower(email) = ?
+      `).run(
+        validation.normalized,
+        validation.normalized,
+        finalReferralCode,
+        resolvedReferrerUid || null,
+        resolvedReferrerCode || null,
+        uid,
+        normText(body.email || caller.email)
+      );
+    } catch {
+      // public user might only reside in Firestore + user_referrals_profile
+    }
+
+    if (resolvedReferrerUid && resolvedReferrerCode) {
+      const programType =
+        String(body.programType || "").toUpperCase() === "HOME_CARE" ||
+        String(body.role || profile?.role || "").toUpperCase() === "CLIENT"
+          ? "HOME_CARE"
+          : "ACADEMY";
+      createOrAttributeReferral({
+        handleUsed: resolvedReferrerCode,
+        refereeUid: uid,
+        refereeName: body.fullName || profile?.full_name,
+        refereeEmail: body.email || caller.email,
+        refereePhone: body.phone || profile?.phone,
+        refereeAddress: body.address || profile?.address,
+        programType,
+        serviceTier: body.serviceTier || null,
+      });
+    }
+
+    // Best-effort Firestore mirror (no failure if Admin SDK lacks IAM in preview; client runs atomic Tx)
+    try {
+      const nowIso = new Date().toISOString();
+      await adminDb.collection("usernames").doc(validation.normalized).set(
+        {
+          uid,
+          username: validation.normalized,
+          createdAt: nowIso,
+        },
+        { merge: true }
+      );
+      await adminDb.collection("referralCodes").doc(finalReferralCode).set(
+        {
+          uid,
+          status: "ACTIVE",
+          createdAt: nowIso,
+        },
+        { merge: true }
+      );
+      const userPatch: Record<string, any> = {
+        username: validation.normalized,
+        usernameKey: validation.normalized,
+        usernameSetupRequired: false,
+        referralCode: finalReferralCode,
+        updatedAt: nowIso,
+      };
+      if (resolvedReferrerUid) {
+        userPatch.referredByUid = resolvedReferrerUid;
+        userPatch.referredByCode = resolvedReferrerCode;
+      }
+      await adminDb.collection("users").doc(uid).set(userPatch, { merge: true });
+    } catch {
+      // client handles atomic Firestore transaction directly
+    }
+
+    const refreshed = db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid) as any;
+    writeReferralAuditLog(
+      uid,
+      String(profile?.role || "MEMBER"),
+      "IDENTITY_SYNCED",
+      uid,
+      `Synchronized unique identity @${validation.normalized} with permanent referral code ${finalReferralCode}${resolvedReferrerUid ? ` (referredByUid: ${resolvedReferrerUid})` : ""}.`
+    );
+
+    return res.json({
+      success: true,
+      uid,
+      username: validation.normalized,
+      usernameKey: validation.normalized,
+      referralCode: finalReferralCode,
+      referredByUid: refreshed?.referred_by_uid || resolvedReferrerUid || null,
+      referredByCode: refreshed?.referred_by_code || resolvedReferrerCode || null,
+      profile: refreshed,
+    });
+  });
+
+  app.post("/api/referrals/ensure-profile", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to access your referral profile." });
+    }
+    const actor = await resolveVerifiedStaffContext(req);
+    const body = req.body || {};
+    const uid = String(body.uid || caller.uid || "").trim();
     if (!uid) {
       return res.status(400).json({ error: "uid is required." });
     }
+    const isPrivileged = Boolean(
+      actor?.isSuper ||
+      caller.email === "princewill.iwuoha@gmail.com" ||
+      actor?.role === "HR"
+    );
+    if (!isPrivileged && uid !== caller.uid) {
+      return res.status(403).json({ error: "You can only initialize your own referral profile." });
+    }
+
+    const bankObj = body.bankInfo && typeof body.bankInfo === "object" ? body.bankInfo : {};
+    const existingProf = db
+      .prepare("SELECT referred_by_uid FROM user_referrals_profile WHERE uid = ?")
+      .get(uid) as any;
+
+    let verifiedRefUid: string | undefined;
+    let verifiedRefCode: string | undefined;
+    const rawRefInput = String(body.referredByCode || body.referredByHandle || "").trim();
+    if (rawRefInput && !existingProf?.referred_by_uid) {
+      const refOwner = lookupProfileByHandle(rawRefInput);
+      if (refOwner && refOwner.uid !== uid) {
+        verifiedRefUid = refOwner.uid;
+        verifiedRefCode = refOwner.referral_code || normalizeReferralCodeServer(rawRefInput);
+      }
+    }
+
     const profile = ensureReferralProfile({
       uid,
-      email: body.email,
+      email: body.email || (uid === caller.uid ? caller.email : undefined),
       role: body.role,
       userType: body.userType,
       fullName: body.fullName,
       phone: body.phone,
       address: body.address,
-      bankName: body.bankName,
-      accountNumber: body.accountNumber,
-      accountName: body.accountName,
+      bankName: body.bankName || bankObj.bankName,
+      accountNumber: body.accountNumber || bankObj.accountNumber,
+      accountName: body.accountName || bankObj.accountName,
+      username: body.username || body.usernameKey,
+      referralCode: body.referralCode,
+      referredByUid: verifiedRefUid,
+      referredByCode: verifiedRefCode,
     });
 
-    if (body.referredByHandle && profile && !profile.referred_by_uid) {
+    if (rawRefInput && profile && !profile.referred_by_uid) {
       const programType =
         String(body.programType || "").toUpperCase() === "HOME_CARE" ||
         String(body.role || "").toUpperCase() === "CLIENT"
           ? "HOME_CARE"
           : "ACADEMY";
       createOrAttributeReferral({
-        handleUsed: String(body.referredByHandle),
+        handleUsed: rawRefInput,
         refereeUid: uid,
         refereeName: body.fullName || profile.full_name,
         refereeEmail: body.email || profile.email,
@@ -13398,27 +13862,70 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     res.json({ success: true, profile: refreshed });
   });
 
-  app.get("/api/referrals/resolve/:handle", (req, res) => {
+  app.get("/api/referrals/resolve/:handle", async (req, res) => {
     const raw = String(req.params.handle || "").trim();
     const clean = normHandle(raw);
+    const upperCode = normalizeReferralCodeServer(raw);
     const trackClick = String(req.query?.track || "") === "1";
+    const isCodeFormat = REFERRAL_CODE_REGEX_SERVER.test(upperCode);
 
-    if (!clean || !REFERRAL_HANDLE_REGEX.test(clean) || REFERRAL_RESERVED_HANDLES.has(clean)) {
+    if (
+      !raw ||
+      isGenericUsernameValue(clean) ||
+      (!isCodeFormat && (!clean || !REFERRAL_HANDLE_REGEX.test(clean) || REFERRAL_RESERVED_HANDLES.has(clean)))
+    ) {
       const msg = "This referral code is not valid.";
       return res.status(404).json({
         valid: false,
         handle: clean,
+        code: upperCode,
         error: msg,
         message: msg,
       });
     }
 
-    const profile = lookupProfileByHandle(clean);
+    let profile = lookupProfileByHandle(isCodeFormat ? upperCode : clean);
+
+    // Fallback: lookup in Firestore referralCodes / usernames if not yet cached in SQLite
     if (!profile) {
-      const msg = "No active partner matches that referral username.";
+      try {
+        let fsUid = "";
+        if (isCodeFormat) {
+          const codeDoc = await adminDb.collection("referralCodes").doc(upperCode).get();
+          if (codeDoc.exists && codeDoc.data()?.status !== "REVOKED") {
+            fsUid = String(codeDoc.data()?.uid || "").trim();
+          }
+        } else {
+          const unameDoc = await adminDb.collection("usernames").doc(clean).get();
+          if (unameDoc.exists) {
+            fsUid = String(unameDoc.data()?.uid || "").trim();
+          }
+        }
+        if (fsUid) {
+          const uDoc = await adminDb.collection("users").doc(fsUid).get();
+          if (uDoc.exists) {
+            const d = uDoc.data() as any;
+            profile = ensureReferralProfile({
+              uid: fsUid,
+              email: d.email || "",
+              role: d.role || "CLIENT",
+              fullName: d.fullName || d.full_name || "VACS Member",
+              username: d.usernameKey || d.username,
+              referralCode: d.referralCode || (isCodeFormat ? upperCode : undefined),
+            });
+          }
+        }
+      } catch {
+        // ignore if Admin SDK Firestore access unavailable in preview
+      }
+    }
+
+    if (!profile) {
+      const msg = "No active partner matches that referral code or username.";
       return res.status(404).json({
         valid: false,
         handle: clean,
+        code: upperCode,
         error: msg,
         message: msg,
       });
@@ -13431,12 +13938,17 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     }
 
     const firstName = String(profile.full_name || "VACS Partner").trim().split(/\s+/)[0] || "VACS Partner";
-    const isAlias = clean !== profile.referral_handle;
+    const liveUsername = profile.username_key || profile.username || profile.referral_handle;
+    const liveCode = profile.referral_code || (isCodeFormat ? upperCode : liveUsername);
+    const isAlias = !isCodeFormat && clean !== liveUsername;
+
     res.json({
       valid: true,
       found: true,
-      handle: profile.referral_handle,
-      matchedHandle: clean,
+      referralCode: liveCode,
+      username: liveUsername,
+      handle: liveUsername,
+      matchedHandle: isCodeFormat ? liveCode : clean,
       matchedAlias: isAlias ? clean : null,
       isAlias,
       referrerUid: profile.uid,
@@ -13445,126 +13957,128 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       referrerDisplayName: firstName,
       referrerRole: profile.role,
       discountPct: 5,
-      message: `Referred by @${profile.referral_handle} · Your 5% First-Month / Tuition Discount is active!`,
+      message: `Referred by ${liveCode} (@${liveUsername}) · Your 5% First-Month / Tuition Discount is active!`,
     });
   });
 
-  app.get("/api/referrals/check-handle/:handle", (req, res) => {
-    const clean = normHandle(String(req.params.handle || ""));
+  app.get("/api/referrals/check-handle/:handle", async (req, res) => {
+    const raw = String(req.params.handle || "");
+    const clean = normHandle(raw);
     const currentUid = String(req.query?.uid || "").trim();
+    const validation = validateUsernameServer(clean);
 
-    if (!REFERRAL_HANDLE_REGEX.test(clean)) {
-      const msg = "Use 3 to 20 lowercase letters, numbers, or hyphens only.";
+    if (!validation.valid) {
       return res.json({
         available: false,
         handle: clean,
+        username: clean,
+        error: validation.error,
+        reason: validation.error,
+      });
+    }
+    if (isHandleTaken(validation.normalized, currentUid || undefined)) {
+      const msg = `@${validation.normalized} is already taken.`;
+      return res.json({
+        available: false,
+        handle: validation.normalized,
+        username: validation.normalized,
         error: msg,
         reason: msg,
       });
     }
-    if (clean.startsWith("-") || clean.endsWith("-")) {
-      const msg = "Username cannot start or end with a hyphen.";
-      return res.json({
-        available: false,
-        handle: clean,
-        error: msg,
-        reason: msg,
-      });
-    }
-    if (REFERRAL_RESERVED_HANDLES.has(clean)) {
-      const msg = `"${clean}" is a reserved system name.`;
-      return res.json({
-        available: false,
-        handle: clean,
-        error: msg,
-        reason: msg,
-      });
-    }
-    if (isHandleTaken(clean, currentUid || undefined)) {
-      const msg = "This referral username is already taken.";
-      return res.json({
-        available: false,
-        handle: clean,
-        error: msg,
-        reason: msg,
-      });
+    try {
+      const snap = await adminDb.collection("usernames").doc(validation.normalized).get();
+      if (snap.exists && String(snap.data()?.uid || "") !== currentUid) {
+        const msg = `@${validation.normalized} is already taken.`;
+        return res.json({
+          available: false,
+          handle: validation.normalized,
+          username: validation.normalized,
+          error: msg,
+          reason: msg,
+        });
+      }
+    } catch {
+      // ignore if Admin SDK Firestore unavailable in preview
     }
     return res.json({
       available: true,
-      handle: clean,
-      reason: `@${clean} is available!`,
+      handle: validation.normalized,
+      username: validation.normalized,
+      reason: `@${validation.normalized} is available!`,
     });
   });
 
-  app.post("/api/referrals/customize-handle", async (req, res) => {
-    const verifiedActor = await resolveVerifiedStaffContext(req);
-    if (!verifiedActor) {
-      return res.status(401).json({ error: "Please sign in to customize your referral username." });
+  const handleUsernameUpdateRequest = async (req: any, res: any) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to update your username." });
     }
+    const verifiedActor = await resolveVerifiedStaffContext(req);
     const body = req.body || {};
-    const uid = String(body.uid || verifiedActor.uid || "").trim();
-    const newHandle = normHandle(String(body.newHandle || body.handle || ""));
-    const actorRole = verifiedActor.isSuper ? "SUPERADMIN" : verifiedActor.role;
+    const uid = String(body.uid || caller.uid || "").trim();
+    const rawInput = String(body.newUsername || body.username || body.newHandle || body.handle || "");
+    const validation = validateUsernameServer(rawInput);
+    const actorRole = verifiedActor?.isSuper ? "SUPERADMIN" : verifiedActor?.role || "MEMBER";
 
-    if (!uid || !newHandle) {
+    if (!uid || !rawInput.trim()) {
       return res.status(400).json({ error: "User ID and new username are required." });
     }
-    if (actorRole !== "SUPERADMIN" && uid !== verifiedActor.uid) {
-      return res.status(403).json({ error: "You can only customize your own referral username." });
+    if (actorRole !== "SUPERADMIN" && uid !== caller.uid) {
+      return res.status(403).json({ error: "You can only update your own username." });
     }
-
-    if (!REFERRAL_HANDLE_REGEX.test(newHandle) || newHandle.startsWith("-") || newHandle.endsWith("-")) {
-      const msg = "Use 3 to 20 lowercase letters, numbers, or hyphens only.";
+    if (!validation.valid) {
       return res.status(400).json({
-        error: msg,
-        code: "INVALID_HANDLE",
-        message: msg,
+        error: validation.error,
+        code: "INVALID_USERNAME",
+        message: validation.error,
       });
     }
-    if (REFERRAL_RESERVED_HANDLES.has(newHandle)) {
-      const msg = `"${newHandle}" is reserved by VACS and cannot be used.`;
-      return res.status(400).json({
-        error: msg,
-        code: "RESERVED_HANDLE",
-        message: msg,
-      });
-    }
+    const newUsername = validation.normalized;
 
     const profile = ensureReferralProfile({
       uid,
-      email: body.email,
+      email: body.email || caller.email,
       role: body.role,
       fullName: body.fullName,
     });
     if (!profile) {
-      return res.status(404).json({ error: "User referral profile not found." });
+      return res.status(404).json({ error: "User profile not found." });
     }
 
-    if (profile.referral_handle === newHandle) {
+    const currentKey = profile.username_key || profile.username || profile.referral_handle;
+    if (currentKey === newUsername && Number(profile.username_setup_required || 0) === 0) {
       return res.json({
         success: true,
-        handle: newHandle,
+        username: newUsername,
+        handle: newUsername,
+        referralCode: profile.referral_code,
         profile,
         message: "That is already your active username.",
       });
     }
 
-    if (Number(profile.handle_customized || 0) === 1 && actorRole !== "SUPERADMIN") {
-      const msg = "You have already customized your username once. Contact Super Admin for another change.";
-      return res.status(403).json({
+    if (isHandleTaken(newUsername, uid)) {
+      const msg = `@${newUsername} is already taken. Please try another username.`;
+      return res.status(409).json({
         error: msg,
-        code: "HANDLE_ALREADY_CUSTOMIZED",
+        code: "USERNAME_TAKEN",
         message: msg,
       });
     }
 
-    if (isHandleTaken(newHandle, uid)) {
-      const msg = `@${newHandle} is already taken. Please try another username.`;
-      return res.status(409).json({
-        error: msg,
-        code: "HANDLE_TAKEN",
-        message: msg,
-      });
+    try {
+      const fsCheck = await adminDb.collection("usernames").doc(newUsername).get();
+      if (fsCheck.exists && String(fsCheck.data()?.uid || "") !== uid) {
+        const msg = `@${newUsername} is already reserved by another member.`;
+        return res.status(409).json({
+          error: msg,
+          code: "USERNAME_TAKEN",
+          message: msg,
+        });
+      }
+    } catch {
+      // ignore if Admin SDK Firestore access unavailable in preview
     }
 
     const prevHandles: string[] = (() => {
@@ -13574,41 +14088,115 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         return [];
       }
     })();
-    if (profile.referral_handle && !prevHandles.includes(profile.referral_handle)) {
-      prevHandles.push(profile.referral_handle);
+    if (
+      currentKey &&
+      !isGenericUsernameValue(currentKey) &&
+      !String(currentKey).startsWith("vacs_") &&
+      !String(currentKey).startsWith("vacs-") &&
+      !prevHandles.includes(currentKey)
+    ) {
+      prevHandles.push(currentKey);
     }
 
     const nowIso = new Date().toISOString();
+    const requestedCode = normalizeReferralCodeServer(String(body.referralCode || ""));
+    const usedCodes = collectUsedReferralCodes();
+    const permanentCode =
+      profile.referral_code && REFERRAL_CODE_REGEX_SERVER.test(profile.referral_code)
+        ? profile.referral_code
+        : REFERRAL_CODE_REGEX_SERVER.test(requestedCode) && !usedCodes.has(requestedCode)
+          ? requestedCode
+          : generateUniqueReferralCode(usedCodes);
+
     db.prepare(`
       UPDATE user_referrals_profile
-      SET referral_handle = ?,
+      SET username = ?,
+          username_key = ?,
+          username_setup_required = 0,
+          referral_code = ?,
+          referral_handle = ?,
           previous_handles_json = ?,
           handle_customized = 1,
           updated_at_iso = ?
       WHERE uid = ?
-    `).run(newHandle, JSON.stringify(prevHandles), nowIso, uid);
+    `).run(newUsername, newUsername, permanentCode, newUsername, JSON.stringify(prevHandles), nowIso, uid);
+
+    try {
+      db.prepare(`
+        UPDATE users
+        SET username = ?, username_key = ?, username_setup_required = 0, referral_code = COALESCE(NULLIF(referral_code, ''), ?)
+        WHERE id = ? OR lower(email) = ?
+      `).run(newUsername, newUsername, permanentCode, uid, normText(profile.email || caller.email));
+    } catch {
+      // users row may not exist for public signups
+    }
+
+    try {
+      if (currentKey && currentKey !== newUsername) {
+        const oldDoc = await adminDb.collection("usernames").doc(currentKey).get();
+        if (oldDoc.exists && oldDoc.data()?.uid === uid) {
+          await adminDb.collection("usernames").doc(currentKey).delete();
+        }
+      }
+      await adminDb.collection("usernames").doc(newUsername).set({
+        uid,
+        username: newUsername,
+        createdAt: nowIso,
+      });
+      await adminDb.collection("referralCodes").doc(permanentCode).set(
+        { uid, status: "ACTIVE", createdAt: nowIso },
+        { merge: true }
+      );
+      await adminDb.collection("users").doc(uid).set(
+        {
+          username: newUsername,
+          usernameKey: newUsername,
+          usernameSetupRequired: false,
+          referralCode: permanentCode,
+          updatedAt: nowIso,
+        },
+        { merge: true }
+      );
+    } catch {
+      // client transaction handles Firestore when preview Admin SDK lacks IAM
+    }
 
     writeReferralAuditLog(
       uid,
       actorRole,
-      "HANDLE_CUSTOMIZED",
+      "USERNAME_UPDATED",
       uid,
-      `Changed referral username from @${profile.referral_handle} to @${newHandle} (previous handle preserved as alias).`
+      `Updated username from @${currentKey} to @${newUsername}. Permanent referral code ${permanentCode} and referral history preserved.`
     );
 
     const updated = db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid);
-    res.json({
+    return res.json({
       success: true,
-      handle: newHandle,
+      username: newUsername,
+      usernameKey: newUsername,
+      handle: newUsername,
+      referralCode: permanentCode,
       previousHandles: prevHandles,
       profile: updated,
-      message: `Your referral username is now @${newHandle}. Your old link still works too.`,
+      message: `Username saved as @${newUsername}. Your referral code (${permanentCode}) and referral history remain unchanged.`,
     });
-  });
+  };
 
-  app.post("/api/referrals/reward-mode", (req, res) => {
+  app.post("/api/referrals/customize-handle", handleUsernameUpdateRequest);
+  app.post("/api/users/update-username", handleUsernameUpdateRequest);
+
+  app.post("/api/referrals/reward-mode", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to change your reward payout mode." });
+    }
+    const verifiedActor = await resolveVerifiedStaffContext(req);
     const body = req.body || {};
-    const uid = String(body.uid || "").trim();
+    const uid = String(body.uid || caller.uid || "").trim();
+    const isSuper = Boolean(verifiedActor?.isSuper || caller.email === "princewill.iwuoha@gmail.com");
+    if (!isSuper && uid !== caller.uid) {
+      return res.status(403).json({ error: "You can only update your own reward payout mode." });
+    }
     const rewardMode = String(body.rewardMode || "CASH").toUpperCase() === "INVOICE_CREDIT"
       ? "INVOICE_CREDIT"
       : "CASH";
@@ -13637,23 +14225,36 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     res.json({ success: true, rewardMode, profile: updated });
   });
 
-  app.post("/api/referrals/attribute", (req, res) => {
+  app.post("/api/referrals/attribute", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to record referral attribution." });
+    }
+    const actor = await resolveVerifiedStaffContext(req);
     const body = req.body || {};
-    const handleUsed = String(body.handle || body.referralHandle || "").trim();
-    const refereeUid = String(body.refereeUid || body.uid || "").trim();
+    const handleUsed = String(body.referralCode || body.handle || body.referralHandle || "").trim();
+    const refereeUid = String(body.refereeUid || body.uid || caller.uid || "").trim();
+    const isPrivileged = Boolean(
+      actor?.isSuper ||
+      caller.email === "princewill.iwuoha@gmail.com" ||
+      actor?.role === "HR"
+    );
+    if (!isPrivileged && refereeUid !== caller.uid) {
+      return res.status(403).json({ error: "You can only attribute referrals for your own account." });
+    }
     const programType = String(body.programType || "ACADEMY").toUpperCase() === "HOME_CARE"
       ? "HOME_CARE"
       : "ACADEMY";
 
     if (!handleUsed || !refereeUid) {
-      return res.status(400).json({ error: "handle and refereeUid are required." });
+      return res.status(400).json({ error: "referralCode (or username) and refereeUid are required." });
     }
 
     const result = createOrAttributeReferral({
       handleUsed,
       refereeUid,
       refereeName: body.refereeName,
-      refereeEmail: body.refereeEmail,
+      refereeEmail: body.refereeEmail || (refereeUid === caller.uid ? caller.email : undefined),
       refereePhone: body.refereePhone,
       refereeAddress: body.refereeAddress,
       programType,
@@ -13666,9 +14267,22 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     res.json({ success: true, referral: result.referral });
   });
 
-  app.get("/api/referrals/dashboard/:uid", (req, res) => {
+  app.get("/api/referrals/dashboard/:uid", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to view your referral dashboard." });
+    }
+    const actor = await resolveVerifiedStaffContext(req);
     const uid = String(req.params.uid || "").trim();
     if (!uid) return res.status(400).json({ error: "uid is required." });
+    const isPrivileged = Boolean(
+      actor?.isSuper ||
+      caller.email === "princewill.iwuoha@gmail.com" ||
+      actor?.role === "HR"
+    );
+    if (!isPrivileged && uid !== caller.uid) {
+      return res.status(403).json({ error: "You can only view your own referral dashboard." });
+    }
 
     const hintRole = typeof req.query.role === "string" ? req.query.role : undefined;
     const hintEmail = typeof req.query.email === "string" ? req.query.email : undefined;
@@ -13691,15 +14305,34 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       .prepare("SELECT * FROM referral_payouts WHERE user_uid = ? ORDER BY created_at_iso DESC")
       .all(uid) as any[];
 
+    // Dynamically resolve referrer info if this member was referred by another UID
+    let referrerDisplay: { uid: string; username: string | null; referralCode: string | null } | null = null;
+    if (profile.referred_by_uid) {
+      const refOwner = db
+        .prepare("SELECT uid, username_key, username, referral_handle, referral_code FROM user_referrals_profile WHERE uid = ? LIMIT 1")
+        .get(profile.referred_by_uid) as any;
+      referrerDisplay = {
+        uid: profile.referred_by_uid,
+        username: refOwner?.username_key || refOwner?.username || refOwner?.referral_handle || null,
+        referralCode: refOwner?.referral_code || profile.referred_by_code || null,
+      };
+    }
+
     const pendingCount = referralsRaw.filter((r) => r.status === "PENDING_PAYMENT").length;
     const activeCount = referralsRaw.filter((r) => r.status === "ACTIVE").length;
     const completedCount = referralsRaw.filter((r) => r.status === "COMPLETED").length;
     const totalEarnedNgn = referralsRaw.reduce((acc, r) => acc + Number(r.total_earned_ngn || 0), 0);
 
+    // Strictly privacy-safe member referral history (NO referee email, phone, or address)
     const maskedHistory = referralsRaw.map((r) => {
-      const masked = r.referee_masked_name || maskNamePrivacy(r.referee_name || "");
+      const refereeProf = db
+        .prepare("SELECT full_name, username_key, username FROM user_referrals_profile WHERE uid = ? LIMIT 1")
+        .get(r.referee_uid) as any;
+      const masked = maskNamePrivacy(refereeProf?.full_name || r.referee_name || "") || r.referee_masked_name;
       return {
         id: r.id,
+        refereeUid: r.referee_uid,
+        refereeUsername: refereeProf?.username_key || refereeProf?.username || null,
         refereeNameMasked: masked,
         refereeMaskedName: masked,
         handleUsed: r.handle_used,
@@ -13737,6 +14370,12 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       }
     })();
 
+    const liveUsername =
+      !isGenericUsernameValue(profile.username_key || profile.username || profile.referral_handle)
+        ? profile.username_key || profile.username || profile.referral_handle
+        : "";
+    const liveCode = profile.referral_code || "";
+
     const statsPayload = {
       totalClicks: Number(profile.total_clicks || 0),
       pendingCount,
@@ -13757,8 +14396,15 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         role: profile.role,
         userType: profile.user_type,
         fullName: profile.full_name || "VACS Member",
-        referralHandle: profile.referral_handle,
-        referral_handle: profile.referral_handle,
+        username: liveUsername,
+        usernameKey: liveUsername,
+        usernameSetupRequired: Number(profile.username_setup_required || 0) === 1 || !liveUsername,
+        referralCode: liveCode,
+        referredByUid: profile.referred_by_uid || null,
+        referredByCode: profile.referred_by_code || null,
+        referrerInfo: referrerDisplay,
+        referralHandle: liveUsername,
+        referral_handle: liveUsername,
         previousHandles,
         handleCustomized: Number(profile.handle_customized || 0) === 1,
         totalClicks: Number(profile.total_clicks || 0),
@@ -13776,9 +14422,16 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     });
   });
 
-  app.post("/api/referrals/payout-request", (req, res) => {
+  app.post("/api/referrals/payout-request", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to submit a referral payout request." });
+    }
     const body = req.body || {};
-    const uid = String(body.uid || "").trim();
+    const uid = String(body.uid || caller.uid || "").trim();
+    if (uid !== caller.uid && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "You can only request payouts for your own account." });
+    }
     const amountNgn = Math.round(Number(body.amountNgn || 0));
     const bankName = String(body.bankName || "").trim();
     const accountNumber = String(body.accountNumber || "").replace(/\D/g, "").slice(0, 14);
@@ -13816,7 +14469,6 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       });
     }
 
-    // Check bank-account self-referral abuse across pending/active referrals
     const referralsForUser = db
       .prepare("SELECT referee_uid, referee_name FROM referrals WHERE referrer_uid = ? AND status != 'VOIDED'")
       .all(uid) as any[];
@@ -13836,13 +14488,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
             `Payout bank (${bankName} / ${accountNumber}) matched a referred account (${refItem.referee_uid}).`
           );
           notifyFraudAlertToSuperAdmin({
-            flaggedName: `${profile.full_name || uid} (@${profile.referral_handle || "member"})`,
-            refId: uid,
-            reason: `Blocked payout bank (${bankName} / ****${accountNumber.slice(-4)}) matched referred account (${refItem.referee_uid}).`,
-            req,
-          });
-          notifyFraudAlertToSuperAdmin({
-            flaggedName: `${profile.full_name || uid} (@${profile.referral_handle || "member"})`,
+            flaggedName: `${profile.full_name || uid} (@${profile.username_key || profile.referral_handle || profile.uid})`,
             refId: uid,
             reason: `Blocked payout bank (${bankName} / ****${accountNumber.slice(-4)}) matched referred account (${refItem.referee_uid}).`,
             req,
@@ -13934,7 +14580,15 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const isSuper = guard.role === "SUPERADMIN";
 
     const profilesRaw = db
-      .prepare("SELECT uid, full_name, email, role, referral_handle, previous_handles_json, handle_customized, referral_wallet_balance_ngn, referral_invoice_credit_balance_ngn, total_clicks FROM user_referrals_profile ORDER BY updated_at_iso DESC LIMIT 200")
+      .prepare(`
+        SELECT uid, full_name, email, role, username, username_key, username_setup_required,
+               referral_code, referral_handle, previous_handles_json, handle_customized,
+               referred_by_uid, referred_by_code, referred_by_handle, referral_migration_status,
+               referral_wallet_balance_ngn, referral_invoice_credit_balance_ngn, total_clicks
+        FROM user_referrals_profile
+        ORDER BY updated_at_iso DESC
+        LIMIT 300
+      `)
       .all() as any[];
 
     const profileMap = new Map<string, any>();
@@ -13943,32 +14597,37 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     }
 
     const referralsRaw = db
-      .prepare("SELECT * FROM referrals ORDER BY created_at_iso DESC LIMIT 200")
+      .prepare("SELECT * FROM referrals ORDER BY created_at_iso DESC LIMIT 300")
       .all() as any[];
     const referrals = referralsRaw.map((r) => {
       const refProf = profileMap.get(r.referrer_uid);
+      const refereeProf = profileMap.get(r.referee_uid);
       return {
         ...r,
         referrer_name: refProf?.full_name || r.referrer_uid,
+        referrer_username: refProf?.username_key || refProf?.username || r.referrer_handle,
+        referrer_code: refProf?.referral_code || r.referrer_code || null,
         referrer_role: refProf?.role || "MEMBER",
+        referee_username: refereeProf?.username_key || refereeProf?.username || null,
       };
     });
 
     const payoutsRaw = db
-      .prepare("SELECT * FROM referral_payouts ORDER BY created_at_iso DESC LIMIT 200")
+      .prepare("SELECT * FROM referral_payouts ORDER BY created_at_iso DESC LIMIT 300")
       .all() as any[];
     const payouts = payoutsRaw.map((p) => {
       const uProf = profileMap.get(p.user_uid);
       return {
         ...p,
-        user_handle: uProf?.referral_handle || "member",
+        user_handle: uProf?.username_key || uProf?.referral_handle || p.user_uid,
+        user_code: uProf?.referral_code || null,
         user_role: uProf?.role || "MEMBER",
       };
     });
 
     const auditLogsRaw = isSuper
       ? (db
-          .prepare("SELECT * FROM referral_audit_logs ORDER BY created_at_iso DESC LIMIT 200")
+          .prepare("SELECT * FROM referral_audit_logs ORDER BY created_at_iso DESC LIMIT 300")
           .all() as any[])
       : [];
     const auditLogs = auditLogsRaw.map((l) => ({
@@ -13977,24 +14636,49 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       detail: l.details,
     }));
 
-    const profiles = profilesRaw.map((p) => ({
-      uid: p.uid,
-      fullName: p.full_name || p.uid,
-      email: p.email || "",
-      role: p.role,
-      referralHandle: p.referral_handle,
-      previousHandles: (() => {
-        try {
-          return JSON.parse(p.previous_handles_json || "[]");
-        } catch {
-          return [];
-        }
-      })(),
-      handleCustomized: Number(p.handle_customized || 0) === 1,
-      walletBalanceNgn: Number(p.referral_wallet_balance_ngn || 0),
-      invoiceCreditBalanceNgn: Number(p.referral_invoice_credit_balance_ngn || 0),
-      totalClicks: Number(p.total_clicks || 0),
-    }));
+    // Flag suspicious duplicates (shared usernames/handles or generic placeholders)
+    const handleCounts = new Map<string, number>();
+    for (const p of profilesRaw) {
+      const k = normHandle(p.username_key || p.referral_handle || "");
+      if (k) handleCounts.set(k, (handleCounts.get(k) || 0) + 1);
+    }
+
+    const profiles = profilesRaw.map((p) => {
+      const referrerProf = p.referred_by_uid ? profileMap.get(p.referred_by_uid) : null;
+      const k = normHandle(p.username_key || p.referral_handle || "");
+      const hasSuspiciousDuplicate =
+        isGenericUsernameValue(p.username) ||
+        isGenericUsernameValue(p.referral_handle) ||
+        (k ? (handleCounts.get(k) || 0) > 1 : false);
+      return {
+        uid: p.uid,
+        fullName: p.full_name || p.uid,
+        email: p.email || "",
+        role: p.role,
+        username: p.username_key || p.username || "",
+        usernameKey: p.username_key || p.username || "",
+        usernameSetupRequired: Number(p.username_setup_required || 0) === 1,
+        referralCode: p.referral_code || "",
+        referredByUid: p.referred_by_uid || null,
+        referredByCode: p.referred_by_code || p.referred_by_handle || null,
+        referrerUsername: referrerProf?.username_key || referrerProf?.username || referrerProf?.referral_handle || null,
+        referrerFullName: referrerProf?.full_name || null,
+        migrationStatus: p.referral_migration_status || "NATIVE",
+        suspiciousDuplicate: hasSuspiciousDuplicate,
+        referralHandle: p.username_key || p.referral_handle,
+        previousHandles: (() => {
+          try {
+            return JSON.parse(p.previous_handles_json || "[]");
+          } catch {
+            return [];
+          }
+        })(),
+        handleCustomized: Number(p.handle_customized || 0) === 1,
+        walletBalanceNgn: Number(p.referral_wallet_balance_ngn || 0),
+        invoiceCreditBalanceNgn: Number(p.referral_invoice_credit_balance_ngn || 0),
+        totalClicks: Number(p.total_clicks || 0),
+      };
+    });
 
     res.json({
       referrals,
@@ -14009,7 +14693,364 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         totalPaidOutNgn: payouts
           .filter((p) => p.status === "PAID")
           .reduce((acc, p) => acc + Number(p.amount_ngn || 0), 0),
+        flaggedRecordsCount: profiles.filter(
+          (p) =>
+            p.suspiciousDuplicate ||
+            p.migrationStatus === "AMBIGUOUS_REVIEW" ||
+            p.migrationStatus === "UNRESOLVED" ||
+            !p.referralCode
+        ).length,
       },
+    });
+  });
+
+  app.get("/api/superadmin/referrals/search", async (req, res) => {
+    const guard = await requireReferralManagerHeader(req, res);
+    if (!guard.allowed) return;
+    const rawQ = String(req.query?.q || "").trim();
+    const qLower = rawQ.toLowerCase().replace(/^@+/, "");
+    const qUpper = rawQ.toUpperCase();
+
+    const profilesRaw = db
+      .prepare("SELECT * FROM user_referrals_profile ORDER BY updated_at_iso DESC LIMIT 500")
+      .all() as any[];
+    const byUid = new Map<string, any>();
+    for (const p of profilesRaw) byUid.set(p.uid, p);
+
+    const matched = !qLower
+      ? profilesRaw.slice(0, 25)
+      : profilesRaw.filter((p) => {
+          return (
+            String(p.uid || "").toLowerCase().includes(qLower) ||
+            String(p.username_key || "").toLowerCase().includes(qLower) ||
+            String(p.username || "").toLowerCase().includes(qLower) ||
+            String(p.referral_handle || "").toLowerCase().includes(qLower) ||
+            String(p.referral_code || "").toUpperCase().includes(qUpper) ||
+            String(p.referred_by_uid || "").toLowerCase().includes(qLower) ||
+            String(p.full_name || "").toLowerCase().includes(qLower) ||
+            String(p.email || "").toLowerCase().includes(qLower)
+          );
+        });
+
+    const results = matched.map((p) => {
+      const referrer = p.referred_by_uid ? byUid.get(p.referred_by_uid) : null;
+      const memberReferrals = db
+        .prepare("SELECT id, referee_uid, referee_masked_name, program_type, status, total_earned_ngn, created_at_iso FROM referrals WHERE referrer_uid = ? ORDER BY created_at_iso DESC")
+        .all(p.uid) as any[];
+      return {
+        uid: p.uid,
+        fullName: p.full_name || p.uid,
+        email: p.email || "",
+        role: p.role,
+        username: p.username_key || p.username || "",
+        referralHandle: p.referral_handle || "",
+        referralCode: p.referral_code || "",
+        usernameSetupRequired: Number(p.username_setup_required || 0) === 1,
+        referredByUid: p.referred_by_uid || null,
+        referredByCode: p.referred_by_code || p.referred_by_handle || null,
+        referrerInfo: referrer
+          ? {
+              uid: referrer.uid,
+              fullName: referrer.full_name,
+              username: referrer.username_key || referrer.username || referrer.referral_handle,
+              referralCode: referrer.referral_code,
+            }
+          : null,
+        migrationStatus: p.referral_migration_status || "NATIVE",
+        downstreamReferralsCount: memberReferrals.length,
+        downstreamReferrals: memberReferrals,
+      };
+    });
+
+    res.json({ query: rawQ, count: results.length, results });
+  });
+
+  const collectCombinedLegacyMemberRecords = async (): Promise<{
+    records: LegacyMemberRecord[];
+    firestoreIncluded: boolean;
+  }> => {
+    const merged = new Map<string, LegacyMemberRecord>();
+
+    const sqlUsers = db.prepare("SELECT * FROM users").all() as any[];
+    for (const u of sqlUsers) {
+      merged.set(u.id, {
+        uid: u.id,
+        email: u.email || "",
+        fullName: u.full_name || "",
+        role: u.role || "CAREGIVER",
+        username: u.username || null,
+        usernameKey: u.username_key || null,
+        referralCode: u.referral_code || null,
+        referredByUid: u.referred_by_uid || null,
+        referredByCode: u.referred_by_code || null,
+        usernameSetupRequired: Boolean(Number(u.username_setup_required || 0)),
+      });
+    }
+
+    const sqlProfiles = db.prepare("SELECT * FROM user_referrals_profile").all() as any[];
+    for (const p of sqlProfiles) {
+      const existing = merged.get(p.uid);
+      let prevHandles: string[] = [];
+      try {
+        prevHandles = JSON.parse(p.previous_handles_json || "[]");
+      } catch {
+        prevHandles = [];
+      }
+      let snap: Record<string, any> | null = null;
+      try {
+        snap = p.legacy_referral_snapshot_json ? JSON.parse(p.legacy_referral_snapshot_json) : null;
+      } catch {
+        snap = null;
+      }
+      merged.set(p.uid, {
+        uid: p.uid,
+        email: p.email || existing?.email || "",
+        fullName: p.full_name || existing?.fullName || "",
+        role: p.role || existing?.role || "CAREGIVER",
+        username: p.username || existing?.username || null,
+        usernameKey: p.username_key || existing?.usernameKey || null,
+        referralHandle: p.referral_handle || null,
+        previousHandles: prevHandles,
+        referralCode: p.referral_code || existing?.referralCode || null,
+        referredByUid: p.referred_by_uid || existing?.referredByUid || null,
+        referredByCode: p.referred_by_code || existing?.referredByCode || null,
+        referredByHandle: p.referred_by_handle || null,
+        referralMigrationStatus: p.referral_migration_status || null,
+        usernameSetupRequired:
+          Boolean(Number(p.username_setup_required || 0)) || Boolean(existing?.usernameSetupRequired),
+        legacyReferralSnapshot: snap,
+      });
+    }
+
+    let firestoreIncluded = false;
+    try {
+      const fsUsers = await adminDb.collection("users").get();
+      firestoreIncluded = true;
+      for (const docSnap of fsUsers.docs) {
+        const d = docSnap.data() as any;
+        const uid = docSnap.id;
+        const existing = merged.get(uid);
+        merged.set(uid, {
+          uid,
+          email: d.email || existing?.email || "",
+          fullName: d.fullName || d.full_name || existing?.fullName || "",
+          role: d.role || existing?.role || "CLIENT",
+          username: d.username || existing?.username || null,
+          usernameKey: d.usernameKey || existing?.usernameKey || null,
+          referralHandle: existing?.referralHandle || d.referralHandle || null,
+          previousHandles: existing?.previousHandles || [],
+          referralCode: d.referralCode || existing?.referralCode || null,
+          referredByUid: d.referredByUid || existing?.referredByUid || null,
+          referredByCode: d.referredByCode || existing?.referredByCode || null,
+          referredByHandle: existing?.referredByHandle || d.referredByHandle || null,
+          referralMigrationStatus: d.referralMigrationStatus || existing?.referralMigrationStatus || null,
+          usernameSetupRequired:
+            typeof d.usernameSetupRequired === "boolean"
+              ? d.usernameSetupRequired
+              : existing?.usernameSetupRequired,
+          legacyReferralSnapshot: d.legacyReferralSnapshot || existing?.legacyReferralSnapshot || null,
+        });
+      }
+    } catch {
+      firestoreIncluded = false;
+    }
+
+    return {
+      records: Array.from(merged.values()),
+      firestoreIncluded,
+    };
+  };
+
+  app.post("/api/superadmin/referrals/migrate-dry-run", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Authentication required." });
+    }
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor?.isSuper && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "Only the Super Admin can inspect or run identity migrations." });
+    }
+
+    const { records, firestoreIncluded } = await collectCombinedLegacyMemberRecords();
+    const report = planLegacyReferralMigration(records);
+    return res.json({
+      mode: "DRY_RUN",
+      backupAdvice:
+        "Export a Firestore + SQLite (vacs.db) backup snapshot before applying legacy migration changes.",
+      firestoreIncluded,
+      ...report,
+    });
+  });
+
+  app.post("/api/superadmin/referrals/migrate-apply", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Authentication required." });
+    }
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor?.isSuper && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "Only the Super Admin can execute legacy migration." });
+    }
+
+    const body = req.body || {};
+    if (body.confirmDryRunReviewed !== true || body.confirmBackupTaken !== true) {
+      return res.status(400).json({
+        error: "Safety check required: confirm that you reviewed the dry-run report and saved a backup first.",
+        code: "MIGRATION_CONFIRMATION_REQUIRED",
+      });
+    }
+
+    const { records, firestoreIncluded } = await collectCombinedLegacyMemberRecords();
+    const plan = planLegacyReferralMigration(records);
+    if (body.expectedDryRunHash && String(body.expectedDryRunHash) !== plan.dryRunHash) {
+      return res.status(409).json({
+        error: "Database state changed since your dry-run preview. Re-run Dry-Run before applying.",
+        code: "DRY_RUN_STALE",
+        latestDryRunHash: plan.dryRunHash,
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    let sqliteUpdated = 0;
+    const applySqliteTx = db.transaction(() => {
+      for (const item of plan.items) {
+        if (item.action === "ALREADY_MIGRATED") continue;
+        const existingProf = db
+          .prepare("SELECT uid FROM user_referrals_profile WHERE uid = ?")
+          .get(item.uid) as any;
+        const snapJson = JSON.stringify(item.legacySnapshot);
+
+        if (existingProf) {
+          db.prepare(`
+            UPDATE user_referrals_profile
+            SET username = ?,
+                username_key = ?,
+                username_setup_required = ?,
+                referral_code = ?,
+                referral_handle = ?,
+                referred_by_uid = COALESCE(NULLIF(referred_by_uid, ''), ?),
+                referred_by_code = COALESCE(NULLIF(referred_by_code, ''), ?),
+                referral_migration_status = ?,
+                legacy_referral_snapshot_json = COALESCE(legacy_referral_snapshot_json, ?),
+                updated_at_iso = ?
+            WHERE uid = ?
+          `).run(
+            item.nextUsername,
+            item.nextUsernameKey,
+            item.usernameSetupRequired ? 1 : 0,
+            item.nextReferralCode,
+            item.nextUsernameKey,
+            item.nextReferredByUid,
+            item.nextReferredByCode,
+            item.migrationStatus,
+            snapJson,
+            nowIso,
+            item.uid
+          );
+        } else {
+          db.prepare(`
+            INSERT INTO user_referrals_profile (
+              uid, email, role, user_type, full_name,
+              username, username_key, username_setup_required, referral_code,
+              referral_handle, previous_handles_json, handle_customized,
+              referred_by_uid, referred_by_code, referral_migration_status, legacy_referral_snapshot_json,
+              reward_mode, referral_wallet_balance_ngn, referral_invoice_credit_balance_ngn,
+              total_clicks, first_purchase_discount_used, created_at_iso, updated_at_iso
+            ) VALUES (?, ?, ?, 'PUBLIC', ?, ?, ?, ?, ?, ?, '[]', 0, ?, ?, ?, ?, 'CASH', 0, 0, 0, 0, ?, ?)
+          `).run(
+            item.uid,
+            item.email,
+            item.role || "CAREGIVER",
+            item.fullName || item.uid,
+            item.nextUsername,
+            item.nextUsernameKey,
+            item.usernameSetupRequired ? 1 : 0,
+            item.nextReferralCode,
+            item.nextUsernameKey,
+            item.nextReferredByUid,
+            item.nextReferredByCode,
+            item.migrationStatus,
+            snapJson,
+            nowIso,
+            nowIso
+          );
+        }
+
+        db.prepare(`
+          UPDATE users
+          SET username = ?,
+              username_key = ?,
+              username_setup_required = ?,
+              referral_code = ?,
+              referred_by_uid = COALESCE(NULLIF(referred_by_uid, ''), ?),
+              referred_by_code = COALESCE(NULLIF(referred_by_code, ''), ?)
+          WHERE id = ?
+        `).run(
+          item.nextUsername,
+          item.nextUsernameKey,
+          item.usernameSetupRequired ? 1 : 0,
+          item.nextReferralCode,
+          item.nextReferredByUid,
+          item.nextReferredByCode,
+          item.uid
+        );
+        sqliteUpdated++;
+      }
+    });
+
+    applySqliteTx();
+
+    let firestoreSyncedCount = 0;
+    let firestoreSkippedReason = firestoreIncluded ? "" : "Firestore Admin SDK IAM unavailable in preview runtime";
+    if (firestoreIncluded) {
+      try {
+        for (const item of plan.items) {
+          if (item.action === "ALREADY_MIGRATED") continue;
+          await adminDb.collection("usernames").doc(item.nextUsernameKey).set(
+            { uid: item.uid, username: item.nextUsername, createdAt: nowIso },
+            { merge: true }
+          );
+          await adminDb.collection("referralCodes").doc(item.nextReferralCode).set(
+            { uid: item.uid, status: "ACTIVE", createdAt: nowIso },
+            { merge: true }
+          );
+          const patch: Record<string, any> = {
+            username: item.nextUsername,
+            usernameKey: item.nextUsernameKey,
+            usernameSetupRequired: item.usernameSetupRequired,
+            referralCode: item.nextReferralCode,
+            referralMigrationStatus: item.migrationStatus,
+            legacyReferralSnapshot: item.legacySnapshot,
+            updatedAt: nowIso,
+          };
+          if (item.nextReferredByUid) {
+            patch.referredByUid = item.nextReferredByUid;
+            patch.referredByCode = item.nextReferredByCode;
+          }
+          await adminDb.collection("users").doc(item.uid).set(patch, { merge: true });
+          firestoreSyncedCount++;
+        }
+      } catch (err: any) {
+        firestoreSkippedReason = err?.message || "Firestore write permission unavailable in preview";
+      }
+    }
+
+    writeReferralAuditLog(
+      caller.uid,
+      "SUPERADMIN",
+      "LEGACY_REFERRAL_MIGRATION_APPLIED",
+      plan.dryRunHash,
+      `Applied idempotent migration (${sqliteUpdated} SQLite records updated, ${firestoreSyncedCount} Firestore docs synced). Flagged ${plan.summary.ambiguousReferralsFlagged} ambiguous & ${plan.summary.unresolvedReferralsFlagged} unresolved.`
+    );
+
+    return res.json({
+      success: true,
+      mode: "APPLIED",
+      dryRunHash: plan.dryRunHash,
+      sqliteUpdated,
+      firestoreSyncedCount,
+      firestoreSkippedReason: firestoreSkippedReason || null,
+      summary: plan.summary,
     });
   });
 
@@ -15321,7 +16362,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     return `Vacs@${digits}${suffix}`;
   };
 
-  app.get("/api/auth/resolve-username/:username", (req, res) => {
+  app.get("/api/auth/resolve-username/:username", async (req, res) => {
     const clean = String(req.params.username || "")
       .replace(/^@+/, "")
       .toLowerCase()
@@ -15332,10 +16373,28 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     }
     try {
       const row = db
-        .prepare("SELECT email FROM users WHERE lower(username) = ? LIMIT 1")
-        .get(clean) as { email?: string } | undefined;
+        .prepare("SELECT email FROM users WHERE lower(username) = ? OR lower(username_key) = ? LIMIT 1")
+        .get(clean, clean) as { email?: string } | undefined;
       if (row?.email && String(row.email).includes("@")) {
         return res.json({ found: true, email: String(row.email).toLowerCase().trim() });
+      }
+      const refRow = db
+        .prepare("SELECT email FROM user_referrals_profile WHERE lower(username_key) = ? OR lower(username) = ? OR lower(referral_handle) = ? LIMIT 1")
+        .get(clean, clean, clean) as { email?: string } | undefined;
+      if (refRow?.email && String(refRow.email).includes("@")) {
+        return res.json({ found: true, email: String(refRow.email).toLowerCase().trim() });
+      }
+      try {
+        const uSnap = await adminDb.collection("usernames").doc(clean).get();
+        if (uSnap.exists && uSnap.data()?.uid) {
+          const userDoc = await adminDb.collection("users").doc(String(uSnap.data()!.uid)).get();
+          const email = String(userDoc.data()?.email || "").toLowerCase().trim();
+          if (email.includes("@")) {
+            return res.json({ found: true, email });
+          }
+        }
+      } catch {
+        // ignore if Firestore Admin IAM unavailable in preview
       }
       return res.json({ found: false });
     } catch {

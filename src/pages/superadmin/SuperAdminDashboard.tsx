@@ -26,6 +26,7 @@ import {
   updateDoc,
   setDoc,
   deleteDoc,
+  getDoc,
   getDocs,
   deleteField,
   where,
@@ -4708,7 +4709,8 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
     setIsSaving(true);
     setCmsFeedback(null);
     try {
-      const normalizedPayload = destDoc === "about"
+      const savedStamp = new Date().toISOString();
+      const basePayload = destDoc === "about"
         ? {
             ...payload,
             title: payload.hero_title,
@@ -4717,7 +4719,16 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
             missionText: payload.mission_statement,
           }
         : payload;
-      await setDoc(doc(db, "cms", destDoc), normalizedPayload, { merge: true });
+      const normalizedPayload = {
+        ...basePayload,
+        updatedAt: savedStamp,
+      };
+      const targetDocRef = doc(db, "cms", destDoc);
+      await setDoc(targetDocRef, normalizedPayload, { merge: true });
+      const verifySnap = await getDoc(targetDocRef);
+      if (!verifySnap.exists() || verifySnap.data()?.updatedAt !== savedStamp) {
+        throw new Error("Save could not be confirmed in Firestore. Please retry.");
+      }
       await logAudit(
         user?.email || "princewill.iwuoha@gmail.com",
         "CMS_UPDATE",
@@ -4727,7 +4738,7 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
       setCmsFeedback(`Saved changes to ${destDoc.toUpperCase()} page.`);
       setTimeout(() => setCmsFeedback(null), 4000);
     } catch (err: any) {
-      setCmsFeedback("Save failed: " + err.message);
+      setCmsFeedback("Save failed: " + (err?.message || "Unknown error"));
     } finally {
       setIsSaving(false);
     }
@@ -4819,7 +4830,13 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
     setIsSaving(true);
     setCmsFeedback(null);
     try {
-      await setDoc(doc(db, "cms", activeTab), { list: updatedList }, { merge: true });
+      const savedStamp = new Date().toISOString();
+      const targetDocRef = doc(db, "cms", activeTab);
+      await setDoc(targetDocRef, { list: updatedList, updatedAt: savedStamp }, { merge: true });
+      const verifySnap = await getDoc(targetDocRef);
+      if (!verifySnap.exists() || verifySnap.data()?.updatedAt !== savedStamp) {
+        throw new Error("List update could not be confirmed in Firestore.");
+      }
       await logAudit(
         user?.email || "princewill.iwuoha@gmail.com",
         "CMS_UPDATE",
@@ -4828,12 +4845,12 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
       );
       setCmsFeedback(`Saved ${activeTab.toUpperCase()} list updates.`);
       setTimeout(() => setCmsFeedback(null), 4000);
-    } catch (err: any) {
-      setCmsFeedback("Failed to save list updates: " + err.message);
-    } finally {
-      setIsSaving(false);
       setIsEditingList(false);
       setEditingIndex(null);
+    } catch (err: any) {
+      setCmsFeedback("Failed to save list updates: " + (err?.message || "Unknown error"));
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -4937,7 +4954,14 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
       </div>
 
       {cmsFeedback && (
-        <div className="p-4 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-sm font-semibold">
+        <div
+          className={cn(
+            "p-4 rounded-xl border text-sm font-semibold",
+            cmsFeedback.toLowerCase().includes("failed")
+              ? "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+              : "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
+          )}
+        >
           {cmsFeedback}
         </div>
       )}
