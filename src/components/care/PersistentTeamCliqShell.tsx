@@ -1,5 +1,5 @@
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { MessageCircle, Minimize2, RefreshCw, X } from "lucide-react";
+import { Maximize2, MessageCircle, Minimize2, RefreshCw, X } from "lucide-react";
 import { auth } from "../../lib/firebase";
 import { resolveCanonicalRole } from "../../lib/rbac";
 import CollaborationCliqModule, { type CliqRoleMode } from "./CollaborationCliqModule";
@@ -112,6 +112,7 @@ export function PersistentTeamCliqShell({
   children: ReactNode;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [tokenReady, setTokenReady] = useState(false);
   const [reconnectSeed, setReconnectSeed] = useState(0);
 
@@ -156,7 +157,9 @@ export function PersistentTeamCliqShell({
           <div
             className={
               isOpen
-                ? "pointer-events-auto w-[min(94vw,430px)] h-[min(74dvh,620px)] bg-white rounded-2xl shadow-2xl border border-[#E6EAF0] overflow-hidden flex flex-col"
+                ? isExpanded
+                  ? "pointer-events-auto fixed inset-3 sm:inset-5 w-auto h-auto z-50 bg-white rounded-2xl shadow-2xl border border-[#E6EAF0] overflow-hidden flex flex-col"
+                  : "pointer-events-auto w-[min(94vw,430px)] h-[min(74dvh,620px)] bg-white rounded-2xl shadow-2xl border border-[#E6EAF0] overflow-hidden flex flex-col"
                 : "hidden"
             }
           >
@@ -174,37 +177,44 @@ export function PersistentTeamCliqShell({
                   onClick={() => setReconnectSeed((n) => n + 1)}
                   title="Reconnect Chat"
                   aria-label="Reconnect Chat"
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors cursor-pointer"
                 >
                   <RefreshCw size={15} />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
-                  title="Minimize chat"
-                  aria-label="Minimize chat"
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors"
+                  onClick={() => setIsExpanded((v) => !v)}
+                  title={isExpanded ? "Exit full screen" : "Expand chat"}
+                  aria-label={isExpanded ? "Exit full screen" : "Expand chat"}
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors cursor-pointer"
                 >
-                  <Minimize2 size={15} />
+                  {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={() => {
+                    setIsExpanded(false);
+                    setIsOpen(false);
+                  }}
                   title="Close chat"
                   aria-label="Close chat"
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-white/15 text-white/85 hover:text-white transition-colors cursor-pointer"
                 >
                   <X size={15} />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 bg-[#F7F8FA]">
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-2.5 sm:p-3 bg-[#F7F8FA]">
               <CliqErrorBoundary onReset={() => setReconnectSeed((n) => n + 1)}>
-                <div key={`${user.uid}-${roleTag}-${reconnectSeed}`}>
+                <div
+                  key={`${user.uid}-${roleTag}-${reconnectSeed}`}
+                  className="flex-1 min-h-0 flex flex-col overflow-y-auto"
+                >
                   <CollaborationCliqModule
                     user={user}
                     roleMode={roleTag}
+                    compact={!isExpanded}
                     clientIdScope={
                       roleTag === "CLIENT" ||
                       roleTag === "FAMILY_CARE_MANAGER" ||
@@ -221,7 +231,7 @@ export function PersistentTeamCliqShell({
           <button
             type="button"
             onClick={() => setIsOpen((v) => !v)}
-            className="pointer-events-auto h-12 px-4 rounded-full bg-[#212E61] hover:bg-[#19234B] text-white shadow-xl border border-[#CEA663]/50 flex items-center gap-2 text-xs font-bold transition-transform hover:scale-[1.02]"
+            className="pointer-events-auto h-12 px-4 rounded-full bg-[#212E61] hover:bg-[#19234B] text-white shadow-xl border border-[#CEA663]/50 flex items-center gap-2 text-xs font-bold transition-transform hover:scale-[1.02] cursor-pointer"
           >
             <MessageCircle size={17} className="text-[#CEA663]" />
             <span>{isOpen ? "Hide Team Cliq" : "Team Cliq"}</span>

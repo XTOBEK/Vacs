@@ -10,6 +10,7 @@ import {
   Loader2,
   MessageCircle,
   Pencil,
+  RefreshCw,
   ShieldAlert,
   Share2,
   Wallet,
@@ -337,7 +338,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
     setLoading(true);
     try {
       const authHeaders = await getAuthenticatedHeaders();
-      await fetch("/api/referrals/ensure-profile", {
+      const ensureRes = await fetch("/api/referrals/ensure-profile", {
         method: "POST",
         headers: authHeaders,
         body: JSON.stringify({
@@ -360,27 +361,42 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
             : undefined,
         }),
       });
+      if (!ensureRes.ok) {
+        const ensureErr = await ensureRes.json().catch(() => null);
+        console.warn("ensure-profile warning:", ensureErr?.error || ensureRes.status);
+      }
 
       const res = await fetch(`/api/referrals/dashboard/${encodeURIComponent(uid)}`, {
         headers: authHeaders,
         cache: "no-store",
       });
-      const json = await res.json();
-      if (res.ok && json?.profile) {
-        setDashboard(json);
-        const loadedUsername = isGenericPlaceholderIdentifier(
-          json.profile.username || json.profile.referralHandle
-        )
-          ? ""
-          : json.profile.username || json.profile.referralHandle || "";
-        setHandleInput(loadedUsername);
-        if (json.profile.usernameSetupRequired) {
-          setEditingHandle(true);
-        }
-        if (json.profile.bankName) setBankName(json.profile.bankName);
-        if (json.profile.bankAccountNumber) setAccountNumber(json.profile.bankAccountNumber);
-        if (json.profile.bankAccountName) setAccountName(json.profile.bankAccountName);
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.profile) {
+        setDashboard(null);
+        setBanner({
+          type: "error",
+          text:
+            json?.error ||
+            (res.status === 401
+              ? "Please sign in again to load your referral code and links."
+              : "Could not load your referral profile right now. Tap Refresh to try again."),
+        });
+        return;
       }
+      setBanner((prev) => (prev?.type === "error" ? null : prev));
+      setDashboard(json);
+      const loadedUsername = isGenericPlaceholderIdentifier(
+        json.profile.username || json.profile.referralHandle
+      )
+        ? ""
+        : json.profile.username || json.profile.referralHandle || "";
+      setHandleInput(loadedUsername);
+      if (json.profile.usernameSetupRequired) {
+        setEditingHandle(true);
+      }
+      if (json.profile.bankName) setBankName(json.profile.bankName);
+      if (json.profile.bankAccountNumber) setAccountNumber(json.profile.bankAccountNumber);
+      if (json.profile.bankAccountName) setAccountName(json.profile.bankAccountName);
     } catch {
       setBanner({
         type: "error",
@@ -838,20 +854,36 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
               <p className="text-xs font-bold uppercase tracking-wider text-[#CEA663]">
                 Permanent Referral Code
               </p>
-              {permanentCode && (
+              <div className="flex items-center gap-1.5">
+                {permanentCode && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyText("code-only", permanentCode)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer"
+                  >
+                    {copiedKey === "code-only" ? <Check size={12} /> : <Copy size={12} />}
+                    <span>{copiedKey === "code-only" ? "Copied" : "Copy Code"}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => handleCopyText("code-only", permanentCode)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer"
+                  onClick={() => loadDashboard()}
+                  disabled={loading}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
                 >
-                  {copiedKey === "code-only" ? <Check size={12} /> : <Copy size={12} />}
-                  <span>{copiedKey === "code-only" ? "Copied" : "Copy Code"}</span>
+                  <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
+                  <span>{loading ? "Loading" : "Refresh"}</span>
                 </button>
-              )}
+              </div>
             </div>
             <p className="text-2xl font-mono font-extrabold tracking-wide">
-              {permanentCode || "Generating..."}
+              {permanentCode ? permanentCode : loading ? "Loading code..." : "Unavailable"}
             </p>
+            {!permanentCode && !loading && (
+              <p className="text-[11px] text-[#FDE68A]">
+                We could not load your referral code yet. Click Refresh to try again.
+              </p>
+            )}
             <p className="text-[11px] text-[#A3C7CF]">
               This code is tied permanently to your account. Changing your username never changes this code or breaks referral history.
             </p>

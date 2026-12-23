@@ -50,7 +50,7 @@ const TABS: Array<{ id: KycTab; label: string; icon: any }> = [
   { id: "personal", label: "Personal & Rank", icon: UserCheck },
   { id: "bank", label: "Bank Vault", icon: Building2 },
   { id: "identity", label: "NIN & BVN", icon: ShieldCheck },
-  { id: "academics", label: "O'Level & JAMB", icon: GraduationCap },
+  { id: "academics", label: "CV / Resume", icon: FileCheck },
   { id: "guarantors", label: "Guarantors", icon: Users },
 ];
 
@@ -207,18 +207,13 @@ export default function ProfileKycModule({
   const [bvnMasked, setBvnMasked] = useState("");
   const [bvnStatus, setBvnStatus] = useState<VerificationStatus>("PENDING");
 
-  const [oLevelBody, setOLevelBody] = useState("WAEC");
-  const [oLevelYear, setOLevelYear] = useState("");
-  const [oLevelExamNumber, setOLevelExamNumber] = useState("");
-  const [oLevelGrades, setOLevelGrades] = useState("");
-  const [oLevelCertName, setOLevelCertName] = useState("");
-  const [oLevelStatus, setOLevelStatus] = useState<VerificationStatus>("PENDING");
-
-  const [jambReg, setJambReg] = useState("");
-  const [jambYear, setJambYear] = useState("");
-  const [jambScore, setJambScore] = useState("");
-  const [jambSlipName, setJambSlipName] = useState("");
-  const [jambStatus, setJambStatus] = useState<VerificationStatus>("PENDING");
+  const [cvFileName, setCvFileName] = useState("");
+  const [cvMimeType, setCvMimeType] = useState("");
+  const [cvSizeBytes, setCvSizeBytes] = useState<number>(0);
+  const [cvDataUrl, setCvDataUrl] = useState("");
+  const [cvUploadedAt, setCvUploadedAt] = useState("");
+  const [cvStatus, setCvStatus] = useState<VerificationStatus>("PENDING");
+  const [cvError, setCvError] = useState("");
 
   const [g1, setG1] = useState<GuarantorRecord>(emptyGuarantor());
   const [g2, setG2] = useState<GuarantorRecord>(emptyGuarantor());
@@ -256,18 +251,13 @@ export default function ProfileKycModule({
     setBvnMasked(targetProfile.kyc?.bvnMasked || "");
     setBvnStatus((targetProfile.kyc?.bvnStatus as VerificationStatus) || "PENDING");
 
-    setOLevelBody(targetProfile.kyc?.oLevel?.body || "WAEC");
-    setOLevelYear(targetProfile.kyc?.oLevel?.year || "");
-    setOLevelExamNumber(targetProfile.kyc?.oLevel?.examNumber || "");
-    setOLevelGrades(targetProfile.kyc?.oLevel?.gradesSummary || "");
-    setOLevelCertName(targetProfile.kyc?.oLevel?.certificateName || "");
-    setOLevelStatus((targetProfile.kyc?.oLevel?.status as VerificationStatus) || "PENDING");
-
-    setJambReg(targetProfile.kyc?.jamb?.regNumber || "");
-    setJambYear(targetProfile.kyc?.jamb?.year || "");
-    setJambScore(targetProfile.kyc?.jamb?.score || "");
-    setJambSlipName(targetProfile.kyc?.jamb?.slipName || "");
-    setJambStatus((targetProfile.kyc?.jamb?.status as VerificationStatus) || "PENDING");
+    setCvFileName(targetProfile.kyc?.cv?.fileName || "");
+    setCvMimeType(targetProfile.kyc?.cv?.mimeType || "");
+    setCvSizeBytes(Number(targetProfile.kyc?.cv?.sizeBytes || 0));
+    setCvDataUrl(targetProfile.kyc?.cv?.dataUrl || "");
+    setCvUploadedAt(targetProfile.kyc?.cv?.uploadedAt || "");
+    setCvStatus((targetProfile.kyc?.cv?.status as VerificationStatus) || "PENDING");
+    setCvError("");
 
     const gList = Array.isArray(targetProfile.guarantors) ? targetProfile.guarantors : [];
     setG1(gList[0] ? { ...emptyGuarantor(), ...gList[0] } : emptyGuarantor());
@@ -315,11 +305,51 @@ export default function ProfileKycModule({
     reader.readAsDataURL(file);
   };
 
+  const handleCvFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setCvError("");
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const ext = file.name.toLowerCase().split(".").pop() || "";
+    const allowedExts = ["pdf", "doc", "docx"];
+    const allowedMimes = [
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ];
+    if (!allowedExts.includes(ext) && !allowedMimes.includes(file.type)) {
+      setCvError("Please upload your CV in PDF or DOCX format only.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setCvError("CV file must be 5 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+    setCvFileName(file.name);
+    setCvMimeType(
+      file.type ||
+        (ext === "pdf"
+          ? "application/pdf"
+          : "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    );
+    setCvSizeBytes(file.size);
+    setCvUploadedAt(new Date().toISOString());
+    if (file.size <= 650 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") setCvDataUrl(reader.result);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setCvDataUrl("");
+    }
+  };
+
   const buildPayload = (overrides?: Partial<{
     ninStatus: VerificationStatus;
     bvnStatus: VerificationStatus;
-    oLevelStatus: VerificationStatus;
-    jambStatus: VerificationStatus;
+    cvStatus: VerificationStatus;
     bankStatus: VerificationStatus;
     guarantorStatus: VerificationStatus;
   }>) => {
@@ -333,8 +363,7 @@ export default function ProfileKycModule({
 
     const nextNinStatus = overrides?.ninStatus ?? ninStatus;
     const nextBvnStatus = overrides?.bvnStatus ?? bvnStatus;
-    const nextOLevelStatus = overrides?.oLevelStatus ?? oLevelStatus;
-    const nextJambStatus = overrides?.jambStatus ?? jambStatus;
+    const nextCvStatus = overrides?.cvStatus ?? cvStatus;
     const nextBankStatus = overrides?.bankStatus ?? bankStatus;
     const nextGuarantorStatus = overrides?.guarantorStatus ?? guarantorStatus;
 
@@ -372,21 +401,18 @@ export default function ProfileKycModule({
         bvnMasked: nextBvnMasked,
         bvnLast4: nextBvnLast4,
         bvnStatus: nextBvnStatus,
-        oLevel: {
-          body: oLevelBody,
-          year: oLevelYear.trim(),
-          examNumber: oLevelExamNumber.trim(),
-          gradesSummary: oLevelGrades.trim(),
-          certificateName: oLevelCertName,
-          status: nextOLevelStatus,
-        },
-        jamb: {
-          regNumber: jambReg.trim(),
-          year: jambYear.trim(),
-          score: jambScore.trim(),
-          slipName: jambSlipName,
-          status: nextJambStatus,
-        },
+        ...(cvFileName
+          ? {
+              cv: {
+                fileName: cvFileName,
+                mimeType: cvMimeType,
+                sizeBytes: cvSizeBytes,
+                uploadedAt: cvUploadedAt || new Date().toISOString(),
+                ...(cvDataUrl ? { dataUrl: cvDataUrl } : {}),
+                status: nextCvStatus,
+              },
+            }
+          : {}),
         reviewNotes: reviewNotes.trim(),
       },
       guarantors: cleanedGuarantors,
@@ -417,8 +443,7 @@ export default function ProfileKycModule({
     overrides?: Partial<{
       ninStatus: VerificationStatus;
       bvnStatus: VerificationStatus;
-      oLevelStatus: VerificationStatus;
-      jambStatus: VerificationStatus;
+      cvStatus: VerificationStatus;
       bankStatus: VerificationStatus;
       guarantorStatus: VerificationStatus;
       nextLifecycleStatus: VerificationStatus;
@@ -1347,242 +1372,89 @@ export default function ProfileKycModule({
             </div>
           )}
 
-          {/* TAB 4: ACADEMICS (O'LEVEL & JAMB) */}
+          {/* TAB 4: CV / RESUME (PDF or DOCX) */}
           {activeTab === "academics" && (
             <div className="space-y-6">
-              {/* O'Level */}
               <div className="p-4 sm:p-5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h4 className="text-base font-bold text-[#263044]">
-                      O&apos;Level Result (WAEC / NECO / NABTEB)
+                      CV / Resume (PDF or DOCX)
                     </h4>
                     <p className="text-xs text-[#667085]">
-                      Include key grades (English, Maths, Biology/Health Science).
+                      Upload your updated CV in PDF or DOCX format (max 5 MB). O&apos;Level and JAMB records are no longer required.
                     </p>
                   </div>
-                  <StatusTag status={oLevelStatus} />
+                  <StatusTag status={cvStatus} />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      Exam Body
-                    </label>
-                    <select
-                      disabled={!canEditFields}
-                      value={oLevelBody}
-                      onChange={(e) => setOLevelBody(e.target.value)}
-                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-semibold text-[#263044] disabled:opacity-70"
-                    >
-                      {oLevelBody && !["WAEC", "NECO", "NABTEB"].includes(oLevelBody) && (
-                        <option value={oLevelBody}>{oLevelBody}</option>
-                      )}
-                      <option value="WAEC">WAEC</option>
-                      <option value="NECO">NECO</option>
-                      <option value="NABTEB">NABTEB</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      Exam Year
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEditFields}
-                      maxLength={4}
-                      value={oLevelYear}
-                      onChange={(e) => setOLevelYear(e.target.value)}
-                      placeholder="2019"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      Exam Number
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEditFields}
-                      value={oLevelExamNumber}
-                      onChange={(e) => setOLevelExamNumber(e.target.value)}
-                      placeholder="4250918273"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      Key Grades Summary
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEditFields}
-                      value={oLevelGrades}
-                      onChange={(e) => setOLevelGrades(e.target.value)}
-                      placeholder="English (B3), Maths (C4), Biology (B2)"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-semibold text-[#263044] disabled:opacity-70"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      Result Certificate
-                    </label>
-                    <label
-                      className={cn(
-                        "flex items-center justify-between h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]",
-                        canEditFields ? "cursor-pointer" : "opacity-70"
-                      )}
-                    >
-                      <span className="truncate">{oLevelCertName || "Upload Result"}</span>
-                      <Upload size={15} className="shrink-0 ml-1 text-[#212E61]" />
-                      {canEditFields && (
-                        <input
-                          type="file"
-                          accept=".pdf,image/*"
-                          onChange={(e) =>
-                            setOLevelCertName(e.target.files?.[0]?.name || oLevelCertName)
-                          }
-                          className="hidden"
-                        />
-                      )}
-                    </label>
-                  </div>
-                </div>
-
-                {canVerifyKyc && (
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="success"
-                      onClick={() => {
-                        setOLevelStatus("VERIFIED");
-                        handleSave({ oLevelStatus: "VERIFIED" }, "O'Level verified.");
-                      }}
-                      className="h-10 rounded-xl text-xs font-semibold"
-                    >
-                      Verify O&apos;Level
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setOLevelStatus("REJECTED");
-                        handleSave({ oLevelStatus: "REJECTED" }, "O'Level rejected.");
-                      }}
-                      className="h-10 border-[#FECACA] text-[#991B1B] rounded-xl text-xs font-semibold"
-                    >
-                      Reject O&apos;Level
-                    </Button>
-                  </div>
-                )}
-              </div>
-
-              {/* JAMB */}
-              <div className="p-4 sm:p-5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h4 className="text-base font-bold text-[#263044]">JAMB UTME Result</h4>
+                <div className="rounded-xl border border-[#E6EAF0] bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-sm font-semibold text-[#263044] truncate">
+                      {cvFileName || "No CV uploaded yet"}
+                    </p>
                     <p className="text-xs text-[#667085]">
-                      Registration number, exam year, UTME score, and slip upload.
+                      {cvFileName
+                        ? `${cvSizeBytes > 0 ? `${(cvSizeBytes / 1024).toFixed(0)} KB · ` : ""}Accepted formats: PDF, DOC, DOCX`
+                        : "Attach a .pdf, .doc, or .docx document."}
                     </p>
                   </div>
-                  <StatusTag status={jambStatus} />
-                </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      JAMB Registration Number
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEditFields}
-                      value={jambReg}
-                      onChange={(e) => setJambReg(e.target.value.toUpperCase())}
-                      placeholder="202091847215CA"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] disabled:opacity-70"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      Exam Year
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEditFields}
-                      maxLength={4}
-                      value={jambYear}
-                      onChange={(e) => setJambYear(e.target.value)}
-                      placeholder="2020"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      UTME Score
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEditFields}
-                      maxLength={3}
-                      value={jambScore}
-                      onChange={(e) => setJambScore(e.target.value.replace(/\D/g, ""))}
-                      placeholder="248"
-                      className="w-full h-11 px-3 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
-                    />
-                  </div>
-                  <div className="md:col-span-4">
-                    <label
-                      className={cn(
-                        "flex items-center justify-between h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#263044]",
-                        canEditFields ? "cursor-pointer" : "opacity-70"
-                      )}
-                    >
-                      <span className="truncate">
-                        {jambSlipName || "Upload JAMB Original Result Slip (PDF/JPG)"}
-                      </span>
-                      <Upload size={15} className="shrink-0 ml-2 text-[#212E61]" />
-                      {canEditFields && (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {cvDataUrl && (
+                      <a
+                        href={cvDataUrl}
+                        download={cvFileName || "VACS-CV"}
+                        className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] hover:bg-white text-xs font-semibold text-[#212E61]"
+                      >
+                        <FileCheck size={14} />
+                        <span>Download CV</span>
+                      </a>
+                    )}
+                    {canEditFields && (
+                      <label className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold cursor-pointer whitespace-nowrap">
+                        <Upload size={14} />
+                        <span>{cvFileName ? "Replace CV" : "Upload PDF / DOCX"}</span>
                         <input
                           type="file"
-                          accept=".pdf,image/*"
-                          onChange={(e) =>
-                            setJambSlipName(e.target.files?.[0]?.name || jambSlipName)
-                          }
+                          accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                          onChange={handleCvFileUpload}
                           className="hidden"
                         />
-                      )}
-                    </label>
+                      </label>
+                    )}
                   </div>
                 </div>
 
-                {canVerifyKyc && (
+                {cvError && (
+                  <p className="text-xs font-semibold text-[#991B1B]">{cvError}</p>
+                )}
+
+                {canVerifyKyc && cvFileName && (
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
                       size="sm"
                       variant="success"
                       onClick={() => {
-                        setJambStatus("VERIFIED");
-                        handleSave({ jambStatus: "VERIFIED" }, "JAMB result verified.");
+                        setCvStatus("VERIFIED");
+                        handleSave({ cvStatus: "VERIFIED" }, "CV verified.");
                       }}
                       className="h-10 rounded-xl text-xs font-semibold"
                     >
-                      Verify JAMB
+                      Verify CV
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        setJambStatus("REJECTED");
-                        handleSave({ jambStatus: "REJECTED" }, "JAMB result rejected.");
+                        setCvStatus("REJECTED");
+                        handleSave({ cvStatus: "REJECTED" }, "CV rejected.");
                       }}
                       className="h-10 border-[#FECACA] text-[#991B1B] rounded-xl text-xs font-semibold"
                     >
-                      Reject JAMB
+                      Reject CV
                     </Button>
                   </div>
                 )}
@@ -1786,8 +1658,7 @@ export default function ProfileKycModule({
                   onClick={() => {
                     setNinStatus("VERIFIED");
                     setBvnStatus("VERIFIED");
-                    setOLevelStatus("VERIFIED");
-                    setJambStatus("VERIFIED");
+                    if (cvFileName) setCvStatus("VERIFIED");
                     if (isSuperAdminView) {
                       setBankStatus("VERIFIED");
                     }
@@ -1796,8 +1667,7 @@ export default function ProfileKycModule({
                       {
                         ninStatus: "VERIFIED",
                         bvnStatus: "VERIFIED",
-                        oLevelStatus: "VERIFIED",
-                        jambStatus: "VERIFIED",
+                        ...(cvFileName ? { cvStatus: "VERIFIED" } : {}),
                         ...(isSuperAdminView ? { bankStatus: "VERIFIED" } : {}),
                         guarantorStatus: "VERIFIED",
                         nextLifecycleStatus: "VERIFIED",

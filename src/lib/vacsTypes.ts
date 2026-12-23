@@ -26,7 +26,15 @@ export interface NigerianKycRecord {
   bvnMasked: string;
   bvnLast4?: string;
   bvnStatus: VerificationStatus;
-  oLevel: {
+  cv?: {
+    fileName: string;
+    mimeType?: string;
+    sizeBytes?: number;
+    uploadedAt?: string;
+    dataUrl?: string;
+    status: VerificationStatus;
+  };
+  oLevel?: {
     body: "WAEC" | "NECO" | "NABTEB" | string;
     year: string;
     examNumber: string;
@@ -34,7 +42,7 @@ export interface NigerianKycRecord {
     certificateName?: string;
     status: VerificationStatus;
   };
-  jamb: {
+  jamb?: {
     regNumber: string;
     year: string;
     score: string;
@@ -460,7 +468,7 @@ export const DEFAULT_SOPS: SopGuideline[] = [
     title: "Nigerian Caregiver KYC & Guarantor Verification SOP",
     category: "Compliance Gate",
     steps: [
-      "Submit accurate 11-digit NIN, BVN, WAEC/NECO/NABTEB, JAMB, Bank NUBAN, and 2 Guarantors.",
+      "Submit accurate 11-digit NIN, BVN, CV (PDF or DOCX), Bank NUBAN, and 2 Guarantors.",
       "Caregivers with PENDING or REJECTED credentials remain flagged on the Compliance Gate.",
       "Only RN Supervisors or Super Admins can switch KYC records to VERIFIED.",
     ],
@@ -527,18 +535,10 @@ export function computeKycCompletion(profile: any): {
   const hasBvn = Boolean(
     profile?.kyc?.bvnMasked && String(profile?.kyc?.bvnMasked).length >= 7
   );
-  const hasOLevel = Boolean(
-    profile?.kyc?.oLevel?.body &&
-      profile?.kyc?.oLevel?.examNumber &&
-      profile?.kyc?.oLevel?.gradesSummary
-  );
-  const hasJamb = Boolean(
-    profile?.kyc?.jamb?.regNumber && profile?.kyc?.jamb?.score
-  );
   const guarantorsList = Array.isArray(profile?.guarantors) ? profile.guarantors : [];
   const hasGuarantors = guarantorsList.length >= 2 && Boolean(guarantorsList[0]?.fullName && guarantorsList[1]?.fullName);
 
-  const checks = [hasPersonal, hasBank, hasNin, hasBvn, hasOLevel, hasJamb, hasGuarantors];
+  const checks = [hasPersonal, hasBank, hasNin, hasBvn, hasGuarantors];
   const completedCount = checks.filter(Boolean).length;
   const totalCount = checks.length;
   const pct = Math.round((completedCount / totalCount) * 100);
@@ -546,8 +546,6 @@ export function computeKycCompletion(profile: any): {
   const blockers: string[] = [];
   if ((profile?.kyc?.ninStatus || "PENDING") !== "VERIFIED") blockers.push("NIN");
   if ((profile?.kyc?.bvnStatus || "PENDING") !== "VERIFIED") blockers.push("BVN");
-  if ((profile?.kyc?.oLevel?.status || "PENDING") !== "VERIFIED") blockers.push("O'Level");
-  if ((profile?.kyc?.jamb?.status || "PENDING") !== "VERIFIED") blockers.push("JAMB");
   if ((profile?.guarantorStatus || "PENDING") !== "VERIFIED") blockers.push("Guarantors");
 
   return { pct, completedCount, totalCount, blockers };

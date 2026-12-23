@@ -33,7 +33,7 @@ export default function AdminLoginPage({ isSuper = false, isHM = false }: AdminL
   const handlePasswordReset = async () => {
     const cleanEmail = await resolveLoginEmail(email);
     if (!cleanEmail || !isValidEmailFormat(cleanEmail)) {
-      setError("Please enter a valid Email address (or username like princewill.iwuoha) to receive a reset link.");
+      setError("Please enter a valid email address or username to receive a reset link.");
       return;
     }
     setResetLoading(true);
@@ -57,7 +57,7 @@ export default function AdminLoginPage({ isSuper = false, isHM = false }: AdminL
 
     const cleanEmail = await resolveLoginEmail(email);
     if (!isValidEmailFormat(cleanEmail)) {
-      setError("Please enter a valid email address or username (e.g. princewill.iwuoha or coordinator).");
+      setError("Please enter a valid email address or username.");
       setLoading(false);
       return;
     }
@@ -256,13 +256,7 @@ export default function AdminLoginPage({ isSuper = false, isHM = false }: AdminL
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-[#263044] text-sm font-medium focus:bg-white focus:border-[#212E61] outline-none transition-colors"
-                  placeholder={
-                    isSuper
-                      ? "princewill.iwuoha@gmail.com"
-                      : isHM
-                        ? "hm@vacs.test or Head Master email"
-                        : "princewill.iwuoha or coordinator@vacs.test"
-                  }
+                  placeholder="Enter your email address or username"
                   required
                 />
               </div>

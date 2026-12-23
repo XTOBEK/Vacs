@@ -126,10 +126,12 @@ export default function CollaborationCliqModule({
   user,
   roleMode,
   clientIdScope,
+  compact = false,
 }: {
   user: any;
   roleMode: CliqRoleMode;
   clientIdScope?: string;
+  compact?: boolean;
 }) {
   const availableChannels = useMemo(
     () => CLIQ_CHANNELS.filter((c) => c.allowedRoles.includes(roleMode)),
@@ -375,38 +377,45 @@ export default function CollaborationCliqModule({
   };
 
   return (
-    <div className="space-y-4 font-sans text-[#263044]">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#EEF6F6] text-[#0F4C5C] border border-[#CFE0E5] text-xs font-semibold">
-            <MessageCircle size={13} />
-            VACS Team Cliq
-          </span>
-          <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight mt-1.5">
-            {isClientScoped ? "Family & Care Updates" : "Department Messaging & Email Handoff"}
-          </h2>
-          <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
-            {isClientScoped
-              ? "Message your Nurse Supervisor and Branch Coordinator directly."
-              : "Send updates between any departments and track email delivery confirmations."}
-          </p>
-        </div>
+    <div
+      className={cn(
+        "font-sans text-[#263044] flex flex-col min-h-0 flex-1",
+        compact ? "gap-2.5 h-full" : "space-y-4"
+      )}
+    >
+      {!compact && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+          <div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#EEF6F6] text-[#0F4C5C] border border-[#CFE0E5] text-xs font-semibold">
+              <MessageCircle size={13} />
+              VACS Team Cliq
+            </span>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight mt-1.5">
+              {isClientScoped ? "Family & Care Updates" : "Department Messaging & Email Handoff"}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
+              {isClientScoped
+                ? "Message your Nurse Supervisor and Branch Coordinator directly."
+                : "Send updates between any departments and track email delivery confirmations."}
+            </p>
+          </div>
 
-        {!isClientScoped && (
-          <button
-            type="button"
-            onClick={() => {
-              const next = !showReceipts;
-              setShowReceipts(next);
-              if (next) void loadRecentReceipts();
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E6EAF0] bg-white hover:bg-[#F7F8FA] text-xs font-semibold text-[#212E61] transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
-          >
-            <Mail size={14} className="text-[#86602B]" />
-            <span>{showReceipts ? "Hide Email Receipts" : "Check Email Receipts"}</span>
-          </button>
-        )}
-      </div>
+          {!isClientScoped && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !showReceipts;
+                setShowReceipts(next);
+                if (next) void loadRecentReceipts();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E6EAF0] bg-white hover:bg-[#F7F8FA] text-xs font-semibold text-[#212E61] transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              <Mail size={14} className="text-[#86602B]" />
+              <span>{showReceipts ? "Hide Email Receipts" : "Check Email Receipts"}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {feedback && (
         <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold">
@@ -501,75 +510,123 @@ export default function CollaborationCliqModule({
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden shadow-xs min-h-[540px]">
-        {/* Channel Sidebar */}
-        <div className="lg:col-span-4 bg-[#212E61] text-white p-4 space-y-4">
-          <div className="flex items-center gap-2 px-2 pb-2 border-b border-white/10">
-            <Users size={16} className="text-[#CEA663]" />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
-              {isClientScoped ? "Your Family Channel" : "Agency Channels"}
-            </span>
-          </div>
-          <div className="space-y-1.5">
+      <div
+        className={cn(
+          "bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden shadow-xs min-h-0 flex-1",
+          compact ? "flex flex-col" : "grid grid-cols-1 lg:grid-cols-12 min-h-[540px]"
+        )}
+      >
+        {/* Channel Sidebar / Compact Pill Strip */}
+        {compact ? (
+          <div className="bg-[#212E61] text-white px-2.5 py-2 shrink-0 flex items-center gap-1.5 overflow-x-auto">
             {availableChannels.map((ch) => (
               <button
                 key={ch.id}
                 type="button"
                 onClick={() => setActiveChannelId(ch.id)}
                 className={cn(
-                  "w-full text-left px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer space-y-0.5",
+                  "px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0",
                   activeChannelId === ch.id
                     ? "bg-[#CEA663] text-[#212E61]"
-                    : "hover:bg-white/10 text-slate-200"
+                    : "bg-white/10 text-slate-100 hover:bg-white/20"
                 )}
               >
-                <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                  <span className="inline-flex items-center gap-1.5">
-                    {ch.isEmergency ? <ShieldAlert size={14} /> : <Hash size={14} />}
-                    {ch.label}
-                  </span>
-                </div>
-                <p
-                  className={cn(
-                    "text-[11px] leading-snug",
-                    activeChannelId === ch.id ? "text-[#212E61]/80" : "text-slate-400"
-                  )}
-                >
-                  {ch.description}
-                </p>
+                {ch.isEmergency ? <ShieldAlert size={12} /> : <Hash size={12} />}
+                <span>{ch.label}</span>
               </button>
             ))}
           </div>
+        ) : (
+          <div className="lg:col-span-4 bg-[#212E61] text-white p-4 space-y-4 overflow-y-auto">
+            <div className="flex items-center gap-2 px-2 pb-2 border-b border-white/10">
+              <Users size={16} className="text-[#CEA663]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                {isClientScoped ? "Your Family Channel" : "Agency Channels"}
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {availableChannels.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => setActiveChannelId(ch.id)}
+                  className={cn(
+                    "w-full text-left px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer space-y-0.5",
+                    activeChannelId === ch.id
+                      ? "bg-[#CEA663] text-[#212E61]"
+                      : "hover:bg-white/10 text-slate-200"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                    <span className="inline-flex items-center gap-1.5">
+                      {ch.isEmergency ? <ShieldAlert size={14} /> : <Hash size={14} />}
+                      {ch.label}
+                    </span>
+                  </div>
+                  <p
+                    className={cn(
+                      "text-[11px] leading-snug",
+                      activeChannelId === ch.id ? "text-[#212E61]/80" : "text-slate-400"
+                    )}
+                  >
+                    {ch.description}
+                  </p>
+                </button>
+              ))}
+            </div>
 
-          <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-300 space-y-1">
-            <p className="font-bold text-[#CEA663] flex items-center gap-1.5">
-              <Lock size={12} /> Role Boundary Active
-            </p>
-            <p>
-              {isClientScoped
-                ? "Family accounts only see their own updates thread. Internal staff channels stay private."
-                : "Emergency dispatch messages in #emergency-alerts are restricted to Super Admin and RN Supervisors."}
-            </p>
+            <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-[11px] text-slate-300 space-y-1">
+              <p className="font-bold text-[#CEA663] flex items-center gap-1.5">
+                <Lock size={12} /> Role Boundary Active
+              </p>
+              <p>
+                {isClientScoped
+                  ? "Family accounts only see their own updates thread. Internal staff channels stay private."
+                  : "Emergency dispatch messages in #emergency-alerts are restricted to Super Admin and RN Supervisors."}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Message Feed */}
-        <div className="lg:col-span-8 flex flex-col min-h-[540px]">
-          <div className="px-5 py-3.5 border-b border-[#E6EAF0] flex items-center justify-between gap-3 bg-[#F7F8FA]">
-            <div>
-              <h3 className="text-base font-bold text-[#212E61] flex items-center gap-2">
+        <div
+          className={cn(
+            "flex flex-col min-h-0 flex-1",
+            !compact && "lg:col-span-8 min-h-[540px]"
+          )}
+        >
+          <div
+            className={cn(
+              "border-b border-[#E6EAF0] flex items-center justify-between gap-2 bg-[#F7F8FA] shrink-0",
+              compact ? "px-3.5 py-2.5" : "px-5 py-3.5"
+            )}
+          >
+            <div className="min-w-0">
+              <h3
+                className={cn(
+                  "font-bold text-[#212E61] flex items-center gap-2 truncate",
+                  compact ? "text-sm" : "text-base"
+                )}
+              >
                 {activeChannel?.label}
               </h3>
-              <p className="text-xs text-[#667085]">{activeChannel?.description}</p>
+              <p className="text-[11px] sm:text-xs text-[#667085] truncate">
+                {activeChannel?.description}
+              </p>
             </div>
-            <span className="px-2.5 py-1 rounded-md bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61]">
+            <span className="px-2 py-0.5 rounded-md bg-white border border-[#E6EAF0] text-[11px] font-semibold text-[#212E61] shrink-0">
               {roleMode}
             </span>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F7F8FA]/60 max-h-[380px]">
+          <div
+            className={cn(
+              "flex-1 min-h-0 overflow-y-auto space-y-3 bg-[#F7F8FA]/60",
+              compact ? "p-3" : "p-5"
+            )}
+          >
             {messages.length === 0 ? (
-              <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center text-xs text-[#667085] space-y-2">
+              <div className="h-full min-h-[160px] flex flex-col items-center justify-center text-center text-xs text-[#667085] space-y-2">
                 <ShieldCheck size={24} className="text-[#212E61]" />
                 <p className="font-semibold text-[#212E61]">No messages in {activeChannel?.label} yet.</p>
                 <p>Send a clear update below to reach your VACS team in real time.</p>
@@ -581,7 +638,7 @@ export default function CollaborationCliqModule({
                   <div
                     key={m.id}
                     className={cn(
-                      "max-w-[85%] rounded-2xl p-3.5 text-sm space-y-1 border",
+                      "max-w-[85%] rounded-2xl p-3 text-sm space-y-1 border",
                       m.isEmergency
                         ? "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
                         : isSelf

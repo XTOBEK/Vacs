@@ -688,16 +688,16 @@ export default function LoginPage({
                   autoComplete="username"
                   placeholder={
                     portalSlug === "staff"
-                      ? "e.g. hr, rn.chidinma, coordinator, amaka.okafor, or email"
+                      ? "Enter your work email or username"
                       : portalSlug === "rn-supervisor"
-                      ? "e.g. rn.chidinma or rn@vacs.test"
+                      ? "Enter your RN email or username"
                       : portalSlug === "hr"
-                      ? "e.g. hr or hr@vacs.test"
+                      ? "Enter your HR email or username"
                       : portalSlug === "client"
-                      ? "e.g. client or family@vacs.test"
+                      ? "Enter your email or username"
                       : portalSlug === "student"
-                      ? "e.g. your student email address"
-                      : "e.g. amaka.okafor or caregiver@vacs.test"
+                      ? "Enter your student email address"
+                      : "Enter your email or username"
                   }
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}

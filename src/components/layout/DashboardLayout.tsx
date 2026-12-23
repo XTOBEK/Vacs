@@ -275,20 +275,68 @@ export default function DashboardLayout({
     };
   }, [user?.uid, isStaffOps, isSuper, isAcademyHead, normalizedRole, displayUser?.branchId]);
 
-  const handleMarkAllSynchronized = async () => {
-    const unread = notifications.filter((n: any) => !n.read);
+  const ackStorageKey = useMemo(
+    () => `vacs_ack_alerts_${String(auth.currentUser?.uid || user?.uid || "guest")}`,
+    [user?.uid]
+  );
+
+  const [ackedAlertIds, setAckedAlertIds] = useState<string[]>([]);
+
+  useEffect(() => {
     try {
-      await Promise.all(
-        unread.map((n: any) =>
+      const raw = localStorage.getItem(ackStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setAckedAlertIds(Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : []);
+    } catch {
+      setAckedAlertIds([]);
+    }
+  }, [ackStorageKey]);
+
+  const ackedSet = useMemo(() => new Set(ackedAlertIds), [ackedAlertIds]);
+
+  const persistAckedIds = (idsToAdd: string[]) => {
+    if (idsToAdd.length === 0) return;
+    setAckedAlertIds((prev) => {
+      const merged = Array.from(new Set([...prev, ...idsToAdd])).slice(-300);
+      try {
+        localStorage.setItem(ackStorageKey, JSON.stringify(merged));
+      } catch {
+        // ignore storage quota errors
+      }
+      return merged;
+    });
+  };
+
+  const handleMarkAllSynchronized = async () => {
+    const unreadNotifs = notifications.filter((n: any) => !n.read);
+    const pendingAssessmentIds = isCareOpsStaff
+      ? pendingAssessments.map((e: any) => `assess:${e.id}`)
+      : [];
+    const pendingStaffIds = isCareOpsStaff
+      ? pendingStaffList.map((s: any) => `staff:${s.id}`)
+      : [];
+    const allIdsToAck = [
+      ...unreadNotifs.map((n: any) => `notif:${n.id}`),
+      ...pendingAssessmentIds,
+      ...pendingStaffIds,
+    ];
+
+    persistAckedIds(allIdsToAck);
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+
+    if (unreadNotifs.length > 0) {
+      const results = await Promise.allSettled(
+        unreadNotifs.map((n: any) =>
           updateDoc(doc(db, "notifications", n.id), {
             read: true,
             synchronizedAt: new Date().toISOString(),
           })
         )
       );
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    } catch (err) {
-      console.warn("Mark synchronized error:", err);
+      const rejected = results.filter((r) => r.status === "rejected");
+      if (rejected.length > 0) {
+        console.warn(`${rejected.length} notification(s) acknowledged locally.`);
+      }
     }
   };
 
@@ -297,9 +345,28 @@ export default function DashboardLayout({
     [clientEnrollments]
   );
 
-  const unreadCount = notifications.filter((n: any) => !n.read).length;
-  const combinedBadgeCount =
-    unreadCount + (isCareOpsStaff ? (pendingAssessments.length + pendingStaffList.length) : 0);
+  const unreadCount = useMemo(
+    () =>
+      notifications.filter((n: any) => !n.read && !ackedSet.has(`notif:${n.id}`)).length,
+    [notifications, ackedSet]
+  );
+  const unackedAssessmentsCount = useMemo(
+    () =>
+      isCareOpsStaff
+        ? pendingAssessments.filter((e: any) => !ackedSet.has(`assess:${e.id}`)).length
+        : 0,
+    [isCareOpsStaff, pendingAssessments, ackedSet]
+  );
+  const unackedStaffCount = useMemo(
+    () =>
+      isCareOpsStaff
+        ? pendingStaffList.filter((s: any) => !ackedSet.has(`staff:${s.id}`)).length
+        : 0,
+    [isCareOpsStaff, pendingStaffList, ackedSet]
+  );
+  const rawBadgeTotal = unreadCount + unackedAssessmentsCount + unackedStaffCount;
+  const combinedBadgeCount = Number.isFinite(rawBadgeTotal) && rawBadgeTotal > 0 ? rawBadgeTotal : 0;
+  const formatBadgeCount = (count: number) => (count > 99 ? "99+" : String(Math.max(0, Math.floor(count))));
 
   const assessmentTargetRoute = useMemo(() => {
     const found = (menuItems || []).find(
@@ -974,7 +1041,7 @@ export default function DashboardLayout({
                 <Inbox size={18} />
                 {pendingAssessments.length > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#212E61] text-[#CEA663] text-[11px] flex items-center justify-center rounded-full border-2 border-white font-bold tabular-nums">
-                    {pendingAssessments.length}
+                    {formatBadgeCount(pendingAssessments.length)}
                   </span>
                 )}
               </Link>
@@ -1000,7 +1067,7 @@ export default function DashboardLayout({
               <Bell size={18} />
               {combinedBadgeCount > 0 && (
                 <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#991B1B] text-white text-[11px] flex items-center justify-center rounded-full border-2 border-white font-semibold tabular-nums">
-                  {combinedBadgeCount}
+                  {formatBadgeCount(combinedBadgeCount)}
                 </span>
               )}
             </button>

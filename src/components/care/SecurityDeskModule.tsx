@@ -1471,7 +1471,7 @@ export default function SecurityDeskModule({
               </span>
             </div>
             <p className="text-sm text-[#667085]">
-              Caregivers below have PENDING or REJECTED Nigerian KYC (NIN, BVN, O&apos;Level, JAMB) or Guarantor records.
+              Caregivers below have PENDING or REJECTED Nigerian KYC (NIN, BVN, CV) or Guarantor records.
             </p>
 
             {complianceBlocked.length === 0 ? (

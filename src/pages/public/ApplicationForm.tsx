@@ -152,15 +152,13 @@ export default function ApplicationForm() {
   const [selectedRank, setSelectedRank] = useState(matchedRank);
   const [branchId, setBranchId] = useState("owerri");
 
-  // Step 2: Nigerian ID & Academic Records (NIN, O'Level, JAMB) - Bank & Guarantors filled post-hire
+  // Step 2: Nigerian ID (NIN) & CV (PDF/DOCX) - Bank & Guarantors filled post-hire
   const [nin, setNin] = useState("");
-  const [oLevelBody, setOLevelBody] = useState("WAEC");
-  const [oLevelYear, setOLevelYear] = useState("");
-  const [oLevelExamNumber, setOLevelExamNumber] = useState("");
-  const [oLevelGrades, setOLevelGrades] = useState("");
-  const [jambRegNumber, setJambRegNumber] = useState("");
-  const [jambYear, setJambYear] = useState("");
-  const [jambScore, setJambScore] = useState("");
+  const [cvFileName, setCvFileName] = useState("");
+  const [cvMimeType, setCvMimeType] = useState("");
+  const [cvSizeBytes, setCvSizeBytes] = useState<number>(0);
+  const [cvDataUrl, setCvDataUrl] = useState("");
+  const [cvUploadError, setCvUploadError] = useState("");
   const [licenseNumber, setLicenseNumber] = useState("");
   const [experience, setExperience] = useState("");
 
@@ -209,15 +207,48 @@ export default function ApplicationForm() {
     return "";
   };
 
+  const handleCvFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setCvUploadError("");
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const ext = file.name.toLowerCase().split(".").pop() || "";
+    const allowedExts = ["pdf", "doc", "docx"];
+    const allowedMimes = [
+      "application/pdf",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ];
+    if (!allowedExts.includes(ext) && !allowedMimes.includes(file.type)) {
+      setCvUploadError("Please upload your CV in PDF or DOCX format only.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setCvUploadError("CV file is too large. Maximum size is 5 MB.");
+      e.target.value = "";
+      return;
+    }
+    setCvFileName(file.name);
+    setCvMimeType(file.type || (ext === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+    setCvSizeBytes(file.size);
+    // Inline dataUrl stored safely when small enough for Firestore document limits (<= 650 KB)
+    if (file.size <= 650 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") setCvDataUrl(reader.result);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setCvDataUrl("");
+    }
+  };
+
   const validateStep2 = () => {
     if (!/^\d{11}$/.test(nin.trim())) {
       return "Please enter your 11-digit National Identification Number (NIN).";
     }
-    if (!oLevelExamNumber.trim() || !oLevelGrades.trim()) {
-      return "Please complete your O'Level (WAEC/NECO/NABTEB) exam number and grades summary.";
-    }
-    if (!jambRegNumber.trim() || !jambScore.trim()) {
-      return "Please enter your JAMB registration number and score (or N/A if exempt).";
+    if (!cvFileName) {
+      return "Please upload your CV in PDF or DOCX format.";
     }
     return "";
   };
@@ -275,19 +306,18 @@ export default function ApplicationForm() {
       ninStatus: "PENDING",
       bvnMasked: "",
       bvnStatus: "PENDING",
-      oLevel: {
-        body: oLevelBody,
-        year: oLevelYear.trim() || "N/A",
-        examNumber: oLevelExamNumber.trim(),
-        gradesSummary: oLevelGrades.trim(),
-        status: "PENDING",
-      },
-      jamb: {
-        regNumber: jambRegNumber.trim(),
-        year: jambYear.trim() || "N/A",
-        score: jambScore.trim(),
-        status: "PENDING",
-      },
+      ...(cvFileName
+        ? {
+            cv: {
+              fileName: cvFileName,
+              mimeType: cvMimeType,
+              sizeBytes: cvSizeBytes,
+              uploadedAt: nowIso,
+              ...(cvDataUrl ? { dataUrl: cvDataUrl } : {}),
+              status: "PENDING",
+            },
+          }
+        : {}),
       ...(cleanLicense ? { licenseNumber: cleanLicense } : {}),
     };
 
@@ -806,13 +836,13 @@ export default function ApplicationForm() {
               </div>
             )}
 
-            {/* STEP 2: NIGERIAN KYC & ACADEMICS */}
+            {/* STEP 2: NIGERIAN NIN & CV UPLOAD */}
             {step === 2 && (
               <div className="space-y-6">
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-sm font-bold text-[#212E61]">
                     <ShieldCheck size={18} />
-                    <h2>Identity &amp; Academic Records (NIN &amp; O'Level)</h2>
+                    <h2>Identity &amp; CV Upload (NIN &amp; PDF/DOCX)</h2>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="sm:col-span-2">
@@ -828,95 +858,51 @@ export default function ApplicationForm() {
                         className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-mono font-semibold focus:border-[#212E61] outline-none tabular-nums"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        O'Level Exam Body *
+                    <div className="sm:col-span-2 space-y-2">
+                      <label className="block text-xs font-semibold text-[#475569]">
+                        Upload Your CV / Resume (PDF or DOCX) *
                       </label>
-                      <select
-                        value={oLevelBody}
-                        onChange={(e) => setOLevelBody(e.target.value)}
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                      >
-                        <option value="WAEC">WAEC</option>
-                        <option value="NECO">NECO</option>
-                        <option value="NABTEB">NABTEB</option>
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                          O'Level Exam Year
-                        </label>
-                        <input
-                          type="text"
-                          value={oLevelYear}
-                          onChange={(e) => setOLevelYear(e.target.value)}
-                          placeholder="e.g. 2019"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                        />
+                      <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#1E293B] truncate">
+                            {cvFileName || "No CV selected yet"}
+                          </p>
+                          <p className="text-xs text-[#64748B] mt-0.5">
+                            {cvFileName
+                              ? `${(cvSizeBytes / 1024).toFixed(0)} KB · Ready to attach`
+                              : "Accepted formats: .pdf, .doc, .docx (max 5 MB)"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {cvFileName && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCvFileName("");
+                                setCvMimeType("");
+                                setCvSizeBytes(0);
+                                setCvDataUrl("");
+                                setCvUploadError("");
+                              }}
+                              className="px-3 py-2 rounded-lg border border-[#FECACA] bg-white text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                          <label className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold cursor-pointer whitespace-nowrap">
+                            {cvFileName ? "Replace CV" : "Choose PDF / DOCX"}
+                            <input
+                              type="file"
+                              accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                              onChange={handleCvFileChange}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                          Exam Number *
-                        </label>
-                        <input
-                          type="text"
-                          value={oLevelExamNumber}
-                          onChange={(e) => setOLevelExamNumber(e.target.value)}
-                          placeholder="Exam #"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                        />
-                      </div>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        O'Level Grades Summary *
-                      </label>
-                      <input
-                        type="text"
-                        value={oLevelGrades}
-                        onChange={(e) => setOLevelGrades(e.target.value)}
-                        placeholder="e.g., English B3, Biology B2, Maths C4, Chemistry C5"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                        JAMB Reg Number *
-                      </label>
-                      <input
-                        type="text"
-                        value={jambRegNumber}
-                        onChange={(e) => setJambRegNumber(e.target.value)}
-                        placeholder="e.g., 2020114592AB (or N/A)"
-                        className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                          JAMB Year
-                        </label>
-                        <input
-                          type="text"
-                          value={jambYear}
-                          onChange={(e) => setJambYear(e.target.value)}
-                          placeholder="e.g. 2020"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-[#475569] mb-1.5">
-                          JAMB Score *
-                        </label>
-                        <input
-                          type="text"
-                          value={jambScore}
-                          onChange={(e) => setJambScore(e.target.value)}
-                          placeholder="e.g. 245"
-                          className="w-full h-11 px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-sm font-medium focus:border-[#212E61] outline-none"
-                        />
-                      </div>
+                      {cvUploadError && (
+                        <p className="text-xs font-semibold text-[#991B1B]">{cvUploadError}</p>
+                      )}
                     </div>
                     {(selectedRank === "RN" || selectedRank.startsWith("SCA")) && (
                       <div className="sm:col-span-2">
@@ -969,12 +955,12 @@ export default function ApplicationForm() {
                     <p className="text-xs text-[#475569]">{branchMeta.label}</p>
                   </div>
                   <div className="sm:col-span-2">
-                    <p className="text-xs font-semibold text-[#475569]">KYC &amp; Academic</p>
+                    <p className="text-xs font-semibold text-[#475569]">Identity &amp; CV</p>
                     <p className="font-semibold text-[#1E293B] mt-0.5 font-mono">
                       NIN: {nin}
                     </p>
                     <p className="text-xs text-[#475569] mt-1">
-                      {oLevelBody} ({oLevelExamNumber}) · JAMB Score: {jambScore}
+                      CV: {cvFileName || "Not attached"}
                     </p>
                     <p className="text-[11px] text-[#86602B] mt-2 font-medium">
                       * Bank payout details and guarantors will be filled out post-hire upon successful onboarding.
@@ -990,7 +976,7 @@ export default function ApplicationForm() {
                     className="mt-1 w-4 h-4 accent-[#212E61]"
                   />
                   <span>
-                    I confirm my personal, NIN, and school details are true. My account stays in <span className="font-semibold">Pending Review</span> until verified by VACS.
+                    I confirm my personal, NIN, and CV details are true. My account stays in <span className="font-semibold">Pending Review</span> until verified by VACS.
                   </span>
                 </label>
               </div>

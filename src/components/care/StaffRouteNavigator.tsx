@@ -97,6 +97,19 @@ function buildGoogleMapsExternalUrl(
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
 
+function notifyIfMapsQuotaError(err: unknown): void {
+  if (!err) return;
+  const anyErr = err as { status?: string | number; code?: string | number; message?: string };
+  const text = `${anyErr.status ?? ""} ${anyErr.code ?? ""} ${anyErr.message ?? ""} ${String(err)}`;
+  if (
+    anyErr.status === 429 ||
+    anyErr.code === 429 ||
+    /RESOURCE_EXHAUSTED|OVER_QUERY_LIMIT|OverQuotaMapError|QuotaExceededError|429/i.test(text)
+  ) {
+    window.dispatchEvent(new CustomEvent("gmp-quota-exceeded"));
+  }
+}
+
 function describeGeolocationError(err?: GeolocationPositionError): string {
   if (!err) return "Could not get your location. Try again or tap the map.";
   if (err.code === 1) {
@@ -174,7 +187,9 @@ function PlaceSearchInput({
             label,
           });
         })
-        .catch(() => {});
+        .catch((err) => {
+          notifyIfMapsQuotaError(err);
+        });
     };
 
     autocomplete.addEventListener("gmp-select", handleSelect);
@@ -316,7 +331,8 @@ function LiveRouteRenderer({
           steps,
         });
       })
-      .catch(() => {
+      .catch((err) => {
+        notifyIfMapsQuotaError(err);
         if (cancelled) return;
         lastFetchedKeyRef.current = requestKey;
         onLoadingRef.current(false);
@@ -951,16 +967,25 @@ function InnerNavigatorWorkspace({
               <p className="text-xs text-[#667085] max-w-md mx-auto">
                 The map could not load right now, but you can still pick a saved client home, write a quick area note, and send your trip ping.
               </p>
-              {origin && destination && (
-                <a
-                  href={externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#212E61] text-white text-xs font-bold"
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#E6EAF0] hover:border-[#212E61] text-[#212E61] text-xs font-bold cursor-pointer"
                 >
-                  <ExternalLink size={14} /> Open in Google Maps
-                </a>
-              )}
+                  Retry Map
+                </button>
+                {origin && destination && (
+                  <a
+                    href={externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#212E61] text-white text-xs font-bold"
+                  >
+                    <ExternalLink size={14} /> Open in Google Maps
+                  </a>
+                )}
+              </div>
             </div>
           ) : (
             <div className="w-full h-[460px] sm:h-[540px] relative">

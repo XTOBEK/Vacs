@@ -2514,7 +2514,7 @@ export const ApplicantManager = ({
 
                       <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 space-y-1.5">
                         <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
-                          Nigerian KYC &amp; Education
+                          Identity &amp; CV (PDF / DOCX)
                         </p>
                         <p>
                           <span className="text-[#667085]">NIN:</span>{" "}
@@ -2527,20 +2527,20 @@ export const ApplicantManager = ({
                           <span className="font-mono font-semibold">{app.kyc?.bvnMasked || "N/A"}</span>
                         </p>
                         <p>
-                          <span className="text-[#667085]">O'Level:</span>{" "}
+                          <span className="text-[#667085]">CV / Resume:</span>{" "}
                           <span className="font-semibold">
-                            {app.kyc?.oLevel?.body || "N/A"} ({app.kyc?.oLevel?.examNumber || "N/A"})
+                            {app.kyc?.cv?.fileName || "Not attached"}
                           </span>
                         </p>
-                        <p className="text-xs text-[#667085]">
-                          {app.kyc?.oLevel?.gradesSummary || "No grades summary"}
-                        </p>
-                        <p>
-                          <span className="text-[#667085]">JAMB:</span>{" "}
-                          <span className="font-semibold">
-                            {app.kyc?.jamb?.regNumber || "N/A"} · Score: {app.kyc?.jamb?.score || "N/A"}
-                          </span>
-                        </p>
+                        {app.kyc?.cv?.dataUrl && (
+                          <a
+                            href={app.kyc.cv.dataUrl}
+                            download={app.kyc.cv.fileName || "Applicant-CV"}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#212E61] underline pt-0.5"
+                          >
+                            Download CV ({app.kyc.cv.fileName})
+                          </a>
+                        )}
                       </div>
 
                       <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl p-4 space-y-2">

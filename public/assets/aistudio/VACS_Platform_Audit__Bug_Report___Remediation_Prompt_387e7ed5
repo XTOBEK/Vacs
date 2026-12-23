@@ -1,0 +1,93 @@
+﻿VACS Platform Audit, Bug Report & Remediation Prompt
+Organization: Visiting Angels Caregivers Solutions Nigeria (VACS)
+Prepared For: Princewill Iwuoha (CEO & Super Admin), Engineering Team, and AI Prompt Review (ChatGPT / Google AI Studio)
+Date: December 23, 2026
+1. Executive Summary
+During a Super Admin walkthrough of the VACS Nigeria platform, several functional, security, data-integrity, and UX defects were identified across role management, referral workflows, profile/media updates, authentication/notifications, messaging, navigation, and financial modules. Because these gaps affect executive oversight and operational reliability, they should be resolved prior to or alongside further feature rollouts.
+2. Consolidated Issues & Defect Register
+Area / Module
+	Observed Issue
+	Severity
+	Expected Behavior / Impact
+ 
+	Roles & Permissions
+	Empty assignment space for role permissions (e.g., PCA access); ID card screen appears focused on credential generation rather than configuration.
+	High
+	Admins should be able to configure granular permissions per role (HR, HM, RN, Coordinator, PCA, Super Admin).
+	Super Admin Profile & Branding
+	No self-service way to set up logo or ID card from Super Admin dashboard; verified profile locks block passport/logo updates without unlock flow.
+	High
+	Super Admin/CEO needs centralized organization branding and controlled re-verification/unlock workflows.
+	Referral System
+	Hardcoded referral code ("VACS"), stuck "Generating" status, missing referral URLs, and "couldn't load referral summary" error with no refresh button.
+	High
+	Dynamically generate unique referral codes/links per user, sync with username setup, and provide retry/refresh handling.
+	Login / Security
+	Email/username field appears to expose or hint at the Super Admin email instead of showing neutral placeholder text.
+	High
+	Use generic placeholders (e.g., "Enter your email address or username") to reduce account enumeration risk.
+	Notifications & Counters
+	Badge/counter shows unexpected number (e.g., "64345"); "Mark all" fails to clear pending notifications/activities consistently.
+	Medium
+	Counters must accurately reflect unread/actionable items and persist "Mark all as read" state changes.
+	Team Cliq & Agent Channel
+	Message delivery works in tests, but layout/sizing is out of proportion; sidebar channel lacks full-screen toggle (only collapse/minimize).
+	Medium
+	Responsive chat layout, proper scaling, and full-screen/expand mode for usability.
+	Route Map / Trips
+	Map/trip view fails to load ("could not load view trip or view map").
+	Medium
+	Fix map initialization, API keys/tokens, and error fallback states.
+	Information Architecture & Finance
+	Rate & Split Calculator placement feels misaligned with HR/Finance expectations; sidebar labels should clearly separate Staffs vs. Clients & Care.
+	Medium
+	Clearer IA grouping and explicit cascade/deletion rules (e.g., cross-referencing medical records on client deletion).
+	3. Detailed Findings & Architectural Notes
+* Role & Access Control: Verify whether role-permission matrices are unimplemented in the UI, disconnected from the backend API, or gated behind missing feature flags.
+* Data Sync & Hardcoding: Audit referral components for hardcoded strings, stale client state after username creation, and missing error boundaries/retry actions.
+* Media & Lock Semantics: Separate "verified identity lock" from "authorized admin override/re-upload" so Super Admins can update branding/assets safely with audit trails.
+* Cascading Deletes & Compliance: Before enabling client/staff deletion in the UI, confirm healthcare record retention rules (soft delete vs. hard delete, audit logging, and foreign-key cascades).
+4. Ready-to-Use Prompt for ChatGPT (Refinement) & Google AI Studio (Implementation)
+You are a senior full-stack engineer and security/UX auditor working on the VACS Nigeria web application.
+Review the codebase and fix all of the following defects end-to-end (UI, API, database, and tests):
+
+1. Roles & Permissions (RBAC)
+  - Replace the empty/broken role assignment view with a working RBAC matrix for Super Admin, Admin/Coordinator, HR, HM, RN, and PCA.
+  - Ensure changes persist to the backend and are enforced on both UI routes and API endpoints.
+
+2. Super Admin Branding, Profile & Lock Controls
+  - Add Organization Branding / Settings controls for Super Admin (company logo, ID card template settings).
+  - Fix profile verification locks so authorized updates (such as passport photo/logo changes) either support an explicit Super Admin unlock/re-verification workflow or clear permission messaging.
+
+3. Referral System Fixes
+  - Remove hardcoded referral codes (e.g., "VACS") and placeholder "Generating" states.
+  - Bind referral link generation to the user's saved username/ID and ensure referral summary queries handle empty/loading/error states cleanly, including a working Refresh/Retry button.
+
+4. Auth & Security Hygiene
+  - Remove any prefilled or leaked Super Admin email hints on login inputs; use neutral placeholders.
+  - Audit auth responses and client state for unintended PII exposure.
+
+5. Notifications & Counter Accuracy
+  - Fix the counter calculation so it displays real unread/actionable counts (resolving anomalous values like "64345").
+  - Make "Mark all as read" update both backend state and UI lists/badges without reverting on reload.
+
+6. Team Cliq & Channel Viewport
+  - Fix message container proportions, overflow, and responsive sizing.
+  - Add a full-screen / expand toggle alongside collapse/minimize for the channel panel.
+
+7. Route Map / Trip Loader
+  - Diagnose and fix the map/trip loading failure ("could not load view trip or view map"), including provider config, network errors, and fallback UI.
+
+8. Information Architecture & Cascading Deletes
+  - Review navigation placement for the Rate & Split Calculator (Finance/HR alignment) and clarify "Staffs" vs. "Clients & Care" sections.
+  - Implement safe, audited deletion flows with explicit confirmation and documented handling for linked records (e.g., medical records).
+
+Deliverables:
+- Root-cause summary per issue
+- Exact file/endpoint changes
+- Migration/schema notes (if any)
+- Verification checklist & edge cases
+5. Suggested Next Steps
+1. Run the prompt above in ChatGPT to confirm edge cases, API contracts, and acceptance criteria.
+2. Reproduce each bug with DevTools Network/Console logs captured so Google AI Studio has exact stack traces and payloads.
+3. Verify fixes in staging using Super Admin, HR, RN, and PCA test accounts before production release.

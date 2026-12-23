@@ -1001,7 +1001,7 @@ function CMSManager({ user }: any) {
     },
     {
       question: "How do you screen caregivers and handle 24-hour live-in rotation?",
-      answer: "Every caregiver passes Nigerian KYC verification (NIN, masked BVN, WAEC/NECO/NABTEB, JAMB, bank account, and 2 verified guarantors) plus a Care Kit check. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
+      answer: "Every caregiver passes Nigerian KYC verification (NIN, masked BVN, CV in PDF/DOCX, bank account, and 2 verified guarantors) plus a Care Kit check. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
       category: "Standard",
       sort_order: 4
     }

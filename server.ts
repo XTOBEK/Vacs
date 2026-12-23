@@ -114,13 +114,14 @@ async function startServer() {
       "Content-Security-Policy",
       [
         "default-src 'self' https: data: blob:",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://js.paystack.co https://checkout.flutterwave.com https://cliq.zoho.com https://*.zoho.com https://*.zohocdn.com https://translate.google.com https://translate.googleapis.com https://analytics.ahrefs.com",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.zohocdn.com https://translate.googleapis.com",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://apis.google.com https://www.gstatic.com https://maps.googleapis.com https://maps.gstatic.com https://js.paystack.co https://checkout.flutterwave.com https://cliq.zoho.com https://*.zoho.com https://*.zohocdn.com https://translate.google.com https://translate.googleapis.com https://analytics.ahrefs.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://maps.googleapis.com https://*.zohocdn.com https://translate.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com https://*.zohocdn.com",
         "img-src 'self' data: blob: https:",
         "media-src 'self' blob: data:",
-        "connect-src 'self' https: wss:",
-        "frame-src 'self' https://*.firebaseapp.com https://*.googleapis.com https://accounts.google.com https://cliq.zoho.com https://*.zoho.com https://*.zohopublic.com https://checkout.paystack.com https://checkout.flutterwave.com",
+        "connect-src 'self' https: wss: data: blob:",
+        "worker-src 'self' blob:",
+        "frame-src 'self' https://*.firebaseapp.com https://*.googleapis.com https://accounts.google.com https://www.google.com https://cliq.zoho.com https://*.zoho.com https://*.zohopublic.com https://checkout.paystack.com https://checkout.flutterwave.com",
         "frame-ancestors 'self' https://*.run.app https://aistudio.google.com https://*.google.com",
       ].join("; ")
     );
@@ -922,6 +923,13 @@ async function startServer() {
       state TEXT,
       branch_id TEXT DEFAULT 'owerri',
       timestamp_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS rbac_role_permissions (
+      key TEXT PRIMARY KEY,
+      matrix_json TEXT NOT NULL,
+      updated_by TEXT,
+      updated_at_iso TEXT NOT NULL
     );
   `);
 
@@ -17031,6 +17039,34 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         // Starter Tier preview lacks IAM for Admin Auth deletion
       }
 
+      // Record durable audit log for deletion
+      const removedSummary = Object.entries(removed)
+        .filter(([, count]) => count > 0)
+        .map(([tbl, count]) => `${tbl}:${count}`)
+        .join(", ");
+      const auditId = `aud-del-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const auditDetails = `Permanently deleted user ${resolvedEmail || targetId} (removed: ${removedSummary || "none"}, firestoreServerDeleted: ${firestoreServerDeleted}, authDeleted: ${authDeleted})`;
+      try {
+        db.prepare(`
+          INSERT INTO system_audit_logs (
+            id, actor_uid, actor_email, actor_role, action, details, target_id, state, branch_id, timestamp_iso
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          auditId,
+          caller.uid || "",
+          caller.email || "superadmin",
+          "SUPER_ADMIN",
+          "STAFF_OR_USER_DELETED",
+          auditDetails.slice(0, 2000),
+          targetId,
+          "Imo State",
+          "owerri",
+          new Date().toISOString()
+        );
+      } catch {
+        // non-fatal audit log write
+      }
+
       return res.json({
         success: true,
         deletedId: targetId,
@@ -17043,6 +17079,116 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         return res.status(400).json({ error: "The primary Super Admin (CEO) account cannot be deleted." });
       }
       return res.status(500).json({ error: err?.message || "Failed to delete user record." });
+    }
+  });
+
+  const RBAC_MATRIX_ROLES = ["SUPER_ADMIN", "ADMIN", "HR", "HM", "RN", "CAREGIVER"] as const;
+  const RBAC_MATRIX_PERMS = [
+    "clients_care",
+    "staff_management",
+    "rn_oversight",
+    "scheduling",
+    "attendance",
+    "finance_wallets",
+    "calculator",
+    "academy",
+    "id_cards",
+    "branding",
+    "rbac_admin",
+    "audit_logs",
+    "delete_records",
+  ] as const;
+
+  const sanitizeServerRbacMatrix = (raw: any): Record<string, Record<string, boolean>> => {
+    const clean: Record<string, Record<string, boolean>> = {};
+    for (const role of RBAC_MATRIX_ROLES) {
+      clean[role] = {};
+      const src = raw && typeof raw === "object" ? raw[role] : null;
+      for (const perm of RBAC_MATRIX_PERMS) {
+        if (role === "SUPER_ADMIN") {
+          clean[role][perm] = true;
+        } else {
+          clean[role][perm] = Boolean(src && src[perm] === true);
+        }
+      }
+    }
+    return clean;
+  };
+
+  app.get("/api/rbac/permissions", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Sign in required to load role permissions." });
+    }
+    try {
+      const row = db
+        .prepare("SELECT matrix_json, updated_by, updated_at_iso FROM rbac_role_permissions WHERE key = 'default'")
+        .get() as { matrix_json?: string; updated_by?: string; updated_at_iso?: string } | undefined;
+      if (!row?.matrix_json) {
+        return res.json({ matrix: null, updatedBy: null, updatedAt: null });
+      }
+      return res.json({
+        matrix: JSON.parse(row.matrix_json),
+        updatedBy: row.updated_by || null,
+        updatedAt: row.updated_at_iso || null,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Failed to load role permissions." });
+    }
+  });
+
+  app.put("/api/rbac/permissions", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller || caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({
+        error: "Only the signed-in Super Admin (CEO) can update role permissions.",
+      });
+    }
+    const rawMatrix = req.body?.matrix;
+    if (!rawMatrix || typeof rawMatrix !== "object") {
+      return res.status(400).json({ error: "Valid permissions matrix is required." });
+    }
+    const sanitized = sanitizeServerRbacMatrix(rawMatrix);
+    const nowIso = new Date().toISOString();
+    try {
+      db.prepare(`
+        INSERT INTO rbac_role_permissions (key, matrix_json, updated_by, updated_at_iso)
+        VALUES ('default', ?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET
+          matrix_json = excluded.matrix_json,
+          updated_by = excluded.updated_by,
+          updated_at_iso = excluded.updated_at_iso
+      `).run(JSON.stringify(sanitized), caller.email, nowIso);
+
+      try {
+        db.prepare(`
+          INSERT INTO system_audit_logs (
+            id, actor_uid, actor_email, actor_role, action, details, target_id, state, branch_id, timestamp_iso
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          `aud-rbac-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          caller.uid || "",
+          caller.email,
+          "SUPER_ADMIN",
+          "RBAC_MATRIX_UPDATED",
+          "Updated role permission rules for Admin, HR, HM, RN, and Caregiver roles.",
+          "settings/rbac_permissions",
+          "Imo State",
+          "owerri",
+          nowIso
+        );
+      } catch {
+        // non-fatal audit log write
+      }
+
+      return res.json({
+        success: true,
+        matrix: sanitized,
+        updatedBy: caller.email,
+        updatedAt: nowIso,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Failed to save role permissions." });
     }
   });
 

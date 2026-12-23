@@ -72,8 +72,18 @@ import {
   MessageSquare,
   Navigation,
   Share2,
+  Upload,
   Wallet,
 } from "lucide-react";
+import {
+  DEFAULT_RBAC_MATRIX,
+  MATRIX_PERMISSIONS,
+  MATRIX_ROLES,
+  normalizeRbacMatrix,
+  type MatrixPermissionKey,
+  type MatrixRoleKey,
+  type RbacPermissionMatrix,
+} from "../../lib/rbacMatrix";
 import SuperAdminWalletControlCentre from "../../components/superadmin/SuperAdminWalletControlCentre";
 import SocialMediaManager from "../../components/admin/SocialMediaManager";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
@@ -261,9 +271,9 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     { path: "/admin/superadmin/attendance", label: "Attendance", mobileLabel: "Attendance", icon: Clock, section: "Clients & Care", keywords: "attendance check in out verified hours gps" },
     { path: "/admin/superadmin/transport", label: "Transport & Logistics", mobileLabel: "Transport", icon: Truck, section: "Clients & Care", keywords: "transport logistics travel requests driver vehicle transfer" },
     { path: "/admin/superadmin/route-map", label: "Route Map", mobileLabel: "Route", icon: Navigation, section: "Clients & Care", keywords: "route map directions trip ping navigation gps" },
-    { path: "/admin/superadmin/staff", label: "Staff Management", mobileLabel: "Staff", icon: UserCheck, section: "People & Oversight", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
-    { path: "/admin/superadmin/rn-oversight", label: "RN Oversight", mobileLabel: "RNs", icon: ShieldCheck, section: "People & Oversight", keywords: "registered nurse oversight supervision care quality" },
-    { path: "/admin/superadmin/coordinators", label: "Coordinators", mobileLabel: "States", icon: MapPin, section: "People & Oversight", keywords: "state coordinators imo state reports dispatch hub" },
+    { path: "/admin/superadmin/staff", label: "Staff Management", mobileLabel: "Staff", icon: UserCheck, section: "Staffs & Oversight", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
+    { path: "/admin/superadmin/rn-oversight", label: "RN Oversight", mobileLabel: "RNs", icon: ShieldCheck, section: "Staffs & Oversight", keywords: "registered nurse oversight supervision care quality" },
+    { path: "/admin/superadmin/coordinators", label: "Coordinators", mobileLabel: "States", icon: MapPin, section: "Staffs & Oversight", keywords: "state coordinators imo state reports dispatch hub" },
     {
       path: "/admin/superadmin/academy",
       label: "VACS Academy",
@@ -280,7 +290,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     },
     { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Academy & Credentials", keywords: "certificates id badge awards" },
     { path: "/admin/superadmin/id-cards", label: "ID Cards", mobileLabel: "ID Cards", icon: CreditCard, section: "Academy & Credentials", keywords: "staff student id cards cr80 qr barcode verify" },
-    { path: "/admin/superadmin/reprimands", label: "Warnings & Strikes", mobileLabel: "Strikes", icon: ShieldAlert, section: "People & Oversight", keywords: "3 strike reprimand warnings lift request approval queue" },
+    { path: "/admin/superadmin/reprimands", label: "Warnings & Strikes", mobileLabel: "Strikes", icon: ShieldAlert, section: "Staffs & Oversight", keywords: "3 strike reprimand warnings lift request approval queue" },
     { path: "/admin/superadmin/tickets", label: "Family Support Tickets", mobileLabel: "Tickets", icon: MessageSquare, section: "Support & Messages", keywords: "support tickets family help complaints requests" },
     { path: "/admin/superadmin/security", label: "Support & Safety", mobileLabel: "Safety", icon: ShieldAlert, section: "Support & Messages", keywords: "support incidents complaints alerts emergency security desk safety" },
     { path: "/admin/superadmin/cliq", label: "Team Cliq & Messages", mobileLabel: "Messages", icon: Mail, section: "Support & Messages", keywords: "cliq chat collaboration internal messages client updates" },
@@ -293,10 +303,11 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       section: "System & Governance",
       subItems: [
         { path: "/admin/superadmin/access?tab=users", label: "Users & Roles", icon: Users },
+        { path: "/admin/superadmin/access?tab=permissions", label: "Permissions Matrix", icon: ShieldCheck },
         { path: "/admin/superadmin/access?tab=branches", label: "Branches & Regions", icon: Building2 },
         { path: "/admin/superadmin/access?tab=release", label: "App Release & Reset", icon: Smartphone },
       ],
-      keywords: "users roles permissions access control accounts state assignment dispatch branches regions app release launch reset",
+      keywords: "users roles permissions matrix access control accounts state assignment dispatch branches regions app release launch reset",
     },
     {
       path: "/admin/superadmin/cms",
@@ -327,7 +338,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       ],
       keywords: "wallet financial management ledger care academy bank transfer refund policy adjustment reconciliation",
     },
-    { path: "/admin/superadmin/calculator", label: "Rate & Split Calculator", mobileLabel: "Calculator", icon: Calculator, section: "System & Governance", keywords: "calculator price quote tier margin caregiver earnings surge" },
+    { path: "/admin/superadmin/calculator", label: "Rate & Split Calculator", mobileLabel: "Calculator", icon: Calculator, section: "Financial Management", keywords: "calculator price quote tier margin caregiver earnings surge" },
     { path: "/admin/superadmin/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Support & Messages", keywords: "referrals refer earn campaigns flyers share handle" },
     { path: "/admin/superadmin/audit", label: "Audit Logs", mobileLabel: "Audit", icon: FileText, section: "System & Governance", keywords: "audit logs history security actions email delivery" },
     { path: "/admin/superadmin/architecture", label: "Portal Roles & Rules", mobileLabel: "Rules", icon: ShieldCheck, section: "System & Governance", keywords: "portal roles app rules system overview boundaries guide" },
@@ -920,9 +931,7 @@ function SuperAdminOverview({ user }: { user: any }) {
       return (
         (c.guarantorStatus || "PENDING") !== "VERIFIED" ||
         (kyc.ninStatus || "PENDING") !== "VERIFIED" ||
-        (kyc.bvnStatus || "PENDING") !== "VERIFIED" ||
-        (kyc.oLevelStatus || "PENDING") !== "VERIFIED" ||
-        (kyc.jambStatus || "PENDING") !== "VERIFIED"
+        (kyc.bvnStatus || "PENDING") !== "VERIFIED"
       );
     }).length;
   }, [caregivers]);
@@ -2031,8 +2040,9 @@ const CAREGIVER_RANK_CHOICES = [
   "Senior Care Assistant II (SCA II)",
 ] as const;
 
-const VALID_ACCESS_SUBTABS = new Set<"users" | "branches" | "release">([
+const VALID_ACCESS_SUBTABS = new Set<"users" | "permissions" | "branches" | "release">([
   "users",
+  "permissions",
   "branches",
   "release",
 ]);
@@ -2043,11 +2053,11 @@ function AccessControlManager({ user: superAdminUser }: any) {
   const initialUidParam = searchParams.get("uid") || "";
   const tabParamRaw = String(searchParams.get("tab") || "users").toLowerCase();
   const resolvedTabParam = VALID_ACCESS_SUBTABS.has(tabParamRaw as any)
-    ? (tabParamRaw as "users" | "branches" | "release")
+    ? (tabParamRaw as "users" | "permissions" | "branches" | "release")
     : "users";
   const dispatchHubs = useDispatchHubs();
 
-  const [activeSubTab, setActiveSubTab] = useState<"users" | "branches" | "release">(resolvedTabParam);
+  const [activeSubTab, setActiveSubTab] = useState<"users" | "permissions" | "branches" | "release">(resolvedTabParam);
   const [users, setUsers] = useState<any[]>([]);
   const [approvedStaffApps, setApprovedStaffApps] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState(initialEmailParam);
@@ -2056,7 +2066,135 @@ function AccessControlManager({ user: superAdminUser }: any) {
   const [loading, setLoading] = useState(true);
   const [syncingApproved, setSyncingApproved] = useState(false);
 
-  const switchSubTab = (nextTab: "users" | "branches" | "release") => {
+  // Granular Role Permissions Matrix state
+  const [rbacMatrix, setRbacMatrix] = useState<RbacPermissionMatrix>(() =>
+    normalizeRbacMatrix(DEFAULT_RBAC_MATRIX)
+  );
+  const [rbacLoading, setRbacLoading] = useState(false);
+  const [rbacSaving, setRbacSaving] = useState(false);
+  const [rbacMeta, setRbacMeta] = useState<{ updatedBy?: string | null; updatedAt?: string | null }>({});
+  const [rbacFeedback, setRbacFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadPermissions = async () => {
+      setRbacLoading(true);
+      try {
+        const fsSnap = await getDoc(doc(db, "settings", "rbac_permissions"));
+        if (active && fsSnap.exists()) {
+          const data = fsSnap.data() as any;
+          if (data?.matrix) {
+            setRbacMatrix(normalizeRbacMatrix(data.matrix));
+            setRbacMeta({ updatedBy: data.updatedBy || null, updatedAt: data.updatedAt || null });
+          }
+        }
+      } catch {
+        // Fallback to backend SQLite copy
+      }
+      try {
+        const token = await auth.currentUser?.getIdToken().catch(() => null);
+        if (token) {
+          const res = await fetch("/api/rbac/permissions", {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (active && json?.matrix) {
+              setRbacMatrix(normalizeRbacMatrix(json.matrix));
+              setRbacMeta({ updatedBy: json.updatedBy || null, updatedAt: json.updatedAt || null });
+            }
+          }
+        }
+      } catch {
+        // non-fatal
+      } finally {
+        if (active) setRbacLoading(false);
+      }
+    };
+    void loadPermissions();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const toggleMatrixPerm = (roleKey: MatrixRoleKey, permKey: MatrixPermissionKey) => {
+    if (roleKey === "SUPER_ADMIN") return;
+    setRbacFeedback(null);
+    setRbacMatrix((prev) => ({
+      ...prev,
+      [roleKey]: {
+        ...prev[roleKey],
+        [permKey]: !prev[roleKey][permKey],
+      },
+    }));
+  };
+
+  const handleSaveRbacMatrix = async () => {
+    setRbacSaving(true);
+    setRbacFeedback(null);
+    const normalized = normalizeRbacMatrix(rbacMatrix);
+    const nowIso = new Date().toISOString();
+    const actorEmail = superAdminUser?.email || auth.currentUser?.email || "superadmin";
+    let savedFirestore = false;
+    let savedServer = false;
+    try {
+      try {
+        await setDoc(
+          doc(db, "settings", "rbac_permissions"),
+          {
+            matrix: normalized,
+            updatedBy: actorEmail,
+            updatedAt: nowIso,
+          },
+          { merge: true }
+        );
+        savedFirestore = true;
+      } catch (fsErr) {
+        console.warn("Firestore RBAC save warning:", fsErr);
+      }
+
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (token) {
+        const res = await fetch("/api/rbac/permissions", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ matrix: normalized }),
+        });
+        if (res.ok) {
+          savedServer = true;
+        }
+      }
+
+      if (!savedFirestore && !savedServer) {
+        throw new Error("Could not save permissions right now. Please make sure you are signed in as Super Admin.");
+      }
+
+      setRbacMatrix(normalized);
+      setRbacMeta({ updatedBy: actorEmail, updatedAt: nowIso });
+      await logAudit(
+        actorEmail,
+        "RBAC_MATRIX_UPDATED",
+        "Updated role permission rules for Admin, HR, HM, RN, and Caregiver roles.",
+        "global"
+      ).catch(() => {});
+      setRbacFeedback({
+        type: "ok",
+        text: "Role permissions saved successfully.",
+      });
+    } catch (err: any) {
+      setRbacFeedback({
+        type: "err",
+        text: err?.message || "Failed to save permissions. Please try again.",
+      });
+    } finally {
+      setRbacSaving(false);
+    }
+  };
+
+  const switchSubTab = (nextTab: "users" | "permissions" | "branches" | "release") => {
     setActiveSubTab(nextTab);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("tab", nextTab);
@@ -2621,7 +2759,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
       setErrorMessage(
         "Failed to delete account: " +
           (err?.code === "permission-denied"
-            ? "Permission denied by security rules. Make sure you are signed in as princewill.iwuoha@gmail.com."
+            ? "Permission denied by security rules. Make sure you are signed in with the Super Admin account."
             : err?.message || "Please try again.")
       );
     } finally {
@@ -3244,6 +3382,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
       >
         {[
           { id: "users", label: "Users & Roles", count: users.length },
+          { id: "permissions", label: "Permissions Matrix", count: MATRIX_PERMISSIONS.length },
           { id: "branches", label: "Dispatch Branches & Regions", count: dispatchHubs.length },
           { id: "release", label: "App Release & Launch Reset" },
         ].map((tab) => {
@@ -3254,7 +3393,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
               type="button"
               role="tab"
               aria-selected={isActive}
-              onClick={() => switchSubTab(tab.id as "users" | "branches" | "release")}
+              onClick={() => switchSubTab(tab.id as "users" | "permissions" | "branches" | "release")}
               className={cn(
                 "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center gap-2 min-h-[40px]",
                 isActive
@@ -3905,6 +4044,9 @@ function AccessControlManager({ user: superAdminUser }: any) {
                               <p className="text-xs font-semibold text-[#991B1B]">
                                 Remove {selectedUser.fullName || selectedUser.email} from VACS?
                               </p>
+                              <p className="text-[11px] text-[#7F1D1D] leading-snug">
+                                This removes their portal access, ID card link, training enrollment, and staff profile. This action is logged in Audit Logs.
+                              </p>
                               <div className="flex gap-2">
                                 <Button
                                   type="button"
@@ -3950,6 +4092,111 @@ function AccessControlManager({ user: superAdminUser }: any) {
             </div>
           </div>
         </>
+      )}
+
+      {activeSubTab === "permissions" && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden shadow-xs">
+          <div className="p-5 sm:p-6 border-b border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#F7F8FA]">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={18} className="text-[#212E61]" />
+                <h3 className="text-base sm:text-lg font-bold text-[#212E61]">
+                  Role Permissions Matrix
+                </h3>
+              </div>
+              <p className="text-xs text-[#667085] max-w-2xl">
+                Turn portal features on or off for each staff role. Super Admin (CEO) always keeps full access and cannot be locked out.
+              </p>
+              {rbacMeta.updatedAt && (
+                <p className="text-[11px] text-[#667085]">
+                  Last saved {new Date(rbacMeta.updatedAt).toLocaleString()}
+                  {rbacMeta.updatedBy ? ` by ${rbacMeta.updatedBy}` : ""}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={rbacSaving}
+                onClick={() => {
+                  setRbacMatrix(normalizeRbacMatrix(DEFAULT_RBAC_MATRIX));
+                  setRbacFeedback({ type: "ok", text: "Reset to default permissions. Click Save Permissions to apply." });
+                }}
+                className="h-10 px-3.5 rounded-xl text-xs font-semibold"
+              >
+                Reset Defaults
+              </Button>
+              <Button
+                type="button"
+                disabled={rbacSaving || rbacLoading}
+                onClick={handleSaveRbacMatrix}
+                className="h-10 px-4 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold"
+              >
+                {rbacSaving ? "Saving..." : "Save Permissions"}
+              </Button>
+            </div>
+          </div>
+
+          {rbacFeedback && (
+            <div
+              className={cn(
+                "mx-5 mt-4 p-3 rounded-xl text-xs font-semibold border flex items-center gap-2",
+                rbacFeedback.type === "ok"
+                  ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
+                  : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+              )}
+            >
+              {rbacFeedback.type === "ok" ? <CheckCircle size={15} /> : <ShieldAlert size={15} />}
+              <span>{rbacFeedback.text}</span>
+            </div>
+          )}
+
+          <div className="overflow-x-auto p-5">
+            <table className="w-full min-w-[760px] text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#E6EAF0] text-xs font-bold text-[#212E61]">
+                  <th className="py-3 pr-4">Feature / Action</th>
+                  {MATRIX_ROLES.map((r) => (
+                    <th key={r.key} className="py-3 px-3 text-center whitespace-nowrap">
+                      <div className="inline-flex flex-col items-center gap-0.5">
+                        <span>{r.short}</span>
+                        <span className="text-[10px] font-medium text-[#667085]">{r.locked ? "Always On" : r.label.split(" ")[0]}</span>
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E6EAF0]">
+                {MATRIX_PERMISSIONS.map((perm) => (
+                  <tr key={perm.key} className="hover:bg-[#F7F8FA]/80">
+                    <td className="py-3 pr-4">
+                      <p className="text-sm font-semibold text-[#263044]">{perm.label}</p>
+                      <p className="text-[11px] text-[#667085]">{perm.help}</p>
+                    </td>
+                    {MATRIX_ROLES.map((role) => {
+                      const checked = Boolean(rbacMatrix[role.key]?.[perm.key]);
+                      return (
+                        <td key={`${role.key}-${perm.key}`} className="py-3 px-3 text-center">
+                          <label className="inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-[#EEF6F6] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={Boolean(role.locked)}
+                              onChange={() => toggleMatrixPerm(role.key, perm.key)}
+                              aria-label={`${role.label} - ${perm.label}`}
+                              className="w-4 h-4 accent-[#212E61] disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+                            />
+                          </label>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {activeSubTab === "branches" && (
@@ -5424,12 +5671,74 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
         )}
 
         {activeTab === "branding" && (
-          <div className="space-y-5 max-w-2xl">
+          <div className="space-y-6 max-w-3xl">
             <div>
-              <h3 className="text-lg font-bold text-[#263044]">Site Branding</h3>
-              <p className="text-xs text-[#667085] font-medium">Header Name, Tagline, and Logo</p>
+              <h3 className="text-lg font-bold text-[#263044]">Site Branding &amp; Logo</h3>
+              <p className="text-xs text-[#667085] font-medium">
+                Update your organization name, tagline, logo image, and ID card settings.
+              </p>
             </div>
-            <div className="space-y-4">
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+                <div className="w-20 h-20 rounded-xl bg-white border border-[#E6EAF0] flex items-center justify-center overflow-hidden shrink-0">
+                  {brandingForm.logoUrl ? (
+                    <img
+                      src={brandingForm.logoUrl}
+                      alt="Brand logo preview"
+                      className="w-full h-full object-contain p-1.5"
+                    />
+                  ) : (
+                    <span className="text-[11px] font-semibold text-[#667085] text-center px-2">
+                      No logo set
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-2 min-w-0 flex-1">
+                  <p className="text-xs font-bold text-[#212E61]">Logo Upload &amp; Live Preview</p>
+                  <p className="text-[11px] text-[#667085]">
+                    Upload a PNG, JPG, WebP, or SVG logo (max 400 KB) or paste an image link below.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold cursor-pointer">
+                      <Upload size={14} />
+                      <span>Upload Logo</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          if (file.size > 400 * 1024) {
+                            setCmsFeedback("Logo image must be 400 KB or smaller.");
+                            e.target.value = "";
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === "string") {
+                              setBrandingForm((prev) => ({ ...prev, logoUrl: reader.result as string }));
+                              setCmsFeedback("Logo ready. Click Save Branding to publish it.");
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {brandingForm.logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setBrandingForm((prev) => ({ ...prev, logoUrl: "" }))}
+                        className="px-3 py-2 rounded-xl border border-[#FECACA] bg-white text-[#991B1B] text-xs font-semibold hover:bg-[#FEE2E2] cursor-pointer"
+                      >
+                        Remove Logo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#667085] mb-1.5">
                   Organization Name
@@ -5471,6 +5780,41 @@ function SuperAdminCMSManager({ user, initialTab = "about" }: any) {
               >
                 {isSaving ? "Saving..." : "Save Branding"}
               </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-3">
+                <div className="flex items-center gap-2 text-[#212E61]">
+                  <CreditCard size={18} />
+                  <h4 className="text-sm font-bold">ID Card Template Settings</h4>
+                </div>
+                <p className="text-xs text-[#667085]">
+                  Customize staff and student ID cards, QR verification links, and print layouts.
+                </p>
+                <Link
+                  to="/admin/superadmin/id-cards"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#212E61] hover:underline"
+                >
+                  <span>Open ID Card Manager</span>
+                  <ArrowRight size={13} />
+                </Link>
+              </div>
+              <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-3">
+                <div className="flex items-center gap-2 text-[#212E61]">
+                  <UserCheck size={18} />
+                  <h4 className="text-sm font-bold">Verified Profile &amp; Photo Unlock</h4>
+                </div>
+                <p className="text-xs text-[#667085]">
+                  Need to update a locked staff profile or passport photo? Unlock any staff profile back to Draft from Staff Management.
+                </p>
+                <Link
+                  to="/admin/superadmin/staff"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#212E61] hover:underline"
+                >
+                  <span>Open Staff Management</span>
+                  <ArrowRight size={13} />
+                </Link>
+              </div>
             </div>
           </div>
         )}

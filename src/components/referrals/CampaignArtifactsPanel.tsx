@@ -56,7 +56,7 @@ const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
     whatsappMessage: (link) =>
       `Looking for a trusted caregiver for Mum or Dad at home in Nigeria?\n\nVisiting Angels Caregivers Solutions (VACS) sends vetted helpers for meals, bathing, safe walking, and daily company.\n\nUse my link to get 5% off your first month:\n${link}`,
     socialCaption: (link, handle) =>
-      `Peace of mind for your parents starts at home.\n\nVACS gives families trained, vetted daily helpers with live shift check-ins and nurse oversight (non-medical home care).\n\nBook with my code @${handle} for 5% off Month 1:\n${link}\n\n#VACSNigeria #HomeCareNigeria #ElderCare`,
+      `Peace of mind for your parents starts at home.\n\nVACS gives families trained, vetted daily helpers with live shift check-ins and nurse oversight (non-medical home care).\n\n${handle ? `Book with my code @${handle}` : "Book with my link"} for 5% off Month 1:\n${link}\n\n#VACSNigeria #HomeCareNigeria #ElderCare`,
     smsCopy: (link) =>
       `Need trusted daily home care for a loved one in Nigeria? Book VACS with 5% off Month 1: ${link}`,
   },
@@ -79,7 +79,7 @@ const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
     whatsappMessage: (link) =>
       `Busy at work and worried about a parent staying home alone all day?\n\nVACS Companion Care offers friendly daytime visits with meals, safe company, and simple phone updates.\n\nGet 5% off your first month with my link:\n${link}`,
     socialCaption: (link, handle) =>
-      `No parent should spend every day alone.\n\nVACS Companion Care pairs your family with a friendly, vetted daytime helper for meals, conversation, and safe routines.\n\nStart with @${handle} for 5% off Month 1:\n${link}\n\n#CompanionCare #VACSHomeCare`,
+      `No parent should spend every day alone.\n\nVACS Companion Care pairs your family with a friendly, vetted daytime helper for meals, conversation, and safe routines.\n\n${handle ? `Start with @${handle}` : "Start with my link"} for 5% off Month 1:\n${link}\n\n#CompanionCare #VACSHomeCare`,
     smsCopy: (link) =>
       `VACS Companion Care keeps parents safe and happy while you work. Get 5% off Month 1: ${link}`,
   },
@@ -102,7 +102,7 @@ const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
     whatsappMessage: (link) =>
       `Need quick backup help at home after a hospital visit or while traveling?\n\nVACS keeps vetted caregivers on standby for short stays and 24-hour relief visits.\n\nSave 5% on your first booking here:\n${link}`,
     socialCaption: (link, handle) =>
-      `Life changes fast. Your care plan can stay ready.\n\nWith VACS Standby Care, vetted caregivers can step in for short stays or family travel relief.\n\nRegister with @${handle} for 5% off your first booking:\n${link}\n\n#RespiteCare #VACSNigeria`,
+      `Life changes fast. Your care plan can stay ready.\n\nWith VACS Standby Care, vetted caregivers can step in for short stays or family travel relief.\n\n${handle ? `Register with @${handle}` : "Register with my link"} for 5% off your first booking:\n${link}\n\n#RespiteCare #VACSNigeria`,
     smsCopy: (link) =>
       `Need short-term backup home care in Nigeria? Register with VACS for 5% off: ${link}`,
   },
@@ -125,7 +125,7 @@ const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
     whatsappMessage: (link) =>
       `Want a practical career helping families at home?\n\nJoin VACS Training Academy to earn your Personal Care Assistant (PCA) certificate step by step, online or in Owerri.\n\nUse my link for 5% off your first course fee:\n${link}`,
     socialCaption: (link, handle) =>
-      `Ready to build a respected caregiving career?\n\nVACS Training Academy teaches practical home care week by week from Level 1 (PCA) to Level 4 (SCA II).\n\nEnroll with @${handle} for 5% off your first fee:\n${link}\n\n#VACSAcademy #CaregiverTraining #Owerri`,
+      `Ready to build a respected caregiving career?\n\nVACS Training Academy teaches practical home care week by week from Level 1 (PCA) to Level 4 (SCA II).\n\n${handle ? `Enroll with @${handle}` : "Enroll with my link"} for 5% off your first fee:\n${link}\n\n#VACSAcademy #CaregiverTraining #Owerri`,
     smsCopy: (link) =>
       `Train as a certified caregiver with VACS Academy. Get 5% off your first course fee: ${link}`,
   },
@@ -148,7 +148,7 @@ const CAMPAIGN_TEMPLATES: CampaignTemplate[] = [
     whatsappMessage: (link) =>
       `Already caring for older adults and ready to grow your pay?\n\nUpgrade your skills at VACS Training Academy (HCA, SCA I, and SCA II) with hands-on labs and a QR-verified certificate.\n\nGet 5% off tuition using my link:\n${link}`,
     socialCaption: (link, handle) =>
-      `Grow your skills. Verify your name. Earn at a higher rank.\n\nVACS Academy offers Level 2 to Level 4 caregiver certification with practical labs and nurse feedback.\n\nSign up via @${handle} for 5% off tuition:\n${link}\n\n#CaregiverCareer #VACSAcademy`,
+      `Grow your skills. Verify your name. Earn at a higher rank.\n\nVACS Academy offers Level 2 to Level 4 caregiver certification with practical labs and nurse feedback.\n\n${handle ? `Sign up via @${handle}` : "Sign up via my link"} for 5% off tuition:\n${link}\n\n#CaregiverCareer #VACSAcademy`,
     smsCopy: (link) =>
       `Upgrade your caregiver rank with VACS Academy. Use my link for 5% off tuition: ${link}`,
   },
@@ -245,7 +245,7 @@ export default function CampaignArtifactsPanel({
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
         {visibleCampaigns.map((c) => {
           const link = getCampaignUrl(c);
-          const captionToken = cleanCode || cleanHandle || "VACS";
+          const captionToken = cleanCode || cleanHandle || "";
           const waText = c.whatsappMessage(link, captionToken);
           const socialText = c.socialCaption(link, captionToken);
           const smsText = c.smsCopy(link);
