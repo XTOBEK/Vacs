@@ -496,6 +496,27 @@ export default function DashboardLayout({
 
   const sectionNames = useMemo(() => Object.keys(sectionMeta), [sectionMeta]);
 
+  const orderedMenuItems = useMemo(() => {
+    const unsectioned: any[] = [];
+    const bySection = new Map<string, any[]>();
+    for (const item of menuItems || []) {
+      const sec = String(item.section || "");
+      if (!sec) {
+        unsectioned.push(item);
+        continue;
+      }
+      if (!bySection.has(sec)) {
+        bySection.set(sec, []);
+      }
+      bySection.get(sec)!.push(item);
+    }
+    const grouped: any[] = [...unsectioned];
+    for (const items of bySection.values()) {
+      grouped.push(...items);
+    }
+    return grouped;
+  }, [menuItems]);
+
   const effectiveCollapsedSections = useMemo(() => {
     if (collapsedSections !== null) return collapsedSections;
     // Default to clean dropdown accordion when sidebar has 3+ categories
@@ -698,8 +719,8 @@ export default function DashboardLayout({
         </div>
 
         <nav className="flex-1 py-3 px-2.5 lg:px-3 space-y-1 overflow-y-auto">
-          {menuItems.map((item: any, idx: number) => {
-            const prevSection = idx > 0 ? menuItems[idx - 1]?.section : undefined;
+          {orderedMenuItems.map((item: any, idx: number) => {
+            const prevSection = idx > 0 ? orderedMenuItems[idx - 1]?.section : undefined;
             const showSectionHeader =
               Boolean(item.section) && item.section !== prevSection;
 
