@@ -67,11 +67,18 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
       tag.setAttribute("content", content);
     };
 
-    const currentUrl =
-      window.location.origin + (canonicalPath || window.location.pathname);
+    const rawPath = (canonicalPath || window.location.pathname || "/")
+      .split("?")[0]
+      .split("#")[0];
+    const normalizedPath =
+      rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath || "/";
+    const canonicalOrigin = window.location.hostname.endsWith("visitingangels.com.ng")
+      ? "https://visitingangels.com.ng"
+      : window.location.origin;
+    const currentUrl = `${canonicalOrigin}${normalizedPath}`;
     const resolvedOgImage = ogImage.startsWith("http")
       ? ogImage
-      : `${window.location.origin}${ogImage.startsWith("/") ? ogImage : `/${ogImage}`}`;
+      : `${canonicalOrigin}${ogImage.startsWith("/") ? ogImage : `/${ogImage}`}`;
 
     updateOgTag("og:title", brandTitle);
     updateOgTag("og:description", description);

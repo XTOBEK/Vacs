@@ -21290,6 +21290,85 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     next(err);
   });
 
+  const CANONICAL_SITE_ORIGIN = "https://visitingangels.com.ng";
+  const CANONICAL_ALIAS_REDIRECTS: Record<string, string> = {
+    "/pricing": "/plans",
+    "/plan": "/plans",
+    "/care-plans": "/plans",
+    "/app": "/download",
+    "/whatsapp": "/download",
+    "/verify": "/verify-certificate",
+  };
+
+  const normalizeSeoPath = (rawPath: string): string => {
+    const clean = String(rawPath || "/").split("?")[0].split("#")[0] || "/";
+    if (clean === "/") return "/";
+    return clean.replace(/\/+$/, "") || "/";
+  };
+
+  const injectCanonicalIntoHtml = (html: string, pathname: string): string => {
+    const normalizedPath = normalizeSeoPath(pathname);
+    const canonicalUrl = `${CANONICAL_SITE_ORIGIN}${normalizedPath}`;
+    const safeUrl = canonicalUrl
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    let next = html.replace(
+      /<link\s+rel=["']canonical["']\s+href=["'][^"']*["']\s*\/?>/i,
+      `<link rel="canonical" href="${safeUrl}" />`
+    );
+    next = next.replace(
+      /<meta\s+property=["']og:url["']\s+content=["'][^"']*["']\s*\/?>/i,
+      `<meta property="og:url" content="${safeUrl}" />`
+    );
+    return next;
+  };
+
+  const shouldHandleAsSpaHtml = (req: any): boolean => {
+    if (req.method !== "GET") return false;
+    const p = String(req.path || "/");
+    if (
+      p.startsWith("/api/") ||
+      p.startsWith("/assets/") ||
+      p.startsWith("/@") ||
+      p.startsWith("/src/") ||
+      p.startsWith("/node_modules/")
+    ) {
+      return false;
+    }
+    const lastSeg = p.split("/").pop() || "";
+    if (lastSeg.includes(".")) return false;
+    const accept = String(req.headers?.accept || "");
+    if (accept && !accept.includes("text/html") && !accept.includes("*/*")) {
+      return false;
+    }
+    return true;
+  };
+
+  const resolveCanonicalAliasRedirect = (req: any, res: any): boolean => {
+    if (req.method !== "GET" && req.method !== "HEAD") return false;
+    const p = String(req.path || "/");
+    if (
+      p.startsWith("/api/") ||
+      p.startsWith("/assets/") ||
+      p.startsWith("/@") ||
+      p.startsWith("/src/") ||
+      p.startsWith("/node_modules/")
+    ) {
+      return false;
+    }
+    const lastSeg = p.split("/").pop() || "";
+    if (lastSeg.includes(".")) return false;
+    const normalized = normalizeSeoPath(p).toLowerCase();
+    const target = CANONICAL_ALIAS_REDIRECTS[normalized];
+    if (!target) return false;
+    const qIdx = String(req.originalUrl || "").indexOf("?");
+    const search = qIdx >= 0 ? String(req.originalUrl).slice(qIdx) : "";
+    res.redirect(301, `${target}${search}`);
+    return true;
+  };
+
   // Vite middleware for development (start asynchronously so port 3000 binds immediately)
   if (process.env.NODE_ENV !== "production") {
     const vitePromise = createViteServer({
@@ -21307,7 +21386,16 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
 
     app.use(async (req, res, next) => {
       try {
+        if (resolveCanonicalAliasRedirect(req, res)) return;
         const vite = await vitePromise;
+        if (shouldHandleAsSpaHtml(req)) {
+          const indexHtmlPath = path.join(process.cwd(), "index.html");
+          const rawTemplate = fs.readFileSync(indexHtmlPath, "utf8");
+          const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+          const withCanonical = injectCanonicalIntoHtml(transformed, req.path || "/");
+          res.status(200).set("Content-Type", "text/html; charset=utf-8").send(withCanonical);
+          return;
+        }
         vite.middlewares(req, res, next);
       } catch (err) {
         next(err);
@@ -21315,9 +21403,16 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     });
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    const distIndexPath = path.join(distPath, "index.html");
+    const cachedDistIndexHtml = fs.existsSync(distIndexPath)
+      ? fs.readFileSync(distIndexPath, "utf8")
+      : "";
+    app.use(express.static(distPath, { index: false }));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      if (resolveCanonicalAliasRedirect(req, res)) return;
+      const html = cachedDistIndexHtml || fs.readFileSync(distIndexPath, "utf8");
+      const withCanonical = injectCanonicalIntoHtml(html, req.path || "/");
+      res.status(200).set("Content-Type", "text/html; charset=utf-8").send(withCanonical);
     });
   }
 
