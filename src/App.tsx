@@ -186,7 +186,14 @@ function ProtectedRoute({
     role === "CLIENT" &&
     ["CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"].includes(userRoleUpper);
 
-  if (isUserSuper || !user || (!isAllowedClientRole && userRoleUpper !== role)) {
+  if (
+    isUserSuper &&
+    ["HR", "RN", "HM", "HEAD_MASTER", "ADMIN"].includes(role)
+  ) {
+    return <>{children}</>;
+  }
+
+  if (!user || (!isAllowedClientRole && userRoleUpper !== role)) {
     const requiredLabel =
       role === "HR"
         ? "HR & Compliance Manager"
@@ -242,13 +249,9 @@ function AdminGateRoute({
     return <AccessRestrictedView user={user} requiredLabel="Super Admin" />;
   }
 
-  if (auth.currentUser && user && !isSuperReq && isUserSuper) {
-    return <AccessRestrictedView user={user} requiredLabel="Branch Coordinator" />;
-  }
-
   const isAuthorized = Boolean(
     auth.currentUser &&
-      (isSuperReq ? isUserSuper : user?.role === "ADMIN" && !isUserSuper)
+      (isSuperReq ? isUserSuper : user?.role === "ADMIN" || isUserSuper)
   );
 
   if (!isAuthorized) {

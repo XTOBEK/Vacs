@@ -194,15 +194,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
     { name: "Student Login", path: "/login/student" },
   ];
 
-  const clientDeskSubLinks = [
-    { name: "Client Login", path: "/client-login" },
-    { name: "Client Signup", path: "/enroll" },
-    { name: "Verify Staff / Student ID", path: "/verify-id" },
-    { name: "Verify Certificate", path: "/verify-certificate" },
-    { name: "Help & FAQ", path: "/faq" },
-    { name: "Get App & APK", path: "/download" },
-  ];
-
   return (
     <div className="min-h-dvh bg-[#F7F8FA] text-[#263044] font-sans selection:bg-[#EEF6F6] selection:text-[#212E61] flex flex-col">
       {/* Unified Sticky Global Header */}
@@ -386,63 +377,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
             >
               Careers
             </Link>
-
-            {/* Client & Desk Dropdown */}
-            <div
-              className="relative"
-              onMouseEnter={() => setOpenDesktopDropdown("desk")}
-              onMouseLeave={() => setOpenDesktopDropdown(null)}
-            >
-              <button
-                type="button"
-                aria-expanded={openDesktopDropdown === "desk"}
-                aria-haspopup="true"
-                onClick={() =>
-                  setOpenDesktopDropdown((prev) => (prev === "desk" ? null : "desk"))
-                }
-                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1.5 border-b-2 transition-colors cursor-pointer ${
-                  isRouteActive("/verify-id") ||
-                  isRouteActive("/verify-certificate") ||
-                  isRouteActive("/faq") ||
-                  isRouteActive("/download")
-                    ? "text-[#212E61] border-[#CEA663]"
-                    : "text-[#667085] border-transparent hover:text-[#212E61]"
-                }`}
-              >
-                <span>Client &amp; Desk</span>
-                <ChevronDown
-                  size={14}
-                  className={`transition-transform duration-150 ${
-                    openDesktopDropdown === "desk" ? "rotate-180" : ""
-                  }`}
-                />
-              </button>
-
-              {openDesktopDropdown === "desk" && (
-                <div
-                  role="menu"
-                  className="absolute right-0 top-full pt-2 w-60 z-50"
-                >
-                  <div className="bg-white rounded-xl border border-[#E6EAF0] shadow-lg py-1.5">
-                    {clientDeskSubLinks.map((sub) => (
-                      <Link
-                        key={sub.path}
-                        to={sub.path}
-                        role="menuitem"
-                        onClick={() => setOpenDesktopDropdown(null)}
-                        className={`block px-4 py-2.5 text-sm font-medium transition-colors ${
-                          location.pathname === sub.path
-                            ? "bg-[#F7F0E4] text-[#212E61] font-semibold"
-                            : "text-[#263044] hover:bg-[#EEF6F6] hover:text-[#212E61]"
-                        }`}
-                      >
-                        {sub.name}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
 
             <Link
               to="/contact"

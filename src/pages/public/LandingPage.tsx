@@ -174,47 +174,51 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 4-Column Navy Brand Promise Strip (1 col mobile, 2 cols tablet, 4 cols laptop) */}
+      {/* 4-Column Navy Brand Promise Table Strip */}
       <section className="bg-[#212E61] text-white border-b border-[#18234C]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 grid grid-cols-1 sm:grid-cols-2 min-[1025px]:grid-cols-4 gap-5 min-[1025px]:gap-0 min-[1025px]:divide-x min-[1025px]:divide-white/15">
-          <div className="flex items-center min-[1025px]:justify-center gap-3.5 px-1 min-[1025px]:px-5">
-            <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
-              <Home size={20} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">Daily Routines</p>
-              <p className="text-xs text-[#E6EAF0]/80 leading-tight mt-0.5">Meals, bathing &amp; home upkeep</p>
-            </div>
-          </div>
-
-          <div className="flex items-center min-[1025px]:justify-center gap-3.5 px-1 min-[1025px]:px-5">
-            <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
-              <ShieldCheck size={20} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">Checked &amp; Vetted</p>
-              <p className="text-xs text-[#E6EAF0]/80 leading-tight mt-0.5">Verified IDs &amp; 2 guarantors</p>
-            </div>
-          </div>
-
-          <div className="flex items-center min-[1025px]:justify-center gap-3.5 px-1 min-[1025px]:px-5">
-            <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
-              <Users size={20} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">RN Quality Review</p>
-              <p className="text-xs text-[#E6EAF0]/80 leading-tight mt-0.5">Clear non-medical boundaries</p>
-            </div>
-          </div>
-
-          <div className="flex items-center min-[1025px]:justify-center gap-3.5 px-1 min-[1025px]:px-5">
-            <div className="w-10 h-10 rounded-xl bg-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
-              <Clock size={20} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-white leading-tight">6h to 24h Coverage</p>
-              <p className="text-xs text-[#E6EAF0]/80 leading-tight mt-0.5">Steady Day-7 live-in rotation</p>
-            </div>
+        <div className="max-w-7xl mx-auto px-0 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t sm:border-x border-white/15">
+            {[
+              {
+                Icon: Home,
+                title: "Daily Routines",
+                desc: "Meals, bathing & home upkeep",
+              },
+              {
+                Icon: ShieldCheck,
+                title: "Checked & Vetted",
+                desc: "Verified IDs & 2 guarantors",
+              },
+              {
+                Icon: Users,
+                title: "RN Quality Review",
+                desc: "Clear non-medical boundaries",
+              },
+              {
+                Icon: Clock,
+                title: "6h to 24h Coverage",
+                desc: "Steady Day-7 live-in rotation",
+              },
+            ].map(({ Icon, title, desc }, idx) => (
+              <div
+                key={title}
+                className={[
+                  "flex items-center gap-3.5 px-5 py-5 bg-[#212E61] hover:bg-white/[0.04] transition-colors h-full",
+                  idx > 0 ? "border-t border-white/15" : "",
+                  idx === 1 ? "sm:border-t-0 sm:border-l" : "",
+                  idx === 2 ? "lg:border-t-0 lg:border-l" : "",
+                  idx === 3 ? "sm:border-l lg:border-t-0" : "",
+                ].join(" ")}
+              >
+                <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/10 text-[#CEA663] flex items-center justify-center shrink-0">
+                  <Icon size={20} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white leading-snug">{title}</p>
+                  <p className="text-xs text-[#E6EAF0]/80 leading-snug mt-0.5">{desc}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>

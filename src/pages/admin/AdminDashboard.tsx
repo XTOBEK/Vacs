@@ -182,6 +182,7 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       mobileLabel: "Requests",
       icon: ClipboardList,
       section: "State Operations",
+      badgeCount: pendingAssessmentsCount,
       keywords: "intake client requests caregiver applications onboarding",
     },
     {

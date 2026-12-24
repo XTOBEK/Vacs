@@ -481,14 +481,13 @@ export default function DashboardLayout({
   }, [menuItems, location.pathname]);
 
   const sectionMeta = useMemo(() => {
-    const map: Record<string, { count: number; badgeSum: number }> = {};
+    const map: Record<string, { badgeSum: number }> = {};
     for (const item of menuItems || []) {
       const sec = String(item.section || "");
       if (!sec) continue;
-      if (!map[sec]) map[sec] = { count: 0, badgeSum: 0 };
-      map[sec].count += 1;
-      if (typeof item.badgeCount === "number" && item.badgeCount > 0) {
-        map[sec].badgeSum += item.badgeCount;
+      if (!map[sec]) map[sec] = { badgeSum: 0 };
+      if (typeof item.badgeCount === "number" && Number.isFinite(item.badgeCount) && item.badgeCount > 0) {
+        map[sec].badgeSum += Math.floor(item.badgeCount);
       }
     }
     return map;
@@ -779,13 +778,11 @@ export default function DashboardLayout({
                     <span className="truncate">{item.section}</span>
                     <span className="flex items-center gap-1.5 shrink-0">
                       {isSectionCollapsed && (secStats?.badgeSum || 0) > 0 && (
-                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#CEA663] text-[#212E61] text-[10px] font-extrabold flex items-center justify-center tabular-nums">
-                          {secStats?.badgeSum}
-                        </span>
-                      )}
-                      {isSectionCollapsed && !(secStats?.badgeSum || 0) && (secStats?.count || 0) > 0 && (
-                        <span className="text-[10px] font-semibold text-[#A3C7CF]/65 tabular-nums">
-                          {secStats?.count}
+                        <span
+                          title={`${secStats?.badgeSum} item(s) need attention`}
+                          className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#CEA663] text-[#212E61] text-[10px] font-extrabold flex items-center justify-center tabular-nums"
+                        >
+                          {formatBadgeCount(secStats?.badgeSum || 0)}
                         </span>
                       )}
                       {isSectionCollapsed ? (
@@ -848,7 +845,7 @@ export default function DashboardLayout({
                             isSidebarExpanded ? "inline-flex md:hidden lg:inline-flex" : "hidden"
                           )}
                         >
-                          {badgeCount}
+                          {formatBadgeCount(badgeCount)}
                         </span>
                       )}
                     </Link>

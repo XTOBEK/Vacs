@@ -72,12 +72,11 @@ const SERVICE_FILTERS: Array<{
   },
 ];
 
-// Progressive vertical step-up height per tier (matches the clean short -> medium -> tall -> tallest visual cadence)
 const TIER_CARD_HEIGHT_CLASSES: Record<"TIER_1" | "TIER_2" | "TIER_3" | "TIER_4", string> = {
-  TIER_1: "min-[1025px]:min-h-[430px]",
-  TIER_2: "min-[1025px]:min-h-[505px]",
-  TIER_3: "min-[1025px]:min-h-[580px]",
-  TIER_4: "min-[1025px]:min-h-[655px]",
+  TIER_1: "h-full",
+  TIER_2: "h-full",
+  TIER_3: "h-full",
+  TIER_4: "h-full",
 };
 
 export default function PricingPage() {
@@ -259,17 +258,17 @@ export default function PricingPage() {
               </span>
             </div>
 
-            {/* 4-Column Bottom-Aligned Progressive Height Tiers */}
+            {/* Equal-Height Aligned Comparison Grid */}
             <div
               className={`grid grid-cols-1 md:grid-cols-2 ${
                 visibleMonthlyTiers.length === 1
-                  ? "min-[1025px]:grid-cols-1 max-w-md mx-auto"
+                  ? "lg:grid-cols-1 max-w-md mx-auto"
                   : visibleMonthlyTiers.length === 2
-                    ? "min-[1025px]:grid-cols-2"
+                    ? "lg:grid-cols-2"
                     : visibleMonthlyTiers.length === 3
-                      ? "min-[1025px]:grid-cols-3"
-                      : "min-[1025px]:grid-cols-4"
-              } min-[1025px]:items-end gap-5`}
+                      ? "lg:grid-cols-3"
+                      : "lg:grid-cols-4"
+              } items-stretch gap-5`}
             >
               {visibleMonthlyTiers.map((tier) => {
                 const tierKey = tier.id as "TIER_1" | "TIER_2" | "TIER_3" | "TIER_4";
@@ -403,48 +402,53 @@ export default function PricingPage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 min-[1025px]:grid-cols-4 gap-4">
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                <p className="text-xs font-semibold text-[#667085]">Standby Retainer</p>
-                <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
-                  {formatNaira(rateCard.tier5.standbyRetainerMonthlyNgn)}
-                  <span className="text-xs font-semibold text-[#667085]"> / month</span>
-                </p>
-                <p className="text-xs text-[#667085] mt-1.5">
-                  Billed upfront on the 1st. Keeps your file and home access ready.
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                <p className="text-xs font-semibold text-[#667085]">Call-In Active 24-Hr Rate</p>
-                <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
-                  {formatNaira(rateCard.tier5.surgeDailyClientNgn)}
-                  <span className="text-xs font-semibold text-[#667085]"> / day</span>
-                </p>
-                <p className="text-xs text-[#667085] mt-1.5">
-                  Minimum call-out is {rateCard.tier5.minCallOutDays} days (
-                  {formatNaira(rateCard.tier5.minCallOutClientNgn)}).
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                <p className="text-xs font-semibold text-[#667085]">7-Day Weekly Block</p>
-                <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
-                  {formatNaira(rateCard.tier5.weeklyBlockClientNgn)}
-                  <span className="text-xs font-semibold text-[#667085]"> / 7 days</span>
-                </p>
-                <p className="text-xs text-[#667085] mt-1.5">
-                  Includes a fresh caregiver rotation on Day {rateCard.tier5.rotationCycleDays}.
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                <p className="text-xs font-semibold text-[#667085]">14-Day Episode Rate</p>
-                <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
-                  {formatNaira(rateCard.tier5.fullEpisodeClientNgn)}
-                  <span className="text-xs font-semibold text-[#667085]"> / 14 days</span>
-                </p>
-                <p className="text-xs text-[#667085] mt-1.5">
-                  Two 7-day shifts keep care safe and steady.
-                </p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] overflow-hidden">
+              {[
+                {
+                  label: "Standby Retainer",
+                  amount: formatNaira(rateCard.tier5.standbyRetainerMonthlyNgn),
+                  unit: "/ month",
+                  note: "Billed upfront on the 1st. Keeps your file and home access ready.",
+                },
+                {
+                  label: "Call-In Active 24-Hr Rate",
+                  amount: formatNaira(rateCard.tier5.surgeDailyClientNgn),
+                  unit: "/ day",
+                  note: `Minimum call-out is ${rateCard.tier5.minCallOutDays} days (${formatNaira(rateCard.tier5.minCallOutClientNgn)}).`,
+                },
+                {
+                  label: "7-Day Weekly Block",
+                  amount: formatNaira(rateCard.tier5.weeklyBlockClientNgn),
+                  unit: "/ 7 days",
+                  note: `Includes a fresh caregiver rotation on Day ${rateCard.tier5.rotationCycleDays}.`,
+                },
+                {
+                  label: "14-Day Episode Rate",
+                  amount: formatNaira(rateCard.tier5.fullEpisodeClientNgn),
+                  unit: "/ 14 days",
+                  note: "Two 7-day shifts keep care safe and steady.",
+                },
+              ].map((cell, idx) => (
+                <div
+                  key={cell.label}
+                  className={[
+                    "p-5 flex flex-col justify-between h-full hover:bg-white/60 transition-colors",
+                    idx > 0 ? "border-t border-[#E6EAF0]" : "",
+                    idx === 1 ? "sm:border-t-0 sm:border-l" : "",
+                    idx === 2 ? "lg:border-t-0 lg:border-l" : "",
+                    idx === 3 ? "sm:border-l lg:border-t-0" : "",
+                  ].join(" ")}
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-[#667085]">{cell.label}</p>
+                    <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
+                      {cell.amount}
+                      <span className="text-xs font-semibold text-[#667085]"> {cell.unit}</span>
+                    </p>
+                  </div>
+                  <p className="text-xs text-[#667085] mt-2 leading-relaxed">{cell.note}</p>
+                </div>
+              ))}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm text-[#667085] bg-[#EEF6F6] border border-[#E6EAF0] rounded-xl p-4">
@@ -474,55 +478,53 @@ export default function PricingPage() {
             </div>
           </section>
 
-          {/* 4-Column Trust & Boundaries Strip */}
-          <section className="bg-white border border-[#E6EAF0] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-0 lg:divide-x lg:divide-[#E6EAF0] shadow-xs">
-            <div className="flex items-start gap-3 lg:px-5">
-              <div className="w-10 h-10 rounded-xl bg-[#212E61] text-[#CEA663] flex items-center justify-center shrink-0">
-                <Stethoscope size={20} />
+          {/* 4-Column Trust & Boundaries Table Strip */}
+          <section className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 shadow-xs">
+            {[
+              {
+                Icon: Stethoscope,
+                iconClass: "bg-[#212E61] text-[#CEA663]",
+                title: "RN Quality Review",
+                desc: "Registered Nurses review care needs, caregiver fit, and safety escalations.",
+              },
+              {
+                Icon: FileCheck2,
+                iconClass: "bg-[#EEF6F6] text-[#212E61]",
+                title: "Clear Advance Billing",
+                desc: "Upfront Naira rates with transparent receipts and zero hidden charges.",
+              },
+              {
+                Icon: HeartHandshake,
+                iconClass: "bg-[#F7F0E4] text-[#86602B]",
+                title: "Safe & Trusted Care",
+                desc: "Caregivers pass NIN, BVN, guarantor checks, and VACS Academy training.",
+              },
+              {
+                Icon: Shield,
+                iconClass: "bg-[#FEF3C7] text-[#86602B]",
+                title: "Non-Medical Care Notice",
+                desc: "VACS does not provide hospital, clinic, emergency medical, or clinical diagnostic services.",
+              },
+            ].map(({ Icon, iconClass, title, desc }, idx) => (
+              <div
+                key={title}
+                className={[
+                  "flex items-start gap-3.5 p-5 bg-white hover:bg-[#F7F8FA]/70 transition-colors h-full",
+                  idx > 0 ? "border-t border-[#E6EAF0]" : "",
+                  idx === 1 ? "sm:border-t-0 sm:border-l" : "",
+                  idx === 2 ? "lg:border-t-0 lg:border-l" : "",
+                  idx === 3 ? "sm:border-l lg:border-t-0" : "",
+                ].join(" ")}
+              >
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconClass}`}>
+                  <Icon size={20} />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-[#212E61] leading-snug">{title}</h3>
+                  <p className="text-xs text-[#667085] leading-relaxed mt-0.5">{desc}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#212E61]">RN Quality Review</h3>
-                <p className="text-xs text-[#667085] leading-relaxed mt-0.5">
-                  Registered Nurses review care needs, caregiver fit, and safety escalations.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 lg:px-5">
-              <div className="w-10 h-10 rounded-xl bg-[#EEF6F6] text-[#212E61] flex items-center justify-center shrink-0">
-                <FileCheck2 size={20} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#212E61]">Clear Advance Billing</h3>
-                <p className="text-xs text-[#667085] leading-relaxed mt-0.5">
-                  Upfront Naira rates with transparent receipts and zero hidden charges.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 lg:px-5">
-              <div className="w-10 h-10 rounded-xl bg-[#F7F0E4] text-[#86602B] flex items-center justify-center shrink-0">
-                <HeartHandshake size={20} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#212E61]">Safe &amp; Trusted Care</h3>
-                <p className="text-xs text-[#667085] leading-relaxed mt-0.5">
-                  Caregivers pass NIN, BVN, guarantor checks, and VACS Academy training.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 lg:px-5">
-              <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] text-[#86602B] flex items-center justify-center shrink-0">
-                <Shield size={20} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#212E61]">Non-Medical Care Notice</h3>
-                <p className="text-xs text-[#667085] leading-relaxed mt-0.5">
-                  VACS does not provide hospital, clinic, emergency medical, or clinical diagnostic services.
-                </p>
-              </div>
-            </div>
+            ))}
           </section>
         </div>
       </div>

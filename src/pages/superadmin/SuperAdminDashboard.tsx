@@ -235,7 +235,86 @@ async function safeJsonFetch(
 
 export default function SuperAdminDashboard({ user, onLogout }: any) {
   const navigate = useNavigate();
-  const { pendingAssessmentsCount } = useVacsData();
+  const { pendingAssessmentsCount, clientEnrollments: sharedEnrollments } = useVacsData();
+  const [navTaskCounts, setNavTaskCounts] = useState({
+    staffApps: 0,
+    proofs: 0,
+    payouts: 0,
+    incidents: 0,
+    tickets: 0,
+  });
+
+  useEffect(() => {
+    const isPendingStatus = (val: any) => {
+      const s = String(val || "").toUpperCase().trim();
+      return !s || s === "PENDING" || s === "PENDING_REVIEW" || s === "NEW" || s === "SUBMITTED" || s === "OPEN" || s === "UNDER_REVIEW";
+    };
+
+    const unsubApps = onSnapshot(
+      collection(db, "applications"),
+      (snap) => {
+        const count = snap.docs.filter((d) => isPendingStatus(d.data()?.status)).length;
+        setNavTaskCounts((prev) => ({ ...prev, staffApps: count }));
+      },
+      () => {}
+    );
+    const unsubInvoices = onSnapshot(
+      collection(db, "invoices"),
+      (snap) => {
+        const count = snap.docs.filter((d) => {
+          const data = d.data() as any;
+          const st = String(data?.status || "").toUpperCase();
+          return st === "PENDING_VERIFICATION" || st === "PROOF_UPLOADED" || st === "PENDING_REVIEW";
+        }).length;
+        setNavTaskCounts((prev) => ({ ...prev, proofs: count }));
+      },
+      () => {}
+    );
+    const unsubPayouts = onSnapshot(
+      collection(db, "payouts"),
+      (snap) => {
+        const count = snap.docs.filter((d) => isPendingStatus(d.data()?.status)).length;
+        setNavTaskCounts((prev) => ({ ...prev, payouts: count }));
+      },
+      () => {}
+    );
+    const unsubIncidents = onSnapshot(
+      collection(db, "security_incidents"),
+      (snap) => {
+        const count = snap.docs.filter((d) => {
+          const data = d.data() as any;
+          const st = String(data?.emergencyStatus || data?.status || "NEW").toUpperCase();
+          return st !== "RESOLVED" && st !== "CLOSED";
+        }).length;
+        setNavTaskCounts((prev) => ({ ...prev, incidents: count }));
+      },
+      () => {}
+    );
+    const unsubTickets = onSnapshot(
+      collection(db, "support_tickets"),
+      (snap) => {
+        const count = snap.docs.filter((d) => {
+          const st = String(d.data()?.status || "OPEN").toUpperCase();
+          return st !== "RESOLVED" && st !== "CLOSED";
+        }).length;
+        setNavTaskCounts((prev) => ({ ...prev, tickets: count }));
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubApps();
+      unsubInvoices();
+      unsubPayouts();
+      unsubIncidents();
+      unsubTickets();
+    };
+  }, []);
+
+  const pendingEnrollmentsBadge = useMemo(
+    () => (sharedEnrollments || []).filter((e: any) => isUnreadPendingStatus(e?.status)).length,
+    [sharedEnrollments]
+  );
 
   // Silent Audit Trail for Super Admin Dashboard loaded
   useEffect(() => {
@@ -260,18 +339,52 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       keywords: "clients families active households",
     },
     {
+      path: "/admin/superadmin/crm",
+      label: "CRM & Client Leads",
+      mobileLabel: "CRM",
+      icon: ClipboardList,
+      section: "Clients & Care",
+      keywords: "crm leads pipeline prospects inquiries sales conversion follow up",
+    },
+    {
       path: "/admin/superadmin/enrollments",
       label: "Care Recipients",
       mobileLabel: "Recipients",
       icon: Heart,
       section: "Clients & Care",
+      badgeCount: pendingEnrollmentsBadge,
       keywords: "care recipients beneficiaries new requests jobs intake onboarding",
+    },
+    {
+      path: "/admin/superadmin/assessments",
+      label: "Client Assessments",
+      mobileLabel: "Assess",
+      icon: ShieldCheck,
+      section: "Clients & Care",
+      badgeCount: pendingAssessmentsCount,
+      keywords: "client assessments rn review intake approval activation",
+    },
+    {
+      path: "/admin/superadmin/care-log",
+      label: "Care Logs & Reports",
+      mobileLabel: "Logs",
+      icon: Activity,
+      section: "Clients & Care",
+      keywords: "care logs service reports wellness readings nurse reviews",
+    },
+    {
+      path: "/admin/superadmin/contracts",
+      label: "Client Agreements",
+      mobileLabel: "Contracts",
+      icon: FileText,
+      section: "Clients & Care",
+      keywords: "contracts agreements legal disputes signatures",
     },
     { path: "/admin/superadmin/scheduling", label: "Scheduling & Shifts", mobileLabel: "Shifts", icon: Calendar, section: "Clients & Care", keywords: "shifts scheduling roster assign calendar" },
     { path: "/admin/superadmin/attendance", label: "Attendance", mobileLabel: "Attendance", icon: Clock, section: "Clients & Care", keywords: "attendance check in out verified hours gps" },
     { path: "/admin/superadmin/transport", label: "Transport & Logistics", mobileLabel: "Transport", icon: Truck, section: "Clients & Care", keywords: "transport logistics travel requests driver vehicle transfer" },
     { path: "/admin/superadmin/route-map", label: "Route Map", mobileLabel: "Route", icon: Navigation, section: "Clients & Care", keywords: "route map directions trip ping navigation gps" },
-    { path: "/admin/superadmin/staff", label: "Staff Management", mobileLabel: "Staff", icon: UserCheck, section: "Staffs & Oversight", keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
+    { path: "/admin/superadmin/staff", label: "Staff Management", mobileLabel: "Staff", icon: UserCheck, section: "Staffs & Oversight", badgeCount: navTaskCounts.staffApps, keywords: "caregivers staff kyc credentials guarantors nin verification profile" },
     { path: "/admin/superadmin/rn-oversight", label: "RN Oversight", mobileLabel: "RNs", icon: ShieldCheck, section: "Staffs & Oversight", keywords: "registered nurse oversight supervision care quality" },
     { path: "/admin/superadmin/coordinators", label: "Coordinators", mobileLabel: "States", icon: MapPin, section: "Staffs & Oversight", keywords: "state coordinators imo state reports dispatch hub" },
     { path: "/admin/superadmin/reprimands", label: "Warnings & Strikes", mobileLabel: "Strikes", icon: ShieldAlert, section: "Staffs & Oversight", keywords: "3 strike reprimand warnings lift request approval queue" },
@@ -291,14 +404,14 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     },
     { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Academy & Credentials", keywords: "certificates id badge awards" },
     { path: "/admin/superadmin/id-cards", label: "ID Cards", mobileLabel: "ID Cards", icon: CreditCard, section: "Academy & Credentials", keywords: "staff student id cards cr80 qr barcode verify" },
-    { path: "/admin/superadmin/tickets", label: "Family Support Tickets", mobileLabel: "Tickets", icon: MessageSquare, section: "Support & Messages", keywords: "support tickets family help complaints requests" },
-    { path: "/admin/superadmin/security", label: "Support & Safety", mobileLabel: "Safety", icon: ShieldAlert, section: "Support & Messages", keywords: "support incidents complaints alerts emergency security desk safety" },
+    { path: "/admin/superadmin/tickets", label: "Family Support Tickets", mobileLabel: "Tickets", icon: MessageSquare, section: "Support & Messages", badgeCount: navTaskCounts.tickets, keywords: "support tickets family help complaints requests" },
+    { path: "/admin/superadmin/security", label: "Support & Safety", mobileLabel: "Safety", icon: ShieldAlert, section: "Support & Messages", badgeCount: navTaskCounts.incidents, keywords: "support incidents complaints alerts emergency security desk safety" },
     { path: "/admin/superadmin/cliq", label: "Team Cliq & Messages", mobileLabel: "Messages", icon: Mail, section: "Support & Messages", keywords: "cliq chat collaboration internal messages client updates" },
     { path: "/admin/superadmin/email-center", label: "Email & Broadcast Center", mobileLabel: "Emails", icon: Mail, section: "Support & Messages", keywords: "zoho email broadcast center send templates logs hr academy billing info" },
     { path: "/admin/superadmin/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Support & Messages", keywords: "referrals refer earn campaigns flyers share handle" },
     {
       path: "/admin/superadmin/wallets",
-      label: "Financial Management",
+      label: "Wallet Control Centre",
       mobileLabel: "Wallets",
       icon: Wallet,
       section: "Financial Management",
@@ -312,6 +425,12 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       ],
       keywords: "wallet financial management ledger care academy bank transfer refund policy adjustment reconciliation",
     },
+    { path: "/admin/superadmin/finances", label: "Invoices & Billing", mobileLabel: "Billing", icon: CreditCard, section: "Financial Management", keywords: "invoices billing receipts payments clients" },
+    { path: "/admin/superadmin/proofs", label: "Payment Proofs", mobileLabel: "Proofs", icon: CheckCircle, section: "Financial Management", badgeCount: navTaskCounts.proofs, keywords: "payment proofs transfer receipts verify approve" },
+    { path: "/admin/superadmin/payroll", label: "Payroll & Payouts", mobileLabel: "Payroll", icon: Wallet, section: "Financial Management", badgeCount: navTaskCounts.payouts, keywords: "payroll payouts caregiver wages hr salary" },
+    { path: "/admin/superadmin/analytics", label: "Financial Reports", mobileLabel: "Reports", icon: Activity, section: "Financial Management", keywords: "analytics financial reports revenue summary charts" },
+    { path: "/admin/superadmin/referral-payouts", label: "Referral Payouts", mobileLabel: "Payouts", icon: Gift, section: "Financial Management", keywords: "referral payouts commissions approve pay" },
+    { path: "/admin/superadmin/payment-settings", label: "Payment Gateways", mobileLabel: "Gateways", icon: Lock, section: "Financial Management", keywords: "payment gateways paystack bank settings ledger" },
     { path: "/admin/superadmin/calculator", label: "Rate & Split Calculator", mobileLabel: "Calculator", icon: Calculator, section: "Financial Management", keywords: "calculator price quote tier margin caregiver earnings surge" },
     {
       path: "/admin/superadmin/access",
@@ -342,6 +461,10 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     },
     { path: "/admin/superadmin/audit", label: "Audit Logs", mobileLabel: "Audit", icon: FileText, section: "System & Governance", keywords: "audit logs history security actions email delivery" },
     { path: "/admin/superadmin/architecture", label: "Portal Roles & Rules", mobileLabel: "Rules", icon: ShieldCheck, section: "System & Governance", keywords: "portal roles app rules system overview boundaries guide" },
+    { path: "/admin/hr", label: "Open HR & Payroll Portal", mobileLabel: "HR", icon: UserCheck, section: "Role Portals (Override)", keywords: "hr payroll portal override step in" },
+    { path: "/admin/coordinator", label: "Open Coordinator Portal", mobileLabel: "Coord", icon: MapPin, section: "Role Portals (Override)", keywords: "branch state coordinator portal override step in" },
+    { path: "/admin/rm", label: "Open RN Supervisor Portal", mobileLabel: "RN", icon: ShieldCheck, section: "Role Portals (Override)", keywords: "rn registered nurse supervisor portal override step in" },
+    { path: "/admin/hm", label: "Open Academy HM Portal", mobileLabel: "HM", icon: GraduationCap, section: "Role Portals (Override)", keywords: "hm head master academy school portal override step in" },
   ];
 
   return (
@@ -363,35 +486,17 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route index element={<SuperAdminOverview user={user} />} />
         <Route
           path="crm"
-          element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Payroll Portal</h2>
-              <p className="text-sm text-[#667085]">Finance, Billing, Payroll, Client Leads, Contracts, Referral Payouts, and Financial Reports live in the HR &amp; Payroll Portal (/admin/hr). Personal referral links stay here, and Audit Logs remain Super Admin only.</p>
-            </div>
-          }
+          element={<CrmPipelineModule user={user} isSuper={true} branchId="global" />}
         />
         <Route path="cliq" element={<TeamCliqRouteView />} />
         <Route
           path="contracts"
-          element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Managed in HR &amp; Payroll Portal</h2>
-              <p className="text-sm text-[#667085]">Client Agreements &amp; Disputes are managed in the HR &amp; Payroll Portal (/admin/hr/contracts).</p>
-            </div>
-          }
+          element={<LegalContractsModule user={user} isSuper={true} branchId="global" />}
         />
         <Route path="architecture" element={<SystemArchitectureModule />} />
         <Route
           path="assessments"
-          element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Client Assessments Moved to RN Oversight</h2>
-              <p className="text-sm text-[#667085]">Client Assessments are managed exclusively in the RN Supervisor Portal (/admin/rm/assessments).</p>
-            </div>
-          }
+          element={<ClientAssessmentsQueue user={user} roleMode="SUPERADMIN" />}
         />
         <Route path="enrollments" element={<ApplicantManager user={user} isSuper={true} viewerRole="SUPERADMIN" />} />
         <Route path="clients" element={<ClientManager user={user} isSuper={true} branchId="global" />} />
@@ -403,59 +508,87 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel="Super Admin" />} />
         <Route path="tickets" element={<SupportTicketsAdminView user={user} roleLabel="Super Admin" />} />
         <Route path="calculator" element={<CarePlanBillCalculator />} />
-        <Route
-          path="care-log"
-          element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Service Reports Moved to RN Oversight</h2>
-              <p className="text-sm text-[#667085]">Full Service Reports are reviewed exclusively in the RN Supervisor Portal (/admin/rm/care-log).</p>
-            </div>
-          }
-        />
+        <Route path="care-log" element={<SuperAdminCareLogPage user={user} />} />
         <Route path="wallets" element={<SuperAdminWalletsRouteView />} />
         <Route
           path="finances"
           element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-4 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Wallet size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Super Admin Financial Control Centre</h2>
-              <p className="text-sm text-[#667085]">Client Care Wallets, Academy Wallets, Bank Transfer Approvals, Refunds, Pause Policies, and Immutable Ledgers are managed in Financial Management. HR Payroll &amp; Invoices remain in HR (/admin/hr/finances).</p>
-              <Link
-                to="/admin/superadmin/wallets"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#212E61] text-white text-xs font-bold hover:bg-[#1A2550]"
-              >
-                Open Financial Management
-              </Link>
-            </div>
+            <FinancialManager
+              key="invoices"
+              isSuper={true}
+              viewerRole="SUPERADMIN"
+              adminEmail={user?.email || ""}
+              branchId="global"
+              initialTab="INVOICES"
+            />
+          }
+        />
+        <Route
+          path="proofs"
+          element={
+            <FinancialManager
+              key="proofs"
+              isSuper={true}
+              viewerRole="SUPERADMIN"
+              adminEmail={user?.email || ""}
+              branchId="global"
+              initialTab="PROOFS"
+            />
+          }
+        />
+        <Route
+          path="ledger"
+          element={
+            <FinancialManager
+              key="ledger"
+              isSuper={true}
+              viewerRole="SUPERADMIN"
+              adminEmail={user?.email || ""}
+              branchId="global"
+              initialTab="LEDGER"
+            />
+          }
+        />
+        <Route
+          path="payment-settings"
+          element={
+            <FinancialManager
+              key="gateways"
+              isSuper={true}
+              viewerRole="SUPERADMIN"
+              adminEmail={user?.email || ""}
+              branchId="global"
+              initialTab="GATEWAYS"
+            />
           }
         />
         <Route
           path="payroll"
           element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Payroll Moved to HR &amp; Payroll Portal</h2>
-              <p className="text-sm text-[#667085]">Payroll &amp; Payouts are managed exclusively in the HR &amp; Payroll Portal (/admin/hr/payroll).</p>
-            </div>
+            <FinancialManager
+              key="payouts"
+              isSuper={true}
+              viewerRole="SUPERADMIN"
+              adminEmail={user?.email || ""}
+              branchId="global"
+              initialTab="PAYOUTS"
+            />
           }
         />
-        <Route
-          path="analytics"
-          element={
-            <div className="p-8 sm:p-12 max-w-2xl mx-auto text-center space-y-3 bg-white border border-[#E6EAF0] rounded-2xl">
-              <Lock size={32} className="text-[#86602B] mx-auto" />
-              <h2 className="text-xl font-bold text-[#212E61]">Financial Reports Moved to HR &amp; Payroll Portal</h2>
-              <p className="text-sm text-[#667085]">Financial Summaries &amp; Reports are managed exclusively in the HR &amp; Payroll Portal (/admin/hr/analytics).</p>
-            </div>
-          }
-        />
+        <Route path="analytics" element={<SuperAdminAnalyticsView />} />
+        <Route path="referral-payouts" element={<SuperAdminReferralsPage user={user} />} />
         <Route
           path="referrals"
           element={
             <div className="space-y-4">
-              <div className="rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] px-4 py-3 text-xs text-[#212E61] font-medium">
-                This is your personal link and campaign kit. Referral payout approvals stay in the HR &amp; Finance portal.
+              <div className="rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] px-4 py-3 text-xs text-[#212E61] font-medium flex flex-wrap items-center justify-between gap-2">
+                <span>This is your personal referral link and campaign kit.</span>
+                <Link
+                  to="/admin/superadmin/referral-payouts"
+                  className="font-bold underline hover:text-[#1A2550]"
+                >
+                  Open Referral Payouts &amp; Approvals →
+                </Link>
               </div>
               <ReferralsDashboardPanel user={user} />
             </div>
@@ -1385,12 +1518,12 @@ function SuperAdminOverview({ user }: { user: any }) {
           to="/admin/superadmin/coordinators"
         />
         <KpiStatCard
-          label="Monthly Revenue (Audit)"
+          label="Monthly Revenue"
           value={formatNaira(opsMetrics.monthlyRevenueNgn)}
-          subtext="Read-only · Managed in HR"
+          subtext="Full access · Revenue & reports"
           icon={CreditCard}
           tone="rose"
-          to="/admin/superadmin/audit"
+          to="/admin/superadmin/analytics"
         />
       </div>
 
