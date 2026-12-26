@@ -698,8 +698,12 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
         />
         <KpiStatCard
           label="Service Compliance"
-          value={`${opsMetrics.serviceCompliancePct}%`}
-          subtext={`${opsMetrics.missedVisits} missed visits`}
+          value={opsMetrics.serviceCompliancePct === null ? "—" : `${opsMetrics.serviceCompliancePct}%`}
+          subtext={
+            opsMetrics.serviceCompliancePct === null
+              ? "No visits logged yet"
+              : `${opsMetrics.missedVisits} missed visits`
+          }
           icon={CheckCircle2}
           tone="mint"
           to="/admin/coordinator/performance"
@@ -2970,7 +2974,7 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
 
   const scopedStaff = isSuper ? staffList : staffList.filter(s => (s.branchId || "owerri") === branchId);
   const unverifiedStaff = scopedStaff.filter(s => s.kitStatus !== "VERIFIED");
-  const verifiedRate = scopedStaff.length > 0 ? Math.round(((scopedStaff.length - unverifiedStaff.length) / scopedStaff.length) * 100) : 100;
+  const verifiedRate = scopedStaff.length > 0 ? Math.round(((scopedStaff.length - unverifiedStaff.length) / scopedStaff.length) * 100) : null;
 
   const handleProvisionAsset = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -3028,11 +3032,11 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
                 Kit Verification Rate
               </p>
               <p className="text-2xl font-black text-slate-900 tracking-tighter">
-                {verifiedRate}%
+                {verifiedRate === null ? "—" : `${verifiedRate}%`}
               </p>
             </div>
             <div className="w-12 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-blue-600 transition-[width] duration-150" style={{ width: `${verifiedRate}%` }}></div>
+              <div className="h-full bg-blue-600 transition-[width] duration-150" style={{ width: `${verifiedRate ?? 0}%` }}></div>
             </div>
           </div>
           <Button onClick={() => setShowProvisionForm(!showProvisionForm)} className="h-16 px-10 rounded-[2rem] bg-blue-600 text-[11px] font-black uppercase tracking-widest shadow-2xl shadow-blue-500/20 border-none">

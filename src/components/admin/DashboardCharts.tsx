@@ -9,7 +9,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, CheckCircle2, MinusCircle, XCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 export interface DonutSegment {
@@ -24,7 +24,7 @@ export function ServiceComplianceDonut({
   segments,
   loading = false,
 }: {
-  compliancePct: number;
+  compliancePct: number | null;
   centerLabel?: string;
   segments: DonutSegment[];
   loading?: boolean;
@@ -80,10 +80,10 @@ export function ServiceComplianceDonut({
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3">
           <span className="text-2xl font-extrabold text-[#212E61] tabular-nums leading-none">
-            {compliancePct}%
+            {compliancePct === null ? "—" : `${compliancePct}%`}
           </span>
           <span className="text-[10px] font-semibold text-[#667085] mt-1 leading-tight">
-            {centerLabel}
+            {compliancePct === null ? "No Visits Yet" : centerLabel}
           </span>
         </div>
       </div>
@@ -116,12 +116,22 @@ export function QualityScoreRing({
   scorePct,
   items,
 }: {
-  scorePct: number;
-  items: { label: string; valuePct: number }[];
+  scorePct: number | null;
+  items: { label: string; valuePct: number | null; detail?: string }[];
 }) {
   const radius = 50;
   const circumference = 2 * Math.PI * radius;
-  const dash = (Math.min(100, Math.max(0, scorePct)) / 100) * circumference;
+  const safeScore = scorePct === null ? 0 : Math.min(100, Math.max(0, scorePct));
+  const dash = (safeScore / 100) * circumference;
+
+  const toneForPct = (pct: number | null) => {
+    if (pct === null) return { stroke: "#94A3B8", text: "text-[#64748B]", Icon: MinusCircle };
+    if (pct >= 85) return { stroke: "#15803D", text: "text-[#15803D]", Icon: CheckCircle2 };
+    if (pct >= 60) return { stroke: "#D97706", text: "text-[#B45309]", Icon: AlertTriangle };
+    return { stroke: "#DC2626", text: "text-[#991B1B]", Icon: XCircle };
+  };
+
+  const overallTone = toneForPct(scorePct);
 
   return (
     <div className="flex flex-col sm:flex-row items-center gap-5">
@@ -135,39 +145,50 @@ export function QualityScoreRing({
             stroke="#E6EAF0"
             strokeWidth="12"
           />
-          <circle
-            cx="64"
-            cy="64"
-            r={radius}
-            fill="none"
-            stroke="#15803D"
-            strokeWidth="12"
-            strokeDasharray={`${dash} ${circumference}`}
-            strokeLinecap="round"
-          />
+          {scorePct !== null && (
+            <circle
+              cx="64"
+              cy="64"
+              r={radius}
+              fill="none"
+              stroke={overallTone.stroke}
+              strokeWidth="12"
+              strokeDasharray={`${dash} ${circumference}`}
+              strokeLinecap="round"
+            />
+          )}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-2xl font-extrabold text-[#212E61] tabular-nums leading-none">
-            {scorePct}%
+          <span className={cn("text-2xl font-extrabold tabular-nums leading-none", scorePct === null ? "text-[#64748B]" : "text-[#212E61]")}>
+            {scorePct === null ? "—" : `${scorePct}%`}
           </span>
           <span className="text-[10px] font-semibold text-[#667085] mt-1">
-            Quality Score
+            {scorePct === null ? "No Data Yet" : "Quality Score"}
           </span>
         </div>
       </div>
 
       <div className="flex-1 w-full space-y-2.5">
-        {items.map((item) => (
-          <div key={item.label} className="flex items-center justify-between gap-3 text-sm">
-            <span className="inline-flex items-center gap-2 text-[#263044] font-medium min-w-0 truncate">
-              <CheckCircle2 size={15} className="text-[#15803D] shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </span>
-            <span className="font-bold text-[#212E61] tabular-nums shrink-0">
-              {item.valuePct}%
-            </span>
-          </div>
-        ))}
+        {items.map((item) => {
+          const itemTone = toneForPct(item.valuePct);
+          const ItemIcon = itemTone.Icon;
+          return (
+            <div key={item.label} className="flex items-center justify-between gap-3 text-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <ItemIcon size={15} className={cn(itemTone.text, "shrink-0")} />
+                <div className="min-w-0">
+                  <p className="text-[#263044] font-medium truncate">{item.label}</p>
+                  {item.detail && (
+                    <p className="text-[11px] text-[#667085] truncate">{item.detail}</p>
+                  )}
+                </div>
+              </div>
+              <span className={cn("font-bold tabular-nums shrink-0", itemTone.text)}>
+                {item.valuePct === null ? "—" : `${item.valuePct}%`}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

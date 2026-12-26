@@ -710,30 +710,86 @@ export function RnCareQualityComplianceView({
   const [shifts, setShifts] = useState<any[]>([]);
   const [careLogs, setCareLogs] = useState<any[]>([]);
   const [incidents, setIncidents] = useState<any[]>([]);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [reprimands, setReprimands] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [watchlistFilter, setWatchlistFilter] = useState<"flagged" | "all">("flagged");
 
   useEffect(() => {
+    const pushErr = (label: string, err: any) => {
+      const msg = `${label}: ${err?.message || "Could not load records"}`;
+      setLoadErrors((prev) => (prev.includes(msg) ? prev : [...prev, msg]));
+    };
+    let doneCount = 0;
+    const markDone = () => {
+      doneCount += 1;
+      if (doneCount >= 4) setLoading(false);
+    };
+
     const u1 = onSnapshot(
       query(collection(db, "users"), where("role", "==", "CAREGIVER")),
-      (snap) => setCaregivers(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      () => {}
+      (snap) => {
+        setCaregivers(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        markDone();
+      },
+      (err) => {
+        pushErr("Caregivers", err);
+        markDone();
+      }
     );
     const u2 = onSnapshot(
       collection(db, "shifts"),
-      (snap) => setShifts(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      () => {}
+      (snap) => {
+        setShifts(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        markDone();
+      },
+      (err) => {
+        pushErr("Shifts", err);
+        markDone();
+      }
     );
     const u3 = onSnapshot(
       collection(db, "care_logs"),
-      (snap) => setCareLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      () => {}
+      (snap) => {
+        setCareLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        markDone();
+      },
+      (err) => {
+        pushErr("Care logs", err);
+        markDone();
+      }
     );
     const u4 = onSnapshot(
       collection(db, "security_incidents"),
-      (snap) => setIncidents(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      () => {}
+      (snap) => {
+        setIncidents(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        markDone();
+      },
+      (err) => {
+        pushErr("Incidents", err);
+        markDone();
+      }
     );
+
+    let active = true;
+    (async () => {
+      try {
+        const headers = await getAuthenticatedHeaders();
+        const res = await fetch("/api/reprimands", { headers });
+        if (res.ok && active) {
+          const data = await res.json();
+          if (Array.isArray(data.reprimands)) {
+            setReprimands(data.reprimands);
+          }
+        }
+      } catch {
+        // non-fatal: fall back to Firestore compliance_strikes field
+      }
+    })();
+
     return () => {
+      active = false;
       u1();
       u2();
       u3();
@@ -753,42 +809,154 @@ export function RnCareQualityComplianceView({
     [caregivers, clientEnrollments, shifts, careLogs, incidents]
   );
 
-  const reportTimelinessPct = useMemo(() => {
-    if (careLogs.length === 0) return 100;
+  // Honest percentages: return null when no records exist instead of faking 100%
+  const reportTimelinessPct: number | null = useMemo(() => {
+    if (careLogs.length === 0) return null;
     const approved = careLogs.filter(
-      (l) => l.rnReviewed === true || l.reportStatus === "RN_APPROVED"
+      (l) => l.rnReviewed === true || String(l.reportStatus || "").toUpperCase() === "RN_APPROVED"
     ).length;
     return Math.round((approved / careLogs.length) * 100);
   }, [careLogs]);
 
-  const carePlanAdherencePct = useMemo(() => {
-    if (clientEnrollments.length === 0) return 100;
-    return Math.round((ops.carePlansApproved / Math.max(1, clientEnrollments.length)) * 100) || 100;
+  const carePlanAdherencePct: number | null = useMemo(() => {
+    if (clientEnrollments.length === 0) return null;
+    return Math.round((ops.carePlansApproved / clientEnrollments.length) * 100);
   }, [clientEnrollments.length, ops.carePlansApproved]);
 
-  const incidentResolutionPct = useMemo(() => {
-    if (incidents.length === 0) return 100;
+  const incidentResolutionPct: number | null = useMemo(() => {
+    if (incidents.length === 0) return null;
     return Math.round((ops.resolvedIncidents / incidents.length) * 100);
   }, [incidents.length, ops.resolvedIncidents]);
 
-  const kycReadyCount = caregivers.filter((c) => computeKycCompletion(c).pct >= 80).length;
-  const kycReadinessPct = caregivers.length
-    ? Math.round((kycReadyCount / caregivers.length) * 100)
-    : 100;
+  // Build full real standing for every caregiver
+  const caregiverStandings = useMemo(() => {
+    const activeRepByUid = new Map<string, number>();
+    const activeRepByEmail = new Map<string, number>();
+    for (const rep of reprimands) {
+      if (String(rep?.status || "").toUpperCase() !== "ACTIVE") continue;
+      if (rep.staffUid) {
+        activeRepByUid.set(rep.staffUid, (activeRepByUid.get(rep.staffUid) || 0) + 1);
+      }
+      if (rep.staffEmail) {
+        const em = String(rep.staffEmail).toLowerCase().trim();
+        activeRepByEmail.set(em, (activeRepByEmail.get(em) || 0) + 1);
+      }
+    }
 
-  const compositeScore = Math.round(
-    (ops.serviceCompliancePct +
-      reportTimelinessPct +
-      carePlanAdherencePct +
-      incidentResolutionPct) /
-      4
-  );
+    return caregivers.map((cg) => {
+      const kyc = computeKycCompletion(cg);
+      const isManuallyVerified =
+        String(cg.verificationStatus || "").toUpperCase() === "VERIFIED";
+      const kycCleared =
+        (isManuallyVerified && kyc.pct >= 80) ||
+        (kyc.pct === 100 && kyc.blockers.length === 0);
 
-  const watchlist = caregivers.filter((c) => (c.compliance_strikes || 0) > 0);
+      const cgEmail = String(cg.email || "").toLowerCase().trim();
+      const serverActiveNotices = Math.max(
+        activeRepByUid.get(cg.id) || 0,
+        cg.uid ? activeRepByUid.get(cg.uid) || 0 : 0,
+        cgEmail ? activeRepByEmail.get(cgEmail) || 0 : 0
+      );
+      const profileStrikes = Number(cg.compliance_strikes || 0);
+      const activeNotices = Math.max(serverActiveNotices, profileStrikes);
+
+      const cgLogs = careLogs.filter(
+        (l) =>
+          l.caregiverId === cg.id ||
+          (cg.uid && l.caregiverId === cg.uid) ||
+          (cgEmail && String(l.caregiverEmail || "").toLowerCase().trim() === cgEmail)
+      );
+      const returnedReports = cgLogs.filter((l) => {
+        const st = String(l.reportStatus || "").toUpperCase();
+        return st === "RETURNED_FOR_CORRECTION" || st === "REJECTED";
+      }).length;
+      const approvedReports = cgLogs.filter((l) => {
+        const st = String(l.reportStatus || "").toUpperCase();
+        return st === "RN_APPROVED" || (!st && l.rnReviewed === true);
+      }).length;
+
+      const cgShifts = shifts.filter(
+        (s) =>
+          s.caregiverId === cg.id ||
+          (cg.uid && s.caregiverId === cg.uid)
+      );
+      const verifiedVisits = cgShifts.filter((s) => {
+        const st = String(s.status || "").toUpperCase();
+        return (
+          s.verifiedAttendance === true ||
+          st === "COMPLETED" ||
+          st === "COMPLETED_AUTHORIZED_EARLY" ||
+          st === "VERIFIED"
+        );
+      }).length;
+
+      const reasons: string[] = [];
+      if (activeNotices > 0) {
+        reasons.push(`${activeNotices} active compliance notice${activeNotices === 1 ? "" : "s"}`);
+      }
+      if (!kycCleared) {
+        if (kyc.blockers.length > 0) {
+          reasons.push(`Pending verification: ${kyc.blockers.join(", ")}`);
+        } else {
+          reasons.push(`KYC profile ${kyc.pct}% complete`);
+        }
+      }
+      if (returnedReports > 0) {
+        reasons.push(`${returnedReports} returned/rejected report${returnedReports === 1 ? "" : "s"}`);
+      }
+
+      const needsAttention = reasons.length > 0;
+      const standingLabel =
+        activeNotices >= 3
+          ? "Critical"
+          : activeNotices > 0 || returnedReports > 0
+          ? "Action Needed"
+          : !kycCleared
+          ? "KYC Pending"
+          : "Compliant";
+
+      return {
+        cg,
+        kyc,
+        kycCleared,
+        activeNotices,
+        profileStrikes,
+        returnedReports,
+        approvedReports,
+        totalReports: cgLogs.length,
+        verifiedVisits,
+        reasons,
+        needsAttention,
+        standingLabel,
+      };
+    });
+  }, [caregivers, reprimands, careLogs, shifts]);
+
+  const kycReadyCount = caregiverStandings.filter((s) => s.kycCleared).length;
+  const kycReadinessPct: number | null =
+    caregivers.length > 0 ? Math.round((kycReadyCount / caregivers.length) * 100) : null;
+
+  // Include ALL real measured metrics (including KYC Readiness) in composite score
+  const measuredScores = [
+    ops.serviceCompliancePct,
+    reportTimelinessPct,
+    carePlanAdherencePct,
+    kycReadinessPct,
+    incidentResolutionPct,
+  ].filter((v): v is number => v !== null);
+
+  const compositeScore: number | null =
+    measuredScores.length > 0
+      ? Math.round(measuredScores.reduce((sum, v) => sum + v, 0) / measuredScores.length)
+      : null;
+
+  const flaggedStandings = caregiverStandings.filter((s) => s.needsAttention);
+  const displayedStandings =
+    watchlistFilter === "flagged" ? flaggedStandings : caregiverStandings;
 
   const handleClearStrike = async (cg: any) => {
     try {
-      const nextStrikes = Math.max(0, (cg.compliance_strikes || 1) - 1);
+      const nextStrikes = Math.max(0, Number(cg.compliance_strikes || 1) - 1);
       await updateDoc(doc(db, "users", cg.id), {
         compliance_strikes: nextStrikes,
         complianceReviewedAt: new Date().toISOString(),
@@ -799,96 +967,432 @@ export function RnCareQualityComplianceView({
         `Cleared compliance notice for caregiver ${cg.fullName || cg.email} (${nextStrikes} remaining).`,
         cg.branchId || "owerri"
       );
-      setFeedback(`Updated standing for ${cg.fullName || cg.email}.`);
+      setFeedback({ type: "ok", text: `Updated standing for ${cg.fullName || cg.email}.` });
       setTimeout(() => setFeedback(null), 3500);
     } catch (err: any) {
-      setFeedback(err?.message || "Could not update standing.");
+      setFeedback({ type: "err", text: err?.message || "Could not update standing." });
     }
   };
 
+  const kycLinkBase =
+    rnUser?.isSuper || String(rnUser?.email || "").toLowerCase() === "princewill.iwuoha@gmail.com"
+      ? "/admin/superadmin/staff"
+      : "/admin/rm/staff";
+
+  const formatPct = (v: number | null) => (v === null ? "—" : `${v}%`);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl sm:text-[26px] font-bold text-[#212E61] tracking-tight">
-          {mode === "compliance"
-            ? "Care Compliance & Procedure Standards"
-            : "Care Quality Oversight & Supervision"}
-        </h2>
-        <p className="text-sm text-[#667085] mt-1">
-          {mode === "compliance"
-            ? "Monitor VACS care SOP compliance, credential readiness, and caregiver corrective standing."
-            : "Live care quality benchmarks derived from verified visit attendance, report reviews, and incident resolution."}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl sm:text-[26px] font-bold text-[#212E61] tracking-tight">
+            {mode === "compliance"
+              ? "Care Compliance & Procedure Standards"
+              : "Care Quality Oversight & Supervision"}
+          </h2>
+          <p className="text-sm text-[#667085] mt-1">
+            {mode === "compliance"
+              ? "Real-time SOP compliance, credential readiness, report reviews, and caregiver standing from your live database."
+              : "Live quality benchmarks computed from verified visits, care plans, KYC clearance, reports, and incidents."}
+          </p>
+        </div>
+        {loading && (
+          <span className="text-xs font-semibold text-[#667085] shrink-0">
+            Syncing live records...
+          </span>
+        )}
       </div>
 
-      {feedback && (
-        <div className="p-3.5 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-xs font-semibold">
-          {feedback}
+      {loadErrors.length > 0 && (
+        <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold space-y-1">
+          {loadErrors.map((err) => (
+            <p key={err}>{err}</p>
+          ))}
         </div>
       )}
 
+      {feedback && (
+        <div
+          className={cn(
+            "p-3.5 rounded-xl border text-xs font-semibold",
+            feedback.type === "ok"
+              ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
+              : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+          )}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {/* Top 4 KPI Cards — Real database ratios only */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiStatCard label="Attendance Compliance" value={`${ops.serviceCompliancePct}%`} subtext={`${ops.completedVisits} verified visits`} icon={CheckCircle2} tone="mint" />
-        <KpiStatCard label="RN Report Approval" value={`${reportTimelinessPct}%`} subtext={`${ops.reportsRnApproved} of ${ops.totalReports} reports`} icon={ClipboardCheck} tone="navy" />
-        <KpiStatCard label="Caregiver KYC Ready" value={`${kycReadinessPct}%`} subtext={`${kycReadyCount} of ${caregivers.length} cleared`} icon={UserCheck} tone="teal" />
-        <KpiStatCard label="Incident Resolution" value={`${incidentResolutionPct}%`} subtext={`${ops.openIncidents} open escalations`} icon={ShieldAlert} tone="gold" />
+        <KpiStatCard
+          label="Attendance Compliance"
+          value={formatPct(ops.serviceCompliancePct)}
+          subtext={
+            ops.completedVisits + ops.missedVisits > 0
+              ? `${ops.completedVisits} verified · ${ops.missedVisits} missed`
+              : `${ops.scheduledVisits} scheduled · none verified yet`
+          }
+          icon={CheckCircle2}
+          tone={
+            ops.serviceCompliancePct === null
+              ? "navy"
+              : ops.serviceCompliancePct >= 85
+              ? "mint"
+              : ops.serviceCompliancePct >= 60
+              ? "gold"
+              : "rose"
+          }
+        />
+        <KpiStatCard
+          label="RN Report Approval"
+          value={formatPct(reportTimelinessPct)}
+          subtext={
+            ops.totalReports > 0
+              ? `${ops.reportsRnApproved} of ${ops.totalReports} reports approved`
+              : "No care reports submitted yet"
+          }
+          icon={ClipboardCheck}
+          tone={
+            reportTimelinessPct === null
+              ? "navy"
+              : reportTimelinessPct >= 85
+              ? "mint"
+              : reportTimelinessPct >= 60
+              ? "gold"
+              : "rose"
+          }
+        />
+        <KpiStatCard
+          label="Caregiver KYC Ready"
+          value={formatPct(kycReadinessPct)}
+          subtext={
+            caregivers.length > 0
+              ? `${kycReadyCount} of ${caregivers.length} fully cleared`
+              : "No caregivers on roster yet"
+          }
+          icon={UserCheck}
+          tone={
+            kycReadinessPct === null
+              ? "teal"
+              : kycReadinessPct >= 85
+              ? "mint"
+              : kycReadinessPct >= 60
+              ? "gold"
+              : "rose"
+          }
+        />
+        <KpiStatCard
+          label="Incident Resolution"
+          value={formatPct(incidentResolutionPct)}
+          subtext={
+            incidents.length > 0
+              ? `${ops.resolvedIncidents} of ${incidents.length} resolved · ${ops.openIncidents} open`
+              : "No incidents recorded yet"
+          }
+          icon={ShieldAlert}
+          tone={
+            incidentResolutionPct === null
+              ? "teal"
+              : incidentResolutionPct >= 85
+              ? "mint"
+              : incidentResolutionPct >= 60
+              ? "gold"
+              : "rose"
+          }
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
-          <h3 className="text-base font-bold text-[#212E61]">Care Quality Benchmark</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-bold text-[#212E61]">Care Quality Benchmark</h3>
+            <span className="text-xs font-medium text-[#667085]">
+              {measuredScores.length} of 5 metrics active
+            </span>
+          </div>
           <QualityScoreRing
             scorePct={compositeScore}
             items={[
-              { label: "Care Plan Readiness", valuePct: carePlanAdherencePct },
-              { label: "Report Review Completion", valuePct: reportTimelinessPct },
-              { label: "Attendance & SOP Adherence", valuePct: ops.serviceCompliancePct },
-              { label: "Incident Follow-Up Rate", valuePct: incidentResolutionPct },
+              {
+                label: "Care Plan Readiness",
+                valuePct: carePlanAdherencePct,
+                detail:
+                  clientEnrollments.length > 0
+                    ? `${ops.carePlansApproved} of ${clientEnrollments.length} care plans ready`
+                    : "No enrollments recorded yet",
+              },
+              {
+                label: "Report Review Completion",
+                valuePct: reportTimelinessPct,
+                detail:
+                  ops.totalReports > 0
+                    ? `${ops.reportsRnApproved} of ${ops.totalReports} reports approved`
+                    : "No care reports submitted yet",
+              },
+              {
+                label: "Attendance & SOP Adherence",
+                valuePct: ops.serviceCompliancePct,
+                detail:
+                  ops.completedVisits + ops.missedVisits > 0
+                    ? `${ops.completedVisits} verified of ${ops.completedVisits + ops.missedVisits} evaluated`
+                    : "No completed or missed visits yet",
+              },
+              {
+                label: "Caregiver KYC Clearance",
+                valuePct: kycReadinessPct,
+                detail:
+                  caregivers.length > 0
+                    ? `${kycReadyCount} of ${caregivers.length} caregivers cleared`
+                    : "No caregivers on roster yet",
+              },
+              {
+                label: "Incident Follow-Up Rate",
+                valuePct: incidentResolutionPct,
+                detail:
+                  incidents.length > 0
+                    ? `${ops.resolvedIncidents} of ${incidents.length} incidents closed`
+                    : "No incidents recorded yet",
+              },
             ]}
           />
+          <p className="text-xs text-[#667085] pt-2 border-t border-[#F1F5F9]">
+            The overall Quality Score averages only metrics with real records in the database. Missing categories show &ldquo;—&rdquo; instead of defaulting to 100%.
+          </p>
         </div>
 
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-[#212E61]">Caregiver Compliance Watchlist</h3>
-            <span className="text-xs font-semibold text-[#667085]">
-              {watchlist.length} Flagged
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-[#212E61]">Caregiver Compliance Watchlist</h3>
+              <p className="text-xs text-[#667085]">
+                Includes incomplete KYC, pending guarantors, returned reports, and active notices.
+              </p>
+            </div>
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-[#E6EAF0]">
+              <button
+                type="button"
+                onClick={() => setWatchlistFilter("flagged")}
+                className={cn(
+                  "px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                  watchlistFilter === "flagged"
+                    ? "bg-[#212E61] text-white"
+                    : "text-[#667085] hover:text-[#212E61]"
+                )}
+              >
+                Flagged ({flaggedStandings.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setWatchlistFilter("all")}
+                className={cn(
+                  "px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors",
+                  watchlistFilter === "all"
+                    ? "bg-[#212E61] text-white"
+                    : "text-[#667085] hover:text-[#212E61]"
+                )}
+              >
+                All ({caregiverStandings.length})
+              </button>
+            </div>
           </div>
-          {watchlist.length === 0 ? (
+
+          {caregiverStandings.length === 0 ? (
+            <div className="p-6 rounded-xl bg-[#F7F8FA] border border-dashed border-[#E6EAF0] text-center space-y-1">
+              <UserCheck size={24} className="text-[#94A3B8] mx-auto" />
+              <p className="text-sm font-bold text-[#263044]">No Caregivers Found</p>
+              <p className="text-xs text-[#667085]">Add or approve caregivers to track compliance standing.</p>
+            </div>
+          ) : displayedStandings.length === 0 ? (
             <div className="p-6 rounded-xl bg-[#EEF8F2] border border-[#D0EBDC] text-center space-y-1">
               <ShieldCheck size={24} className="text-[#15803D] mx-auto" />
               <p className="text-sm font-bold text-[#212E61]">All Caregivers Compliant</p>
-              <p className="text-xs text-[#667085]">No active compliance notices on staff profiles.</p>
+              <p className="text-xs text-[#667085]">
+                All {caregiverStandings.length} caregivers are KYC cleared with zero active notices or returned reports.
+              </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {watchlist.map((cg) => (
-                <div
-                  key={cg.id}
-                  className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#212E61] truncate">
-                      {cg.fullName || cg.email}
-                    </p>
-                    <p className="text-xs text-[#92400E]">
-                      {formatCaregiverRank(cg.rank, cg.tier)} · {cg.compliance_strikes} notice(s)
-                    </p>
-                  </div>
-                  <Button
-                    size="sm"
-                    onClick={() => handleClearStrike(cg)}
-                    className="h-9 px-3.5 rounded-xl text-xs font-semibold shrink-0"
+            <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+              {displayedStandings.map((item) => {
+                const { cg, kyc, activeNotices, profileStrikes, reasons, standingLabel, needsAttention } = item;
+                return (
+                  <div
+                    key={cg.id}
+                    className={cn(
+                      "p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+                      standingLabel === "Critical"
+                        ? "bg-[#FEF2F2] border-[#FECACA]"
+                        : needsAttention
+                        ? "bg-[#FFFBEB] border-[#FDE68A]"
+                        : "bg-[#EEF8F2] border-[#D0EBDC]"
+                    )}
                   >
-                    Clear 1 Notice
-                  </Button>
-                </div>
-              ))}
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-[#212E61] truncate">
+                          {cg.fullName || cg.email}
+                        </p>
+                        <span
+                          className={cn(
+                            "px-2 py-0.5 rounded-md text-[11px] font-semibold border",
+                            standingLabel === "Critical"
+                              ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                              : standingLabel === "Action Needed"
+                              ? "bg-[#FFEDD5] text-[#9A3412] border-[#FED7AA]"
+                              : standingLabel === "KYC Pending"
+                              ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                              : "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                          )}
+                        >
+                          {standingLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#475569]">
+                        {formatCaregiverRank(cg.rank, cg.tier)} · KYC {kyc.pct}% · {item.verifiedVisits} verified visit{item.verifiedVisits === 1 ? "" : "s"}
+                      </p>
+                      {reasons.length > 0 && (
+                        <p className="text-xs font-medium text-[#92400E]">
+                          {reasons.join(" · ")}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {profileStrikes > 0 && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleClearStrike(cg)}
+                          className="h-8 px-3 rounded-lg text-xs font-semibold"
+                        >
+                          Clear 1 Notice
+                        </Button>
+                      )}
+                      {activeNotices > 0 && profileStrikes === 0 && (
+                        <span className="text-[11px] font-semibold text-[#991B1B]">
+                          {activeNotices} HR Warning{activeNotices === 1 ? "" : "s"}
+                        </span>
+                      )}
+                      <Link
+                        to={`${kycLinkBase}?id=${encodeURIComponent(cg.id)}`}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-[#E6EAF0] text-xs font-semibold text-[#212E61] hover:bg-[#F7F8FA]"
+                      >
+                        Review Profile
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
+
+      {/* Structured Caregiver Compliance Table */}
+      {caregiverStandings.length > 0 && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-[#212E61]">Staff Readiness Breakdown</h3>
+              <p className="text-xs text-[#667085]">
+                Every caregiver&apos;s verified credentials, visits, reports, and compliance notices in one view.
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-[#667085] tabular-nums">
+              {kycReadyCount} of {caregiverStandings.length} cleared
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E6EAF0]">
+                <tr>
+                  <th className="py-3 px-4 font-semibold">Caregiver</th>
+                  <th className="py-3 px-4 font-semibold">KYC Ready</th>
+                  <th className="py-3 px-4 font-semibold">Guarantors</th>
+                  <th className="py-3 px-4 font-semibold">Verified Visits</th>
+                  <th className="py-3 px-4 font-semibold">Care Reports</th>
+                  <th className="py-3 px-4 font-semibold">Notices</th>
+                  <th className="py-3 px-4 font-semibold">Standing</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {caregiverStandings.map((item) => {
+                  const guarantorStatus = String(item.cg.guarantorStatus || "PENDING").toUpperCase();
+                  return (
+                    <tr key={item.cg.id} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3 px-4">
+                        <p className="font-semibold text-[#212E61]">
+                          {item.cg.fullName || item.cg.email}
+                        </p>
+                        <p className="text-[11px] text-[#667085]">
+                          {formatCaregiverRank(item.cg.rank, item.cg.tier)}
+                        </p>
+                      </td>
+                      <td className="py-3 px-4 tabular-nums">
+                        <span
+                          className={cn(
+                            "font-semibold",
+                            item.kycCleared ? "text-[#15803D]" : "text-[#92400E]"
+                          )}
+                        >
+                          {item.kyc.pct}%
+                        </span>
+                        {item.kyc.blockers.length > 0 && (
+                          <p className="text-[11px] text-[#667085]">
+                            Missing: {item.kyc.blockers.join(", ")}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={cn(
+                            "px-2 py-0.5 rounded-md border text-[11px] font-semibold",
+                            guarantorStatus === "VERIFIED"
+                              ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                              : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                          )}
+                        >
+                          {guarantorStatus === "VERIFIED" ? "Verified" : "Pending"}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-[#263044] tabular-nums">
+                        {item.verifiedVisits}
+                      </td>
+                      <td className="py-3 px-4 tabular-nums">
+                        <span className="font-semibold text-[#263044]">
+                          {item.approvedReports}/{item.totalReports}
+                        </span>
+                        {item.returnedReports > 0 && (
+                          <span className="ml-1.5 text-[11px] font-semibold text-[#991B1B]">
+                            ({item.returnedReports} returned)
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-semibold tabular-nums text-[#263044]">
+                        {item.activeNotices}
+                      </td>
+                      <td className="py-3 px-4">
+                        <Link
+                          to={`${kycLinkBase}?id=${encodeURIComponent(item.cg.id)}`}
+                          className={cn(
+                            "inline-flex items-center px-2.5 py-1 rounded-md border text-[11px] font-semibold hover:underline",
+                            item.standingLabel === "Compliant"
+                              ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                              : item.standingLabel === "Critical"
+                              ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                              : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                          )}
+                        >
+                          {item.standingLabel}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

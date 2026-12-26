@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Square,
+  Trash2,
   UserCheck,
 } from "lucide-react";
 import { addDoc, collection, doc, limit, onSnapshot, query, setDoc, updateDoc } from "firebase/firestore";
@@ -1738,6 +1739,8 @@ export function ShiftHandoverPanel({
   );
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   useEffect(() => {
     setSummaryNotes("");
@@ -1771,10 +1774,31 @@ export function ShiftHandoverPanel({
   const persistHandovers = (next: ShiftHandoverRecord[]) => {
     setHandovers(next);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next.slice(0, 20)));
+      if (next.length === 0) {
+        localStorage.removeItem(storageKey);
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(next.slice(0, 20)));
+      }
     } catch {
       // ignore
     }
+  };
+
+  const handleDeleteHandover = (id: string) => {
+    if (roleMode !== "SUPERADMIN") return;
+    persistHandovers(handovers.filter((h) => h.id !== id));
+    setConfirmDeleteId(null);
+    setFeedback("Handover entry deleted.");
+    setTimeout(() => setFeedback(null), 4000);
+  };
+
+  const handleClearAllHandovers = () => {
+    if (roleMode !== "SUPERADMIN") return;
+    persistHandovers([]);
+    setConfirmClearAll(false);
+    setConfirmDeleteId(null);
+    setFeedback("All saved handover entries cleared.");
+    setTimeout(() => setFeedback(null), 4000);
   };
 
   const handleSubmitHandover = async (e: React.FormEvent) => {
@@ -2132,9 +2156,42 @@ export function ShiftHandoverPanel({
 
       {/* Handover Feed & Incoming Acknowledgment */}
       <div className="space-y-3">
-        <h4 className="text-sm font-bold text-[#263044]">
-          Recent Shift Handovers ({scopedHandovers.length})
-        </h4>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-bold text-[#263044]">
+            Recent Shift Handovers ({scopedHandovers.length})
+          </h4>
+          {roleMode === "SUPERADMIN" && scopedHandovers.length > 0 && (
+            confirmClearAll ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[#991B1B]">
+                  Clear all {handovers.length} saved handovers?
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearAllHandovers}
+                  className="px-2.5 py-1 rounded-lg bg-[#991B1B] text-white text-xs font-semibold hover:bg-[#7F1D1D] cursor-pointer"
+                >
+                  Confirm Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(false)}
+                  className="px-2.5 py-1 rounded-lg border border-[#E6EAF0] bg-white text-[#475569] text-xs font-semibold hover:bg-[#F7F8FA] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] text-xs font-semibold hover:bg-[#FEE2E2] cursor-pointer"
+              >
+                <Trash2 size={13} /> Clear All Handovers
+              </button>
+            )
+          )}
+        </div>
         <div className="space-y-3">
           {scopedHandovers.slice(0, 5).map((ho) => (
             <div
@@ -2182,13 +2239,71 @@ export function ShiftHandoverPanel({
               </p>
 
               {ho.status === "ACKNOWLEDGED" ? (
-                <p className="text-xs font-semibold text-[#065F46] flex items-center gap-1.5 tabular-nums">
-                  <UserCheck size={14} />
-                  Acknowledged by {ho.acknowledgedBy} ({ho.acknowledgedByRole}) at{" "}
-                  {ho.acknowledgedAtWat}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#065F46] flex items-center gap-1.5 tabular-nums">
+                    <UserCheck size={14} />
+                    Acknowledged by {ho.acknowledgedBy} ({ho.acknowledgedByRole}) at{" "}
+                    {ho.acknowledgedAtWat}
+                  </p>
+                  {roleMode === "SUPERADMIN" && (
+                    confirmDeleteId === ho.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHandover(ho.id)}
+                          className="px-2.5 py-1 rounded-lg bg-[#991B1B] text-white text-xs font-semibold hover:bg-[#7F1D1D] cursor-pointer"
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2.5 py-1 rounded-lg border border-[#E6EAF0] bg-white text-[#475569] text-xs font-semibold hover:bg-[#F7F8FA] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(ho.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#FECACA] bg-white text-[#991B1B] text-xs font-semibold hover:bg-[#FEF2F2] cursor-pointer"
+                      >
+                        <Trash2 size={12} /> Delete
+                      </button>
+                    )
+                  )}
+                </div>
               ) : roleMode !== "COORDINATOR" ? (
-                <div className="flex justify-end">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {roleMode === "SUPERADMIN" && (
+                    confirmDeleteId === ho.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHandover(ho.id)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#991B1B] text-white text-xs font-semibold hover:bg-[#7F1D1D] cursor-pointer"
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E6EAF0] bg-white text-[#475569] text-xs font-semibold hover:bg-[#F7F8FA] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(ho.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#FECACA] bg-white text-[#991B1B] text-xs font-semibold hover:bg-[#FEF2F2] cursor-pointer"
+                      >
+                        <Trash2 size={12} /> Delete
+                      </button>
+                    )
+                  )}
                   <Button
                     type="button"
                     size="sm"

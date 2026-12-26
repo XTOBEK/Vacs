@@ -590,18 +590,40 @@ function RNOverview({ rnUser, basePath = "/admin/rn" }: { rnUser: any; basePath?
   );
   const openAudits = shifts.filter((s) => !s.rnAudited);
   const watchlist = caregivers.filter(
-    (c) => (c.compliance_strikes || 0) > 0 && (c.compliance_strikes || 0) < 3
+    (c) => Number(c.compliance_strikes || 0) > 0
   );
 
-  const reportApprovalPct = scopedLogs.length
+  const reportApprovalPct: number | null = scopedLogs.length
     ? Math.round((ops.reportsRnApproved / scopedLogs.length) * 100)
-    : 100;
-  const carePlanAdherencePct = scopedEnrollments.length
-    ? Math.round((ops.carePlansApproved / scopedEnrollments.length) * 100) || 100
-    : 100;
-  const qualityCompositePct = Math.round(
-    (ops.serviceCompliancePct + reportApprovalPct + carePlanAdherencePct) / 3
-  );
+    : null;
+  const carePlanAdherencePct: number | null = scopedEnrollments.length
+    ? Math.round((ops.carePlansApproved / scopedEnrollments.length) * 100)
+    : null;
+  const kycReadyCount = caregivers.filter((cg) => {
+    const kyc = computeKycCompletion(cg);
+    const isVerified = String(cg.verificationStatus || "").toUpperCase() === "VERIFIED";
+    return (isVerified && kyc.pct >= 80) || (kyc.pct === 100 && kyc.blockers.length === 0);
+  }).length;
+  const kycReadinessPct: number | null = caregivers.length
+    ? Math.round((kycReadyCount / caregivers.length) * 100)
+    : null;
+  const incidentFollowUpPct: number | null = incomingEmergencies.length
+    ? Math.round((ops.resolvedIncidents / incomingEmergencies.length) * 100)
+    : null;
+
+  const activeQualityMetrics = [
+    ops.serviceCompliancePct,
+    reportApprovalPct,
+    carePlanAdherencePct,
+    kycReadinessPct,
+    incidentFollowUpPct,
+  ].filter((v): v is number => v !== null);
+  const qualityCompositePct: number | null = activeQualityMetrics.length
+    ? Math.round(
+        activeQualityMetrics.reduce((sum, val) => sum + val, 0) /
+          activeQualityMetrics.length
+      )
+    : null;
 
   const handleInterveneAlert = async (alertId: string) => {
     try {
@@ -723,8 +745,12 @@ function RNOverview({ rnUser, basePath = "/admin/rn" }: { rnUser: any; basePath?
         />
         <KpiStatCard
           label="Care Compliance"
-          value={`${ops.serviceCompliancePct}%`}
-          subtext={`${ops.completedVisits} verified visits`}
+          value={ops.serviceCompliancePct === null ? "—" : `${ops.serviceCompliancePct}%`}
+          subtext={
+            ops.serviceCompliancePct === null
+              ? "No verified visits yet"
+              : `${ops.completedVisits} verified visits`
+          }
           icon={CheckCircle2}
           tone="mint"
           to={`${basePath}/compliance`}
@@ -816,17 +842,46 @@ function RNOverview({ rnUser, basePath = "/admin/rn" }: { rnUser: any; basePath?
           <QualityScoreRing
             scorePct={qualityCompositePct}
             items={[
-              { label: "Care Plan Adherence", valuePct: carePlanAdherencePct },
-              { label: "Report Approval Rate", valuePct: reportApprovalPct },
-              { label: "Attendance Compliance", valuePct: ops.serviceCompliancePct },
+              {
+                label: "Care Plan Approval",
+                valuePct: carePlanAdherencePct,
+                detail: scopedEnrollments.length
+                  ? `${ops.carePlansApproved} of ${scopedEnrollments.length} plans`
+                  : "No care plans yet",
+              },
+              {
+                label: "Report Approval Rate",
+                valuePct: reportApprovalPct,
+                detail: scopedLogs.length
+                  ? `${ops.reportsRnApproved} of ${scopedLogs.length} reports`
+                  : "No reports yet",
+              },
+              {
+                label: "Attendance Compliance",
+                valuePct: ops.serviceCompliancePct,
+                detail:
+                  ops.serviceCompliancePct === null
+                    ? "No verified visits yet"
+                    : `${ops.completedVisits} verified visits`,
+              },
+              {
+                label: "Caregiver KYC Ready",
+                valuePct: kycReadinessPct,
+                detail: caregivers.length
+                  ? `${kycReadyCount} of ${caregivers.length} cleared`
+                  : "No caregivers yet",
+              },
               {
                 label: "Incident Follow-Up",
-                valuePct: incomingEmergencies.length === 0 ? 100 : Math.max(0, 100 - incomingEmergencies.length * 10),
+                valuePct: incidentFollowUpPct,
+                detail: incomingEmergencies.length
+                  ? `${ops.resolvedIncidents} of ${incomingEmergencies.length} resolved`
+                  : "No incidents recorded",
               },
             ]}
           />
           <p className="text-xs text-[#667085]">
-            Calculated strictly from verified attendance, RN-reviewed care plans, and submitted service reports.
+            Averages only active database records across visits, care plans, reports, caregiver KYC, and incidents.
           </p>
         </div>
       </div>

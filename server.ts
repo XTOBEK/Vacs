@@ -20097,6 +20097,66 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     res.json({ success: true, logId, reportStatus: decision });
   });
 
+  app.delete("/api/reports/service/:logId", async (req, res) => {
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required." });
+    if (!actor.isSuper && actor.role !== "SUPERADMIN") {
+      return res.status(403).json({ error: "FORBIDDEN: Only Super Admin can delete care logs." });
+    }
+    const logId = String(req.params.logId || "").trim();
+    if (!logId || logId.length > 160) {
+      return res.status(400).json({ error: "Invalid log ID." });
+    }
+    db.prepare("DELETE FROM service_report_reviews WHERE log_id = ?").run(logId);
+    try {
+      await adminDb.collection("care_logs").doc(logId).delete();
+    } catch {
+      // client also deletes directly from Firestore under Super Admin rules
+    }
+    recordServerAuditLog({
+      actor,
+      action: "SERVICE_REPORT_DELETED",
+      details: `Super Admin deleted care log/report ${logId}.`,
+      targetId: logId,
+    });
+    res.json({ success: true, deletedLogId: logId });
+  });
+
+  app.post("/api/reports/service/bulk-delete", async (req, res) => {
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required." });
+    if (!actor.isSuper && actor.role !== "SUPERADMIN") {
+      return res.status(403).json({ error: "FORBIDDEN: Only Super Admin can bulk-delete care logs." });
+    }
+    const rawIds = Array.isArray(req.body?.logIds) ? req.body.logIds : [];
+    const logIds = rawIds
+      .map((id: unknown) => (typeof id === "string" ? id.trim() : ""))
+      .filter((id: string) => id.length > 0 && id.length <= 160)
+      .slice(0, 200);
+    if (logIds.length === 0) {
+      return res.status(400).json({ error: "Provide at least one valid log ID to delete." });
+    }
+    const delStmt = db.prepare("DELETE FROM service_report_reviews WHERE log_id = ?");
+    const deleteTx = db.transaction((ids: string[]) => {
+      for (const id of ids) delStmt.run(id);
+    });
+    deleteTx(logIds);
+    for (const id of logIds) {
+      try {
+        await adminDb.collection("care_logs").doc(id).delete();
+      } catch {
+        // client deletes directly from Firestore as well
+      }
+    }
+    recordServerAuditLog({
+      actor,
+      action: "SERVICE_REPORTS_BULK_DELETED",
+      details: `Super Admin bulk-deleted ${logIds.length} care log(s).`,
+      targetId: logIds[0],
+    });
+    res.json({ success: true, deletedCount: logIds.length });
+  });
+
   app.get("/api/rn/observations", async (req, res) => {
     const actor = await resolveVerifiedStaffContext(req);
     if (!actor) return res.status(401).json({ error: "Authentication required." });

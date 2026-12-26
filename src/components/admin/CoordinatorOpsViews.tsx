@@ -763,7 +763,17 @@ export function CoordinatorStatePerformanceView({
         <KpiStatCard label="Scheduled Visits" value={metrics.scheduledVisits} subtext="State roster" icon={Calendar} tone="navy" />
         <KpiStatCard label="Completed Visits" value={metrics.completedVisits} subtext="Attendance verified" icon={CheckCircle2} tone="mint" />
         <KpiStatCard label="Missed Visits" value={metrics.missedVisits} subtext="Follow-up needed" icon={AlertTriangle} tone="rose" />
-        <KpiStatCard label="Verified Hours" value={`${metrics.verifiedServiceHours} hrs`} subtext={`${metrics.serviceCompliancePct}% compliance`} icon={Clock} tone="teal" />
+        <KpiStatCard
+          label="Verified Hours"
+          value={`${metrics.verifiedServiceHours} hrs`}
+          subtext={
+            metrics.serviceCompliancePct === null
+              ? "No verified visits yet"
+              : `${metrics.serviceCompliancePct}% compliance`
+          }
+          icon={Clock}
+          tone="teal"
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

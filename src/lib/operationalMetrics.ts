@@ -17,7 +17,7 @@ export interface OperationalMetricsSummary {
   cancelledVisits: number;
   ongoingVisits: number;
   verifiedServiceHours: number;
-  serviceCompliancePct: number;
+  serviceCompliancePct: number | null;
   totalReports: number;
   reportsPendingReview: number;
   reportsCoordinatorReviewed: number;
@@ -210,12 +210,10 @@ export function computeOperationalMetrics(input: {
 
   verifiedServiceHours = Math.round(verifiedServiceHours * 10) / 10;
   const evaluatedVisits = completedVisits + missedVisits;
-  const serviceCompliancePct =
+  const serviceCompliancePct: number | null =
     evaluatedVisits > 0
       ? Math.round((completedVisits / evaluatedVisits) * 100)
-      : shifts.length > 0
-      ? 100
-      : 100;
+      : null;
 
   // 4. Service Reports Workflow (care_logs)
   let reportsPendingReview = 0;

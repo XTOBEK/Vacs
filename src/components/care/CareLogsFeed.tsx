@@ -7,9 +7,10 @@ import {
   ClipboardCheck,
   RotateCcw,
   Send,
+  Trash2,
   XCircle,
 } from "lucide-react";
-import { collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
@@ -98,11 +99,18 @@ export default function CareLogsFeed({
 
   const isRnOrSuper = effectiveRole === "RN" || effectiveRole === "SUPERADMIN";
   const isCoordinator = effectiveRole === "COORDINATOR";
+  const canDeleteLogs = effectiveRole === "SUPERADMIN";
 
   const [logs, setLogs] = useState<any[]>([]);
   const [serverReviews, setServerReviews] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [showAllLogs, setShowAllLogs] = useState(false);
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [statusFilter, setStatusFilter] = useState<
     "ALL" | "PENDING" | "ROUTED" | "APPROVED" | "RETURNED"
@@ -410,6 +418,119 @@ export default function CareLogsFeed({
     }
   };
 
+  const visibleLogs = showAllLogs ? filteredLogs : filteredLogs.slice(0, maxItems);
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleSelectAllVisible = () => {
+    const visibleIds = filteredLogs.map((l) => l.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+    if (allSelected) {
+      setSelectedIds(new Set());
+      setConfirmBulkDelete(false);
+    } else {
+      setSelectedIds(new Set(visibleIds));
+    }
+  };
+
+  const handleDeleteSingleLog = async (log: any) => {
+    if (!canDeleteLogs) return;
+    setDeletingId(log.id);
+    setFeedback(null);
+    try {
+      await deleteDoc(doc(db, "care_logs", log.id));
+      try {
+        const headers = await getAuthenticatedHeaders();
+        await fetch(`/api/reports/service/${encodeURIComponent(log.id)}`, {
+          method: "DELETE",
+          headers,
+        });
+      } catch {
+        // Firestore deletion already succeeded
+      }
+      setServerReviews((prev) => {
+        const copy = { ...prev };
+        delete copy[log.id];
+        return copy;
+      });
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(log.id);
+        return next;
+      });
+      setConfirmDeleteId(null);
+      void logAudit(
+        reviewerUser?.email || "superadmin",
+        "CARE_LOG_DELETED",
+        `Deleted care log ${log.id} (${log.clientName || "Client"})`,
+        String(log.branchId || "owerri")
+      ).catch(() => {});
+      setFeedback({ type: "ok", text: `Deleted care log for ${log.clientName || "client"}.` });
+    } catch (err: any) {
+      setFeedback({ type: "err", text: err?.message || "Could not delete care log." });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleBulkDeleteLogs = async () => {
+    if (!canDeleteLogs || selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
+    setBulkDeleting(true);
+    setFeedback(null);
+    let deletedCount = 0;
+    try {
+      for (const id of ids) {
+        await deleteDoc(doc(db, "care_logs", id));
+        deletedCount += 1;
+      }
+      try {
+        const headers = await getAuthenticatedHeaders();
+        await fetch("/api/reports/service/bulk-delete", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ logIds: ids }),
+        });
+      } catch {
+        // Firestore deletions already succeeded
+      }
+      setServerReviews((prev) => {
+        const copy = { ...prev };
+        for (const id of ids) delete copy[id];
+        return copy;
+      });
+      setSelectedIds(new Set());
+      setConfirmBulkDelete(false);
+      void logAudit(
+        reviewerUser?.email || "superadmin",
+        "CARE_LOGS_BULK_DELETED",
+        `Bulk-deleted ${deletedCount} care log(s).`,
+        "global"
+      ).catch(() => {});
+      setFeedback({
+        type: "ok",
+        text: `Deleted ${deletedCount} care log${deletedCount === 1 ? "" : "s"}. Metrics updated live.`,
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: "err",
+        text:
+          deletedCount > 0
+            ? `Deleted ${deletedCount} log(s), then stopped: ${err?.message || "Unknown error"}`
+            : err?.message || "Could not delete selected care logs.",
+      });
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="p-8 text-center text-sm font-medium text-[#667085] bg-white rounded-2xl border border-[#E6EAF0]">
@@ -481,6 +602,67 @@ export default function CareLogsFeed({
           </div>
         )}
 
+        {canDeleteLogs && filteredLogs.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#F1F5F9]">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#263044] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={
+                  filteredLogs.length > 0 &&
+                  filteredLogs.every((l) => selectedIds.has(l.id))
+                }
+                onChange={handleToggleSelectAllVisible}
+                className="w-4 h-4 accent-[#212E61] rounded"
+              />
+              <span>
+                Select all filtered ({filteredLogs.length})
+              </span>
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedIds.size > 0 && !confirmBulkDelete && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  onClick={() => setConfirmBulkDelete(true)}
+                  className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5"
+                >
+                  <Trash2 size={14} />
+                  Delete Selected ({selectedIds.size})
+                </Button>
+              )}
+              {confirmBulkDelete && (
+                <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA]">
+                  <span className="text-xs font-semibold text-[#991B1B]">
+                    Permanently delete {selectedIds.size} log{selectedIds.size === 1 ? "" : "s"}?
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="danger"
+                    disabled={bulkDeleting}
+                    onClick={handleBulkDeleteLogs}
+                    className="h-8 px-3 rounded-lg text-xs font-semibold"
+                  >
+                    {bulkDeleting ? "Deleting..." : "Confirm Delete"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={bulkDeleting}
+                    onClick={() => setConfirmBulkDelete(false)}
+                    className="h-8 px-3 rounded-lg text-xs font-semibold bg-white"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {feedback && (
           <div
             className={cn(
@@ -508,7 +690,7 @@ export default function CareLogsFeed({
         </div>
       ) : (
         <div className="divide-y divide-[#E6EAF0]">
-          {filteredLogs.slice(0, maxItems).map((log) => {
+          {visibleLogs.map((log) => {
             const vitals = log.vitals || {};
             const hasOutOfRange =
               Array.isArray(log.outOfRangeFlags) &&
@@ -535,6 +717,15 @@ export default function CareLogsFeed({
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                   <div className="space-y-2.5 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
+                      {canDeleteLogs && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(log.id)}
+                          onChange={() => toggleSelectId(log.id)}
+                          aria-label={`Select log for ${log.clientName || "client"}`}
+                          className="w-4 h-4 accent-[#212E61] rounded shrink-0 cursor-pointer"
+                        />
+                      )}
                       <span className="text-base font-bold text-[#263044]">
                         {log.clientName || "Client Visit"}
                       </span>
@@ -764,12 +955,61 @@ export default function CareLogsFeed({
                         <XCircle size={14} />
                         Reject Report
                       </Button>
+                      {canDeleteLogs && (
+                        confirmDeleteId === log.id ? (
+                          <div className="inline-flex items-center gap-1.5 ml-auto">
+                            <span className="text-xs font-semibold text-[#991B1B]">Delete log?</span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="danger"
+                              disabled={deletingId === log.id}
+                              onClick={() => handleDeleteSingleLog(log)}
+                              className="h-9 px-3 rounded-xl text-xs font-semibold"
+                            >
+                              {deletingId === log.id ? "Deleting..." : "Confirm"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={deletingId === log.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="h-9 px-3 rounded-xl text-xs font-semibold"
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(log.id)}
+                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#FECACA] bg-white text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2] cursor-pointer ml-auto"
+                          >
+                            <Trash2 size={13} />
+                            Delete
+                          </button>
+                        )
+                      )}
                     </div>
                   </div>
                 )}
               </div>
             );
           })}
+          {filteredLogs.length > maxItems && (
+            <div className="p-4 text-center bg-[#F8FAFC]">
+              <button
+                type="button"
+                onClick={() => setShowAllLogs((prev) => !prev)}
+                className="text-xs font-semibold text-[#212E61] hover:underline cursor-pointer"
+              >
+                {showAllLogs
+                  ? `Show first ${maxItems} reports`
+                  : `Show all ${filteredLogs.length} reports`}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

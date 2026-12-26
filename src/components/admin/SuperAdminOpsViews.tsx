@@ -931,7 +931,10 @@ export function SuperAdminAnalyticsView() {
       ["Attendance-Verified Completed Visits", String(metrics.completedVisits)],
       ["Verified Service Hours", String(metrics.verifiedServiceHours)],
       ["Missed Visits", String(metrics.missedVisits)],
-      ["Service Compliance %", `${metrics.serviceCompliancePct}%`],
+      [
+        "Service Compliance %",
+        metrics.serviceCompliancePct === null ? "N/A" : `${metrics.serviceCompliancePct}%`,
+      ],
       ["Reports Submitted", String(metrics.totalReports)],
       ["Reports Approved (RN)", String(metrics.reportsRnApproved)],
       ["Client Billing Revenue (Paid)", formatNaira(metrics.totalCollectedBillingNgn)],
