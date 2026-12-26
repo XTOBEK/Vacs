@@ -74,6 +74,7 @@ import {
   Share2,
   Upload,
   Wallet,
+  LogIn,
 } from "lucide-react";
 import {
   DEFAULT_RBAC_MATRIX,
@@ -158,6 +159,12 @@ import {
 import { computeOperationalMetrics } from "../../lib/operationalMetrics";
 import { getAuthenticatedHeaders, normalizeNigerianStateName } from "../../lib/rbac";
 import { usePayrollShifts } from "../../lib/payrollStore";
+import {
+  buildSyntheticRoleViewAsProfile,
+  getDashboardPathForRole,
+  normalizePortalRole,
+  startSuperViewAs,
+} from "../../lib/superAdminViewAs";
 import {
   DistributionBarList,
   KpiStatCard,
@@ -799,6 +806,24 @@ const AUDIT_SWITCHER_PERSONAS = [
     scopeNote: "Wellness Readings review, care plans, service report approvals, and safety alerts.",
   },
   {
+    id: "hm_headmaster",
+    name: "Academy Head Master",
+    roleLabel: "Head Master (HM)",
+    roleMatch: "HM",
+    emailHint: "hm",
+    portalRoute: "/admin/hm",
+    scopeNote: "VACS Training Academy students, cohorts, daily pacing, grading, certificates, and student IDs.",
+  },
+  {
+    id: "hr_manager",
+    name: "HR & Payroll Manager",
+    roleLabel: "HR & Payroll",
+    roleMatch: "HR",
+    emailHint: "hr",
+    portalRoute: "/admin/hr",
+    scopeNote: "Staff onboarding, KYC checks, payroll runs, invoices, payment proofs, and rest-gap rules.",
+  },
+  {
     id: "coordinator",
     name: "Nkechi Nwankwo",
     roleLabel: "Branch Coordinator",
@@ -1278,65 +1303,40 @@ function SuperAdminOverview({ user }: { user: any }) {
     AUDIT_SWITCHER_PERSONAS[0];
 
   const matchedDirectoryUser = useMemo(() => {
-    return allDirectoryUsers.find((u) => {
-      const r = String(u.role || "").toUpperCase();
-      if (activeAuditPersona.roleMatch === "ADMIN" && u.isSuper) return false;
-      if (r !== activeAuditPersona.roleMatch) return false;
-      const haystack = `${u.fullName || u.full_name || ""} ${u.email || ""}`.toLowerCase();
-      return haystack.includes(activeAuditPersona.emailHint);
-    }) || allDirectoryUsers.find((u) => String(u.role || "").toUpperCase() === activeAuditPersona.roleMatch && !u.isSuper);
+    const isEligible = (u: any) =>
+      !u.isSuper &&
+      String(u.email || "").toLowerCase().trim() !== "princewill.iwuoha@gmail.com" &&
+      normalizePortalRole(u.role) === activeAuditPersona.roleMatch;
+    return (
+      allDirectoryUsers.find((u) => {
+        if (!isEligible(u)) return false;
+        const haystack = `${u.fullName || u.full_name || ""} ${u.email || ""}`.toLowerCase();
+        return haystack.includes(activeAuditPersona.emailHint);
+      }) || allDirectoryUsers.find(isEligible)
+    );
   }, [allDirectoryUsers, activeAuditPersona]);
 
   const handleLivePersonaSwitch = async () => {
     setAuditSwitchFeedback(null);
-    if (!matchedDirectoryUser?.id) {
-      setAuditSwitchFeedback(
-        `No live Firestore account matched ${activeAuditPersona.roleLabel}. Showing Safe Audit Preview details below, or select a specific account under Access Control.`
-      );
-      return;
-    }
     try {
       setSwitchingSession(true);
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        throw new Error("Sign in with live Super Admin credentials to launch a full session switch.");
-      }
-      const response = await safeJsonFetch("/api/impersonate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ targetUid: matchedDirectoryUser.id }),
-      });
-      if (response.unavailable) {
-        throw new Error("Live session switch requires the full-stack API server.");
-      }
-      const result = response.data || {};
-      if (!response.ok || result.error) {
-        throw new Error(result.error || "Custom token impersonation requires IAM signBlob permission.");
-      }
-      localStorage.setItem("vacs_original_admin_uid", auth.currentUser?.uid || "");
-      localStorage.setItem(
-        "vacs_original_admin_email",
-        auth.currentUser?.email || "princewill.iwuoha@gmail.com"
-      );
-      localStorage.setItem(
-        "vacs_original_admin_name",
-        user?.fullName || user?.full_name || "Super Admin"
-      );
-      await logAudit(
+      const targetProfile =
+        matchedDirectoryUser ||
+        buildSyntheticRoleViewAsProfile(
+          activeAuditPersona.roleMatch,
+          activeAuditPersona.name
+        );
+      const destPath = startSuperViewAs(targetProfile);
+      void logAudit(
         user?.email || "superadmin",
-        "SUPER_ADMIN_IMPERSONATION_START",
-        `Super Admin switched session to audit ${matchedDirectoryUser.email || matchedDirectoryUser.id} (${activeAuditPersona.roleLabel})`,
-        matchedDirectoryUser.branchId || "owerri"
-      );
-      const { signInWithCustomToken } = await import("firebase/auth");
-      await signInWithCustomToken(auth, result.token);
-      window.location.href = activeAuditPersona.portalRoute;
+        "SUPER_ADMIN_VIEW_AS_START",
+        `Super Admin opened ${activeAuditPersona.roleLabel} dashboard as ${targetProfile.email || targetProfile.id} (no password override)`,
+        targetProfile.branchId || "owerri"
+      ).catch(() => {});
+      navigate(destPath);
     } catch (err: any) {
       setAuditSwitchFeedback(
-        `Safe Audit Preview active: ${err?.message || "Live session swap unavailable in this project environment."}`
+        `Could not open ${activeAuditPersona.roleLabel} dashboard: ${err?.message || "Please try again."}`
       );
     } finally {
       setSwitchingSession(false);
@@ -2028,7 +2028,7 @@ function SuperAdminOverview({ user }: { user: any }) {
                       </span>
                     </div>
                     <p className="text-xs text-[#475569] mt-0.5">
-                      Check Caregiver, RN Supervisor, Branch Coordinator, and Client views without affecting active shifts.
+                      Sign in as any staff, Head Master, HR, RN, Coordinator, Client, or Student with no password—your Super Admin session stays active so you can return anytime.
                     </p>
                   </div>
                 </div>
@@ -2089,9 +2089,10 @@ function SuperAdminOverview({ user }: { user: any }) {
                     variant="outline"
                     onClick={handleLivePersonaSwitch}
                     disabled={switchingSession}
-                    className="h-10 px-4 rounded-xl text-xs font-semibold border-[#FDE68A] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]"
+                    className="h-10 px-4 rounded-xl text-xs font-semibold border-[#FDE68A] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A] gap-1.5"
                   >
-                    {switchingSession ? "Switching..." : `Switch Session to ${activeAuditPersona.roleLabel}`}
+                    <LogIn size={14} />
+                    <span>{switchingSession ? "Opening..." : `Sign In As ${activeAuditPersona.roleLabel}`}</span>
                   </Button>
                 </div>
               </div>
@@ -2181,6 +2182,7 @@ const VALID_ACCESS_SUBTABS = new Set<"users" | "permissions" | "branches" | "rel
 ]);
 
 function AccessControlManager({ user: superAdminUser }: any) {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialEmailParam = searchParams.get("email") || searchParams.get("search") || "";
   const initialUidParam = searchParams.get("uid") || "";
@@ -3750,6 +3752,28 @@ function AccessControlManager({ user: superAdminUser }: any) {
                             </span>
 
                             {!isUserSuper && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const destPath = startSuperViewAs(u);
+                                  void logAudit(
+                                    superAdminUser?.email || "princewill.iwuoha@gmail.com",
+                                    "SUPER_ADMIN_VIEW_AS_START",
+                                    `Super Admin signed in as ${u.email || u.id} (${displayRole}) with no password`,
+                                    u.branchId || "owerri"
+                                  ).catch(() => {});
+                                  navigate(destPath);
+                                }}
+                                title={`Open ${displayRole} dashboard as this user (no password)`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#FDE68A] bg-[#FEF3C7] text-xs font-semibold text-[#92400E] hover:bg-[#FDE68A] cursor-pointer"
+                              >
+                                <LogIn size={12} />
+                                Sign In As
+                              </button>
+                            )}
+
+                            {!isUserSuper && (
                               confirmDeleteUid === u.id ? (
                                 <div
                                   className="flex items-center gap-1.5"
@@ -4098,77 +4122,29 @@ function AccessControlManager({ user: superAdminUser }: any) {
 
                       <Button
                         variant="outline"
-                        onClick={async () => {
-                          try {
-                            setIsSaving(true);
-                            const idToken = await auth.currentUser?.getIdToken();
-                            if (!idToken)
-                              throw new Error("Unable to retrieve Super Admin Session ID Token.");
-
-                            const response = await safeJsonFetch("/api/impersonate", {
-                              method: "POST",
-                              headers: {
-                                "Content-Type": "application/json",
-                                Authorization: `Bearer ${idToken}`,
-                              },
-                              body: JSON.stringify({ targetUid: selectedUser.id }),
-                            });
-                            if (response.unavailable) {
-                              throw new Error("Session impersonation requires the full-stack API server.");
-                            }
-                            const result = response.data || {};
-                            if (!response.ok || result.error) {
-                              throw new Error(result.error || "Could not start impersonation.");
-                            }
-
-                            localStorage.setItem("vacs_original_admin_uid", auth.currentUser?.uid || "");
-                            localStorage.setItem(
-                              "vacs_original_admin_email",
-                              auth.currentUser?.email || "princewill.iwuoha@gmail.com"
-                            );
-                            localStorage.setItem(
-                              "vacs_original_admin_name",
-                              superAdminUser?.fullName || superAdminUser?.full_name || "Super Admin"
-                            );
-
-                            await logAudit(
-                              superAdminUser?.email || "princewill.iwuoha@gmail.com",
-                              "SUPER_ADMIN_IMPERSONATION_START",
-                              `Super admin initiated session impersonation on member user ID: ${selectedUser.id} (${selectedUser.email})`,
-                              selectedUser.branchId || "owerri"
-                            );
-
-                            const { signInWithCustomToken } = await import("firebase/auth");
-                            await signInWithCustomToken(auth, result.token);
-                            const impersonatedRole = String(selectedUser.role || "").toUpperCase();
-                            const destPath =
-                              selectedUser.isSuper ||
-                              String(selectedUser.email || "").toLowerCase().trim() === "princewill.iwuoha@gmail.com"
-                                ? "/admin/superadmin"
-                                : impersonatedRole === "HM" || impersonatedRole === "HEAD_MASTER"
-                                ? "/admin/hm"
-                                : impersonatedRole === "ADMIN"
-                                ? "/admin/coordinator"
-                                : impersonatedRole === "HR"
-                                ? "/admin/hr"
-                                : impersonatedRole === "RN"
-                                ? "/admin/rm"
-                                : impersonatedRole === "ACADEMY_STUDENT"
-                                ? "/portal/student"
-                                : impersonatedRole === "CLIENT" || impersonatedRole === "PATIENT"
-                                ? "/portal/client"
-                                : "/portal/caregiver";
-                            window.location.href = destPath;
-                          } catch (err: any) {
-                            setErrorMessage("Impersonation unavailable: " + err.message);
-                          } finally {
-                            setIsSaving(false);
-                          }
+                        onClick={() => {
+                          if (!selectedUser) return;
+                          const destPath = startSuperViewAs(selectedUser);
+                          void logAudit(
+                            superAdminUser?.email || "princewill.iwuoha@gmail.com",
+                            "SUPER_ADMIN_VIEW_AS_START",
+                            `Super Admin signed in as ${selectedUser.email || selectedUser.id} (${selectedUser.role || "USER"}) with no password`,
+                            selectedUser.branchId || "owerri"
+                          ).catch(() => {});
+                          navigate(
+                            destPath ||
+                              getDashboardPathForRole(
+                                selectedUser.role,
+                                selectedUser.isSuper,
+                                selectedUser.email
+                              )
+                          );
                         }}
-                        disabled={isSaving}
-                        className="w-full h-11 text-xs font-semibold rounded-xl border-[#FDE68A] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]"
+                        disabled={isSaving || isProtectedRootCeo(selectedUser)}
+                        className="w-full h-11 text-xs font-semibold rounded-xl border-[#FDE68A] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A] gap-2"
                       >
-                        Preview As Selected User
+                        <LogIn size={14} />
+                        <span>Sign In As This User (No Password)</span>
                       </Button>
 
                       {!isProtectedRootCeo(selectedUser) && (

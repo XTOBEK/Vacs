@@ -5672,7 +5672,7 @@ async function startServer() {
         return res.status(403).json({ error: "Forbidden: sovereign Super Admin access is required to run impersonation." });
       }
 
-      const { targetUid } = req.body;
+      const targetUid = typeof req.body?.targetUid === "string" ? req.body.targetUid.trim() : "";
       if (!targetUid) {
         return res.status(400).json({ error: "Missing Target User Identification parameter." });
       }
@@ -5695,9 +5695,19 @@ async function startServer() {
   // Super Admin - Impersonation Reversal
   app.post("/api/impersonate/reversal", async (req, res) => {
     try {
-      const { originalUid } = req.body;
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ error: "Unauthorized: Missing authorization bearer token." });
+      }
+      const idToken = authHeader.split("Bearer ")[1];
+      const decodedToken = await gdAdmin.auth().verifyIdToken(idToken);
+      const callerEmail = decodedToken.email?.toLowerCase().trim() || "";
+      const originalUid = typeof req.body?.originalUid === "string" ? req.body.originalUid.trim() : "";
       if (!originalUid) {
         return res.status(400).json({ error: "Original Super Admin user id is missing." });
+      }
+      if (decodedToken.uid !== originalUid && callerEmail !== "princewill.iwuoha@gmail.com") {
+        return res.status(403).json({ error: "Forbidden: Only the active verified Super Admin session can reverse impersonation." });
       }
 
       try {

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { BrowserRouter, Routes, Route, Navigate, Link } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate } from "react-router-dom";
 import React, { useState, useEffect, useCallback } from "react";
 import { auth, db, handleFirestoreError, OperationType } from "./lib/firebase";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -51,6 +51,13 @@ import { getStoredReferralAttribution } from "./lib/referralEngine";
 import { resolveAndSyncApprovedStaffOnSignIn } from "./lib/staffProfileResolver";
 import { VacsDataProvider } from "./context/VacsDataContext";
 import { PersistentTeamCliqShell } from "./components/care/PersistentTeamCliqShell";
+import {
+  clearSuperViewAs,
+  getRoleLabelForViewAs,
+  isRootSuperAdminUser,
+  readSuperViewAsUser,
+  subscribeSuperViewAs,
+} from "./lib/superAdminViewAs";
 
 function getHomePathForUser(user: any): string {
   if (!user) return "/staff-login";
@@ -133,16 +140,18 @@ function AccessRestrictedView({
 
 function ProtectedRoute({
   user,
+  realSuper = false,
   role,
   children,
   isSuperReq = false,
 }: {
   user: any;
+  realSuper?: boolean;
   role: string;
   children: React.ReactNode;
   isSuperReq?: boolean;
 }) {
-  if (auth.currentUser && (!user || user.uid !== auth.currentUser.uid)) {
+  if (auth.currentUser && (!user || (!realSuper && user.uid !== auth.currentUser.uid))) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#212E61] text-white">
         <div className="w-12 h-12 border-4 border-[#CEA663] border-t-transparent rounded-full animate-spin mb-4"></div>
@@ -162,6 +171,7 @@ function ProtectedRoute({
   }
 
   const isUserSuper =
+    realSuper ||
     user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     user?.isSuper === true;
   const userRoleUpper = String(user?.role || "").toUpperCase().trim();
@@ -178,7 +188,7 @@ function ProtectedRoute({
     return <>{children}</>;
   }
 
-  if (role === "ACADEMY_STUDENT" && user?.needsProfile) {
+  if (role === "ACADEMY_STUDENT" && user?.needsProfile && !isUserSuper) {
     return <Navigate to="/dashboard/academy" replace />;
   }
 
@@ -188,7 +198,7 @@ function ProtectedRoute({
 
   if (
     isUserSuper &&
-    ["HR", "RN", "HM", "HEAD_MASTER", "ADMIN"].includes(role)
+    ["HR", "RN", "HM", "HEAD_MASTER", "ADMIN", "CAREGIVER", "CLIENT", "ACADEMY_STUDENT"].includes(role)
   ) {
     return <>{children}</>;
   }
@@ -216,14 +226,16 @@ function ProtectedRoute({
 
 function AdminGateRoute({
   user,
+  realSuper = false,
   isSuperReq = false,
   children,
 }: {
   user: any;
+  realSuper?: boolean;
   isSuperReq?: boolean;
   children: React.ReactNode;
 }) {
-  if (auth.currentUser && (!user || user.uid !== auth.currentUser.uid)) {
+  if (auth.currentUser && (!user || (!realSuper && user.uid !== auth.currentUser.uid))) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#212E61] text-white">
         <div className="w-12 h-12 border-4 border-[#CEA663] border-t-transparent rounded-full animate-spin mb-4"></div>
@@ -233,6 +245,7 @@ function AdminGateRoute({
   }
 
   const isUserSuper =
+    realSuper ||
     user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     user?.isSuper === true;
 
@@ -259,6 +272,114 @@ function AdminGateRoute({
   }
 
   return <>{children}</>;
+}
+
+function SuperAdminViewAsBar({
+  viewAsUser,
+  impersonatorUid,
+  currentUser,
+  onClearError,
+}: {
+  viewAsUser: any | null;
+  impersonatorUid: string | null;
+  currentUser: any;
+  onClearError: (msg: string) => void;
+}) {
+  const navigate = useNavigate();
+
+  if (viewAsUser) {
+    return (
+      <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[999999] max-w-[calc(100vw-2rem)]">
+        <div className="bg-[#212E61] border border-[#CEA663] rounded-2xl p-3.5 sm:p-4 shadow-xl flex flex-col sm:flex-row sm:items-center gap-3 max-w-lg">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#CEA663] shrink-0" />
+            <div className="text-left font-sans min-w-0">
+              <p className="text-xs font-bold text-[#F7F0E4]">
+                Signed In As {getRoleLabelForViewAs(viewAsUser.role)}
+              </p>
+              <p className="text-xs font-medium text-white/85 mt-0.5 truncate max-w-[240px]">
+                {viewAsUser.fullName || viewAsUser.email}
+                {viewAsUser.email ? ` · ${viewAsUser.email}` : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                clearSuperViewAs();
+                navigate("/admin/superadmin/access");
+              }}
+              className="px-3 h-9 text-xs font-semibold rounded-xl border border-white/25 text-white hover:bg-white/10 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Switch User
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearSuperViewAs();
+                navigate("/admin/superadmin");
+              }}
+              className="px-3.5 h-9 text-xs font-bold rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#b88f4d] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Return to Super Admin
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!impersonatorUid) return null;
+
+  return (
+    <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[999999] max-w-[calc(100vw-2rem)]">
+      <div className="bg-[#212E61] border border-[#CEA663] rounded-2xl p-4 shadow-xl flex flex-col sm:flex-row sm:items-center gap-4 max-w-md">
+        <div className="flex items-center gap-3">
+          <div className="w-2.5 h-2.5 rounded-full bg-[#CEA663] shrink-0" />
+          <div className="text-left font-sans">
+            <p className="text-xs font-bold text-[#F7F0E4]">Viewing Another Account</p>
+            <p className="text-xs font-medium text-white/85 mt-0.5 max-w-[200px] truncate">
+              {currentUser?.role || "Member"}: {currentUser?.email}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              const idToken = await auth.currentUser?.getIdToken().catch(() => null);
+              const response = await fetch("/api/impersonate/reversal", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+                },
+                body: JSON.stringify({ originalUid: impersonatorUid }),
+              });
+              const result = await safeParseJson(response);
+              if (result.error) throw new Error(result.error);
+
+              localStorage.removeItem("vacs_original_admin_uid");
+              localStorage.removeItem("vacs_original_admin_email");
+              localStorage.removeItem("vacs_original_admin_name");
+
+              const { signInWithCustomToken } = await import("firebase/auth");
+              await signInWithCustomToken(auth, result.token);
+              navigate("/admin/superadmin");
+            } catch (err: any) {
+              onClearError(err.message);
+            }
+          }}
+          className="px-4 h-10 text-xs font-bold rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#b88f4d] transition-colors whitespace-nowrap cursor-pointer"
+        >
+          Return to Admin
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function SharedReferralsRoute({
@@ -315,6 +436,7 @@ function StandaloneSuperAdminReferralsShell({
 export default function App() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [viewAsUser, setViewAsUser] = useState<any>(() => readSuperViewAsUser());
 
   // Administrative session impersonation rollback storage indicators
   const [impersonatorUid, setImpersonatorUid] = useState<string | null>(null);
@@ -327,6 +449,31 @@ export default function App() {
   const [twoFactorError, setTwoFactorError] = useState("");
   const [verifying2fa, setVerifying2fa] = useState(false);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  const isRealSuperAdmin = isRootSuperAdminUser(user);
+  const activeViewAsUser = isRealSuperAdmin ? viewAsUser : null;
+  const effectiveUser = activeViewAsUser
+    ? {
+        ...activeViewAsUser,
+        uid: activeViewAsUser.uid || activeViewAsUser.id,
+        id: activeViewAsUser.id || activeViewAsUser.uid,
+        isSuper: false,
+        isViewAs: true,
+        viewAsBy: user?.email || "princewill.iwuoha@gmail.com",
+      }
+    : user;
+
+  useEffect(() => {
+    return subscribeSuperViewAs((profile) => {
+      setViewAsUser(profile);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!loading && !isRealSuperAdmin && viewAsUser) {
+      clearSuperViewAs();
+    }
+  }, [loading, isRealSuperAdmin, viewAsUser]);
 
   useEffect(() => {
     const onQuotaExceeded = () => setMapsQuotaExceeded(true);
@@ -518,12 +665,14 @@ export default function App() {
   }, []);
 
   const handleLogout = useCallback(async () => {
-    // Clear dynamic session verified flag
+    // Clear dynamic session verified flag and any active Super Admin View-As override
+    clearSuperViewAs();
     if (auth.currentUser) {
       sessionStorage.removeItem("vacs_2fa_verified_" + auth.currentUser.uid);
     }
     await signOut(auth);
     setUser(null);
+    setViewAsUser(null);
     setIs2faVerified(false);
   }, []);
 
@@ -658,7 +807,7 @@ export default function App() {
   }
 
   return (
-    <VacsDataProvider user={user}>
+    <VacsDataProvider user={effectiveUser}>
       {mapsQuotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
@@ -678,7 +827,7 @@ export default function App() {
       <BrowserRouter>
         <AutoLogoutManager user={user} onLogout={handleLogout} />
         <OfflineIndicator />
-        <PersistentTeamCliqShell user={user} loading={loading}>
+        <PersistentTeamCliqShell user={effectiveUser} loading={loading}>
         <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/about" element={<AboutPage />} />
@@ -746,8 +895,8 @@ export default function App() {
         <Route path="/login/head-master" element={<AdminLoginPage isHM={true} />} />
         <Route path="/login/headmaster" element={<Navigate to="/login/head-master" replace />} />
         <Route path="/login/hm" element={<Navigate to="/login/head-master" replace />} />
-        <Route path="/hm-portal/*" element={<ProtectedRoute user={user} role="HM"><HeadMasterDashboard user={user} onLogout={handleLogout} /></ProtectedRoute>} />
-        <Route path="/hm/*" element={<ProtectedRoute user={user} role="HM"><HeadMasterDashboard user={user} onLogout={handleLogout} /></ProtectedRoute>} />
+        <Route path="/hm-portal/*" element={<ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="HM"><HeadMasterDashboard user={effectiveUser} onLogout={handleLogout} /></ProtectedRoute>} />
+        <Route path="/hm/*" element={<ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="HM"><HeadMasterDashboard user={effectiveUser} onLogout={handleLogout} /></ProtectedRoute>} />
         <Route
           path="/login/coordinator"
           element={
@@ -795,7 +944,7 @@ export default function App() {
         <Route
           path="/admin/superadmin/*"
           element={
-            <AdminGateRoute user={user} isSuperReq={true}>
+            <AdminGateRoute user={user} realSuper={isRealSuperAdmin} isSuperReq={true}>
               <SuperAdminDashboard user={user} onLogout={handleLogout} />
             </AdminGateRoute>
           }
@@ -805,8 +954,8 @@ export default function App() {
         <Route
           path="/admin/hm/*"
           element={
-            <ProtectedRoute user={user} role="HM">
-              <HeadMasterDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="HM">
+              <HeadMasterDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
@@ -815,8 +964,8 @@ export default function App() {
         <Route
           path="/admin/coordinator/*"
           element={
-            <AdminGateRoute user={user} isSuperReq={false}>
-              <AdminDashboard user={user} onLogout={handleLogout} />
+            <AdminGateRoute user={effectiveUser} realSuper={isRealSuperAdmin} isSuperReq={false}>
+              <AdminDashboard user={effectiveUser} onLogout={handleLogout} />
             </AdminGateRoute>
           }
         />
@@ -825,8 +974,8 @@ export default function App() {
         <Route
           path="/admin/hr/*"
           element={
-            <ProtectedRoute user={user} role="HR">
-              <HRDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="HR">
+              <HRDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
@@ -835,16 +984,16 @@ export default function App() {
         <Route
           path="/admin/rm/*"
           element={
-            <ProtectedRoute user={user} role="RN">
-              <RNDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="RN">
+              <RNDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
         <Route
           path="/admin/rn/*"
           element={
-            <ProtectedRoute user={user} role="RN">
-              <RNDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="RN">
+              <RNDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
@@ -855,16 +1004,16 @@ export default function App() {
         <Route
           path="/portal/caregiver/*"
           element={
-            <ProtectedRoute user={user} role="CAREGIVER">
-              <CaregiverDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="CAREGIVER">
+              <CaregiverDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
         <Route
           path="/admin/caregiver/*"
           element={
-            <ProtectedRoute user={user} role="CAREGIVER">
-              <CaregiverDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="CAREGIVER">
+              <CaregiverDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
@@ -957,8 +1106,8 @@ export default function App() {
         <Route
           path="/portal/student/*"
           element={
-            <ProtectedRoute user={user} role="ACADEMY_STUDENT">
-              <StudentDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="ACADEMY_STUDENT">
+              <StudentDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
@@ -969,16 +1118,16 @@ export default function App() {
         <Route
           path="/portal/client/*"
           element={
-            <ProtectedRoute user={user} role="CLIENT">
-              <ClientDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="CLIENT">
+              <ClientDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
         <Route
           path="/client/*"
           element={
-            <ProtectedRoute user={user} role="CLIENT">
-              <ClientDashboard user={user} onLogout={handleLogout} />
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="CLIENT">
+              <ClientDashboard user={effectiveUser} onLogout={handleLogout} />
             </ProtectedRoute>
           }
         />
@@ -1001,49 +1150,13 @@ export default function App() {
       </Routes>
       </PersistentTeamCliqShell>
       
-      {/* Super Admin View Return Toolbar */}
-      {impersonatorUid && (
-        <div className="fixed bottom-6 right-6 z-[999999]">
-          <div className="bg-[#212E61] border border-[#CEA663] rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center gap-4 max-w-md">
-            <div className="flex items-center gap-3">
-              <div className="w-2.5 h-2.5 rounded-full bg-[#CEA663] shrink-0" />
-              <div className="text-left font-sans">
-                <p className="text-xs font-bold text-[#F7F0E4]">Viewing Another Account</p>
-                <p className="text-xs font-medium text-white/85 mt-0.5 max-w-[200px] truncate">
-                  {user?.role || "Member"}: {user?.email}
-                </p>
-              </div>
-            </div>
-            
-            <button
-              onClick={async () => {
-                try {
-                  const response = await fetch("/api/impersonate/reversal", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ originalUid: impersonatorUid })
-                  });
-                  const result = await safeParseJson(response);
-                  if (result.error) throw new Error(result.error);
-
-                  localStorage.removeItem("vacs_original_admin_uid");
-                  localStorage.removeItem("vacs_original_admin_email");
-                  localStorage.removeItem("vacs_original_admin_name");
-
-                  const { signInWithCustomToken } = await import("firebase/auth");
-                  await signInWithCustomToken(auth, result.token);
-                  window.location.href = "/admin/superadmin";
-                } catch (err: any) {
-                  setTwoFactorError(err.message);
-                }
-              }}
-              className="px-4 h-10 text-xs font-bold rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#b88f4d] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Return to Admin
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Super Admin View Return Toolbar (passwordless View-As or legacy impersonation) */}
+      <SuperAdminViewAsBar
+        viewAsUser={activeViewAsUser}
+        impersonatorUid={impersonatorUid}
+        currentUser={effectiveUser}
+        onClearError={setTwoFactorError}
+      />
       </BrowserRouter>
     </VacsDataProvider>
   );

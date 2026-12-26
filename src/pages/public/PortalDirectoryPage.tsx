@@ -96,7 +96,7 @@ const PORTALS: PortalCardInfo[] = [
     subtitle: "VACS Training Academy Oversight",
     routePath: "/login/head-master",
     dashboardPath: "/admin/hm",
-    roleScope: "Locked to Academy Head Master & Super Admin (/admin/hm).",
+    roleScope: "Locked to Academy Head Master (/admin/hm).",
     permissionsSummary:
       "Oversee student rosters, daily chapter pacing (1/day, 5/day, or unlimited), grades, tuition, and quick help contacts.",
     accentClass: "bg-[#F7F0E4] text-[#86602B] border-[#CEA663]/60",

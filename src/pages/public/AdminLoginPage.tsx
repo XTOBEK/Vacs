@@ -138,9 +138,9 @@ export default function AdminLoginPage({ isSuper = false, isHM = false }: AdminL
         const isSuperCheck = userEmail === "princewill.iwuoha@gmail.com" || userData?.isSuper === true;
         const roleUpper = String(userData?.role || "").toUpperCase().trim();
         const isHMCheck = roleUpper === "HM" || roleUpper === "HEAD_MASTER" || userEmail === "hm@vacs.test";
-        if (!isSuperCheck && !isHMCheck) {
+        if (isSuperCheck || !isHMCheck) {
           await auth.signOut();
-          throw new Error("Credentials not found. Head Master access required.");
+          throw new Error("Credentials not found.");
         }
         const statusLower = String(userData?.status || "").toLowerCase().trim();
         if (statusLower === "pending_review" || statusLower === "locked_pending_review") {
