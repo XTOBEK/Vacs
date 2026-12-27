@@ -1155,10 +1155,10 @@ function SuperAdminOverview({ user }: { user: any }) {
   }, [notifications]);
 
   const academyCompletionRate = useMemo(() => {
-    if (assessments.length === 0) return coursesCount > 0 ? 100 : 0;
+    if (assessments.length === 0) return null;
     const passed = assessments.filter((a) => a.status === "PASSED" || Number(a.score || 0) >= 66).length;
     return Math.round((passed / assessments.length) * 100);
-  }, [assessments, coursesCount]);
+  }, [assessments]);
 
   const academyLearnersSummary = useMemo(() => {
     const byId = new Map<
@@ -1963,7 +1963,7 @@ function SuperAdminOverview({ user }: { user: any }) {
                   </div>
                 </div>
                 <span className="px-3 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#1E293B] tabular-nums">
-                  Academy Pass Rate: {academyCompletionRate}%
+                  Academy Pass Rate: {academyCompletionRate === null ? "—" : `${academyCompletionRate}%`}
                 </span>
               </div>
               <p className="text-sm text-[#475569] leading-relaxed max-w-3xl">

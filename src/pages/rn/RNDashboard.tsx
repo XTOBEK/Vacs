@@ -5,6 +5,7 @@ import {
   Activity,
   BookOpen,
   ClipboardCheck,
+  Compass,
   MapPin,
   GraduationCap,
   ShieldCheck,
@@ -205,6 +206,14 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "training academy courses certifications",
     },
     {
+      path: `${basePath}/guide`,
+      label: "RN Guide & Check",
+      mobileLabel: "Guide",
+      icon: Compass,
+      section: "Training & Workspace",
+      keywords: "rn guide playbook checklist daily routine",
+    },
+    {
       path: `${basePath}/cms`,
       label: "Care Guides & SOPs",
       mobileLabel: "Guides",
@@ -274,13 +283,14 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route path="observations" element={<RnCareObservationsView rnUser={user} />} />
         <Route path="quality" element={<RnCareQualityComplianceView rnUser={user} mode="quality" />} />
         <Route path="compliance" element={<RnCareQualityComplianceView rnUser={user} mode="compliance" />} />
-        <Route path="reports" element={<RnOversightReportsView />} />
+        <Route path="reports" element={<RnOversightReportsView rnUser={user} basePath={basePath} />} />
         <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel="RN Supervisor" />} />
         <Route path="reprimands" element={<StaffReprimandPanel user={user} mode="STAFF" />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
         <Route path="settings" element={<RnSettingsView rnUser={user} />} />
         <Route path="cliq" element={<TeamCliqRouteView />} />
         <Route path="academy" element={<AcademyModule user={user} initialTab="tiered" />} />
+        <Route path="guide" element={<AcademyModule user={user} initialTab="coordinator" />} />
         <Route
           path="security"
           element={

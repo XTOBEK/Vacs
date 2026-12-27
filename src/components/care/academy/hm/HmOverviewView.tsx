@@ -205,7 +205,9 @@ export default function HmOverviewView({
           </div>
           <div>
             <p className="text-2xl font-extrabold text-white">
-              {kpisUnavailable ? "—" : `${kpis.courseCompletionRatePct}%`}
+              {kpisUnavailable || kpis.courseCompletionRatePct === null
+                ? "—"
+                : `${kpis.courseCompletionRatePct}%`}
             </p>
             <p className="text-xs font-medium text-white/80 mt-0.5">Course Completion</p>
           </div>
@@ -224,7 +226,9 @@ export default function HmOverviewView({
           </div>
           <div>
             <p className="text-2xl font-extrabold text-[#212E61]">
-              {kpisUnavailable ? "—" : `${kpis.attendanceRatePct}%`}
+              {kpisUnavailable || kpis.attendanceRatePct === null
+                ? "—"
+                : `${kpis.attendanceRatePct}%`}
             </p>
             <p className="text-xs font-semibold text-[#212E61]/85 mt-0.5">Attendance Rate</p>
           </div>

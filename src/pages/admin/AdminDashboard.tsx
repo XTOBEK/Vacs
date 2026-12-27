@@ -1886,7 +1886,10 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
   const isGlobalScope = isSuper || viewerRole === "HR";
   const [staff, setStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<string>("ALL");
   const [showAddForm, setShowAddForm] = useState(false);
   const [newStaffEmail, setNewStaffEmail] = useState("");
   const [newStaffName, setNewStaffName] = useState("");
@@ -1908,6 +1911,8 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
       setLoading(false);
       return;
     }
+    setLoading(true);
+    setLoadError(null);
     const q = query(collection(db, "users"));
     const unsubscribe = onSnapshot(
       q,
@@ -1917,26 +1922,43 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
           ...doc.data(),
         }));
         setStaff(staffList);
+        setLoadError(null);
         setLoading(false);
       },
       (error) => {
-        console.warn("Staff list error:", error.message);
+        setLoadError(error?.message || "Could not load staff directory from database.");
         setLoading(false);
       },
     );
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, reloadNonce]);
 
   const branchStaff = isGlobalScope
     ? staff
     : staff.filter((s: any) => matchesStateJurisdiction(s, user));
   const displayedStaff = branchStaff.filter((s: any) => {
+    const roleUpper = String(s.role || "").toUpperCase();
+    const rankUpper = String(s.rank || s.requestedRank || "").toUpperCase();
+    if (roleFilter === "CAREGIVER_ALL" && roleUpper !== "CAREGIVER") return false;
+    if (roleFilter === "PCA" && !(roleUpper === "CAREGIVER" && rankUpper.includes("PCA"))) return false;
+    if (roleFilter === "HCA" && !(roleUpper === "CAREGIVER" && rankUpper.includes("HCA"))) return false;
+    if (roleFilter === "SCA" && !(roleUpper === "CAREGIVER" && rankUpper.includes("SCA"))) return false;
+    if (roleFilter === "ADMIN_STAFF" && !["ADMIN", "SUPER_ADMIN", "SUPERADMIN", "HR", "RN", "HM", "HEAD_MASTER"].includes(roleUpper)) return false;
+    if (roleFilter === "RN" && roleUpper !== "RN") return false;
+    if (roleFilter === "HR" && roleUpper !== "HR") return false;
+    if (roleFilter === "HM" && !["HM", "HEAD_MASTER"].includes(roleUpper)) return false;
+    if (roleFilter === "COORDINATOR" && roleUpper !== "ADMIN") return false;
+    if (roleFilter === "CLIENT" && !["CLIENT", "PATIENT", "FAMILY_CARE_MANAGER", "CARE_RECIPIENT"].includes(roleUpper)) return false;
+    if (roleFilter === "STUDENT" && roleUpper !== "ACADEMY_STUDENT") return false;
+
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
       (s.fullName || s.full_name || "").toLowerCase().includes(q) ||
       (s.email || "").toLowerCase().includes(q) ||
+      roleUpper.toLowerCase().includes(q) ||
+      rankUpper.toLowerCase().includes(q) ||
       (s.id || "").toLowerCase().includes(q)
     );
   });
@@ -2116,42 +2138,75 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
           unlock repository.
         </div>
       )}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h3 className="text-xl font-black text-slate-900 italic uppercase italic tracking-tighter">
-            Caregiver Directory
+          <h3 className="text-xl font-bold text-[#212E61] tracking-tight">
+            Staff &amp; People Directory
           </h3>
-          <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest mt-1">
-            Verification and Performance Records
+          <p className="text-[#667085] text-xs mt-0.5 tabular-nums">
+            Showing {displayedStaff.length} of {branchStaff.length} live records
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label="Filter people by role"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            className="h-10 px-3 bg-white border border-[#E6EAF0] rounded-xl text-xs font-semibold text-[#212E61] outline-none focus:ring-2 focus:ring-[#CEA663]"
+          >
+            <option value="ALL">All Roles ({branchStaff.length})</option>
+            <option value="CAREGIVER_ALL">All Caregivers</option>
+            <option value="PCA">Caregivers · PCA</option>
+            <option value="HCA">Caregivers · HCA</option>
+            <option value="SCA">Caregivers · SCA I / II</option>
+            <option value="ADMIN_STAFF">Administrative Staff</option>
+            <option value="RN">RN Supervisors</option>
+            <option value="COORDINATOR">State Coordinators</option>
+            <option value="HR">HR &amp; Payroll</option>
+            <option value="HM">Head of Academy</option>
+            <option value="CLIENT">Clients &amp; Families</option>
+            <option value="STUDENT">Academy Students</option>
+          </select>
           <div className="relative">
             <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]"
               size={14}
             />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search caregiver name or ID..."
-              className="pl-10 pr-4 h-10 bg-white border border-slate-200 rounded-full text-[10px] font-black uppercase tracking-widest w-64 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
+              placeholder="Search name, email, or role..."
+              className="pl-9 pr-3.5 h-10 bg-white border border-[#E6EAF0] rounded-xl text-xs font-medium text-[#263044] w-56 sm:w-64 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors"
             />
           </div>
           {isSuper && (
             <Button
               onClick={() => setShowAddForm(!showAddForm)}
-              className="h-10 text-xs font-black uppercase tracking-widest rounded-full shadow-lg shadow-[#CEA663]/10 bg-[#CEA663] text-[#212E61] hover:bg-[#B88F4D] border-none"
+              className="h-10 px-4 text-xs font-semibold rounded-xl bg-[#212E61] text-white hover:bg-[#19234B] border-none"
             >
-              Register New Caregiver
+              Add Caregiver
             </Button>
           )}
         </div>
       </div>
 
+      {loadError && (
+        <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-wrap items-center justify-between gap-3">
+          <span>Could not load directory: {loadError}</span>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="h-9 px-3 rounded-lg text-xs border-[#FECACA] bg-white text-[#991B1B]"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
       {staffMsg && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
           {staffMsg}
         </div>
       )}

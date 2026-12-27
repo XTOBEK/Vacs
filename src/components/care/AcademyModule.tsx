@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   BookOpen,
   Calendar,
-  CheckCircle2,
   ClipboardCheck,
   Compass,
   GraduationCap,
@@ -11,7 +10,9 @@ import {
 } from "lucide-react";
 import { auth } from "../../lib/firebase";
 import { cn } from "../../lib/utils";
+import { isSuperAdminUser, resolveCanonicalRole } from "../../lib/rbac";
 import { CaregiverAcademyProgress } from "../../lib/vacsAcademyData";
+import { resolveGuideRoleKey } from "../../lib/coordinatorOperationsGuide";
 import ShiftCompanionPocketGuide from "./academy/ShiftCompanionPocketGuide";
 import TieredCurriculumTab from "./academy/TieredCurriculumTab";
 import CoordinatorOperationsTab from "./academy/CoordinatorOperationsTab";
@@ -51,13 +52,38 @@ function createDefaultAcademyProgress(userId: string): CaregiverAcademyProgress 
 }
 
 export default function AcademyModule({ user, initialTab }: AcademyModuleProps) {
+  const location = useLocation();
+  const canonicalRole = resolveCanonicalRole(user);
   const roleUpper = String(user?.role || "").toUpperCase().trim();
-  const isSuperAdmin =
-    user?.isSuper === true ||
-    String(user?.email || "").toLowerCase().trim() === "princewill.iwuoha@gmail.com";
-  const isHeadMaster = roleUpper === "HM" || roleUpper === "HEAD_MASTER";
-  const isCoordinator = roleUpper === "ADMIN" && !isSuperAdmin;
-  const isSupervisor = isSuperAdmin || roleUpper === "RN" || isHeadMaster;
+  const isSuperAdmin = isSuperAdminUser(user);
+  const isHeadMaster = canonicalRole === "HM";
+  const isRn = canonicalRole === "RN";
+  const isCoordinator = canonicalRole === "STATE_COORDINATOR";
+  const isHr = canonicalRole === "HR";
+
+  // Strict per-role access permissions inside the shared Academy wrapper:
+  // - Only Super Admin & Head of Academy (HM) can access the school enrolment & training tracker.
+  // - Only Super Admin, HM & RN can access the tiered training & grading tracker.
+  // - Every manager role (Super Admin, HM, RN, Coordinator, HR) gets their OWN locked Manager Guide & Check.
+  const canViewSchoolAdmin = isSuperAdmin || isHeadMaster;
+  const canViewTiered = isSuperAdmin || isHeadMaster || isRn;
+  const isManager = isSuperAdmin || isHeadMaster || isRn || isCoordinator || isHr;
+
+  const allowedTabs = useMemo(() => {
+    const tabs: ("school-admin" | "tiered" | "coordinator" | "pocket-guide")[] = [];
+    if (canViewSchoolAdmin) tabs.push("school-admin");
+    if (canViewTiered) tabs.push("tiered");
+    if (isManager) tabs.push("coordinator");
+    if (isManager) tabs.push("pocket-guide");
+    return tabs;
+  }, [canViewSchoolAdmin, canViewTiered, isManager]);
+
+  const defaultTab = useMemo<"school-admin" | "tiered" | "coordinator" | "pocket-guide">(() => {
+    if (initialTab && allowedTabs.includes(initialTab)) return initialTab;
+    if (canViewSchoolAdmin) return "school-admin";
+    if (canViewTiered) return "tiered";
+    return "coordinator";
+  }, [initialTab, allowedTabs, canViewSchoolAdmin, canViewTiered]);
 
   const effectiveUserId = useMemo(
     () =>
@@ -72,17 +98,20 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
 
   const [activeTab, setActiveTab] = useState<
     "tiered" | "coordinator" | "pocket-guide" | "school-admin"
-  >(initialTab || (isCoordinator ? "coordinator" : "school-admin"));
+  >(defaultTab);
   const [learnerViewMode, setLearnerViewMode] = useState<"learning-plan" | "study-library">(
     "learning-plan"
   );
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialTab) {
+    if (initialTab && allowedTabs.includes(initialTab)) {
       setActiveTab(initialTab);
+    } else if (!allowedTabs.includes(activeTab)) {
+      setActiveTab(defaultTab);
     }
-  }, [initialTab]);
+  }, [initialTab, allowedTabs, activeTab, defaultTab]);
+
   const [academyProgress, setAcademyProgress] = useState<CaregiverAcademyProgress>(() =>
     createDefaultAcademyProgress(effectiveUserId)
   );
@@ -120,7 +149,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
   }, []);
 
   useEffect(() => {
-    if (!isCoordinator && !isSupervisor) return;
+    if (!isManager) return;
     let active = true;
     loadProgressWithFallback(effectiveUserId, createDefaultAcademyProgress)
       .then((progress) => {
@@ -132,7 +161,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
     return () => {
       active = false;
     };
-  }, [effectiveUserId, isCoordinator, isSupervisor]);
+  }, [effectiveUserId, isManager]);
 
   const handleUpdateAcademyProgress = useCallback(
     (patch: Partial<CaregiverAcademyProgress>) => {
@@ -146,7 +175,7 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
   );
 
   // Caregivers & Public Students: Personal Learning Plan + Study Library
-  if (!isCoordinator && !isSupervisor) {
+  if (!isManager) {
     const inferredLearnerType =
       roleUpper === "PUBLIC" || roleUpper === "STUDENT" || roleUpper === "ACADEMY_STUDENT"
         ? "PUBLIC"
@@ -204,60 +233,86 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
     );
   }
 
+  const guideTabLabel = isSuperAdmin
+    ? "Manager Guide & Check"
+    : isRn
+      ? "RN Guide & Check"
+      : isHeadMaster
+        ? "HM Guide & Check"
+        : isHr
+          ? "HR Guide & Check"
+          : "Coordinator Guide & Check";
+
+  const portalBasePath = isSuperAdmin
+    ? undefined
+    : isRn
+      ? location.pathname.startsWith("/admin/rn")
+        ? "/admin/rn"
+        : "/admin/rm"
+      : isHeadMaster
+        ? "/admin/hm"
+        : isHr
+          ? "/admin/hr"
+          : "/admin/coordinator";
+
+  const lockedRoleKey = isSuperAdmin ? undefined : resolveGuideRoleKey(canonicalRole);
+
   return (
     <div className="space-y-5">
-      {/* Compact Role Switcher for Coordinators / Supervisors */}
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("school-admin")}
-            className={cn(
-              "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap",
-              activeTab === "school-admin"
-                ? "bg-[#212E61] text-white border-[#212E61]"
-                : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
-            )}
-          >
-            <Calendar size={15} />
-            <span>Enrolment &amp; Training Tracker</span>
-          </button>
-          {!isCoordinator && (
+      {/* Role-Scoped Navigation Bar */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap gap-1.5">
+          {canViewSchoolAdmin && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("school-admin")}
+              className={cn(
+                "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
+                activeTab === "school-admin"
+                  ? "bg-[#212E61] text-white"
+                  : "text-[#475467] hover:text-[#212E61] hover:bg-[#F7F8FA]"
+              )}
+            >
+              <Calendar size={15} />
+              <span>Enrolment &amp; Training Tracker</span>
+            </button>
+          )}
+          {canViewTiered && (
             <button
               type="button"
               onClick={() => setActiveTab("tiered")}
               className={cn(
-                "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap",
+                "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
                 activeTab === "tiered"
-                  ? "bg-[#212E61] text-white border-[#212E61]"
-                  : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
+                  ? "bg-[#212E61] text-white"
+                  : "text-[#475467] hover:text-[#212E61] hover:bg-[#F7F8FA]"
               )}
             >
               <GraduationCap size={15} />
-              <span>Grades, Tuition &amp; Promotions</span>
+              <span>{isRn ? "Training & Grades" : "Grades, Tuition & Promotions"}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => setActiveTab("coordinator")}
             className={cn(
-              "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap",
+              "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
               activeTab === "coordinator"
-                ? "bg-[#212E61] text-white border-[#212E61]"
-                : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
+                ? "bg-[#212E61] text-white"
+                : "text-[#475467] hover:text-[#212E61] hover:bg-[#F7F8FA]"
             )}
           >
             <Compass size={15} />
-            <span>Manager Guide &amp; Check</span>
+            <span>{guideTabLabel}</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("pocket-guide")}
             className={cn(
-              "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap",
+              "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
               activeTab === "pocket-guide"
-                ? "bg-[#212E61] text-white border-[#212E61]"
-                : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
+                ? "bg-[#212E61] text-white"
+                : "text-[#475467] hover:text-[#212E61] hover:bg-[#F7F8FA]"
             )}
           >
             <PhoneCall size={15} />
@@ -265,10 +320,14 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
           </button>
         </div>
 
-        {(isSuperAdmin || roleUpper === "RN") && (
+        {(isSuperAdmin || isRn) && (
           <Link
-            to={isSuperAdmin ? "/admin/superadmin/cms" : "/admin/rn/cms"}
-            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] text-xs font-bold text-[#212E61] whitespace-nowrap transition-colors"
+            to={
+              isSuperAdmin
+                ? "/admin/superadmin/cms"
+                : `${location.pathname.startsWith("/admin/rn") ? "/admin/rn" : "/admin/rm"}/cms`
+            }
+            className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] text-xs font-semibold text-[#212E61] whitespace-nowrap transition-colors"
           >
             <BookOpen size={14} />
             Edit Lessons
@@ -281,25 +340,27 @@ export default function AcademyModule({ user, initialTab }: AcademyModuleProps) 
           effectiveUserId={effectiveUserId}
           user={user}
           progressPayload={academyProgress}
+          lockedRoleKey={lockedRoleKey}
+          portalBasePath={portalBasePath}
           onSaveCoordinatorProgress={handleUpdateAcademyProgress}
         />
       )}
 
-      {activeTab === "tiered" && !isCoordinator && (
+      {activeTab === "tiered" && canViewTiered && (
         <TieredCurriculumTab
           effectiveUserId={effectiveUserId}
           user={user}
           examSettings={examSettings}
-          canBypassExamGate={isSupervisor}
+          canBypassExamGate={isSuperAdmin || isHeadMaster || isRn}
           selectedStudentId={selectedStudentId}
         />
       )}
 
-      {activeTab === "school-admin" && (
+      {activeTab === "school-admin" && canViewSchoolAdmin && (
         <AcademyTrainingTrackerTab
           user={user}
           onInspectLegacyProgress={
-            isSupervisor
+            isSuperAdmin || isHeadMaster
               ? (uid) => {
                   setSelectedStudentId(uid);
                   setActiveTab("tiered");

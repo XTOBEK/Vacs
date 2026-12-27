@@ -4,11 +4,14 @@ import {
   collection,
   addDoc,
   doc,
+  getDoc,
   onSnapshot,
   query,
+  setDoc,
   updateDoc,
   where,
 } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
 import {
   AlertTriangle,
   ArrowRight,
@@ -21,6 +24,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  Compass,
   Copy,
   CreditCard,
   FileCheck2,
@@ -100,6 +104,7 @@ import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminV
 import SuperAdminReferralsPage from "../superadmin/SuperAdminReferralsPage";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import StaffRouteNavigator from "../../components/care/StaffRouteNavigator";
+import AcademyModule from "../../components/care/AcademyModule";
 import { useVacsData } from "../../context/VacsDataContext";
 
 interface HRDashboardProps {
@@ -117,6 +122,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
   const [paymentProofs, setPaymentProofs] = useState<any[]>([]);
   const [shiftLocks, setShiftLocks] = useState<ActiveShiftLockRecord[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -154,34 +160,31 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
   }, [searchParams]);
 
   useEffect(() => {
-    const unsubUsers = onSnapshot(
-      query(collection(db, "users"), where("role", "in", ["CAREGIVER", "RN"])),
-      (snap) => {
-        const rows = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .filter(
-            (u: any) => u.role === "CAREGIVER" || u.role === "RN"
-          );
-        setStaffUsers(rows);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, "users")
-    );
+    let active = true;
+    let unsubs: Array<() => void> = [];
+    let timer: ReturnType<typeof setInterval> | null = null;
 
-    const unsubShifts = onSnapshot(
-      collection(db, "shifts"),
-      (snap) => {
-        setShifts(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, "shifts")
-    );
+    const cleanupListeners = () => {
+      for (const unsub of unsubs) {
+        try {
+          unsub();
+        } catch {
+          // ignore teardown errors
+        }
+      }
+      unsubs = [];
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
 
-    const unsubLogs = onSnapshot(
-      collection(db, "proof_of_service"),
-      (snap) => {
-        setCareLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      },
-      () => {}
-    );
+    const pushHrErr = (label: string, err: any) => {
+      if (!active) return;
+      const msg = `${label}: ${err?.message || "Could not load records"}`;
+      console.warn(`[HRDashboard] ${msg}`);
+      setLoadErrors((prev) => (prev.includes(msg) ? prev : [...prev, msg]));
+    };
 
     const parseAppTs = (val: any) => {
       if (!val) return 0;
@@ -190,157 +193,250 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       if (typeof val?.seconds === "number") return val.seconds * 1000;
       return 0;
     };
-    let fsAppsList: any[] = [];
-    let sqlAppsList: any[] = [];
-    const mergeAndSetApps = () => {
-      const byId = new Map<string, any>();
-      for (const a of sqlAppsList) if (a?.id) byId.set(a.id, a);
-      for (const a of fsAppsList) if (a?.id) byId.set(a.id, { ...(byId.get(a.id) || {}), ...a });
-      const merged = Array.from(byId.values()).sort(
-        (a, b) => parseAppTs(b.createdAt) - parseAppTs(a.createdAt)
-      );
-      setApplications(merged);
-    };
 
-    const unsubApps = onSnapshot(
-      collection(db, "applications"),
-      (snap) => {
-        fsAppsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        mergeAndSetApps();
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, "applications")
-    );
+    const startListeners = async (fbUser: any) => {
+      cleanupListeners();
+      if (!active || !fbUser) return;
 
-    const unsubInvoices = onSnapshot(
-      collection(db, "invoices"),
-      (snap) => {
-        const fsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setInvoices((prev) => {
-          const map = new Map<string, any>();
-          for (const item of prev) if (item?.id) map.set(item.id, item);
-          for (const item of fsList) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
-          return Array.from(map.values());
-        });
-        setLastUpdatedAt(formatWatTime(getWatNowIso(), false));
-      },
-      () => {}
-    );
-
-    const unsubPayouts = onSnapshot(
-      collection(db, "payouts"),
-      (snap) => {
-        const fsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setPayouts((prev) => {
-          const map = new Map<string, any>();
-          for (const item of prev) if (item?.id) map.set(item.id, item);
-          for (const item of fsList) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
-          return Array.from(map.values());
-        });
-      },
-      () => {}
-    );
-
-    const fetchOpsFeeds = async () => {
-      let headers: Record<string, string> = {};
+      // Ensure the HR profile doc exists so role-based Firestore rules evaluate cleanly.
       try {
-        headers = await getAuthenticatedHeaders("HR");
-      } catch {
-        headers = {};
-      }
-      try {
-        const locksRes = await fetch("/api/shift-locks", { headers });
-        if (locksRes.ok) {
-          const data = await locksRes.json();
-          if (Array.isArray(data.locks)) setShiftLocks(data.locks);
-        }
-      } catch {
-        // non-blocking
-      }
-      try {
-        const appRes = await fetch("/api/applications", { headers });
-        if (appRes.ok) {
-          const data = await appRes.json();
-          if (Array.isArray(data.applications)) {
-            sqlAppsList = data.applications;
-            mergeAndSetApps();
+        const userEmail = String(fbUser.email || "").toLowerCase().trim();
+        if (userEmail === "hr@vacs.test") {
+          const profileRef = doc(db, "users", fbUser.uid);
+          const profileSnap = await getDoc(profileRef);
+          if (!profileSnap.exists()) {
+            await setDoc(
+              profileRef,
+              {
+                uid: fbUser.uid,
+                email: "hr@vacs.test",
+                role: "HR",
+                userType: "STAFF",
+                fullName: user?.fullName || "Adaeze Nwosu (HR & Compliance Lead)",
+                rank: "Human Resources Manager",
+                status: "active",
+                verificationStatus: "VERIFIED",
+                branchId: "global",
+                createdAt: new Date().toISOString(),
+              },
+              { merge: true }
+            );
           }
         }
-      } catch {
-        // non-blocking
+      } catch (profileErr) {
+        console.warn("[HRDashboard] Profile sync check skipped:", profileErr);
       }
-      try {
-        const [invRes, payRes, proofRes] = await Promise.all([
-          fetch("/api/invoices", { headers }),
-          fetch("/api/payouts", { headers }),
-          fetch("/api/payments/proof-of-payment", { headers }),
-        ]);
-        if (invRes.ok) {
-          const data = await invRes.json();
-          if (Array.isArray(data.invoices)) {
+
+      if (!active) return;
+      setLoadErrors([]);
+
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, "users"), where("role", "in", ["CAREGIVER", "RN"])),
+          (snap) => {
+            if (!active) return;
+            const rows = snap.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .filter((u: any) => u.role === "CAREGIVER" || u.role === "RN");
+            setStaffUsers(rows);
+          },
+          (err) => pushHrErr("Staff Directory", err)
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, "shifts"),
+          (snap) => {
+            if (!active) return;
+            setShifts(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          },
+          (err) => pushHrErr("Shifts", err)
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, "proof_of_service"),
+          (snap) => {
+            if (!active) return;
+            setCareLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          },
+          (err) => pushHrErr("Proof of Service", err)
+        )
+      );
+
+      let fsAppsList: any[] = [];
+      let sqlAppsList: any[] = [];
+      const mergeAndSetApps = () => {
+        if (!active) return;
+        const byId = new Map<string, any>();
+        for (const a of sqlAppsList) if (a?.id) byId.set(a.id, a);
+        for (const a of fsAppsList) if (a?.id) byId.set(a.id, { ...(byId.get(a.id) || {}), ...a });
+        const merged = Array.from(byId.values()).sort(
+          (a, b) => parseAppTs(b.createdAt) - parseAppTs(a.createdAt)
+        );
+        setApplications(merged);
+      };
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, "applications"),
+          (snap) => {
+            fsAppsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            mergeAndSetApps();
+          },
+          (err) => pushHrErr("Applications", err)
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, "invoices"),
+          (snap) => {
+            if (!active) return;
+            const fsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
             setInvoices((prev) => {
               const map = new Map<string, any>();
               for (const item of prev) if (item?.id) map.set(item.id, item);
-              for (const item of data.invoices) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+              for (const item of fsList) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
               return Array.from(map.values());
             });
-          }
-        }
-        if (payRes.ok) {
-          const data = await payRes.json();
-          if (Array.isArray(data.payouts)) {
+            setLastUpdatedAt(formatWatTime(getWatNowIso(), false));
+          },
+          (err) => pushHrErr("Invoices", err)
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          collection(db, "payouts"),
+          (snap) => {
+            if (!active) return;
+            const fsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
             setPayouts((prev) => {
               const map = new Map<string, any>();
               for (const item of prev) if (item?.id) map.set(item.id, item);
-              for (const item of data.payouts) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+              for (const item of fsList) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
               return Array.from(map.values());
             });
+          },
+          (err) => pushHrErr("Payouts", err)
+        )
+      );
+
+      const fetchOpsFeeds = async () => {
+        if (!active) return;
+        let headers: Record<string, string> = {};
+        try {
+          headers = await getAuthenticatedHeaders("HR");
+        } catch {
+          headers = {};
+        }
+        try {
+          const locksRes = await fetch("/api/shift-locks", { headers });
+          if (locksRes.ok) {
+            const data = await locksRes.json();
+            if (active && Array.isArray(data.locks)) setShiftLocks(data.locks);
           }
+        } catch {
+          // non-blocking
         }
-        if (proofRes.ok) {
-          const data = await proofRes.json();
-          if (Array.isArray(data.proofs)) setPaymentProofs(data.proofs);
+        try {
+          const appRes = await fetch("/api/applications", { headers });
+          if (appRes.ok) {
+            const data = await appRes.json();
+            if (active && Array.isArray(data.applications)) {
+              sqlAppsList = data.applications;
+              mergeAndSetApps();
+            }
+          }
+        } catch {
+          // non-blocking
         }
-      } catch {
-        // non-blocking
-      }
-      setLastUpdatedAt(formatWatTime(getWatNowIso(), false));
+        try {
+          const [invRes, payRes, proofRes] = await Promise.all([
+            fetch("/api/invoices", { headers }),
+            fetch("/api/payouts", { headers }),
+            fetch("/api/payments/proof-of-payment", { headers }),
+          ]);
+          if (invRes.ok) {
+            const data = await invRes.json();
+            if (active && Array.isArray(data.invoices)) {
+              setInvoices((prev) => {
+                const map = new Map<string, any>();
+                for (const item of prev) if (item?.id) map.set(item.id, item);
+                for (const item of data.invoices) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+                return Array.from(map.values());
+              });
+            }
+          }
+          if (payRes.ok) {
+            const data = await payRes.json();
+            if (active && Array.isArray(data.payouts)) {
+              setPayouts((prev) => {
+                const map = new Map<string, any>();
+                for (const item of prev) if (item?.id) map.set(item.id, item);
+                for (const item of data.payouts) if (item?.id) map.set(item.id, { ...(map.get(item.id) || {}), ...item });
+                return Array.from(map.values());
+              });
+            }
+          }
+          if (proofRes.ok) {
+            const data = await proofRes.json();
+            if (active && Array.isArray(data.proofs)) setPaymentProofs(data.proofs);
+          }
+        } catch {
+          // non-blocking
+        }
+        if (active) setLastUpdatedAt(formatWatTime(getWatNowIso(), false));
+      };
+      fetchOpsFeeds();
+      timer = setInterval(fetchOpsFeeds, 20000);
+
+      fetch("/api/rate-card")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (active && data?.rateCard?.tiers) {
+            setRateCard(normalizeRateCardConfig(data.rateCard));
+          }
+        })
+        .catch(() => {});
+
+      unsubs.push(
+        onSnapshot(
+          doc(db, "cms", "rate_card"),
+          (snap) => {
+            if (!active) return;
+            if (snap.exists() && snap.data()?.tiers) {
+              setRateCard((prev) =>
+                normalizeRateCardConfig({ ...prev, ...(snap.data() as Partial<RateCardConfig>) })
+              );
+            }
+          },
+          () => {}
+        )
+      );
     };
-    fetchOpsFeeds();
-    const timer = setInterval(fetchOpsFeeds, 20000);
 
-    fetch("/api/rate-card")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.rateCard?.tiers) setRateCard(normalizeRateCardConfig(data.rateCard));
-      })
-      .catch(() => {});
-
-    const unsubRateCard = onSnapshot(
-      doc(db, "cms", "rate_card"),
-      (snap) => {
-        if (snap.exists() && snap.data()?.tiers) {
-          setRateCard((prev) =>
-            normalizeRateCardConfig({ ...prev, ...(snap.data() as Partial<RateCardConfig>) })
-          );
-        }
-      },
-      () => {}
-    );
+    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser) {
+        startListeners(fbUser);
+      } else {
+        cleanupListeners();
+      }
+    });
 
     return () => {
-      unsubUsers();
-      unsubShifts();
-      unsubLogs();
-      unsubApps();
-      unsubInvoices();
-      unsubPayouts();
-      unsubRateCard();
-      clearInterval(timer);
+      active = false;
+      unsubAuth();
+      cleanupListeners();
     };
-  }, []);
+  }, [user?.fullName]);
 
   const handleRefreshOverview = async () => {
     setRefreshing(true);
+    setLoadErrors([]);
     try {
       const headers = await getAuthenticatedHeaders("HR");
       const [invRes, payRes, proofRes, locksRes, appRes] = await Promise.all([
@@ -350,29 +446,41 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
         fetch("/api/shift-locks", { headers }),
         fetch("/api/applications", { headers }),
       ]);
+      const nextErrs: string[] = [];
       if (invRes.ok) {
         const d = await invRes.json();
         if (Array.isArray(d.invoices)) setInvoices(d.invoices);
+      } else {
+        nextErrs.push(`Invoices API: HTTP ${invRes.status}`);
       }
       if (payRes.ok) {
         const d = await payRes.json();
         if (Array.isArray(d.payouts)) setPayouts(d.payouts);
+      } else {
+        nextErrs.push(`Payouts API: HTTP ${payRes.status}`);
       }
       if (proofRes.ok) {
         const d = await proofRes.json();
         if (Array.isArray(d.proofs)) setPaymentProofs(d.proofs);
+      } else {
+        nextErrs.push(`Payment proofs API: HTTP ${proofRes.status}`);
       }
       if (locksRes.ok) {
         const d = await locksRes.json();
         if (Array.isArray(d.locks)) setShiftLocks(d.locks);
+      } else {
+        nextErrs.push(`Shift locks API: HTTP ${locksRes.status}`);
       }
       if (appRes.ok) {
         const d = await appRes.json();
         if (Array.isArray(d.applications)) setApplications(d.applications);
+      } else {
+        nextErrs.push(`Applications API: HTTP ${appRes.status}`);
       }
+      if (nextErrs.length > 0) setLoadErrors(nextErrs);
       setLastUpdatedAt(formatWatTime(getWatNowIso(), false));
-    } catch {
-      // non-blocking
+    } catch (err: any) {
+      setLoadErrors([`Refresh failed: ${err?.message || "Network error"}`]);
     } finally {
       setRefreshing(false);
     }
@@ -936,6 +1044,14 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
       keywords: "cliq team messages collaboration",
     },
     {
+      path: "/admin/hr/guide",
+      label: "HR Guide & Check",
+      mobileLabel: "Guide",
+      icon: Compass,
+      section: "Governance",
+      keywords: "hr payroll guide playbook checklist daily routine",
+    },
+    {
       path: "/admin/hr/profile",
       label: "My Profile",
       mobileLabel: "Profile",
@@ -1001,6 +1117,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
                 lastUpdatedAt={lastUpdatedAt}
                 refreshing={refreshing}
                 onRefresh={handleRefreshOverview}
+                loadErrors={loadErrors}
               />
             }
           />
@@ -2135,6 +2252,7 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
           <Route path="contracts" element={<LegalContractsModule user={user} isSuper={false} branchId="global" />} />
           <Route path="crm" element={<CrmPipelineModule user={user} isSuper={false} branchId="global" />} />
 
+          <Route path="guide" element={<AcademyModule user={user} initialTab="coordinator" />} />
           <Route path="cliq" element={<TeamCliqRouteView />} />
           <Route path="*" element={<Navigate to="/admin/hr" replace />} />
         </Routes>

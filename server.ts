@@ -1491,7 +1491,9 @@ async function startServer() {
       .run("demo_lock_seeded_v1", "1");
   };
 
-  seedDemoActiveLockIfNeeded(false);
+  if (process.env.ENABLE_DEMO_SEEDS === "true") {
+    seedDemoActiveLockIfNeeded(false);
+  }
 
   app.use(
     express.json({
@@ -6660,6 +6662,86 @@ async function startServer() {
       id
     );
     res.json({ success: true, shift: updated });
+  });
+
+  app.delete("/api/payroll/shifts/:id", async (req, res) => {
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required." });
+    if (!actor.isSuper && actor.role !== "SUPERADMIN") {
+      return res.status(403).json({
+        error: "FORBIDDEN: Only Super Admin can delete payroll shift records.",
+      });
+    }
+    const id = String(req.params.id || "").trim();
+    if (!id || id.length > 160) {
+      return res.status(400).json({ error: "Invalid payroll shift ID." });
+    }
+    const existing: any = db
+      .prepare("SELECT id, caregiver_name, branch_id, shift_date FROM payroll_shifts WHERE id = ?")
+      .get(id);
+    if (!existing) {
+      return res.status(404).json({ error: "Payroll shift not found." });
+    }
+    db.prepare("DELETE FROM payroll_shifts WHERE id = ?").run(id);
+    try {
+      await adminDb.collection("payroll_shifts").doc(id).delete();
+    } catch {
+      // client also cleans up Firestore under Super Admin rules
+    }
+    recordServerAuditLog({
+      actor,
+      action: "PAYROLL_SHIFT_DELETED",
+      details: `Super Admin deleted payroll shift ${id} (${existing.caregiver_name || "Unknown"}, ${existing.shift_date || ""}).`,
+      targetId: id,
+      branchId: existing.branch_id,
+    });
+    res.json({ success: true, deletedShiftId: id });
+  });
+
+  app.post("/api/payroll/shifts/bulk-delete", async (req, res) => {
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required." });
+    if (!actor.isSuper && actor.role !== "SUPERADMIN") {
+      return res.status(403).json({
+        error: "FORBIDDEN: Only Super Admin can bulk-delete payroll shift records.",
+      });
+    }
+    const rawIds = Array.isArray(req.body?.shiftIds) ? req.body.shiftIds : [];
+    const shiftIds = Array.from(
+      new Set(
+        rawIds
+          .map((id: unknown) => (typeof id === "string" ? id.trim() : ""))
+          .filter((id: string) => id.length > 0 && id.length <= 160)
+          .slice(0, 200)
+      )
+    ) as string[];
+    if (shiftIds.length === 0) {
+      return res.status(400).json({ error: "Provide at least one valid shift ID to delete." });
+    }
+    const delStmt = db.prepare("DELETE FROM payroll_shifts WHERE id = ?");
+    const deleteTx = db.transaction((ids: string[]) => {
+      let count = 0;
+      for (const sid of ids) {
+        const result = delStmt.run(sid);
+        count += result.changes;
+      }
+      return count;
+    });
+    const deletedCount = deleteTx(shiftIds);
+    for (const sid of shiftIds) {
+      try {
+        await adminDb.collection("payroll_shifts").doc(sid).delete();
+      } catch {
+        // client also cleans up Firestore under Super Admin rules
+      }
+    }
+    recordServerAuditLog({
+      actor,
+      action: "PAYROLL_SHIFTS_BULK_DELETED",
+      details: `Super Admin bulk-deleted ${shiftIds.length} payroll shift record(s) (${deletedCount} removed from database).`,
+      targetId: shiftIds[0],
+    });
+    res.json({ success: true, deletedCount: shiftIds.length, removedFromSql: deletedCount });
   });
 
   app.post("/api/payroll/batch", async (req, res) => {
@@ -12533,14 +12615,14 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const attRows = db
       .prepare("SELECT status FROM academy_attendance WHERE student_id = ?")
       .all(userId) as any[];
-    const attendancePct =
+    const attendancePct: number | null =
       attRows.length > 0
         ? Math.round(
             (attRows.filter((a) => ["PRESENT", "LATE"].includes(String(a.status).toUpperCase())).length /
               attRows.length) *
               100
           )
-        : 100;
+        : null;
 
     return {
       verifiedShiftsCount,
@@ -12644,7 +12726,11 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       const studentSubs = submissions.filter((s) => s.studentId === cert.userId);
       const missingCount = Math.max(0, assignments.length - studentSubs.length);
       const riskReasons: string[] = [];
-      if (fieldMetrics.attendanceSessionsCount > 0 && fieldMetrics.attendancePct < policy.atRiskAttendanceThresholdPct) {
+      if (
+        fieldMetrics.attendanceSessionsCount > 0 &&
+        fieldMetrics.attendancePct !== null &&
+        fieldMetrics.attendancePct < policy.atRiskAttendanceThresholdPct
+      ) {
         riskReasons.push(`Low attendance (${fieldMetrics.attendancePct}%)`);
       }
       if (status === "OVERDUE") {
@@ -12709,14 +12795,14 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       });
     }
 
-    const activeAttendancePct =
+    const activeAttendancePct: number | null =
       attendanceRows.length > 0
         ? Math.round(
             (attendanceRows.filter((a) => ["PRESENT", "LATE"].includes(String(a.status).toUpperCase())).length /
               attendanceRows.length) *
               100
           )
-        : 94;
+        : null;
 
     const pendingSubmissions = submissions.filter((s) => s.status === "SUBMITTED").length;
     const pendingCertReviews = certMints.filter((c) => Number(c.super_admin_approved || 0) === 0).length;
@@ -12731,7 +12817,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         availableInstructors: instructors.filter((i) => i.status === "ACTIVE").length,
         totalCourses: TIERED_ACADEMY_COURSES.length,
         attendanceRatePct: activeAttendancePct,
-        courseCompletionRatePct: learnersSummary.length > 0 ? Math.round(completionSum / learnersSummary.length) : 0,
+        courseCompletionRatePct: learnersSummary.length > 0 ? Math.round(completionSum / learnersSummary.length) : null,
         pendingAssignments: pendingSubmissions,
         atRiskCount: atRiskStudents.length,
         pendingCertificates: pendingCertReviews,
@@ -12811,7 +12897,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         policy,
         courseCompletionPct: Math.round((completedModules / Math.max(1, totalModules)) * 100),
         bestAssessmentScorePct: minted?.scorePct ?? bestExamScorePct,
-        attendancePct: fieldMetrics.attendancePct,
+        attendancePct: fieldMetrics.attendancePct ?? 0,
         verifiedFieldHours: fieldMetrics.verifiedFieldHours,
         verifiedShiftsCount: fieldMetrics.verifiedShiftsCount,
         heldRanks,

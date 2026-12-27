@@ -18,7 +18,7 @@ interface RNPayrollReviewViewProps {
 
 export default function RNPayrollReviewView({ rnUser }: RNPayrollReviewViewProps) {
   const branchId = rnUser?.branchId || "owerri";
-  const { shifts, loading, rnReviewShift } = usePayrollShifts({ branchId });
+  const { shifts, loading, error, retry, rnReviewShift } = usePayrollShifts({ branchId });
   const [noteMap, setNoteMap] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -30,6 +30,10 @@ export default function RNPayrollReviewView({ rnUser }: RNPayrollReviewViewProps
       s.earlyExitFlagged ||
       !s.rnVerified
   );
+  const approvedForPayroll = shifts.filter(
+    (s) => s.rnVerified && s.verificationStatus === "VERIFIED"
+  );
+  const stackedStaffCount = new Set(approvedForPayroll.map((s) => s.caregiverId)).size;
 
   const handleAction = async (
     shiftId: string,
@@ -51,14 +55,32 @@ export default function RNPayrollReviewView({ rnUser }: RNPayrollReviewViewProps
 
   return (
     <div className="space-y-6 text-[#1E293B]">
-      <div>
-        <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
-          RN Care &amp; Handover Shift Audit Queue
-        </h2>
-        <p className="text-sm font-medium text-[#667085] mt-1">
-          Review care logs, handover completion, and early-exit care notes to verify shift eligibility for payroll.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl sm:text-[28px] font-bold text-[#263044] tracking-tight">
+            RN Care &amp; Handover Shift Audit Queue
+          </h2>
+          <p className="text-sm font-medium text-[#667085] mt-1">
+            Approved shifts automatically stack per caregiver inside HR &amp; Admin Payroll.
+          </p>
+        </div>
+        <div className="flex items-center gap-4 text-xs font-semibold tabular-nums shrink-0 bg-white border border-[#E6EAF0] rounded-xl px-4 py-2.5">
+          <span className="text-[#92400E]">{reviewableShifts.length} awaiting review</span>
+          <span className="text-[#CBD5E1]">|</span>
+          <span className="text-[#065F46]">
+            {approvedForPayroll.length} approved ({stackedStaffCount} staff stacked in HR Payroll)
+          </span>
+        </div>
       </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-3">
+          <span>Could not load shifts: {error}</span>
+          <Button type="button" variant="outline" onClick={retry} className="h-9 px-3 rounded-lg text-xs border-[#FECACA] bg-white text-[#991B1B]">
+            Retry
+          </Button>
+        </div>
+      )}
 
       {notice && (
         <div className="p-4 rounded-xl bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] text-sm font-semibold">

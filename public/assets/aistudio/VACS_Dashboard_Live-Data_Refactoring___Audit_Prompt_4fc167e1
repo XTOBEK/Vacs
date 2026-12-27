@@ -1,0 +1,32 @@
+﻿VACS Dashboard Live-Data Refactoring & Audit Prompt
+Project: VACS – Visiting Angels Caregivers Solutions
+Context: HR & Payroll Dashboard, RN Oversight, Academy, and Live Database Sync
+1. Executive Summary
+This document captures the architectural audit prompt and operational requirements for transitioning the VACS (Visiting Angels Caregivers Solutions) application away from hardcoded fallbacks, test data dumps, and manual navigation bottlenecks toward 100% live database rendering and role-scoped workflows.
+2. Key Issues Identified
+Area
+	Observed Problem
+	Required Outcome
+ 
+	Metrics & Counters
+	Hardcoded fallbacks and mismatched counts (e.g., metric showing 10 while drill-down displays 0).
+	Live database queries with explicit empty/error states and retry actions.
+	Payroll Queue
+	Manual tracking and unclear handoff after RN shift approvals.
+	Automatic stacking of RN-approved shifts per staff member for HR/Admin review.
+	Academy Courses
+	Static/hardcoded courses and limited search/filter capabilities.
+	Automated learning modules with progression tracking and search engines.
+	Staff Navigation
+	Over-reliance on staff IDs (which are not 100% functional) instead of role dropdowns.
+	Role-based dropdown filters (e.g., PCA vs. administrative staff) and search.
+	Test Data Cleanup
+	Pre-existing test records remain in a live environment with only 4 staff members and 0 clients.
+	Safe, audited single and bulk delete controls synced with database state.
+	3. Master Implementation Prompt
+Act as Lead Systems Architect. Audit and overhaul the VACS application across all portals to enforce 100% live database rendering, completely eliminating hardcoded placeholders or fallbacks like default percentages so that metrics accurately reflect real-time operational data. Restructure the payroll queue so that shift approvals by the RN automatically populate and stack up per staff member for admin verification, replacing manual tracking. In the Academy module, convert all static courses into automated learning modules with clear progression tracking. Implement comprehensive search functions and role-based dropdown filters (e.g., separating PCAs from administrative staff) across all management portals to streamline navigation and staff management without reliance on staff IDs. Ensure every failed data load surfaces a visible error state with a retry button rather than masking issues.
+4. Rollout Checklist
+1. Audit all dashboard KPI cards and verify 1:1 parity between summary counts and filtered records.
+2. Confirm HR/Payroll queue aggregation after RN shift approval and test deletion/audit trails on test entries.
+3. Replace hardcoded Academy course entries with dynamic records and verify role-scoped access across portals.
+4. Validate search and role dropdown filters across HR, RN, Coordinator, Academy, and Super Admin views.

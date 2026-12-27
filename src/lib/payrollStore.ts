@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { collection, doc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { useCallback, useEffect, useState } from "react";
+import { collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
 import { auth, db } from "./firebase";
 import { getAuthenticatedHeaders } from "./rbac";
 import { formatWatTime, getWatNowIso } from "./nigeriaTime";
@@ -7,8 +8,8 @@ import {
   PayrollShiftRecord,
   PayrollShiftStatus,
   applyCaregiverConcurrencyGuard,
-  buildSamplePayrollShifts,
   computeShiftPayrollNumbers,
+  isSamplePayrollShiftId,
   loadLocalPayrollShifts,
   saveLocalPayrollShifts,
 } from "./payrollEngine";
@@ -54,17 +55,8 @@ function mergeShiftArrays(
   return applyCaregiverConcurrencyGuard(Array.from(byId.values()));
 }
 
-async function syncSeedsToBackend(records: PayrollShiftRecord[]) {
-  try {
-    const headers = await getAuthenticatedHeaders();
-    await fetch("/api/payroll/shifts", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ shifts: records }),
-    });
-  } catch {
-    // non-blocking offline fallback
-  }
+function filterLiveShifts(rows: PayrollShiftRecord[]): PayrollShiftRecord[] {
+  return rows.filter((s) => s?.id && !isSamplePayrollShiftId(s.id));
 }
 
 export function usePayrollShifts(options?: {
@@ -83,6 +75,14 @@ export function usePayrollShifts(options?: {
     loadLocalPayrollShifts()
   );
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const retry = useCallback(() => {
+    setError(null);
+    setLoading(true);
+    setReloadNonce((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -102,26 +102,31 @@ export function usePayrollShifts(options?: {
         const qs = params.toString();
         const headers = await getAuthenticatedHeaders(viewerRole);
         const res = await fetch(`/api/payroll/shifts${qs ? `?${qs}` : ""}`, { headers });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.shifts) && data.shifts.length > 0) {
-            const merged = mergeShiftArrays(loadLocalPayrollShifts(), data.shifts);
-            saveLocalPayrollShifts(merged);
-            if (active) setShifts(merged);
-          } else if (import.meta.env.VITE_ENABLE_DEMO_SEEDS === "true") {
-            const seeds = loadLocalPayrollShifts().length > 0
-              ? loadLocalPayrollShifts()
-              : buildSamplePayrollShifts();
-            saveLocalPayrollShifts(seeds);
-            await syncSeedsToBackend(seeds);
-            if (active) setShifts(seeds);
-          } else {
-            const local = loadLocalPayrollShifts();
-            if (active) setShifts(local);
+        if (!res.ok) {
+          if (active && res.status !== 401 && res.status !== 403) {
+            setError(`Could not load payroll shifts (HTTP ${res.status}).`);
+          }
+          return;
+        }
+        const data = await res.json();
+        if (Array.isArray(data.shifts)) {
+          const liveRows = applyCaregiverConcurrencyGuard(filterLiveShifts(data.shifts));
+          saveLocalPayrollShifts(liveRows);
+          if (active) {
+            setShifts(liveRows);
+            setError(null);
+          }
+        } else {
+          saveLocalPayrollShifts([]);
+          if (active) {
+            setShifts([]);
+            setError(null);
           }
         }
-      } catch {
-        // localStorage already loaded
+      } catch (err: any) {
+        if (active) {
+          setError(err?.message || "Could not reach payroll shift service.");
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -130,7 +135,12 @@ export function usePayrollShifts(options?: {
     fetchSql();
 
     let unsubFs: (() => void) | undefined;
-    if (auth.currentUser) {
+    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
+      if (unsubFs) {
+        unsubFs();
+        unsubFs = undefined;
+      }
+      if (!active || !fbUser) return;
       const colRef = collection(db, "payroll_shifts");
       const q = caregiverId
         ? query(colRef, where("caregiverId", "==", caregiverId))
@@ -138,27 +148,33 @@ export function usePayrollShifts(options?: {
       unsubFs = onSnapshot(
         q,
         (snap) => {
-          const fsRows = snap.docs.map(
-            (d) => ({ id: d.id, ...d.data() }) as PayrollShiftRecord
+          const fsRows = filterLiveShifts(
+            snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PayrollShiftRecord)
           );
           if (fsRows.length > 0) {
             const merged = mergeShiftArrays(loadLocalPayrollShifts(), fsRows);
             saveLocalPayrollShifts(merged);
-            if (active) setShifts(merged);
+            if (active) {
+              setShifts(merged);
+              setError(null);
+            }
           }
         },
-        () => {
-          // ignore if rule/offline pending
+        (err) => {
+          if (active) {
+            setError(err?.message || "Could not sync live payroll shifts.");
+          }
         }
       );
-    }
+    });
 
     return () => {
       active = false;
       unsubLocal();
+      unsubAuth();
       if (unsubFs) unsubFs();
     };
-  }, [caregiverId, branchId, isGlobalScope, viewerRole]);
+  }, [caregiverId, branchId, isGlobalScope, viewerRole, reloadNonce]);
 
   const applyLocalPatch = (shiftId: string, updater: (prev: PayrollShiftRecord) => PayrollShiftRecord) => {
     const current = loadLocalPayrollShifts();
@@ -455,11 +471,115 @@ export function usePayrollShifts(options?: {
     };
   };
 
+  /**
+   * Super Admin-only action: permanently delete a single test/seed payroll shift record
+   * from SQLite, Firestore, and local cache, recalculating all totals immediately.
+   */
+  const deleteShift = async (
+    shiftId: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    const cleanId = String(shiftId || "").trim();
+    if (!cleanId) return { ok: false, message: "Invalid shift ID." };
+    try {
+      const headers = await getAuthenticatedHeaders("SUPERADMIN");
+      const res = await fetch(`/api/payroll/shifts/${encodeURIComponent(cleanId)}`, {
+        method: "DELETE",
+        headers,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        if (res.status !== 404) {
+          return {
+            ok: false,
+            message: body?.error || `Could not delete shift (HTTP ${res.status}).`,
+          };
+        }
+      }
+    } catch (err: any) {
+      return { ok: false, message: err?.message || "Could not reach server to delete shift." };
+    }
+
+    if (auth.currentUser) {
+      try {
+        await deleteDoc(doc(db, "payroll_shifts", cleanId));
+      } catch {
+        // non-blocking if doc only existed in SQLite
+      }
+    }
+
+    const next = applyCaregiverConcurrencyGuard(
+      loadLocalPayrollShifts().filter((s) => s.id !== cleanId)
+    );
+    saveLocalPayrollShifts(next);
+    setShifts(next);
+    notifyPayrollListeners();
+    return { ok: true, message: `Deleted payroll shift ${cleanId}. Totals updated.` };
+  };
+
+  /**
+   * Super Admin-only action: permanently bulk-delete selected test/seed payroll shift records.
+   */
+  const bulkDeleteShifts = async (
+    shiftIds: string[]
+  ): Promise<{ ok: boolean; deletedCount: number; message: string }> => {
+    const cleanIds = Array.from(
+      new Set(shiftIds.map((id) => String(id || "").trim()).filter(Boolean))
+    );
+    if (cleanIds.length === 0) {
+      return { ok: false, deletedCount: 0, message: "Select at least one shift to delete." };
+    }
+    try {
+      const headers = await getAuthenticatedHeaders("SUPERADMIN");
+      const res = await fetch("/api/payroll/shifts/bulk-delete", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ shiftIds: cleanIds }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        return {
+          ok: false,
+          deletedCount: 0,
+          message: body?.error || `Could not delete shifts (HTTP ${res.status}).`,
+        };
+      }
+    } catch (err: any) {
+      return {
+        ok: false,
+        deletedCount: 0,
+        message: err?.message || "Could not reach server to delete shifts.",
+      };
+    }
+
+    if (auth.currentUser) {
+      await Promise.all(
+        cleanIds.map((id) => deleteDoc(doc(db, "payroll_shifts", id)).catch(() => {}))
+      );
+    }
+
+    const idSet = new Set(cleanIds);
+    const next = applyCaregiverConcurrencyGuard(
+      loadLocalPayrollShifts().filter((s) => !idSet.has(s.id))
+    );
+    saveLocalPayrollShifts(next);
+    setShifts(next);
+    notifyPayrollListeners();
+    return {
+      ok: true,
+      deletedCount: cleanIds.length,
+      message: `Deleted ${cleanIds.length} payroll shift${cleanIds.length === 1 ? "" : "s"}. Totals updated.`,
+    };
+  };
+
   return {
     shifts,
     loading,
+    error,
+    retry,
     rnReviewShift,
     adminResolveShift,
     runCaregiverBatchPayout,
+    deleteShift,
+    bulkDeleteShifts,
   };
 }

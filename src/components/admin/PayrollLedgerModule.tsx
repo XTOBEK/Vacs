@@ -8,6 +8,7 @@ import {
   Lock,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   Users,
   Wallet,
 } from "lucide-react";
@@ -74,21 +75,33 @@ export default function PayrollLedgerModule({
     : viewerRole === "HR"
     ? "HR"
     : "ADMIN";
-  const { shifts, loading, adminResolveShift, runCaregiverBatchPayout } =
-    usePayrollShifts({
-      branchId,
-      isSuper,
-      viewerRole: actorRole,
-    });
+  const {
+    shifts,
+    loading,
+    error,
+    retry,
+    adminResolveShift,
+    runCaregiverBatchPayout,
+    deleteShift,
+    bulkDeleteShifts,
+  } = usePayrollShifts({
+    branchId,
+    isSuper,
+    viewerRole: actorRole,
+  });
 
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [caregiverFilter, setCaregiverFilter] = useState<string>("ALL");
+  const [rankFilter, setRankFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedShiftId, setExpandedShiftId] = useState<string | null>(null);
   const [deductionDrafts, setDeductionDrafts] = useState<
     Record<string, { amount: string; reason: string }>
   >({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedShiftIds, setSelectedShiftIds] = useState<string[]>([]);
+  const [confirmDeleteShiftId, setConfirmDeleteShiftId] = useState<string | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   const branchFilteredShifts = useMemo(() => {
     const base = isGlobalScope
@@ -110,17 +123,21 @@ export default function PayrollLedgerModule({
       if (caregiverFilter !== "ALL" && s.caregiverId !== caregiverFilter) {
         return false;
       }
+      if (rankFilter !== "ALL") {
+        const rankUpper = String(s.rank || "").toUpperCase();
+        if (!rankUpper.includes(rankFilter)) return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           s.caregiverName.toLowerCase().includes(q) ||
           s.clientName.toLowerCase().includes(q) ||
-          s.id.toLowerCase().includes(q)
+          String(s.rank || "").toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [branchFilteredShifts, statusFilter, caregiverFilter, searchQuery]);
+  }, [branchFilteredShifts, statusFilter, caregiverFilter, rankFilter, searchQuery]);
 
   const { caregivers: filteredSummaries } = useMemo(
     () => aggregatePayrollByCaregiver(displayShifts, rateCard),
@@ -189,8 +206,56 @@ export default function PayrollLedgerModule({
     onPayoutSynced?.();
   };
 
+  const toggleShiftSelected = (shiftId: string) => {
+    setSelectedShiftIds((prev) =>
+      prev.includes(shiftId) ? prev.filter((id) => id !== shiftId) : [...prev, shiftId]
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = displayShifts.map((s) => s.id);
+    if (visibleIds.length === 0) return;
+    const allSelected = visibleIds.every((id) => selectedShiftIds.includes(id));
+    setSelectedShiftIds(allSelected ? [] : visibleIds);
+  };
+
+  const handleConfirmSingleDelete = async (shiftId: string) => {
+    if (!isSuper) return;
+    setBusyId(`DEL-${shiftId}`);
+    const res = await deleteShift(shiftId);
+    setBusyId(null);
+    setConfirmDeleteShiftId(null);
+    if (res.ok) {
+      setSelectedShiftIds((prev) => prev.filter((id) => id !== shiftId));
+      onPayoutSynced?.();
+    }
+    onToast?.(res.message, res.ok ? "success" : "error");
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (!isSuper || selectedShiftIds.length === 0) return;
+    setBusyId("BULK-DEL");
+    const res = await bulkDeleteShifts(selectedShiftIds);
+    setBusyId(null);
+    setConfirmBulkDelete(false);
+    if (res.ok) {
+      setSelectedShiftIds([]);
+      onPayoutSynced?.();
+    }
+    onToast?.(res.message, res.ok ? "success" : "error");
+  };
+
   return (
     <div className="space-y-6 text-[#1E293B]">
+      {error && (
+        <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-3">
+          <span>Could not load payroll queue: {error}</span>
+          <Button type="button" variant="outline" onClick={retry} className="h-9 px-3 rounded-lg text-xs border-[#FECACA] bg-white text-[#991B1B]">
+            Retry
+          </Button>
+        </div>
+      )}
+
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-[#0F4C5C] text-white rounded-2xl p-4 sm:p-5 space-y-1 min-w-0">
@@ -198,11 +263,12 @@ export default function PayrollLedgerModule({
             Net Verified Payroll
           </p>
           <p className="text-2xl font-bold tabular-nums">
-            {formatNaira(stats.totalNetPayableNGN)}
+            {branchFilteredShifts.length === 0 ? "—" : formatNaira(stats.totalNetPayableNGN)}
           </p>
           <p className="text-xs text-teal-100 tabular-nums">
-            Care {formatNaira(stats.totalGrossCarePayNGN)} + Feeding{" "}
-            {formatNaira(stats.totalSubsistenceNGN)}
+            {branchFilteredShifts.length === 0
+              ? "No verified shifts recorded yet"
+              : `Care ${formatNaira(stats.totalGrossCarePayNGN)} + Feeding ${formatNaira(stats.totalSubsistenceNGN)}`}
           </p>
         </div>
 
@@ -289,6 +355,19 @@ export default function PayrollLedgerModule({
             className="h-11 px-3.5 rounded-xl border border-[#E2E8F0] bg-white text-sm text-[#1E293B] min-w-[190px]"
           />
           <select
+            aria-label="Filter by staff rank"
+            value={rankFilter}
+            onChange={(e) => setRankFilter(e.target.value)}
+            className="h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B]"
+          >
+            <option value="ALL">All Ranks</option>
+            <option value="PCA">PCA (Level 1)</option>
+            <option value="HCA">HCA (Level 2)</option>
+            <option value="SCA I">SCA I (Level 3)</option>
+            <option value="SCA II">SCA II (Level 4)</option>
+          </select>
+          <select
+            aria-label="Filter by staff member"
             value={caregiverFilter}
             onChange={(e) => setCaregiverFilter(e.target.value)}
             className="h-11 px-3 rounded-xl border border-[#E2E8F0] bg-white text-sm font-medium text-[#1E293B]"
@@ -312,10 +391,79 @@ export default function PayrollLedgerModule({
         </div>
       </div>
 
+      {/* Super Admin Bulk Delete Bar */}
+      {isSuper && displayShifts.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] px-4 py-3 text-xs sm:text-sm">
+          <label className="inline-flex items-center gap-2 font-semibold text-[#991B1B] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={
+                displayShifts.length > 0 &&
+                displayShifts.every((s) => selectedShiftIds.includes(s.id))
+              }
+              onChange={toggleSelectAllVisible}
+              className="w-4 h-4 accent-[#991B1B]"
+            />
+            <span>
+              Select visible shifts ({selectedShiftIds.length} of {displayShifts.length} selected)
+            </span>
+          </label>
+          {selectedShiftIds.length > 0 && !confirmBulkDelete && (
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              disabled={busyId === "BULK-DEL"}
+              onClick={() => setConfirmBulkDelete(true)}
+              className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5"
+            >
+              <Trash2 size={14} />
+              Delete Selected ({selectedShiftIds.length})
+            </Button>
+          )}
+          {selectedShiftIds.length > 0 && confirmBulkDelete && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-[#991B1B]">
+                Permanently delete {selectedShiftIds.length} shift{selectedShiftIds.length === 1 ? "" : "s"}?
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                disabled={busyId === "BULK-DEL"}
+                onClick={handleConfirmBulkDelete}
+                className="h-9 px-3 rounded-xl text-xs font-semibold"
+              >
+                {busyId === "BULK-DEL" ? "Deleting..." : "Confirm Delete"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busyId === "BULK-DEL"}
+                onClick={() => setConfirmBulkDelete(false)}
+                className="h-9 px-3 rounded-xl text-xs font-semibold bg-white"
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Multi-Client Caregiver Payroll Cards */}
       {loading && filteredSummaries.length === 0 ? (
         <div className="p-8 text-center text-sm text-[#475569] bg-white rounded-2xl border border-[#E2E8F0]">
           Loading multi-client shift payroll ledger...
+        </div>
+      ) : branchFilteredShifts.length === 0 ? (
+        <div className="p-8 text-center space-y-1.5 bg-white rounded-2xl border border-[#E2E8F0]">
+          <p className="text-sm font-semibold text-[#1E293B]">
+            No payroll shift records yet
+          </p>
+          <p className="text-xs text-[#475569]">
+            Completed shifts approved by RN Oversight will appear here automatically.
+          </p>
         </div>
       ) : filteredSummaries.length === 0 ? (
         <div className="p-8 text-center text-sm text-[#475569] bg-white rounded-2xl border border-[#E2E8F0]">
@@ -484,6 +632,15 @@ export default function PayrollLedgerModule({
                               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                                 <div className="space-y-1 min-w-0">
                                   <div className="flex flex-wrap items-center gap-2">
+                                    {isSuper && (
+                                      <input
+                                        type="checkbox"
+                                        aria-label={`Select shift ${sh.id}`}
+                                        checked={selectedShiftIds.includes(sh.id)}
+                                        onChange={() => toggleShiftSelected(sh.id)}
+                                        className="w-4 h-4 accent-[#991B1B] shrink-0"
+                                      />
+                                    )}
                                     <span className="text-sm font-bold text-[#1E293B]">
                                       {sh.shiftCategory}
                                       {sh.activeDays > 1 ? ` (${sh.activeDays}-Day Block)` : ""}
@@ -584,19 +741,59 @@ export default function PayrollLedgerModule({
                                     </p>
                                   </div>
 
-                                  {sh.verificationStatus !== "PAID" && (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() =>
-                                        setExpandedShiftId(isExpanded ? null : sh.id)
-                                      }
-                                      className="min-h-[40px] px-3 rounded-xl text-xs font-semibold"
-                                    >
-                                      {isExpanded ? "Close Controls" : "Review / Adjust"}
-                                    </Button>
-                                  )}
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {sh.verificationStatus !== "PAID" && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() =>
+                                          setExpandedShiftId(isExpanded ? null : sh.id)
+                                        }
+                                        className="min-h-[40px] px-3 rounded-xl text-xs font-semibold"
+                                      >
+                                        {isExpanded ? "Close Controls" : "Review / Adjust"}
+                                      </Button>
+                                    )}
+                                    {isSuper && confirmDeleteShiftId !== sh.id && (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={busyId === `DEL-${sh.id}`}
+                                        onClick={() => setConfirmDeleteShiftId(sh.id)}
+                                        className="min-h-[40px] px-2.5 rounded-xl text-xs font-semibold border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] gap-1"
+                                        title="Delete test or invalid shift record"
+                                      >
+                                        <Trash2 size={13} />
+                                        Delete
+                                      </Button>
+                                    )}
+                                    {isSuper && confirmDeleteShiftId === sh.id && (
+                                      <div className="inline-flex items-center gap-1.5">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="danger"
+                                          disabled={busyId === `DEL-${sh.id}`}
+                                          onClick={() => handleConfirmSingleDelete(sh.id)}
+                                          className="min-h-[40px] px-3 rounded-xl text-xs font-semibold"
+                                        >
+                                          {busyId === `DEL-${sh.id}` ? "Deleting..." : "Confirm"}
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={busyId === `DEL-${sh.id}`}
+                                          onClick={() => setConfirmDeleteShiftId(null)}
+                                          className="min-h-[40px] px-2.5 rounded-xl text-xs font-semibold"
+                                        >
+                                          Cancel
+                                        </Button>
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
 

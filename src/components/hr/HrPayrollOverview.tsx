@@ -42,6 +42,7 @@ export interface HrPayrollOverviewProps {
   lastUpdatedAt: string | null;
   refreshing: boolean;
   onRefresh: () => void;
+  loadErrors?: string[];
 }
 
 type QueueFilter = "ALL" | "ELIGIBLE" | "BLOCKED" | "AWAITING_RN" | "PAID";
@@ -123,6 +124,7 @@ export default function HrPayrollOverview({
   lastUpdatedAt,
   refreshing,
   onRefresh,
+  loadErrors = [],
 }: HrPayrollOverviewProps) {
   const [queueFilter, setQueueFilter] = useState<QueueFilter>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -290,6 +292,10 @@ export default function HrPayrollOverview({
   );
 
   const heldStaffCount = Math.max(0, staffWithEligibility.length - activeStaffCount);
+  const kycClearancePct =
+    staffWithEligibility.length > 0
+      ? Math.round((activeStaffCount / staffWithEligibility.length) * 100)
+      : null;
 
   const missingBankStaff = useMemo(
     () => staffWithEligibility.filter((s) => !staffHasBankAccount(s)),
@@ -381,19 +387,7 @@ export default function HrPayrollOverview({
     const q = searchQuery.trim().toLowerCase();
     return enrichedRows.filter((row) => {
       if (queueFilter === "ELIGIBLE" && !row.isEligible) return false;
-      if (queueFilter === "BLOCKED" && (row.isPaid || row.isEligible || !row.rnApproved)) {
-        // Blocked shows shifts that are blocked by cash/evidence/fatigue/bank (including unapproved flagged)
-        if (row.isPaid || row.isEligible) return false;
-        if (
-          !row.rnApproved &&
-          row.cashGateState === "CLEARED" &&
-          !row.shift.concurrencyBlocked &&
-          !row.shift.restGapFlagged &&
-          !row.shift.earlyExitFlagged
-        ) {
-          return false;
-        }
-      }
+      if (queueFilter === "BLOCKED" && (row.isPaid || row.isEligible)) return false;
       if (queueFilter === "AWAITING_RN" && (row.rnApproved || row.isPaid)) return false;
       if (queueFilter === "PAID" && !row.isPaid) return false;
 
@@ -789,6 +783,26 @@ export default function HrPayrollOverview({
         </div>
       </section>
 
+      {loadErrors.length > 0 && (
+        <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            {loadErrors.map((err) => (
+              <p key={err}>{err}</p>
+            ))}
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onRefresh}
+            disabled={refreshing}
+            className="h-8 px-3 rounded-lg text-xs font-semibold bg-white border-[#FECACA] text-[#991B1B] gap-1.5 shrink-0"
+          >
+            <RefreshCw size={13} className={cn(refreshing && "animate-spin")} /> Retry
+          </Button>
+        </div>
+      )}
+
       {/* Four Executive KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Link
@@ -796,12 +810,14 @@ export default function HrPayrollOverview({
           className="group bg-[#212E61] text-white rounded-2xl p-5 flex items-start justify-between gap-3 hover:bg-[#1a254f] transition-colors focus:outline-none focus:ring-2 focus:ring-[#CEA663]"
         >
           <div className="space-y-1 min-w-0">
-            <p className="text-xs font-medium text-[#E6EAF0]/80">Active Staff</p>
+            <p className="text-xs font-medium text-[#E6EAF0]/80">Active Staff &amp; KYC</p>
             <p className="text-3xl font-bold tabular-nums tracking-tight">
-              {activeStaffCount}
+              {kycClearancePct === null ? "—" : `${kycClearancePct}%`}
             </p>
             <p className="text-xs text-[#A3C7CF] tabular-nums">
-              {activeStaffCount} cleared · {staffWithEligibility.length} total
+              {staffWithEligibility.length === 0
+                ? "No staff records yet"
+                : `${activeStaffCount} cleared of ${staffWithEligibility.length} (${heldStaffCount} on hold)`}
             </p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
@@ -845,9 +861,13 @@ export default function HrPayrollOverview({
           </div>
         </Link>
 
-        <a
-          href="#needs-attention"
-          className="group bg-white border border-[#E6EAF0] text-[#212E61] rounded-2xl p-5 flex items-start justify-between gap-3 hover:border-[#212E61]/50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30"
+        <button
+          type="button"
+          onClick={() => {
+            setQueueFilter("BLOCKED");
+            document.getElementById("payroll-queue")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          className="group w-full text-left bg-white border border-[#E6EAF0] text-[#212E61] rounded-2xl p-5 flex items-start justify-between gap-3 hover:border-[#212E61]/50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#212E61]/30 cursor-pointer"
         >
           <div className="space-y-1 min-w-0">
             <p className="text-xs font-medium text-[#667085]">Payroll Exceptions</p>
@@ -869,7 +889,7 @@ export default function HrPayrollOverview({
               className={workflowStats.exceptionCount > 0 ? "text-[#991B1B]" : "text-[#065F46]"}
             />
           </div>
-        </a>
+        </button>
       </div>
 
       {/* Automated Payroll Workflow (8 steps) */}
@@ -969,7 +989,7 @@ export default function HrPayrollOverview({
             <div>
               <p className="text-xs text-[#667085]">Cleared Client Revenue</p>
               <p className="text-xl font-bold text-[#065F46] tabular-nums mt-0.5">
-                {formatNaira(financialSnapshot.clearedRevenueNGN)}
+                {clearedInvoices.length === 0 ? "—" : formatNaira(financialSnapshot.clearedRevenueNGN)}
               </p>
               <p className="text-[11px] text-[#667085] mt-0.5 tabular-nums">
                 {clearedInvoices.length} settled invoice{clearedInvoices.length === 1 ? "" : "s"}
@@ -978,19 +998,19 @@ export default function HrPayrollOverview({
             <div>
               <p className="text-xs text-[#667085]">Caregiver Compensation</p>
               <p className="text-xl font-bold text-[#212E61] tabular-nums mt-0.5">
-                {formatNaira(financialSnapshot.totalCaregiverCompNGN)}
+                {payrollShifts.length === 0 ? "—" : formatNaira(financialSnapshot.totalCaregiverCompNGN)}
               </p>
               <p className="text-[11px] text-[#667085] mt-0.5 tabular-nums">
-                Excludes feeding allowance
+                {payrollShifts.length === 0 ? "No shift records yet" : "Excludes feeding allowance"}
               </p>
             </div>
             <div>
               <p className="text-xs text-[#667085]">Payouts Disbursed</p>
               <p className="text-xl font-bold text-[#212E61] tabular-nums mt-0.5">
-                {formatNaira(financialSnapshot.disbursedPayoutsNGN)}
+                {financialSnapshot.disbursedPayoutsNGN === 0 ? "—" : formatNaira(financialSnapshot.disbursedPayoutsNGN)}
               </p>
               <p className="text-[11px] text-[#667085] mt-0.5 tabular-nums">
-                Outstanding invoices: {formatNaira(financialSnapshot.outstandingReceivablesNGN)}
+                Outstanding invoices: {unpaidInvoices.length === 0 ? "—" : formatNaira(financialSnapshot.outstandingReceivablesNGN)}
               </p>
             </div>
           </div>
@@ -1115,7 +1135,7 @@ export default function HrPayrollOverview({
       </div>
 
       {/* Payroll Queue Table */}
-      <section className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
+      <section id="payroll-queue" className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4 scroll-mt-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-[#212E61]">

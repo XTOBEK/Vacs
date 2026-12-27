@@ -1857,7 +1857,7 @@ function CaregiverHome({
             </h4>
             <div className="flex items-center gap-2.5 text-sm font-semibold text-[#263044]">
               <CheckCircle2 size={18} className="text-[#065F46] shrink-0" />
-              <span>Background Clearance: {user?.verificationStatus || "VERIFIED"}</span>
+              <span>Background Clearance: {user?.verificationStatus || "PENDING"}</span>
             </div>
             <div>
               <div className="flex justify-between text-xs font-semibold text-[#475569] mb-1.5 tabular-nums">

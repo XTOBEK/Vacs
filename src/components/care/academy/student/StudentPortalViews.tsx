@@ -231,7 +231,7 @@ export function StudentAttendanceView({ overview }: { overview: StudentOverviewP
     });
   }, []);
 
-  const rate = overview?.fieldMetrics?.attendancePct ?? 100;
+  const rate = overview?.fieldMetrics?.attendancePct ?? null;
 
   return (
     <div className="space-y-5 font-sans">
@@ -245,7 +245,9 @@ export function StudentAttendanceView({ overview }: { overview: StudentOverviewP
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5">
           <p className="text-xs text-[#667085]">Your Attendance Rate</p>
-          <p className="text-3xl font-extrabold text-[#212E61] mt-1">{rate}%</p>
+          <p className="text-3xl font-extrabold text-[#212E61] mt-1">
+            {rate === null ? "—" : `${rate}%`}
+          </p>
         </div>
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5">
           <p className="text-xs text-[#667085]">Classes Recorded</p>

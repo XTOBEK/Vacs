@@ -1,31 +1,31 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
+  ArrowLeft,
+  ArrowRight,
   Award,
   BookOpen,
+  Check,
   CheckCircle2,
   ClipboardCheck,
-  Compass,
-  Copy,
+  Clock,
   ExternalLink,
-  Eye,
-  LayoutDashboard,
   Loader2,
   Lock,
+  Map,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { cn } from "../../../lib/utils";
 import { safeParseJson } from "../../../lib/safeJson";
+import { isSuperAdminUser, resolveCanonicalRole } from "../../../lib/rbac";
 import {
-  COORDINATOR_ACADEMY_MODULES,
-  DEFAULT_COORDINATOR_GUIDE_CONFIG,
-  ROLE_GUIDE_PRESETS,
-  buildParameterizedRoleGuide,
-  buildReusableGuidePromptText,
-  type RoleGuideConfig,
+  ROLE_PLAYBOOKS,
+  ROLE_PLAYBOOK_ORDER,
+  resolveGuideRoleKey,
+  type GuideRoleKey,
   type SanitizedCoordinatorQuestion,
 } from "../../../lib/coordinatorOperationsGuide";
 
@@ -33,64 +33,230 @@ interface CoordinatorOperationsTabProps {
   effectiveUserId: string;
   user?: any;
   progressPayload?: any;
+  lockedRoleKey?: GuideRoleKey;
+  portalBasePath?: string;
   onSaveCoordinatorProgress?: (patch: Record<string, any>) => void;
 }
 
-type SubView = "modules" | "guide" | "exam";
+type GuideView = "chapters" | "map" | "daily" | "checklist" | "quiz";
+
+interface RoleGuideProgressState {
+  completedModuleIds: string[];
+  completedChecklistIds: string[];
+}
+
+function readLocalRoleProgress(storageKey: string): RoleGuideProgressState | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      completedModuleIds: Array.isArray(parsed?.completedModuleIds)
+        ? parsed.completedModuleIds
+        : [],
+      completedChecklistIds: Array.isArray(parsed?.completedChecklistIds)
+        ? parsed.completedChecklistIds
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalRoleProgress(storageKey: string, state: RoleGuideProgressState) {
+  try {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(storageKey, JSON.stringify(state));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export default function CoordinatorOperationsTab({
   effectiveUserId,
   user,
   progressPayload,
+  lockedRoleKey,
+  portalBasePath,
   onSaveCoordinatorProgress,
 }: CoordinatorOperationsTabProps) {
-  const [subView, setSubView] = useState<SubView>("modules");
+  const location = useLocation();
+  const isSuper = isSuperAdminUser(user);
+  const viewerCanonicalRole = resolveCanonicalRole(user);
+
+  // Non-Super-Admin users are strictly locked to their own role's guide.
+  const viewerLockedRole: GuideRoleKey = lockedRoleKey || resolveGuideRoleKey(viewerCanonicalRole);
+  const [superSelectedRole, setSuperSelectedRole] = useState<GuideRoleKey>(
+    lockedRoleKey || "STATE_COORDINATOR"
+  );
+
+  const activeRoleKey: GuideRoleKey = isSuper ? superSelectedRole : viewerLockedRole;
+  const playbook = ROLE_PLAYBOOKS[activeRoleKey];
+
+  const [view, setView] = useState<GuideView>("chapters");
   const [selectedModuleId, setSelectedModuleId] = useState<string>(
-    COORDINATOR_ACADEMY_MODULES[0].id
+    playbook.modules[0].id
   );
 
-  // Parameterized Role Operations Guide State
-  const resolvedGuideStorageKey = `vacs_coord_guide_${effectiveUserId || user?.id || user?.uid || "default"}`;
-  const [guideConfig, setGuideConfig] = useState<RoleGuideConfig>(() => {
-    if (progressPayload?.coordinatorGuideConfig?.roleName) {
-      return progressPayload.coordinatorGuideConfig;
+  // Keep selected chapter valid and hide Quiz tab when switching away from a role with an exam
+  useEffect(() => {
+    setSelectedModuleId(playbook.modules[0].id);
+    if (view === "quiz" && !playbook.hasServerExam) {
+      setView("chapters");
     }
-    try {
-      const saved = typeof window !== "undefined" ? localStorage.getItem(resolvedGuideStorageKey) : null;
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.roleName) return parsed;
-      }
-    } catch {
-      // ignore storage errors
+  }, [activeRoleKey, playbook.modules, playbook.hasServerExam, view]);
+
+  // Resolve the correct portal base path strictly for the active role
+  const resolvedBasePath = useMemo(() => {
+    if (!isSuper && portalBasePath) return portalBasePath;
+    if (!isSuper && activeRoleKey === "RN") {
+      return location.pathname.startsWith("/admin/rn") ? "/admin/rn" : "/admin/rm";
     }
-    return DEFAULT_COORDINATOR_GUIDE_CONFIG;
+    return playbook.defaultBasePath;
+  }, [isSuper, portalBasePath, activeRoleKey, location.pathname, playbook.defaultBasePath]);
+
+  const resolvedUserId = effectiveUserId || user?.id || user?.uid || "manager-default";
+  const storageKey = `vacs_role_guide_v2_${activeRoleKey}_${resolvedUserId}`;
+
+  const [roleProgress, setRoleProgress] = useState<RoleGuideProgressState>(() => {
+    const local = readLocalRoleProgress(storageKey);
+    if (local) return local;
+    const savedByRole = progressPayload?.roleGuidesProgress?.[activeRoleKey];
+    if (savedByRole) {
+      return {
+        completedModuleIds: Array.isArray(savedByRole.completedModuleIds)
+          ? savedByRole.completedModuleIds
+          : [],
+        completedChecklistIds: Array.isArray(savedByRole.completedChecklistIds)
+          ? savedByRole.completedChecklistIds
+          : [],
+      };
+    }
+    if (activeRoleKey === "STATE_COORDINATOR") {
+      return {
+        completedModuleIds: Array.isArray(progressPayload?.coordinatorCompletedModuleIds)
+          ? progressPayload.coordinatorCompletedModuleIds
+          : [],
+        completedChecklistIds: Array.isArray(progressPayload?.coordinatorChecklistIds)
+          ? progressPayload.coordinatorChecklistIds
+          : [],
+      };
+    }
+    return { completedModuleIds: [], completedChecklistIds: [] };
   });
-  const [showParamEditor, setShowParamEditor] = useState(false);
-  const [showPromptTemplate, setShowPromptTemplate] = useState(false);
-  const [sectionsInput, setSectionsInput] = useState(
-    guideConfig.dashboardSections.join(", ")
-  );
-  const [escalationInput, setEscalationInput] = useState(
-    guideConfig.escalationTargets.join(", ")
-  );
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
-  const [savedGuideMessage, setSavedGuideMessage] = useState<string | null>(null);
 
-  // Persisted Coordinator progress fields
-  const completedModuleIds: string[] = Array.isArray(
-    progressPayload?.coordinatorCompletedModuleIds
-  )
-    ? progressPayload.coordinatorCompletedModuleIds
-    : [];
-  const completedChecklistIds: string[] = Array.isArray(
-    progressPayload?.coordinatorChecklistIds
-  )
-    ? progressPayload.coordinatorChecklistIds
-    : [];
+  // Reload role-namespaced progress when active role or user changes
+  useEffect(() => {
+    const local = readLocalRoleProgress(storageKey);
+    if (local) {
+      setRoleProgress(local);
+      return;
+    }
+    const savedByRole = progressPayload?.roleGuidesProgress?.[activeRoleKey];
+    if (savedByRole) {
+      setRoleProgress({
+        completedModuleIds: Array.isArray(savedByRole.completedModuleIds)
+          ? savedByRole.completedModuleIds
+          : [],
+        completedChecklistIds: Array.isArray(savedByRole.completedChecklistIds)
+          ? savedByRole.completedChecklistIds
+          : [],
+      });
+      return;
+    }
+    if (activeRoleKey === "STATE_COORDINATOR") {
+      setRoleProgress({
+        completedModuleIds: Array.isArray(progressPayload?.coordinatorCompletedModuleIds)
+          ? progressPayload.coordinatorCompletedModuleIds
+          : [],
+        completedChecklistIds: Array.isArray(progressPayload?.coordinatorChecklistIds)
+          ? progressPayload.coordinatorChecklistIds
+          : [],
+      });
+      return;
+    }
+    setRoleProgress({ completedModuleIds: [], completedChecklistIds: [] });
+  }, [storageKey, activeRoleKey, progressPayload]);
+
+  const persistRoleProgress = (next: RoleGuideProgressState) => {
+    setRoleProgress(next);
+    writeLocalRoleProgress(storageKey, next);
+    if (onSaveCoordinatorProgress) {
+      const existingMap = progressPayload?.roleGuidesProgress || {};
+      const patch: Record<string, any> = {
+        roleGuidesProgress: {
+          ...existingMap,
+          [activeRoleKey]: next,
+        },
+      };
+      if (activeRoleKey === "STATE_COORDINATOR") {
+        patch.coordinatorCompletedModuleIds = next.completedModuleIds;
+        patch.coordinatorChecklistIds = next.completedChecklistIds;
+      }
+      onSaveCoordinatorProgress(patch);
+    }
+  };
+
+  const validModuleIds = useMemo(
+    () => new Set(playbook.modules.map((m) => m.id)),
+    [playbook.modules]
+  );
+  const validChecklistIds = useMemo(
+    () => new Set(playbook.checklist.map((c) => c.id)),
+    [playbook.checklist]
+  );
+
+  const completedModuleIds = roleProgress.completedModuleIds.filter((id) =>
+    validModuleIds.has(id)
+  );
+  const completedChecklistIds = roleProgress.completedChecklistIds.filter((id) =>
+    validChecklistIds.has(id)
+  );
+
+  const totalSteps = playbook.modules.length + playbook.checklist.length;
+  const doneSteps = completedModuleIds.length + completedChecklistIds.length;
+  const progressPct = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
+
+  const selectedModuleIndex = Math.max(
+    0,
+    playbook.modules.findIndex((m) => m.id === selectedModuleId)
+  );
+  const selectedModule = playbook.modules[selectedModuleIndex] || playbook.modules[0];
+  const isModuleDone = completedModuleIds.includes(selectedModule.id);
+
+  const handleToggleModuleDone = (moduleId: string) => {
+    const exists = completedModuleIds.includes(moduleId);
+    const nextIds = exists
+      ? completedModuleIds.filter((id) => id !== moduleId)
+      : [...completedModuleIds, moduleId];
+    persistRoleProgress({
+      completedModuleIds: nextIds,
+      completedChecklistIds,
+    });
+  };
+
+  const handleToggleChecklistItem = (itemId: string) => {
+    const exists = completedChecklistIds.includes(itemId);
+    const nextIds = exists
+      ? completedChecklistIds.filter((id) => id !== itemId)
+      : [...completedChecklistIds, itemId];
+    persistRoleProgress({
+      completedModuleIds,
+      completedChecklistIds: nextIds,
+    });
+  };
+
+  const handleResetChecklist = () => {
+    persistRoleProgress({
+      completedModuleIds,
+      completedChecklistIds: [],
+    });
+  };
+
+  // Server-graded exam state (Coordinator track only)
   const bestExamScore = Number(progressPayload?.coordinatorExamBestScore || 0);
-
-  // Server-delivered sanitized exam questions & grading state
   const [examQuestions, setExamQuestions] = useState<SanitizedCoordinatorQuestion[]>([]);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [submittingExam, setSubmittingExam] = useState(false);
@@ -109,12 +275,8 @@ export default function CoordinatorOperationsTab({
     }[];
   } | null>(null);
 
-  const resolvedUserId = effectiveUserId || user?.id || user?.uid || "coordinator-default";
-  const isSuper = user?.role === "SUPER_ADMIN" || user?.role === "SUPERADMIN";
-  const enableRouteLinks = user?.role === "ADMIN" || isSuper;
-  const dashboardBasePath = isSuper ? "/admin/superadmin" : "/admin/coordinator";
-
   useEffect(() => {
+    if (!playbook.hasServerExam) return;
     let active = true;
     const loadQuestions = async () => {
       setLoadingQuestions(true);
@@ -122,14 +284,14 @@ export default function CoordinatorOperationsTab({
         const res = await fetch(
           `/api/academy/coordinator-guide/${encodeURIComponent(resolvedUserId)}`
         );
-        if (!res.ok) throw new Error("Could not load coordinator scenarios.");
+        if (!res.ok) throw new Error("Could not load quiz questions right now.");
         const data = await safeParseJson(res);
         if (active && Array.isArray(data?.questions)) {
           setExamQuestions(data.questions);
         }
       } catch (err: any) {
         if (active) {
-          setExamError(err?.message || "Unable to load competency scenarios right now.");
+          setExamError(err?.message || "Could not load quiz questions right now.");
         }
       } finally {
         if (active) setLoadingQuestions(false);
@@ -139,103 +301,16 @@ export default function CoordinatorOperationsTab({
     return () => {
       active = false;
     };
-  }, [resolvedUserId]);
-
-  const selectedModule = useMemo(
-    () =>
-      COORDINATOR_ACADEMY_MODULES.find((m) => m.id === selectedModuleId) ||
-      COORDINATOR_ACADEMY_MODULES[0],
-    [selectedModuleId]
-  );
-
-  const guideSections = useMemo(
-    () => buildParameterizedRoleGuide(guideConfig, dashboardBasePath),
-    [guideConfig, dashboardBasePath]
-  );
-
-  const promptTemplateText = useMemo(
-    () => buildReusableGuidePromptText(guideConfig),
-    [guideConfig]
-  );
-
-  const persistGuideConfig = (nextConfig: RoleGuideConfig) => {
-    try {
-      if (typeof window !== "undefined") {
-        localStorage.setItem(resolvedGuideStorageKey, JSON.stringify(nextConfig));
-      }
-    } catch {
-      // ignore
-    }
-    if (onSaveCoordinatorProgress) {
-      onSaveCoordinatorProgress({ coordinatorGuideConfig: nextConfig });
-    }
-  };
-
-  const handleApplyPreset = (presetId: string) => {
-    const found = ROLE_GUIDE_PRESETS.find((p) => p.id === presetId);
-    if (!found) return;
-    setGuideConfig(found);
-    setSectionsInput(found.dashboardSections.join(", "));
-    setEscalationInput(found.escalationTargets.join(", "));
-    persistGuideConfig(found);
-    setSavedGuideMessage(`Switched and saved playbook preset: ${found.roleName}`);
-    setTimeout(() => setSavedGuideMessage(null), 3500);
-  };
-
-  const handleApplyCustomParams = () => {
-    const cleanSections = sectionsInput
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const cleanEsc = escalationInput
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const nextConfig: RoleGuideConfig = {
-      ...guideConfig,
-      id: "custom",
-      dashboardSections: cleanSections.length > 0 ? cleanSections : guideConfig.dashboardSections,
-      escalationTargets: cleanEsc.length > 0 ? cleanEsc : guideConfig.escalationTargets,
-    };
-    setGuideConfig(nextConfig);
-    persistGuideConfig(nextConfig);
-    setSavedGuideMessage(`Saved customized role parameters for ${nextConfig.roleName}.`);
-    setTimeout(() => setSavedGuideMessage(null), 3500);
-  };
-
-  const handleCopyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(promptTemplateText);
-      setCopiedPrompt(true);
-      setTimeout(() => setCopiedPrompt(false), 3000);
-    } catch {
-      // ignore clipboard errors in restricted frames
-    }
-  };
-
-  const handleMarkModuleReviewed = (moduleId: string) => {
-    if (!onSaveCoordinatorProgress) return;
-    const nextIds = Array.from(new Set([...completedModuleIds, moduleId]));
-    onSaveCoordinatorProgress({ coordinatorCompletedModuleIds: nextIds });
-  };
-
-  const handleToggleChecklistItem = (key: string) => {
-    if (!onSaveCoordinatorProgress) return;
-    const exists = completedChecklistIds.includes(key);
-    const nextIds = exists
-      ? completedChecklistIds.filter((item) => item !== key)
-      : [...completedChecklistIds, key];
-    onSaveCoordinatorProgress({ coordinatorChecklistIds: nextIds });
-  };
+  }, [playbook.hasServerExam, resolvedUserId]);
 
   const handleSubmitExam = async () => {
     setExamError(null);
     if (examQuestions.length === 0) {
-      setExamError("Scenarios are still loading. Please try again in a moment.");
+      setExamError("Questions are still loading. Try again in a moment.");
       return;
     }
     if (examQuestions.some((q) => !examAnswers[q.id])) {
-      setExamError(`Answer all ${examQuestions.length} operational scenarios before submitting.`);
+      setExamError(`Please answer all ${examQuestions.length} questions before submitting.`);
       return;
     }
 
@@ -251,7 +326,7 @@ export default function CoordinatorOperationsTab({
       );
       const data = await safeParseJson(res);
       if (!res.ok) {
-        throw new Error(data?.message || data?.error || "Failed to grade competency exam.");
+        throw new Error(data?.message || data?.error || "Could not grade quiz.");
       }
 
       setExamResult({
@@ -268,151 +343,211 @@ export default function CoordinatorOperationsTab({
         });
       }
     } catch (err: any) {
-      setExamError(err?.message || "Unable to submit competency exam.");
+      setExamError(err?.message || "Could not submit quiz right now.");
     } finally {
       setSubmittingExam(false);
     }
   };
 
-  const branchReady =
-    completedModuleIds.length === COORDINATOR_ACADEMY_MODULES.length &&
-    bestExamScore >= 85;
+  const isGuideComplete =
+    completedModuleIds.length === playbook.modules.length &&
+    completedChecklistIds.length === playbook.checklist.length &&
+    (!playbook.hasServerExam || bestExamScore >= 85);
 
-  const readinessChecklistItems = [
-    {
-      id: "chk-non-medical",
-      text: "Confirmed non-medical scope boundaries and escalation routes to RN Admin and Super Admin",
-    },
-    {
-      id: "chk-intake-sequence",
-      text: "Separated Stage 1 (Applicant & Enrollment Intake) from Stage 2 (Client Care Assessments) and Stage 3 (Active Clients)",
-    },
-    {
-      id: "chk-wat-shifts",
-      text: "Demonstrated monitoring 12-hour AM/PM WAT shifts and Day-7 live-in rotation handovers",
-    },
-    {
-      id: "chk-rank-gating",
-      text: "Verified rank-eligibility blocks (PCA, HCA, SCA I/II) on Scheduling and Client Dispatch",
-    },
-    {
-      id: "chk-proof-alerts",
-      text: "Reviewed live camera-only proof verification, wellness logs, and Emergency Notification triage",
-    },
+  const navTabs: { id: GuideView; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
+    { id: "chapters", label: "Guide Chapters", icon: BookOpen },
+    { id: "map", label: "Dashboard Map", icon: Map },
+    { id: "daily", label: "Daily Routine", icon: Clock },
+    { id: "checklist", label: "Readiness Check", icon: ClipboardCheck },
+    ...(playbook.hasServerExam
+      ? [{ id: "quiz" as const, label: "Knowledge Quiz", icon: Award }]
+      : []),
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Coordinator Operations Track Header */}
-      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-              Branch &amp; State Management Track · Non-Clinical Operations Curriculum
-            </p>
-            <h3 className="text-xl font-bold text-[#212E61]">
-              Coordinator Academy &amp; Operations Playbook
-            </h3>
-            <p className="text-xs text-[#667085] tabular-nums">
-              Manager:{" "}
-              <strong className="text-[#212E61]">
-                {user?.fullName || "Branch Coordinator"}
-              </strong>{" "}
-              · Modules Reviewed:{" "}
-              <strong className="text-[#212E61]">
-                {completedModuleIds.length} / {COORDINATOR_ACADEMY_MODULES.length}
-              </strong>{" "}
-              · Competency Best Score:{" "}
-              <strong className="text-[#212E61]">{bestExamScore}%</strong>{" "}
-              · Status:{" "}
-              <strong className={branchReady ? "text-[#059669]" : "text-[#86602B]"}>
-                {branchReady ? "Branch Operations Ready" : "In Training"}
-              </strong>
-            </p>
+    <div className="space-y-5">
+      {/* Super Admin-Only Role Guide Switcher */}
+      {isSuper && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-[#667085]">
+            <ShieldCheck size={15} className="text-[#212E61] shrink-0" />
+            <span>
+              <strong className="text-[#212E61]">Super Admin Preview:</strong> Switch between
+              manager guides below. Each staff role can only see their own guide.
+            </span>
           </div>
-
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: "modules" as const, label: "5 Operations Modules", icon: BookOpen },
-              { id: "guide" as const, label: "Role Playbook & Template", icon: Compass },
-              { id: "exam" as const, label: "Operations Competency Check", icon: Award },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = subView === tab.id;
+          <div
+            className="inline-flex flex-wrap gap-1 bg-[#F7F8FA] p-1 rounded-xl border border-[#E6EAF0]"
+            role="tablist"
+            aria-label="Preview manager guide by role"
+          >
+            {ROLE_PLAYBOOK_ORDER.map((roleKey) => {
+              const item = ROLE_PLAYBOOKS[roleKey];
+              const active = activeRoleKey === roleKey;
               return (
                 <button
-                  key={tab.id}
+                  key={roleKey}
                   type="button"
-                  onClick={() => setSubView(tab.id)}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSuperSelectedRole(roleKey)}
                   className={cn(
-                    "inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer",
+                    "h-9 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer",
                     active
-                      ? "bg-[#212E61] text-white border-[#212E61]"
-                      : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
+                      ? "bg-[#212E61] text-white shadow-xs"
+                      : "text-[#475467] hover:text-[#212E61] hover:bg-white"
                   )}
                 >
-                  <Icon size={14} />
-                  <span>{tab.label}</span>
+                  {item.shortLabel}
                 </button>
               );
             })}
           </div>
         </div>
+      )}
 
-        <div className="p-3.5 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-xs text-[#263044] flex items-start gap-2.5">
-          <ShieldCheck size={16} className="text-[#212E61] shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            <strong>Role-Specific Track:</strong> Coordinators manage shift coverage, rank
-            eligibility, proof checks, and alert triage without frontline ADL or safety testing.
-            Escalate wellness &amp; safety judgments to <strong>RN Admin</strong> and system or policy
-            overrides to <strong>Super Admin</strong>.
+      {/* Clean Executive Header Card */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+          <div className="space-y-1.5 max-w-2xl">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#86602B]">
+              {playbook.portalLabel}
+            </p>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#212E61] tracking-tight">
+              {playbook.roleName} Guide &amp; Check
+            </h2>
+            <p className="text-sm text-[#667085] leading-relaxed">
+              {playbook.summary}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-6 lg:gap-8 pt-1 shrink-0 tabular-nums">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#667085]">
+                Chapters Done
+              </p>
+              <p className="text-xl font-bold text-[#212E61] mt-0.5">
+                {completedModuleIds.length} / {playbook.modules.length}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#667085]">
+                Checklist
+              </p>
+              <p className="text-xl font-bold text-[#212E61] mt-0.5">
+                {completedChecklistIds.length} / {playbook.checklist.length}
+              </p>
+            </div>
+            {playbook.hasServerExam && (
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#667085]">
+                  Best Quiz Score
+                </p>
+                <p
+                  className={cn(
+                    "text-xl font-bold mt-0.5",
+                    bestExamScore >= 85 ? "text-[#065F46]" : "text-[#212E61]"
+                  )}
+                >
+                  {bestExamScore > 0 ? `${bestExamScore}%` : "—"}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Minimal Progress Strip */}
+        <div className="mt-5 pt-4 border-t border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex-1">
+            <div className="flex items-center justify-between text-xs mb-1.5 tabular-nums">
+              <span className="font-semibold text-[#263044]">
+                {isGuideComplete ? "All checks complete" : "Guide completion"}
+              </span>
+              <span className="font-bold text-[#212E61]">{progressPct}%</span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-[#EEF2F6] overflow-hidden">
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all duration-300",
+                  isGuideComplete ? "bg-[#16A34A]" : "bg-[#212E61]"
+                )}
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+
+          <p className="text-xs text-[#667085] sm:max-w-xs leading-snug">
+            <strong className="text-[#263044]">Escalate to:</strong>{" "}
+            {playbook.escalatesTo.join(" · ")}
           </p>
+        </div>
+
+        {/* Clean Segmented Sub-Navigation */}
+        <div className="mt-5 pt-4 border-t border-[#E6EAF0] flex flex-wrap gap-1.5">
+          {navTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = view === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setView(tab.id)}
+                className={cn(
+                  "inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                  active
+                    ? "bg-[#212E61] text-white"
+                    : "text-[#475467] hover:text-[#212E61] hover:bg-[#F7F8FA]"
+                )}
+              >
+                <Icon size={15} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* VIEW 1: 5 COORDINATOR ACADEMY MODULES */}
-      {subView === "modules" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-4 space-y-2.5">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#667085] px-1">
-              Coordinator Syllabus (5 Modules)
-            </p>
-            {COORDINATOR_ACADEMY_MODULES.map((mod) => {
+      {/* VIEW 1: NUMBERED GUIDE CHAPTERS (Master-Detail) */}
+      {view === "chapters" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Chapter Index */}
+          <div className="lg:col-span-4 bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden divide-y divide-[#E6EAF0]">
+            {playbook.modules.map((mod) => {
               const active = selectedModule.id === mod.id;
               const done = completedModuleIds.includes(mod.id);
+              const numLabel = String(mod.moduleNumber).padStart(2, "0");
               return (
                 <button
                   key={mod.id}
                   type="button"
                   onClick={() => setSelectedModuleId(mod.id)}
                   className={cn(
-                    "w-full text-left p-4 rounded-xl border transition-colors cursor-pointer flex items-start gap-3",
-                    active
-                      ? "bg-[#212E61] text-white border-[#212E61]"
-                      : "bg-white text-[#263044] border-[#E6EAF0] hover:border-[#212E61]/40"
+                    "w-full text-left px-4 py-3.5 flex items-start gap-3 transition-colors cursor-pointer",
+                    active ? "bg-[#F4F6FA]" : "bg-white hover:bg-[#F9FAFB]"
                   )}
                 >
-                  {done ? (
-                    <CheckCircle2
-                      size={16}
-                      className={active ? "text-[#A7F3D0] mt-0.5 shrink-0" : "text-[#059669] mt-0.5 shrink-0"}
-                    />
-                  ) : (
-                    <LayoutDashboard
-                      size={16}
-                      className={active ? "text-[#CEA663] mt-0.5 shrink-0" : "text-[#667085] mt-0.5 shrink-0"}
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold">
-                      {mod.moduleNumber}. {mod.title}
-                    </p>
+                  <span
+                    className={cn(
+                      "w-7 h-7 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums",
+                      done
+                        ? "bg-[#DCFCE7] text-[#166534]"
+                        : active
+                          ? "bg-[#212E61] text-white"
+                          : "bg-[#F2F4F7] text-[#475467]"
+                    )}
+                  >
+                    {done ? <Check size={14} /> : numLabel}
+                  </span>
+                  <div className="min-w-0 flex-1">
                     <p
                       className={cn(
-                        "text-xs mt-1",
-                        active ? "text-white/80" : "text-[#667085]"
+                        "text-sm font-semibold leading-snug",
+                        active ? "text-[#212E61]" : "text-[#263044]"
                       )}
                     >
+                      {mod.title}
+                    </p>
+                    <p className="text-xs text-[#667085] mt-0.5 line-clamp-2">
                       {mod.coreFocus}
                     </p>
                   </div>
@@ -421,351 +556,374 @@ export default function CoordinatorOperationsTab({
             })}
           </div>
 
-          <div className="lg:col-span-8 bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[#E6EAF0]">
+          {/* Active Chapter Detail */}
+          <div className="lg:col-span-8 bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-7 space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E6EAF0]">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                  Module {selectedModule.moduleNumber} · {selectedModule.coreFocus}
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#86602B] tabular-nums">
+                  Chapter {String(selectedModule.moduleNumber).padStart(2, "0")} of{" "}
+                  {String(playbook.modules.length).padStart(2, "0")}
                 </p>
-                <h4 className="text-lg font-bold text-[#212E61] mt-0.5">
+                <h3 className="text-lg sm:text-xl font-bold text-[#212E61] mt-1">
                   {selectedModule.title}
-                </h4>
+                </h3>
+                <p className="text-xs text-[#667085] mt-0.5">{selectedModule.coreFocus}</p>
               </div>
-              {completedModuleIds.includes(selectedModule.id) && (
-                <span className="text-xs font-bold text-[#059669] inline-flex items-center gap-1">
-                  <CheckCircle2 size={15} /> Reviewed
+              {isModuleDone && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
+                  <CheckCircle2 size={15} />
+                  Reviewed
                 </span>
               )}
             </div>
 
-            <p className="text-sm text-[#263044] leading-relaxed">{selectedModule.summary}</p>
+            <p className="text-sm text-[#344054] leading-relaxed">{selectedModule.summary}</p>
 
-            <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#667085]">
-                Key Operational &amp; Dashboard Tasks
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#667085] mb-3">
+                What To Do
               </p>
-              <ul className="list-disc pl-5 space-y-1.5 text-sm text-[#263044]">
+              <ul className="space-y-2.5">
                 {selectedModule.keyTasks.map((task, idx) => (
-                  <li key={idx}>{task}</li>
+                  <li key={idx} className="flex items-start gap-2.5 text-sm text-[#263044]">
+                    <span className="w-5 h-5 rounded-full bg-[#F2F4F7] text-[#212E61] text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="leading-relaxed">{task}</span>
+                  </li>
                 ))}
               </ul>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
-                  VACS Branch Standard
+            {/* Flat Two-Column Standard vs Boundary (no nested card boxes) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-5 border-t border-[#E6EAF0]">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#212E61]">
+                  VACS Standard
                 </p>
-                <p className="text-xs text-[#263044] leading-relaxed">
-                  {selectedModule.operationalStandard}
+                <p className="text-xs sm:text-sm text-[#475467] leading-relaxed">
+                  {selectedModule.standard}
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-[#FEF3C7]/60 border border-[#FDE68A] space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#92400E] flex items-center gap-1.5">
-                  <Lock size={13} /> Escalation Boundary
+              <div className="space-y-1.5 md:border-l md:border-[#E6EAF0] md:pl-6">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#92400E] inline-flex items-center gap-1.5">
+                  <Lock size={12} />
+                  When To Escalate
                 </p>
-                <p className="text-xs text-[#78350F] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#475467] leading-relaxed">
                   {selectedModule.escalationBoundary}
                 </p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
-              {completedModuleIds.includes(selectedModule.id) ? (
-                <span className="text-xs font-bold text-[#059669] inline-flex items-center gap-1.5">
-                  <CheckCircle2 size={16} /> Module marked reviewed
-                </span>
-              ) : (
+            {/* Footer Actions */}
+            <div className="pt-5 border-t border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
                 <Button
                   type="button"
-                  onClick={() => handleMarkModuleReviewed(selectedModule.id)}
-                  className="h-10 px-5 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white"
+                  onClick={() => handleToggleModuleDone(selectedModule.id)}
+                  className={cn(
+                    "h-10 px-4 rounded-xl text-xs font-semibold gap-2",
+                    isModuleDone
+                      ? "bg-[#DCFCE7] text-[#166534] hover:bg-[#BBF7D0]"
+                      : "bg-[#212E61] text-white hover:bg-[#19234B]"
+                  )}
                 >
-                  Mark Module Reviewed
+                  <CheckCircle2 size={15} />
+                  <span>{isModuleDone ? "Marked Reviewed" : "Mark Chapter Reviewed"}</span>
                 </Button>
-              )}
+              </div>
 
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={selectedModuleIndex === 0}
+                  onClick={() =>
+                    setSelectedModuleId(playbook.modules[selectedModuleIndex - 1].id)
+                  }
+                  className="h-10 px-3.5 rounded-xl text-xs font-semibold gap-1.5"
+                >
+                  <ArrowLeft size={14} />
+                  <span>Previous</span>
+                </Button>
+                {selectedModuleIndex < playbook.modules.length - 1 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      setSelectedModuleId(playbook.modules[selectedModuleIndex + 1].id)
+                    }
+                    className="h-10 px-3.5 rounded-xl text-xs font-semibold gap-1.5"
+                  >
+                    <span>Next Chapter</span>
+                    <ArrowRight size={14} />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setView("map")}
+                    className="h-10 px-3.5 rounded-xl text-xs font-semibold gap-1.5"
+                  >
+                    <span>Open Dashboard Map</span>
+                    <ArrowRight size={14} />
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 2: DASHBOARD MAP (Clean Single-Surface Table) */}
+      {view === "map" && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E6EAF0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-[#212E61]">
+                {playbook.roleName} Pages
+              </h3>
+              <p className="text-xs text-[#667085] mt-0.5">
+                Every link below opens a page inside the {playbook.portalLabel}.
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-[#667085] tabular-nums">
+              {playbook.navMap.length} pages
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+                  <th className="py-3 px-5">Page</th>
+                  <th className="py-3 px-4">Area</th>
+                  <th className="py-3 px-4">What To Do Here</th>
+                  <th className="py-3 px-5 text-right">Shortcut</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E6EAF0] text-sm">
+                {playbook.navMap.map((entry) => {
+                  const targetPath = `${resolvedBasePath}${entry.routeSuffix}`;
+                  return (
+                    <tr
+                      key={`${activeRoleKey}-${entry.label}`}
+                      className="hover:bg-[#F9FAFB] transition-colors"
+                    >
+                      <td className="py-3.5 px-5 font-semibold text-[#212E61] whitespace-nowrap align-top">
+                        {entry.label}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs font-semibold text-[#86602B] whitespace-nowrap align-top">
+                        {entry.stage}
+                      </td>
+                      <td className="py-3.5 px-4 align-top">
+                        <p className="text-xs sm:text-sm text-[#263044]">{entry.purpose}</p>
+                        <p className="text-xs text-[#667085] mt-1">
+                          First step: {entry.firstAction}
+                        </p>
+                      </td>
+                      <td className="py-3.5 px-5 text-right align-top whitespace-nowrap">
+                        <Link
+                          to={targetPath}
+                          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold text-[#212E61] hover:bg-[#EEF2F6] transition-colors"
+                        >
+                          <span>Open</span>
+                          <ExternalLink size={13} />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 3: DAILY ROUTINE & EXCEPTION PLAYBOOK */}
+      {view === "daily" && (
+        <div className="space-y-5">
+          {/* 3-Step WAT Timeline */}
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6">
+            <div className="pb-4 border-b border-[#E6EAF0]">
+              <h3 className="text-base font-bold text-[#212E61]">Daily Check Routine (WAT)</h3>
+              <p className="text-xs text-[#667085] mt-0.5">
+                Three short check-ins keep your portal accurate from morning to close.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-5">
+              {playbook.dailyRoutines.map((block, idx) => (
+                <div
+                  key={block.title}
+                  className={cn(
+                    "space-y-2.5",
+                    idx > 0 && "md:border-l md:border-[#E6EAF0] md:pl-6"
+                  )}
+                >
+                  <p className="text-xs font-bold text-[#86602B] tabular-nums">{block.window}</p>
+                  <h4 className="text-sm font-bold text-[#212E61]">{block.title}</h4>
+                  <p className="text-xs text-[#667085] leading-relaxed">{block.summary}</p>
+                  <ul className="space-y-1.5 pt-1 text-xs text-[#344054]">
+                    {block.steps.map((step, sIdx) => (
+                      <li key={sIdx} className="flex items-start gap-2">
+                        <Check size={13} className="text-[#16A34A] shrink-0 mt-0.5" />
+                        <span className="leading-relaxed">{step}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Exception Decision Table */}
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E6EAF0]">
+              <h3 className="text-base font-bold text-[#212E61]">What To Do When Issues Happen</h3>
+              <p className="text-xs text-[#667085] mt-0.5">
+                Follow the first step right away, then escalate if the condition applies.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-[11px] font-bold uppercase tracking-wider text-[#667085]">
+                    <th className="py-3 px-5">What Happened</th>
+                    <th className="py-3 px-4">First Step</th>
+                    <th className="py-3 px-5">When To Escalate</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E6EAF0] text-xs sm:text-sm">
+                  {playbook.exceptions.map((row) => (
+                    <tr key={row.title} className="hover:bg-[#F9FAFB]">
+                      <td className="py-3.5 px-5 font-semibold text-[#212E61] align-top">
+                        {row.title}
+                      </td>
+                      <td className="py-3.5 px-4 text-[#263044] align-top leading-relaxed">
+                        {row.firstStep}
+                      </td>
+                      <td className="py-3.5 px-5 text-[#475467] align-top leading-relaxed">
+                        {row.escalateWhen}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Clear Role Boundaries */}
+          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-2.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#166534]">
+                  You Can Handle Directly
+                </p>
+                <ul className="space-y-2 text-xs sm:text-sm text-[#263044]">
+                  {playbook.allowedDirectly.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <CheckCircle2 size={15} className="text-[#16A34A] shrink-0 mt-0.5" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="space-y-2.5 md:border-l md:border-[#E6EAF0] md:pl-6">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#92400E]">
+                  Always Escalate First
+                </p>
+                <ul className="space-y-2 text-xs sm:text-sm text-[#263044]">
+                  {playbook.mustEscalate.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <Lock size={14} className="text-[#B45309] shrink-0 mt-0.5" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <p className="mt-5 pt-4 border-t border-[#E6EAF0] text-xs text-[#667085] leading-relaxed">
+              {playbook.boundaryNote}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 4: INTERACTIVE READINESS CHECKLIST */}
+      {view === "checklist" && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E6EAF0] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#212E61]">
+                {playbook.roleName} Readiness Checklist
+              </h3>
+              <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
+                {completedChecklistIds.length} of {playbook.checklist.length} confirmed. Saved
+                only for your role profile.
+              </p>
+            </div>
+            {completedChecklistIds.length > 0 && (
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setSubView("guide")}
-                className="h-10 px-4 rounded-xl text-xs font-bold"
+                onClick={handleResetChecklist}
+                className="h-9 px-3.5 rounded-xl text-xs font-semibold gap-1.5"
               >
-                Open Operations Playbook
+                <RotateCcw size={13} />
+                <span>Reset</span>
               </Button>
-            </div>
+            )}
           </div>
-        </div>
-      )}
 
-      {/* VIEW 2: PARAMETERIZED ROLE OPERATIONS & DASHBOARD NAVIGATION GUIDE */}
-      {subView === "guide" && (
-        <div className="space-y-6">
-          {/* Parameter Controls + Reusable Template Header */}
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                  Standardized Position Operations Guide
-                </p>
-                <h4 className="text-lg font-bold text-[#212E61]">
-                  {guideConfig.roleName} · Navigation &amp; Playbook
-                </h4>
-                <p className="text-xs text-[#667085] mt-0.5">
-                  Scope: {guideConfig.scopeLevel} · Escalates to:{" "}
-                  {guideConfig.escalationTargets.join(" and ")}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="Role guide preset"
-                  value={guideConfig.id}
-                  onChange={(e) => handleApplyPreset(e.target.value)}
-                  className="h-9 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-bold text-[#212E61]"
-                >
-                  {ROLE_GUIDE_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.roleName}
-                    </option>
-                  ))}
-                  {guideConfig.id === "custom" && (
-                    <option value="custom">{guideConfig.roleName} (Custom)</option>
+          <div className="divide-y divide-[#E6EAF0]">
+            {playbook.checklist.map((item) => {
+              const checked = completedChecklistIds.includes(item.id);
+              return (
+                <label
+                  key={item.id}
+                  className={cn(
+                    "min-h-[52px] px-5 py-3.5 flex items-center gap-3.5 cursor-pointer transition-colors",
+                    checked ? "bg-[#F0FDF4]" : "bg-white hover:bg-[#F9FAFB]"
                   )}
-                </select>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowParamEditor((v) => !v)}
-                  className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5"
                 >
-                  <SlidersHorizontal size={14} />
-                  {showParamEditor ? "Hide Customizer" : "Customize Role"}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowPromptTemplate((v) => !v)}
-                  className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5"
-                >
-                  <Eye size={14} />
-                  {showPromptTemplate ? "Hide Quick Summary" : "Show Quick Summary"}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleCopyPrompt}
-                  className="h-9 px-3.5 rounded-xl text-xs font-bold gap-1.5"
-                >
-                  <Copy size={14} />
-                  {copiedPrompt ? "Summary Copied" : "Copy Summary"}
-                </Button>
-              </div>
-            </div>
-
-            {showPromptTemplate && (
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
-                  Role Quick Summary
-                </p>
-                <pre className="whitespace-pre-wrap text-xs text-[#263044] font-sans leading-relaxed bg-white p-3.5 rounded-lg border border-[#E6EAF0] overflow-x-auto">
-                  {promptTemplateText}
-                </pre>
-              </div>
-            )}
-
-            {showParamEditor && (
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#212E61]">
-                  Customize Guide for Any VACS Team Role
-                </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1">
-                      Role Title
-                    </label>
-                    <input
-                      type="text"
-                      value={guideConfig.roleName}
-                      onChange={(e) =>
-                        setGuideConfig((prev) => ({
-                          ...prev,
-                          id: "custom",
-                          roleName: e.target.value,
-                        }))
-                      }
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E6EAF0] text-xs font-medium text-[#263044]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1">
-                      Responsibility Scope
-                    </label>
-                    <input
-                      type="text"
-                      value={guideConfig.scopeLevel}
-                      onChange={(e) =>
-                        setGuideConfig((prev) => ({
-                          ...prev,
-                          id: "custom",
-                          scopeLevel: e.target.value,
-                        }))
-                      }
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E6EAF0] text-xs font-medium text-[#263044]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1">
-                      Dashboard Sections (comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={sectionsInput}
-                      onChange={(e) => setSectionsInput(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E6EAF0] text-xs font-medium text-[#263044]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1">
-                      Escalate Urgent Issues To (comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={escalationInput}
-                      onChange={(e) => setEscalationInput(e.target.value)}
-                      className="w-full h-9 px-3 rounded-lg bg-white border border-[#E6EAF0] text-xs font-medium text-[#263044]"
-                    />
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  onClick={handleApplyCustomParams}
-                  className="h-9 px-4 rounded-lg text-xs font-bold bg-[#212E61] text-white"
-                >
-                  Apply Role Parameters
-                </Button>
-                {savedGuideMessage && (
-                  <p className="text-xs font-semibold text-[#065F46]">{savedGuideMessage}</p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* 5 Standardized Sections */}
-          <div className="space-y-5">
-            {guideSections.map((sec) => (
-              <div
-                key={sec.id}
-                className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-4"
-              >
-                <div className="pb-3 border-b border-[#E6EAF0]">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                    {sec.subtitle}
-                  </p>
-                  <h4 className="text-base sm:text-lg font-bold text-[#212E61] mt-0.5">
-                    {sec.heading}
-                  </h4>
-                  <p className="text-xs sm:text-sm text-[#667085] mt-1 leading-relaxed">
-                    {sec.summary}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {sec.blocks.map((blk, bIdx) => (
-                    <div
-                      key={bIdx}
-                      className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <h5 className="text-sm font-bold text-[#212E61]">{blk.title}</h5>
-                        {blk.badgeLabel && (
-                          <span className="text-[11px] font-bold text-[#86602B] uppercase shrink-0">
-                            {blk.badgeLabel}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[#667085] leading-relaxed">{blk.detail}</p>
-                      <ul className="list-disc pl-4 space-y-1 text-xs text-[#263044]">
-                        {blk.actionSteps.map((step, sIdx) => (
-                          <li key={sIdx}>{step}</li>
-                        ))}
-                      </ul>
-                      {enableRouteLinks && blk.routePath && (
-                        <div className="pt-1">
-                          <Link
-                            to={blk.routePath}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#212E61] hover:text-[#86602B] transition-colors"
-                          >
-                            <span>Open View</span>
-                            <ExternalLink size={12} />
-                          </Link>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Interactive Branch Readiness Checklist */}
-          <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-base font-bold text-[#212E61] flex items-center gap-2">
-                <ClipboardCheck size={18} /> Interactive Pre-Launch Readiness Checklist
-              </h4>
-              <span className="text-xs font-bold text-[#212E61] tabular-nums">
-                {completedChecklistIds.length} / {readinessChecklistItems.length} Checked
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {readinessChecklistItems.map((item) => {
-                const checked = completedChecklistIds.includes(item.id);
-                return (
-                  <label
-                    key={item.id}
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => handleToggleChecklistItem(item.id)}
+                    className="w-4 h-4 accent-[#212E61] shrink-0"
+                  />
+                  <span
                     className={cn(
-                      "flex items-start gap-2.5 p-3.5 rounded-xl border text-xs font-medium cursor-pointer transition-colors",
-                      checked
-                        ? "bg-[#D1FAE5]/40 border-[#A7F3D0] text-[#065F46]"
-                        : "bg-[#F7F8FA] border-[#E6EAF0] text-[#263044]"
+                      "text-sm leading-snug",
+                      checked ? "text-[#166534] font-medium" : "text-[#263044]"
                     )}
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => handleToggleChecklistItem(item.id)}
-                      className="mt-0.5 w-4 h-4 accent-[#212E61]"
-                    />
-                    <span>{item.text}</span>
-                  </label>
-                );
-              })}
-            </div>
+                    {item.text}
+                  </span>
+                </label>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* VIEW 3: COORDINATOR OPERATIONS COMPETENCY EXAM */}
-      {subView === "exam" && (
+      {/* VIEW 5: SERVER-GRADED KNOWLEDGE QUIZ (Coordinator track only) */}
+      {view === "quiz" && playbook.hasServerExam && (
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6EAF0]">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                Branch Operations Assessment · 85% Pass Mark
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#86602B]">
+                Pass Mark: 85%
               </p>
-              <h4 className="text-lg font-bold text-[#212E61]">
-                Coordinator Dashboard &amp; Escalation Competency Exam
-              </h4>
+              <h3 className="text-lg font-bold text-[#212E61] mt-0.5">
+                State Coordinator Knowledge Quiz
+              </h3>
               <p className="text-xs text-[#667085] mt-0.5">
-                Tests dashboard navigation, 12-hour AM/PM WAT scheduling, rank/tier eligibility
-                enforcement, proof auditing, and Super Admin / RN escalation boundaries.
+                Short scenarios covering shift rules, rank checks, live proof, and escalations.
               </p>
             </div>
-
             {!examStarted && (
               <Button
                 type="button"
@@ -775,15 +933,15 @@ export default function CoordinatorOperationsTab({
                   setExamError(null);
                   setExamStarted(true);
                 }}
-                className="h-11 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white shrink-0"
+                className="h-10 px-5 rounded-xl text-xs font-semibold bg-[#212E61] hover:bg-[#19234B] text-white shrink-0"
               >
-                {bestExamScore > 0 ? "Retake Operations Exam" : "Start Competency Exam"}
+                {bestExamScore > 0 ? "Retake Quiz" : "Start Quiz"}
               </Button>
             )}
           </div>
 
           {examError && (
-            <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex items-center gap-2">
+            <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex items-center gap-2">
               <ShieldAlert size={16} className="shrink-0" />
               <span>{examError}</span>
             </div>
@@ -794,15 +952,21 @@ export default function CoordinatorOperationsTab({
               {loadingQuestions ? (
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#667085] py-6">
                   <Loader2 size={16} className="animate-spin" />
-                  <span>Loading coordinator scenarios...</span>
+                  <span>Loading questions...</span>
                 </div>
               ) : (
                 examQuestions.map((q, idx) => (
-                  <div key={q.id} className="space-y-2.5">
-                    <p className="text-sm font-bold text-[#263044]">
+                  <div
+                    key={q.id}
+                    className={cn(
+                      "space-y-2.5",
+                      idx > 0 && "pt-5 border-t border-[#E6EAF0]"
+                    )}
+                  >
+                    <p className="text-sm font-semibold text-[#212E61]">
                       {idx + 1}. {q.questionText}
                     </p>
-                    <div className="grid gap-2">
+                    <div className="space-y-2">
                       {q.options.map((opt) => {
                         const chosen = examAnswers[q.id] === opt.optionKey;
                         return (
@@ -813,13 +977,13 @@ export default function CoordinatorOperationsTab({
                               setExamAnswers((prev) => ({ ...prev, [q.id]: opt.optionKey }))
                             }
                             className={cn(
-                              "w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer",
+                              "w-full text-left px-4 py-3 rounded-xl border text-xs sm:text-sm transition-colors cursor-pointer",
                               chosen
-                                ? "bg-[#212E61] text-white border-[#212E61]"
-                                : "bg-[#F7F8FA] text-[#263044] border-[#E6EAF0] hover:bg-white"
+                                ? "bg-[#212E61] text-white border-[#212E61] font-medium"
+                                : "bg-white text-[#263044] border-[#E6EAF0] hover:bg-[#F7F8FA]"
                             )}
                           >
-                            <strong className="mr-2">{opt.optionKey}.</strong>
+                            <span className="font-bold mr-2 tabular-nums">{opt.optionKey}.</span>
                             {opt.text}
                           </button>
                         );
@@ -835,7 +999,7 @@ export default function CoordinatorOperationsTab({
                   variant="outline"
                   onClick={() => setExamStarted(false)}
                   disabled={submittingExam}
-                  className="h-10 px-5 rounded-xl text-xs font-bold"
+                  className="h-10 px-5 rounded-xl text-xs font-semibold"
                 >
                   Cancel
                 </Button>
@@ -843,10 +1007,10 @@ export default function CoordinatorOperationsTab({
                   type="button"
                   onClick={handleSubmitExam}
                   disabled={submittingExam || loadingQuestions || examQuestions.length === 0}
-                  className="h-10 px-6 rounded-xl text-xs font-bold bg-[#212E61] hover:bg-[#19234B] text-white gap-2"
+                  className="h-10 px-6 rounded-xl text-xs font-semibold bg-[#212E61] hover:bg-[#19234B] text-white gap-2"
                 >
                   {submittingExam && <Loader2 size={14} className="animate-spin" />}
-                  <span>{submittingExam ? "Grading Exam..." : "Submit Operations Exam"}</span>
+                  <span>{submittingExam ? "Grading..." : "Submit Quiz"}</span>
                 </Button>
               </div>
             </div>
@@ -856,40 +1020,44 @@ export default function CoordinatorOperationsTab({
                 className={cn(
                   "p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2",
                   examResult.passed
-                    ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
-                    : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+                    ? "bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]"
+                    : "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
                 )}
               >
-                <p className="text-sm font-bold">
+                <p className="text-sm font-semibold">
                   {examResult.passed
-                    ? "Passed! Branch Coordinator operational readiness confirmed."
-                    : "Score below 85%. Review escalation boundaries and dashboard rules before retrying."}
+                    ? "Passed! Your State Coordinator readiness is confirmed."
+                    : "Score below 85%. Review the feedback below and try again."}
                 </p>
-                <span className="text-xl font-mono font-bold tabular-nums shrink-0">
-                  {examResult.scorePct}% / 85%
+                <span className="text-lg font-bold tabular-nums shrink-0">
+                  {examResult.scorePct}%
                 </span>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="divide-y divide-[#E6EAF0] border border-[#E6EAF0] rounded-xl overflow-hidden">
                 {examResult.breakdown.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs space-y-1"
-                  >
-                    <p className="font-bold text-[#212E61]">
-                      Scenario {idx + 1}: Selected {item.selectedKey} ·{" "}
-                      {item.isCorrect ? "Correct" : `Correct Answer: ${item.correctKey}`}
+                  <div key={item.id} className="px-4 py-3 text-xs space-y-1 bg-white">
+                    <p className="font-semibold text-[#212E61]">
+                      Question {idx + 1}: Your answer {item.selectedKey} ·{" "}
+                      <span
+                        className={item.isCorrect ? "text-[#166534]" : "text-[#991B1B]"}
+                      >
+                        {item.isCorrect ? "Correct" : `Correct answer: ${item.correctKey}`}
+                      </span>
                     </p>
-                    <p className="text-[#667085]">{item.rationale}</p>
+                    <p className="text-[#667085] leading-relaxed">{item.rationale}</p>
                   </div>
                 ))}
               </div>
             </div>
           ) : (
-            <p className="text-xs text-[#667085]">
-              Review all 5 Coordinator Academy modules and the Role Operations Playbook, then take
-              the {examQuestions.length || 9}-scenario competency check (85% minimum required). Best recorded score:{" "}
-              <strong className="text-[#212E61] tabular-nums">{bestExamScore}%</strong>.
+            <p className="text-sm text-[#667085] tabular-nums">
+              Finish the 5 chapters and readiness checklist, then take the{" "}
+              {examQuestions.length || 9}-question check. Best recorded score:{" "}
+              <strong className="text-[#212E61]">
+                {bestExamScore > 0 ? `${bestExamScore}%` : "Not taken yet"}
+              </strong>
+              .
             </p>
           )}
         </div>

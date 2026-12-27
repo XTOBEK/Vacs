@@ -103,6 +103,7 @@ export default function FinancialManager({
   const [staffList, setStaffList] = useState<any[]>([]);
   const [rateCard, setRateCard] = useState<RateCardConfig>(DEFAULT_RATE_CARD);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<FinanceTab>(initialTab);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: "success" | "error" } | null>(
     null
@@ -191,17 +192,24 @@ export default function FinancialManager({
         fetch("/api/client-enrollments", { headers }),
         fetch("/api/finance-settings", { headers }),
       ]);
+      const failedCalls: string[] = [];
       if (invRes.ok) {
         const d = await invRes.json();
         if (Array.isArray(d.invoices)) setInvoices(d.invoices);
+      } else if (invRes.status !== 401 && invRes.status !== 403) {
+        failedCalls.push("invoices");
       }
       if (proofRes.ok) {
         const d = await proofRes.json();
         if (Array.isArray(d.proofs)) setProofs(d.proofs);
+      } else if (proofRes.status !== 401 && proofRes.status !== 403) {
+        failedCalls.push("payment proofs");
       }
       if (payRes.ok) {
         const d = await payRes.json();
         if (Array.isArray(d.payouts)) setPayouts(d.payouts);
+      } else if (payRes.status !== 401 && payRes.status !== 403) {
+        failedCalls.push("payouts");
       }
       if (agrRes.ok) {
         const d = await agrRes.json();
@@ -223,8 +231,13 @@ export default function FinancialManager({
           if (d.settings.paystackKey !== undefined) setPaystackKey(d.settings.paystackKey || "");
         }
       }
-    } catch {
-      // ignore local fetch warning
+      setLoadError(
+        failedCalls.length > 0
+          ? `Could not load ${failedCalls.join(", ")}. Please try again.`
+          : null
+      );
+    } catch (err: any) {
+      setLoadError(err?.message || "Could not reach billing service.");
     } finally {
       setLoading(false);
     }
@@ -909,6 +922,22 @@ export default function FinancialManager({
 
   return (
     <div className="space-y-6 font-sans text-[#1E293B]">
+      {loadError && (
+        <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs sm:text-sm font-semibold flex flex-wrap items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setLoadError(null);
+              loadSqlFinanceData();
+            }}
+            className="h-9 px-3 rounded-lg text-xs border-[#FECACA] bg-white text-[#991B1B]"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
       {/* Page Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -2346,22 +2375,31 @@ export default function FinancialManager({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
               <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0]">
                 <p className="text-xs font-semibold text-[#065F46]">Total Cash Inflow (Paid Invoices)</p>
-                <p className="text-xl font-bold text-[#065F46] mt-1">{formatNaira(totalPaid)}</p>
+                <p className="text-xl font-bold text-[#065F46] mt-1">
+                  {filteredInvoices.length === 0 ? "—" : formatNaira(totalPaid)}
+                </p>
               </div>
               <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA]">
                 <p className="text-xs font-semibold text-[#991B1B]">Staff Payouts &amp; Payroll Outflow</p>
                 <p className="text-xl font-bold text-[#991B1B] mt-1">
-                  {formatNaira(
-                    payouts
-                      .filter((p) => p.status === "PAID")
-                      .reduce((s, p) => s + Number(p.amount || 0), 0)
-                  )}
+                  {(() => {
+                    const paidList = filteredPayouts.filter((p) => {
+                      const st = String(p.status || "").toUpperCase();
+                      return st === "PAID" || st === "COMPLETED";
+                    });
+                    if (paidList.length === 0) return "—";
+                    return formatNaira(
+                      paidList.reduce((s, p) => s + Number(p.amount || 0), 0)
+                    );
+                  })()}
                 </p>
               </div>
               <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#CFE0E5]">
                 <p className="text-xs font-semibold text-[#0F4C5C]">Outstanding Receivables</p>
                 <p className="text-xl font-bold text-[#212E61] mt-1">
-                  {formatNaira(Math.max(0, totalInvoiced - totalPaid))}
+                  {filteredInvoices.length === 0
+                    ? "—"
+                    : formatNaira(Math.max(0, totalInvoiced - totalPaid))}
                 </p>
               </div>
             </div>
@@ -2379,48 +2417,56 @@ export default function FinancialManager({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E8F0] tabular-nums">
-                  {[
-                    ...invoices.map((inv) => ({
-                      id: `L-INV-${inv.id}`,
-                      date: String(inv.createdAt || "").slice(0, 10),
-                      ref: inv.invoiceNumber || inv.id,
-                      party: inv.clientName || "Client",
-                      entryType: "CREDIT (Client Invoice)",
-                      status: inv.status,
-                      amount: Number(inv.amount || 0),
-                      isCredit: true,
-                    })),
-                    ...payouts.map((pay) => ({
-                      id: `L-PAY-${pay.id}`,
-                      date: String(pay.createdAt || "").slice(0, 10),
-                      ref: pay.id,
-                      party: pay.staffName || "Care Staff",
-                      entryType: "DEBIT (Staff Payout)",
-                      status: pay.status,
-                      amount: Number(pay.amount || 0),
-                      isCredit: false,
-                    })),
-                  ]
-                    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-                    .slice(0, 50)
-                    .map((row) => (
-                      <tr key={row.id} className="hover:bg-slate-50/80">
-                        <td className="p-3.5 text-[#667085]">{row.date || "—"}</td>
-                        <td className="p-3.5 font-mono font-semibold text-[#212E61]">{row.ref}</td>
-                        <td className="p-3.5 font-medium text-[#1E293B]">{row.party}</td>
-                        <td className="p-3.5 text-xs font-semibold text-[#475569]">{row.entryType}</td>
-                        <td className="p-3.5 text-xs font-semibold">{row.status}</td>
-                        <td
-                          className={cn(
-                            "p-3.5 text-right font-bold",
-                            row.isCredit ? "text-[#065F46]" : "text-[#991B1B]"
-                          )}
-                        >
-                          {row.isCredit ? "+" : "-"}
-                          {formatNaira(row.amount)}
-                        </td>
-                      </tr>
-                    ))}
+                  {filteredInvoices.length === 0 && filteredPayouts.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="p-8 text-center text-sm text-[#475569]">
+                        No invoices or staff payouts recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    [
+                      ...filteredInvoices.map((inv) => ({
+                        id: `L-INV-${inv.id}`,
+                        date: String(inv.createdAt || "").slice(0, 10),
+                        ref: inv.invoiceNumber || inv.id,
+                        party: inv.clientName || "Client",
+                        entryType: "CREDIT (Client Invoice)",
+                        status: inv.status,
+                        amount: Number(inv.amount || 0),
+                        isCredit: true,
+                      })),
+                      ...filteredPayouts.map((pay) => ({
+                        id: `L-PAY-${pay.id}`,
+                        date: String(pay.createdAt || "").slice(0, 10),
+                        ref: pay.id,
+                        party: pay.caregiverName || pay.staffName || "Care Staff",
+                        entryType: "DEBIT (Staff Payout)",
+                        status: pay.status,
+                        amount: Number(pay.amount || 0),
+                        isCredit: false,
+                      })),
+                    ]
+                      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+                      .slice(0, 50)
+                      .map((row) => (
+                        <tr key={row.id} className="hover:bg-slate-50/80">
+                          <td className="p-3.5 text-[#667085]">{row.date || "—"}</td>
+                          <td className="p-3.5 font-mono font-semibold text-[#212E61]">{row.ref}</td>
+                          <td className="p-3.5 font-medium text-[#1E293B]">{row.party}</td>
+                          <td className="p-3.5 text-xs font-semibold text-[#475569]">{row.entryType}</td>
+                          <td className="p-3.5 text-xs font-semibold">{row.status}</td>
+                          <td
+                            className={cn(
+                              "p-3.5 text-right font-bold",
+                              row.isCredit ? "text-[#065F46]" : "text-[#991B1B]"
+                            )}
+                          >
+                            {row.isCredit ? "+" : "-"}
+                            {formatNaira(row.amount)}
+                          </td>
+                        </tr>
+                      ))
+                  )}
                 </tbody>
               </table>
             </div>

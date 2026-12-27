@@ -36,6 +36,7 @@ import {
   Calendar,
   CheckSquare,
   ClipboardCheck,
+  Compass,
   CreditCard,
   FileText,
   Gift,
@@ -139,6 +140,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
     { path: `${basePath}/messages`, label: "Messages", mobileLabel: "Messages", icon: Mail, section: "Communication & Admin", keywords: "messages inbox communication students instructors" },
     { path: `${basePath}/cliq`, label: "Team Cliq", mobileLabel: "Cliq", icon: Mail, section: "Communication & Admin", keywords: "cliq chat collaboration team messages" },
     { path: `${basePath}/referrals`, label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Communication & Admin", keywords: "referrals refer earn campaigns flyers share handle" },
+    { path: `${basePath}/guide`, label: "HM Guide & Check", mobileLabel: "Guide", icon: Compass, section: "Communication & Admin", keywords: "hm guide playbook checklist daily routine academy" },
     { path: `${basePath}/settings`, label: "Academy Settings", mobileLabel: "Settings", icon: Settings, section: "Communication & Admin", keywords: "academy settings rules at-risk thresholds" },
     { path: `${basePath}/audit`, label: "Audit History", mobileLabel: "Audit", icon: History, section: "Communication & Admin", keywords: "audit history logs activity accountability" },
   ];

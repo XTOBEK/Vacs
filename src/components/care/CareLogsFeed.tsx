@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Activity,
   AlertTriangle,
   Camera,
   CheckCircle2,
   ClipboardCheck,
+  RefreshCw,
   RotateCcw,
   Send,
   Trash2,
@@ -101,9 +103,12 @@ export default function CareLogsFeed({
   const isCoordinator = effectiveRole === "COORDINATOR";
   const canDeleteLogs = effectiveRole === "SUPERADMIN";
 
+  const [searchParams] = useSearchParams();
   const [logs, setLogs] = useState<any[]>([]);
   const [serverReviews, setServerReviews] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -122,6 +127,21 @@ export default function CareLogsFeed({
   } | null>(null);
 
   useEffect(() => {
+    const raw = String(searchParams.get("status") || "").toUpperCase().trim();
+    if (!raw) return;
+    if (raw === "APPROVED" || raw === "RN_APPROVED") setStatusFilter("APPROVED");
+    else if (raw === "PENDING" || raw === "SUBMITTED") setStatusFilter("PENDING");
+    else if (raw === "ROUTED" || raw === "COORDINATOR_REVIEWED") setStatusFilter("ROUTED");
+    else if (raw === "RETURNED" || raw === "RETURNED_FOR_CORRECTION" || raw === "REJECTED") {
+      setStatusFilter("RETURNED");
+    } else if (raw === "ALL") {
+      setStatusFilter("ALL");
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    setLoadError(null);
+    setLoading(true);
     const unsub = onSnapshot(
       collection(db, "care_logs"),
       (snap) => {
@@ -133,6 +153,7 @@ export default function CareLogsFeed({
       },
       (err) => {
         console.warn("care_logs feed warning:", err.message);
+        setLoadError(err?.message || "Could not load service reports.");
         setLoading(false);
       }
     );
@@ -157,7 +178,7 @@ export default function CareLogsFeed({
     }
 
     return () => unsub();
-  }, [isRnOrSuper, isCoordinator]);
+  }, [isRnOrSuper, isCoordinator, retryTick]);
 
   const mergedLogs = useMemo(() => {
     return logs.map((log) => {
@@ -684,9 +705,26 @@ export default function CareLogsFeed({
         )}
       </div>
 
+      {loadError && (
+        <div className="mx-4 sm:mx-6 mt-4 p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span>Could not load live service reports: {loadError}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setRetryTick((t) => t + 1)}
+            className="h-8 px-3 rounded-lg text-xs font-semibold bg-white border-[#FECACA] text-[#991B1B] gap-1.5 shrink-0"
+          >
+            <RefreshCw size={13} /> Retry
+          </Button>
+        </div>
+      )}
+
       {filteredLogs.length === 0 ? (
         <div className="p-10 text-center text-sm text-[#667085]">
-          No service reports match your current role scope or filter.
+          {loadError
+            ? "Reports are unavailable right now. Please click Retry above."
+            : "No service reports match your current role scope or filter."}
         </div>
       ) : (
         <div className="divide-y divide-[#E6EAF0]">

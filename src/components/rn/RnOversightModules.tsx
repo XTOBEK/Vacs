@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   collection,
   doc,
@@ -18,6 +18,7 @@ import {
   HeartHandshake,
   Lock,
   Plus,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Stethoscope,
@@ -258,6 +259,8 @@ export function RnCareObservationsView({ rnUser }: { rnUser: any }) {
   const [clients, setClients] = useState<any[]>([]);
   const [caregivers, setCaregivers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [retryTick, setRetryTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -271,54 +274,75 @@ export function RnCareObservationsView({ rnUser }: { rnUser: any }) {
   const [correctiveAction, setCorrectiveAction] = useState("");
   const [carePlanUpdateRecommended, setCarePlanUpdateRecommended] = useState(false);
 
+  const pushObsErr = (label: string, err: any) => {
+    const msg = `${label}: ${err?.message || "Could not load records"}`;
+    setLoadErrors((prev) => (prev.includes(msg) ? prev : [...prev, msg]));
+  };
+
   const loadServerObservations = async () => {
     try {
       const headers = await getAuthenticatedHeaders();
       const res = await fetch("/api/rn/observations", { headers });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.observations)) {
-          setObservations(data.observations);
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          pushObsErr("Observations API", { message: `Access denied (HTTP ${res.status})` });
+        } else {
+          pushObsErr("Observations API", { message: `Request failed (HTTP ${res.status})` });
         }
+        return;
       }
-    } catch {
-      // Firestore listener remains active fallback
+      const data = await res.json();
+      if (Array.isArray(data.observations)) {
+        setObservations((prev) => {
+          const map = new Map<string, CareObservationRecord>();
+          prev.forEach((o) => map.set(o.id, o));
+          data.observations.forEach((o: CareObservationRecord) => map.set(o.id, o));
+          return Array.from(map.values()).sort(
+            (a, b) => Date.parse(b.createdAtIso || "") - Date.parse(a.createdAtIso || "")
+          );
+        });
+      }
+    } catch (err: any) {
+      pushObsErr("Observations API", err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    setLoadErrors([]);
+    setLoading(true);
     loadServerObservations();
 
     const unsubObs = onSnapshot(
       collection(db, "care_observations"),
       (snap) => {
         const fsList = snap.docs.map((d) => ({ id: d.id, ...d.data() } as CareObservationRecord));
-        if (fsList.length > 0) {
-          setObservations((prev) => {
-            const map = new Map<string, CareObservationRecord>();
-            prev.forEach((o) => map.set(o.id, o));
-            fsList.forEach((o) => map.set(o.id, o));
-            return Array.from(map.values()).sort(
-              (a, b) => Date.parse(b.createdAtIso || "") - Date.parse(a.createdAtIso || "")
-            );
-          });
-        }
+        setObservations((prev) => {
+          const map = new Map<string, CareObservationRecord>();
+          prev.forEach((o) => map.set(o.id, o));
+          fsList.forEach((o) => map.set(o.id, o));
+          return Array.from(map.values()).sort(
+            (a, b) => Date.parse(b.createdAtIso || "") - Date.parse(a.createdAtIso || "")
+          );
+        });
         setLoading(false);
       },
-      () => setLoading(false)
+      (err) => {
+        pushObsErr("Care observations", err);
+        setLoading(false);
+      }
     );
 
     const unsubClients = onSnapshot(
       collection(db, "clients"),
       (snap) => setClients(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      () => {}
+      (err) => pushObsErr("Beneficiaries", err)
     );
     const unsubCg = onSnapshot(
       query(collection(db, "users"), where("role", "==", "CAREGIVER")),
       (snap) => setCaregivers(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      () => {}
+      (err) => pushObsErr("Caregivers", err)
     );
 
     return () => {
@@ -326,7 +350,7 @@ export function RnCareObservationsView({ rnUser }: { rnUser: any }) {
       unsubClients();
       unsubCg();
     };
-  }, []);
+  }, [retryTick]);
 
   const beneficiaryChoices = useMemo(() => {
     const map = new Map<string, any>();
@@ -473,6 +497,25 @@ export function RnCareObservationsView({ rnUser }: { rnUser: any }) {
           <strong>VACS Non-Medical Scope Reminder:</strong> Use this log for comfort, mobility support, meal/hydration intake, caregiver conduct, and family communication observations. For acute health changes, escalate externally to the family&apos;s doctor or preferred hospital.
         </p>
       </div>
+
+      {loadErrors.length > 0 && (
+        <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            {loadErrors.map((err) => (
+              <p key={err}>{err}</p>
+            ))}
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setRetryTick((t) => t + 1)}
+            className="h-8 px-3 rounded-lg text-xs font-semibold bg-white border-[#FECACA] text-[#991B1B] gap-1.5 shrink-0"
+          >
+            <RefreshCw size={13} /> Retry
+          </Button>
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -711,12 +754,16 @@ export function RnCareQualityComplianceView({
   const [careLogs, setCareLogs] = useState<any[]>([]);
   const [incidents, setIncidents] = useState<any[]>([]);
   const [reprimands, setReprimands] = useState<any[]>([]);
+  const location = useLocation();
   const [loading, setLoading] = useState(true);
   const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [retryTick, setRetryTick] = useState(0);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [watchlistFilter, setWatchlistFilter] = useState<"flagged" | "all">("flagged");
 
   useEffect(() => {
+    setLoadErrors([]);
+    setLoading(true);
     const pushErr = (label: string, err: any) => {
       const msg = `${label}: ${err?.message || "Could not load records"}`;
       setLoadErrors((prev) => (prev.includes(msg) ? prev : [...prev, msg]));
@@ -795,7 +842,7 @@ export function RnCareQualityComplianceView({
       u3();
       u4();
     };
-  }, []);
+  }, [retryTick]);
 
   const ops = useMemo(
     () =>
@@ -974,12 +1021,19 @@ export function RnCareQualityComplianceView({
     }
   };
 
-  const kycLinkBase =
-    rnUser?.isSuper || String(rnUser?.email || "").toLowerCase() === "princewill.iwuoha@gmail.com"
-      ? "/admin/superadmin/staff"
-      : "/admin/rm/staff";
+  const portalBasePath = location.pathname.startsWith("/admin/superadmin")
+    ? "/admin/superadmin"
+    : location.pathname.startsWith("/admin/rn")
+    ? "/admin/rn"
+    : "/admin/rm";
+  const kycLinkBase = `${portalBasePath}/staff`;
 
   const formatPct = (v: number | null) => (v === null ? "—" : `${v}%`);
+
+  const scrollToReadinessTable = () => {
+    setWatchlistFilter(kycReadinessPct !== null && kycReadinessPct < 100 ? "flagged" : "all");
+    document.getElementById("staff-readiness-table")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <div className="space-y-6">
@@ -1004,10 +1058,21 @@ export function RnCareQualityComplianceView({
       </div>
 
       {loadErrors.length > 0 && (
-        <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold space-y-1">
-          {loadErrors.map((err) => (
-            <p key={err}>{err}</p>
-          ))}
+        <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            {loadErrors.map((err) => (
+              <p key={err}>{err}</p>
+            ))}
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setRetryTick((t) => t + 1)}
+            className="h-8 px-3 rounded-lg text-xs font-semibold bg-white border-[#FECACA] text-[#991B1B] gap-1.5 shrink-0"
+          >
+            <RefreshCw size={13} /> Retry
+          </Button>
         </div>
       )}
 
@@ -1024,7 +1089,7 @@ export function RnCareQualityComplianceView({
         </div>
       )}
 
-      {/* Top 4 KPI Cards — Real database ratios only */}
+      {/* Top 4 KPI Cards — Real database ratios only, clickable to drill down */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiStatCard
           label="Attendance Compliance"
@@ -1035,6 +1100,7 @@ export function RnCareQualityComplianceView({
               : `${ops.scheduledVisits} scheduled · none verified yet`
           }
           icon={CheckCircle2}
+          to={`${portalBasePath}/care-log`}
           tone={
             ops.serviceCompliancePct === null
               ? "navy"
@@ -1054,6 +1120,7 @@ export function RnCareQualityComplianceView({
               : "No care reports submitted yet"
           }
           icon={ClipboardCheck}
+          to={`${portalBasePath}/care-log?status=APPROVED`}
           tone={
             reportTimelinessPct === null
               ? "navy"
@@ -1073,6 +1140,7 @@ export function RnCareQualityComplianceView({
               : "No caregivers on roster yet"
           }
           icon={UserCheck}
+          onClick={scrollToReadinessTable}
           tone={
             kycReadinessPct === null
               ? "teal"
@@ -1092,6 +1160,7 @@ export function RnCareQualityComplianceView({
               : "No incidents recorded yet"
           }
           icon={ShieldAlert}
+          to={`${portalBasePath}/security`}
           tone={
             incidentResolutionPct === null
               ? "teal"
@@ -1289,7 +1358,7 @@ export function RnCareQualityComplianceView({
 
       {/* Structured Caregiver Compliance Table */}
       {caregiverStandings.length > 0 && (
-        <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+        <div id="staff-readiness-table" className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden scroll-mt-4">
           <div className="p-4 sm:p-5 border-b border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-bold text-[#212E61]">Staff Readiness Breakdown</h3>
@@ -1398,61 +1467,305 @@ export function RnCareQualityComplianceView({
 }
 
 /* ==========================================================================
-   4. RN OVERSIGHT REPORTS VIEW (LIVE METRICS + CSV EXPORT)
+   4. RN OVERSIGHT REPORTS VIEW (LIVE METRICS + DRILLDOWN + MATCHING CSV)
    ========================================================================== */
-export function RnOversightReportsView() {
+type OversightFilter = "ALL" | "RN_APPROVED" | "PENDING" | "RETURNED" | "OBSERVATIONS";
+
+function safeCsvField(value: unknown): string {
+  const raw = String(value ?? "").replace(/\r?\n/g, " ");
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function normalizeCareLogStatus(log: any): string {
+  const st = String(log?.reportStatus || "").toUpperCase().trim();
+  if (st) return st;
+  return log?.rnReviewed === true ? "RN_APPROVED" : "SUBMITTED";
+}
+
+export function RnOversightReportsView({
+  rnUser,
+  basePath,
+}: {
+  rnUser?: any;
+  basePath?: string;
+} = {}) {
+  const location = useLocation();
   const { clientEnrollments } = useVacsData();
   const [careLogs, setCareLogs] = useState<any[]>([]);
+  const [serverReviews, setServerReviews] = useState<Record<string, any>>({});
   const [shifts, setShifts] = useState<any[]>([]);
   const [observations, setObservations] = useState<CareObservationRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [retryTick, setRetryTick] = useState(0);
+  const [activeFilter, setActiveFilter] = useState<OversightFilter>("ALL");
+  const [stateFilter, setStateFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+
+  const effectiveBasePath =
+    basePath ||
+    (location.pathname.startsWith("/admin/superadmin")
+      ? "/admin/superadmin"
+      : location.pathname.startsWith("/admin/rn")
+      ? "/admin/rn"
+      : "/admin/rm");
 
   useEffect(() => {
-    const u1 = onSnapshot(collection(db, "care_logs"), (s) =>
-      setCareLogs(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    setLoadErrors([]);
+    setLoading(true);
+    let active = true;
+    let settled = 0;
+    const markSettled = () => {
+      settled += 1;
+      if (settled >= 3 && active) setLoading(false);
+    };
+    const pushErr = (label: string, err: any) => {
+      const msg = `${label}: ${err?.message || "Could not load records"}`;
+      if (!active) return;
+      setLoadErrors((prev) => (prev.includes(msg) ? prev : [...prev, msg]));
+    };
+
+    const u1 = onSnapshot(
+      collection(db, "care_logs"),
+      (s) => {
+        setCareLogs(s.docs.map((d) => ({ id: d.id, ...d.data() })));
+        markSettled();
+      },
+      (err) => {
+        pushErr("Service reports", err);
+        markSettled();
+      }
     );
-    const u2 = onSnapshot(collection(db, "shifts"), (s) =>
-      setShifts(s.docs.map((d) => ({ id: d.id, ...d.data() })))
+    const u2 = onSnapshot(
+      collection(db, "shifts"),
+      (s) => {
+        setShifts(s.docs.map((d) => ({ id: d.id, ...d.data() })));
+        markSettled();
+      },
+      (err) => {
+        pushErr("Shifts", err);
+        markSettled();
+      }
     );
+    const u3 = onSnapshot(
+      collection(db, "care_observations"),
+      (s) => {
+        const fsObs = s.docs.map((d) => ({ id: d.id, ...d.data() } as CareObservationRecord));
+        setObservations((prev) => {
+          const map = new Map<string, CareObservationRecord>();
+          prev.forEach((o) => map.set(o.id, o));
+          fsObs.forEach((o) => map.set(o.id, o));
+          return Array.from(map.values()).sort(
+            (a, b) => Date.parse(b.createdAtIso || "") - Date.parse(a.createdAtIso || "")
+          );
+        });
+        markSettled();
+      },
+      (err) => {
+        pushErr("Care observations", err);
+        markSettled();
+      }
+    );
+
     (async () => {
       try {
         const headers = await getAuthenticatedHeaders();
-        const res = await fetch("/api/rn/observations", { headers });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.observations)) setObservations(data.observations);
+        const [obsRes, revRes] = await Promise.all([
+          fetch("/api/rn/observations", { headers }),
+          fetch("/api/reports/service", { headers }),
+        ]);
+
+        if (obsRes.ok && active) {
+          const data = await obsRes.json();
+          if (Array.isArray(data.observations)) {
+            setObservations((prev) => {
+              const map = new Map<string, CareObservationRecord>();
+              prev.forEach((o) => map.set(o.id, o));
+              data.observations.forEach((o: CareObservationRecord) => map.set(o.id, o));
+              return Array.from(map.values()).sort(
+                (a, b) => Date.parse(b.createdAtIso || "") - Date.parse(a.createdAtIso || "")
+              );
+            });
+          }
+        } else if (active && !obsRes.ok) {
+          pushErr("Observations API", { message: `HTTP ${obsRes.status}` });
         }
-      } catch {
-        // ignore
+
+        if (revRes.ok && active) {
+          const revData = await revRes.json();
+          const map: Record<string, any> = {};
+          for (const r of revData.reviews || []) {
+            if (r.logId) map[r.logId] = r;
+          }
+          setServerReviews(map);
+        } else if (active && !revRes.ok) {
+          pushErr("Report reviews API", { message: `HTTP ${revRes.status}` });
+        }
+      } catch (err: any) {
+        pushErr("Oversight API", err);
       }
     })();
+
     return () => {
+      active = false;
       u1();
       u2();
+      u3();
     };
-  }, []);
+  }, [retryTick]);
 
-  const ops = useMemo(
-    () => computeOperationalMetrics({ enrollments: clientEnrollments, shifts, careLogs }),
-    [clientEnrollments, shifts, careLogs]
+  const mergedLogs = useMemo(() => {
+    return careLogs.map((log) => {
+      const srv = serverReviews[log.id];
+      const base = srv
+        ? {
+            ...log,
+            reportStatus: log.reportStatus || srv.reportStatus,
+            rnReviewedBy: log.rnReviewedBy || srv.rnReviewedBy,
+            rnReviewedAt: log.rnReviewedAt || srv.rnReviewedAt,
+            rnNote: log.rnNote || srv.rnNote,
+          }
+        : log;
+      return {
+        ...base,
+        _state: deriveRecordState(base) || "Unspecified",
+        _status: normalizeCareLogStatus(base),
+      };
+    });
+  }, [careLogs, serverReviews]);
+
+  const scopedLogs = useMemo(
+    () =>
+      rnUser
+        ? mergedLogs.filter((l) => isBeneficiaryUnderRnOversight(l, rnUser))
+        : mergedLogs,
+    [mergedLogs, rnUser]
   );
 
+  const availableStates = useMemo(() => {
+    const set = new Set<string>();
+    scopedLogs.forEach((l) => set.add(l._state));
+    observations.forEach((o) => {
+      if (o.state) set.add(o.state);
+    });
+    return Array.from(set).sort();
+  }, [scopedLogs, observations]);
+
+  const stateFilteredLogs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return scopedLogs.filter((l) => {
+      if (stateFilter !== "ALL" && l._state !== stateFilter) return false;
+      if (!q) return true;
+      const hay = `${l.clientName || ""} ${l.caregiverName || ""} ${l._state} ${l.notes || ""} ${l._status}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [scopedLogs, stateFilter, searchQuery]);
+
+  const stateFilteredObservations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return observations.filter((o) => {
+      if (stateFilter !== "ALL" && (o.state || "Unspecified") !== stateFilter) return false;
+      if (!q) return true;
+      const hay = `${o.beneficiaryName || ""} ${o.caregiverName || ""} ${o.state || ""} ${o.observationNote || ""} ${o.correctiveStatus || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [observations, stateFilter, searchQuery]);
+
+  const ops = useMemo(
+    () =>
+      computeOperationalMetrics({
+        enrollments: clientEnrollments,
+        shifts,
+        careLogs: stateFilteredLogs,
+      }),
+    [clientEnrollments, shifts, stateFilteredLogs]
+  );
+
+  // Build exact row sets so card counts, table rows, and CSV export ALWAYS match 1:1
+  const reportRows = useMemo(() => {
+    const toUnified = (l: any) => ({
+      id: l.id,
+      type: "Service Report" as const,
+      recipient: l.clientName || "Unnamed Recipient",
+      staff: l.caregiverName || "Caregiver",
+      state: l._state,
+      status: l._status,
+      timestamp: l.watTimestamp || l.timestamp || "",
+      summary: l.notes || l.rnNote || "—",
+    });
+    return {
+      approved: stateFilteredLogs.filter((l) => l._status === "RN_APPROVED").map(toUnified),
+      pending: stateFilteredLogs
+        .filter((l) => l._status === "SUBMITTED" || l._status === "COORDINATOR_REVIEWED" || (!["RN_APPROVED", "RETURNED_FOR_CORRECTION", "REJECTED"].includes(l._status)))
+        .map(toUnified),
+      returned: stateFilteredLogs
+        .filter((l) => l._status === "RETURNED_FOR_CORRECTION" || l._status === "REJECTED")
+        .map(toUnified),
+      observations: stateFilteredObservations.map((o) => ({
+        id: o.id,
+        type: "RN Observation" as const,
+        recipient: o.beneficiaryName || "Care Recipient",
+        staff: o.caregiverName || o.recordedByName || "RN Supervisor",
+        state: o.state || "Unspecified",
+        status: o.correctiveStatus || "OPEN",
+        timestamp: o.createdAtIso || "",
+        summary: o.observationNote || "—",
+      })),
+    };
+  }, [stateFilteredLogs, stateFilteredObservations]);
+
+  const visibleRows = useMemo(() => {
+    if (activeFilter === "RN_APPROVED") return reportRows.approved;
+    if (activeFilter === "PENDING") return reportRows.pending;
+    if (activeFilter === "RETURNED") return reportRows.returned;
+    if (activeFilter === "OBSERVATIONS") return reportRows.observations;
+    return [
+      ...reportRows.observations,
+      ...reportRows.pending,
+      ...reportRows.returned,
+      ...reportRows.approved,
+    ];
+  }, [activeFilter, reportRows]);
+
+  const approvalRatePct =
+    stateFilteredLogs.length > 0
+      ? Math.round((reportRows.approved.length / stateFilteredLogs.length) * 100)
+      : null;
+
+  const activeFilterLabel: Record<OversightFilter, string> = {
+    ALL: "All Oversight Records",
+    RN_APPROVED: "Reports RN Approved",
+    PENDING: "Reports Pending RN Review",
+    RETURNED: "Returned / Rejected Reports",
+    OBSERVATIONS: "Care Observations Logged",
+  };
+
+  const deepLinkForFilter: Record<OversightFilter, string> = {
+    ALL: `${effectiveBasePath}/care-log`,
+    RN_APPROVED: `${effectiveBasePath}/care-log?status=APPROVED`,
+    PENDING: `${effectiveBasePath}/care-log?status=PENDING`,
+    RETURNED: `${effectiveBasePath}/care-log?status=RETURNED`,
+    OBSERVATIONS: `${effectiveBasePath}/observations`,
+  };
+
   const exportOversightCsv = () => {
-    const header = "Type,Recipient,Staff,State,Status,Timestamp,Summary\n";
-    const obsRows = observations.map(
-      (o) =>
-        `"RN Observation","${o.beneficiaryName}","${o.caregiverName || ""}","${o.state}","${o.correctiveStatus}","${o.createdAtIso}","${(o.observationNote || "").replace(/"/g, "'")}"`
+    const header = ["Type", "Record ID", "Recipient", "Staff", "State", "Status", "Timestamp", "Summary"]
+      .map(safeCsvField)
+      .join(",");
+    const rows = visibleRows.map((row) =>
+      [row.type, row.id, row.recipient, row.staff, row.state, row.status, row.timestamp, row.summary]
+        .map(safeCsvField)
+        .join(",")
     );
-    const logRows = careLogs.map(
-      (l) =>
-        `"Service Report","${l.clientName || ""}","${l.caregiverName || ""}","${deriveRecordState(l)}","${l.reportStatus || (l.rnReviewed ? "RN_APPROVED" : "SUBMITTED")}","${l.watTimestamp || l.timestamp || ""}","${(l.notes || "").replace(/"/g, "'")}"`
-    );
-    const blob = new Blob([header + [...obsRows, ...logRows].join("\n")], {
+    const blob = new Blob([[header, ...rows].join("\n")], {
       type: "text/csv;charset=utf-8;",
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `vacs-rn-oversight-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    const slug = activeFilter.toLowerCase();
+    a.download = `vacs-rn-oversight-${slug}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1465,22 +1778,222 @@ export function RnOversightReportsView() {
             RN Oversight Summary Reports
           </h2>
           <p className="text-sm text-[#667085] mt-1">
-            Export live service report review decisions, care observations, and care plan readiness summaries.
+            Click any summary card to inspect the exact records behind the count. CSV export matches your active filter.
           </p>
         </div>
-        <Button
-          onClick={exportOversightCsv}
-          className="h-10 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold gap-1.5"
-        >
-          <Download size={15} /> Export Oversight CSV
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setRetryTick((t) => t + 1)}
+            className="h-10 px-3.5 rounded-xl text-xs font-semibold gap-1.5"
+          >
+            <RefreshCw size={14} className={cn(loading && "animate-spin")} />
+            Refresh
+          </Button>
+          <Button
+            type="button"
+            onClick={exportOversightCsv}
+            disabled={visibleRows.length === 0}
+            className="h-10 px-4 rounded-xl bg-[#212E61] text-white text-xs font-semibold gap-1.5"
+          >
+            <Download size={15} /> Export Oversight CSV ({visibleRows.length})
+          </Button>
+        </div>
       </div>
 
+      {loadErrors.length > 0 && (
+        <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            {loadErrors.map((err) => (
+              <p key={err}>{err}</p>
+            ))}
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setRetryTick((t) => t + 1)}
+            className="h-8 px-3 rounded-lg text-xs font-semibold bg-white border-[#FECACA] text-[#991B1B] gap-1.5 shrink-0"
+          >
+            <RefreshCw size={13} /> Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Interactive Drillable KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiStatCard label="Reports RN Approved" value={ops.reportsRnApproved} subtext="Signed off" icon={CheckCircle2} tone="mint" />
-        <KpiStatCard label="Reports Pending RN" value={ops.reportsPendingReview} subtext="Awaiting action" icon={FileText} tone="gold" />
-        <KpiStatCard label="Returned / Rejected" value={ops.reportsReturnedOrRejected} subtext="Correction requested" icon={AlertTriangle} tone="rose" />
-        <KpiStatCard label="Care Observations Logged" value={observations.length} subtext="Supervision log" icon={HeartHandshake} tone="navy" />
+        <div className={cn("rounded-2xl transition-all", activeFilter === "RN_APPROVED" && "ring-2 ring-[#15803D] ring-offset-2")}>
+          <KpiStatCard
+            label="Reports RN Approved"
+            value={loading ? "—" : reportRows.approved.length}
+            subtext={
+              approvalRatePct === null
+                ? "No reports submitted yet"
+                : `${approvalRatePct}% of ${stateFilteredLogs.length} reports`
+            }
+            icon={CheckCircle2}
+            tone="mint"
+            onClick={() => setActiveFilter((prev) => (prev === "RN_APPROVED" ? "ALL" : "RN_APPROVED"))}
+          />
+        </div>
+        <div className={cn("rounded-2xl transition-all", activeFilter === "PENDING" && "ring-2 ring-[#CEA663] ring-offset-2")}>
+          <KpiStatCard
+            label="Reports Pending RN"
+            value={loading ? "—" : reportRows.pending.length}
+            subtext={ops.reportsCoordinatorReviewed > 0 ? `${ops.reportsCoordinatorReviewed} routed by coordinator` : "Click to inspect queue"}
+            icon={FileText}
+            tone="gold"
+            onClick={() => setActiveFilter((prev) => (prev === "PENDING" ? "ALL" : "PENDING"))}
+          />
+        </div>
+        <div className={cn("rounded-2xl transition-all", activeFilter === "RETURNED" && "ring-2 ring-[#991B1B] ring-offset-2")}>
+          <KpiStatCard
+            label="Returned / Rejected"
+            value={loading ? "—" : reportRows.returned.length}
+            subtext="Correction requested"
+            icon={AlertTriangle}
+            tone="rose"
+            onClick={() => setActiveFilter((prev) => (prev === "RETURNED" ? "ALL" : "RETURNED"))}
+          />
+        </div>
+        <div className={cn("rounded-2xl transition-all", activeFilter === "OBSERVATIONS" && "ring-2 ring-[#212E61] ring-offset-2")}>
+          <KpiStatCard
+            label="Care Observations Logged"
+            value={loading ? "—" : reportRows.observations.length}
+            subtext="Supervision log"
+            icon={HeartHandshake}
+            tone="navy"
+            onClick={() => setActiveFilter((prev) => (prev === "OBSERVATIONS" ? "ALL" : "OBSERVATIONS"))}
+          />
+        </div>
+      </div>
+
+      {/* Filters & Underlying Live Records Table (1:1 Match with Card Counts & CSV) */}
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-[#E6EAF0] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-bold text-[#212E61]">
+                {activeFilterLabel[activeFilter]} ({visibleRows.length})
+              </h3>
+              {activeFilter !== "ALL" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveFilter("ALL")}
+                  className="text-xs font-semibold text-[#667085] hover:text-[#212E61] underline cursor-pointer"
+                >
+                  Show All
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-[#667085]">
+              Showing exact live database records matching your selected card and filters.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {availableStates.length > 1 && (
+              <select
+                value={stateFilter}
+                onChange={(e) => setStateFilter(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-medium text-[#263044]"
+                aria-label="Filter by state"
+              >
+                <option value="ALL">All States</option>
+                {availableStates.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search recipient, staff, note..."
+              className="h-9 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs text-[#263044] outline-none focus:border-[#212E61] w-full sm:w-56"
+            />
+            <Link
+              to={deepLinkForFilter[activeFilter]}
+              className="inline-flex items-center h-9 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#212E61] hover:bg-[#F7F8FA] whitespace-nowrap"
+            >
+              Open Full Queue →
+            </Link>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="p-10 text-center text-sm text-[#667085]">
+            Loading live oversight records...
+          </div>
+        ) : visibleRows.length === 0 ? (
+          <div className="p-10 text-center space-y-1.5">
+            <p className="text-sm font-bold text-[#212E61]">
+              {loadErrors.length > 0
+                ? "Could not load records due to a connection or permission issue"
+                : "No records match this selection yet"}
+            </p>
+            <p className="text-xs text-[#667085]">
+              {loadErrors.length > 0
+                ? "Use the Retry button above to reload live records."
+                : "Submit a care report or record an RN observation to populate this view."}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[720px]">
+              <thead className="bg-[#F8FAFC] text-[#475569] border-b border-[#E6EAF0]">
+                <tr>
+                  <th className="py-3 px-4 font-semibold">Type</th>
+                  <th className="py-3 px-4 font-semibold">Care Recipient</th>
+                  <th className="py-3 px-4 font-semibold">Staff</th>
+                  <th className="py-3 px-4 font-semibold">State</th>
+                  <th className="py-3 px-4 font-semibold">Status</th>
+                  <th className="py-3 px-4 font-semibold">Timestamp</th>
+                  <th className="py-3 px-4 font-semibold">Summary</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {visibleRows.map((row) => (
+                  <tr key={`${row.type}-${row.id}`} className="hover:bg-[#F8FAFC]">
+                    <td className="py-3 px-4 whitespace-nowrap font-semibold text-[#212E61]">
+                      {row.type}
+                    </td>
+                    <td className="py-3 px-4 font-medium text-[#263044]">{row.recipient}</td>
+                    <td className="py-3 px-4 text-[#475569]">{row.staff}</td>
+                    <td className="py-3 px-4 text-[#475569] whitespace-nowrap">{row.state}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span
+                        className={cn(
+                          "px-2 py-0.5 rounded-md border text-[11px] font-semibold",
+                          row.status === "RN_APPROVED" || row.status === "COMPLETED"
+                            ? "bg-[#D1FAE5] text-[#065F46] border-[#A7F3D0]"
+                            : row.status === "RETURNED_FOR_CORRECTION" || row.status === "REJECTED"
+                            ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                            : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                        )}
+                      >
+                        {row.status.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-[#667085] whitespace-nowrap tabular-nums">
+                      {row.timestamp
+                        ? row.timestamp.includes("T")
+                          ? formatWatDateTime(row.timestamp)
+                          : row.timestamp
+                        : "—"}
+                    </td>
+                    <td className="py-3 px-4 text-[#475569] max-w-xs truncate" title={row.summary}>
+                      {row.summary}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

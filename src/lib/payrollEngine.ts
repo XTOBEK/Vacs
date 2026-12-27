@@ -1249,26 +1249,49 @@ export function buildSamplePayrollShifts(): PayrollShiftRecord[] {
   return applyCaregiverConcurrencyGuard(raw);
 }
 
+export const SAMPLE_PAYROLL_SHIFT_IDS = new Set<string>([
+  "PSH-AMAKA-C1-01",
+  "PSH-AMAKA-C1-02",
+  "PSH-AMAKA-C2-01",
+  "PSH-AMAKA-C2-02",
+  "PSH-AMAKA-C3-01",
+  "PSH-CHINEDU-C1-01",
+  "PSH-CHINEDU-C3-01",
+  "PSH-CHINEDU-CONFLICT-01",
+  "PSH-NGOZI-C4-01",
+  "PSH-NGOZI-C5-01",
+]);
+
+export function isSamplePayrollShiftId(id?: string | null): boolean {
+  if (!id) return false;
+  return SAMPLE_PAYROLL_SHIFT_IDS.has(String(id).trim());
+}
+
 export function loadLocalPayrollShifts(): PayrollShiftRecord[] {
   try {
     const raw = localStorage.getItem(PAYROLL_SHIFTS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return applyCaregiverConcurrencyGuard(parsed);
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.filter((s) => s?.id && !isSamplePayrollShiftId(s.id));
+        if (cleaned.length !== parsed.length) {
+          saveLocalPayrollShifts(cleaned);
+        }
+        return cleaned.length > 0 ? applyCaregiverConcurrencyGuard(cleaned) : [];
       }
     }
   } catch {
     // ignore storage parse failure
   }
-  const seeded = buildSamplePayrollShifts();
-  saveLocalPayrollShifts(seeded);
-  return seeded;
+  return [];
 }
 
 export function saveLocalPayrollShifts(shifts: PayrollShiftRecord[]): void {
   try {
-    localStorage.setItem(PAYROLL_SHIFTS_STORAGE_KEY, JSON.stringify(shifts));
+    const cleaned = Array.isArray(shifts)
+      ? shifts.filter((s) => s?.id && !isSamplePayrollShiftId(s.id))
+      : [];
+    localStorage.setItem(PAYROLL_SHIFTS_STORAGE_KEY, JSON.stringify(cleaned));
   } catch {
     // ignore storage quota warning
   }

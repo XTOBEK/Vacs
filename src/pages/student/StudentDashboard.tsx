@@ -1211,7 +1211,12 @@ function StudentOverviewView({
 
           <div className="flex items-center justify-between gap-2 text-xs text-[#667085] pt-2 border-t border-[#E6EAF0] tabular-nums">
             <span>
-              Attendance: <strong className="text-[#212E61]">{studentOverview?.fieldMetrics?.attendancePct ?? 100}%</strong>
+              Attendance:{" "}
+              <strong className="text-[#212E61]">
+                {studentOverview?.fieldMetrics?.attendancePct == null
+                  ? "—"
+                  : `${studentOverview.fieldMetrics.attendancePct}%`}
+              </strong>
             </span>
             <button
               type="button"

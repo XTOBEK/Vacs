@@ -60,9 +60,10 @@ service cloud.firestore {
     }
 
     function isHrOfficer() {
-      return isSignedIn() &&
-        userDocExists(request.auth.uid) &&
-        callerData().role == 'HR';
+      return isSignedIn() && (
+        request.auth.token.email == 'hr@vacs.test' ||
+        (userDocExists(request.auth.uid) && callerData().role == 'HR')
+      );
     }
 
     function isHeadMaster() {
@@ -572,6 +573,12 @@ service cloud.firestore {
               request.auth.token.email == 'hm@vacs.test' &&
               incoming().email == 'hm@vacs.test' &&
               incoming().role in ['HM', 'HEAD_MASTER'] &&
+              (!('status' in incoming()) || incoming().status == 'active')
+            ) ||
+            (
+              request.auth.token.email == 'hr@vacs.test' &&
+              incoming().email == 'hr@vacs.test' &&
+              incoming().role == 'HR' &&
               (!('status' in incoming()) || incoming().status == 'active')
             ) ||
             (

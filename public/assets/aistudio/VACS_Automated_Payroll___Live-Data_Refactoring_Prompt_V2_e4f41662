@@ -1,0 +1,38 @@
+﻿VACS Automated Payroll & Live-Data Refactoring Prompt V2
+Project: VACS – Visiting Angels Caregivers Solutions
+Focus: Eliminating hardcoded payroll outflows, enforcing live database calculations, RN shift stacking, and cross-portal audits
+1. Executive Overview
+This prompt package addresses the ongoing concern that payroll figures—including staff payroll outflow, automated payroll summaries, and dashboard counters—still appear hardcoded or disconnected from live records across VACS portals. It is structured for pasting directly into Google AI Studio so the system audits and replaces static calculations with database-backed queries and explicit error states.
+2. Master Prompt for Google AI Studio
+Act as Lead Systems Architect for VACS (Visiting Angels Caregivers Solutions). Perform a full codebase audit and refactor across every portal (HR & Payroll, RN Oversight, Coordinator, Academy, Caregiver, Student, and Super Admin) to eliminate all hardcoded payroll figures, mock outflows, default percentages, and silent fallbacks.
+
+1. Payroll & Outflow Integrity:
+  - Remove all hardcoded or estimated staff payroll outflow numbers, static ledger totals, and fallback percentages.
+  - Compute payroll totals, payouts, invoices, and proof-of-service queues strictly from live database records (and return null / "—" when no qualifying records exist).
+  - Ensure RN-approved shifts automatically populate and stack per staff member in the HR Payroll queue with 1:1 parity between summary counts, drill-down rows, and CSV exports.
+
+2. Test Data & Live Environment Hygiene:
+  - Support safe, role-protected single and bulk deletion of test/seed records with audit logging and immediate metric recalculation.
+  - Never mask failed Firestore/API queries with fake counts (such as showing 10 when 0 rows exist). Surface a visible error banner with a Retry button.
+
+3. Navigation & Academy Automation:
+  - Replace staff-ID-only lookups with role-based dropdown filters (e.g., PCA, HCA, SCA I, SCA II, administrative staff) and search.
+  - Convert remaining static Academy courses/programs into dynamic, database-backed modules with progression tracking.
+
+Deliver a file-by-file list of every hardcoded payroll calculation or fallback removed, the live query/aggregation replacing it, and verification results.
+3. Target Verification Matrix
+Target Area
+	What to Check in AI Studio Output
+ 
+	Staff Payroll Outflow
+	Confirm no static constants, seed multipliers, or unguarded ?? 0 fallbacks remain in HR/Payroll components or server routes.
+	RN-to-HR Shift Stacking
+	Verify approving a shift in RN review increments the exact per-staff stack in HR Payroll without manual re-entry.
+	Error & Empty States
+	Confirm permission/network failures show a Retry banner rather than 0 rows under a non-zero card count.
+	Role Filters & Academy
+	Verify staff dropdowns work without Staff IDs and Academy modules read dynamic records.
+	4. Quick Handoff Steps
+1. Open the newly created Google Doc and copy the prompt in Section 2.
+2. Paste it into the Google AI Studio prompt box for your VACS app and run the audit.
+3. Review the returned file-by-file diff to confirm payroll outflow math uses live records before clearing remaining test entries.

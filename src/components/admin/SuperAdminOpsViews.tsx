@@ -889,19 +889,26 @@ export function SuperAdminAnalyticsView() {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [payouts, setPayouts] = useState<any[]>([]);
   const [incidents, setIncidents] = useState<any[]>([]);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
+    setLoadErrors([]);
+    const pushErr = (label: string, err: any) => {
+      const msg = `${label}: ${err?.message || "Could not load records"}`;
+      setLoadErrors((prev) => (prev.includes(msg) ? prev : [...prev, msg]));
+    };
     const unsubs = [
-      onSnapshot(collection(db, "users"), (s) => setUsers(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {}),
-      onSnapshot(collection(db, "clients"), (s) => setClients(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {}),
-      onSnapshot(collection(db, "shifts"), (s) => setShifts(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {}),
-      onSnapshot(collection(db, "care_logs"), (s) => setCareLogs(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {}),
-      onSnapshot(collection(db, "invoices"), (s) => setInvoices(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {}),
-      onSnapshot(collection(db, "payouts"), (s) => setPayouts(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {}),
-      onSnapshot(collection(db, "security_incidents"), (s) => setIncidents(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {}),
+      onSnapshot(collection(db, "users"), (s) => setUsers(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => pushErr("Users", e)),
+      onSnapshot(collection(db, "clients"), (s) => setClients(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => pushErr("Clients", e)),
+      onSnapshot(collection(db, "shifts"), (s) => setShifts(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => pushErr("Shifts", e)),
+      onSnapshot(collection(db, "care_logs"), (s) => setCareLogs(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => pushErr("Care logs", e)),
+      onSnapshot(collection(db, "invoices"), (s) => setInvoices(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => pushErr("Invoices", e)),
+      onSnapshot(collection(db, "payouts"), (s) => setPayouts(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => pushErr("Payouts", e)),
+      onSnapshot(collection(db, "security_incidents"), (s) => setIncidents(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => pushErr("Incidents", e)),
     ];
     return () => unsubs.forEach((u) => u());
-  }, []);
+  }, [retryTick]);
 
   const metrics = useMemo(
     () =>
@@ -974,6 +981,25 @@ export function SuperAdminAnalyticsView() {
           Export Report CSV
         </Button>
       </div>
+
+      {loadErrors.length > 0 && (
+        <div className="p-3.5 rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            {loadErrors.map((err) => (
+              <p key={err}>{err}</p>
+            ))}
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setRetryTick((t) => t + 1)}
+            className="h-8 px-3 rounded-lg text-xs font-semibold bg-white border-[#FECACA] text-[#991B1B] shrink-0"
+          >
+            Retry
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-4">

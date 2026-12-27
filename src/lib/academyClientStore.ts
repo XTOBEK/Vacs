@@ -3379,8 +3379,8 @@ export interface HmOverviewPayload {
     activeCohorts: number;
     availableInstructors: number;
     totalCourses: number;
-    attendanceRatePct: number;
-    courseCompletionRatePct: number;
+    attendanceRatePct: number | null;
+    courseCompletionRatePct: number | null;
     pendingAssignments: number;
     atRiskCount: number;
     pendingCertificates: number;
@@ -3392,7 +3392,7 @@ export interface HmOverviewPayload {
     userId: string;
     fullName: string;
     programmeCode: ProgrammeCode;
-    attendancePct: number;
+    attendancePct: number | null;
     progressPct: number;
     reasons: string[];
   }[];
@@ -3415,7 +3415,7 @@ export interface HmLearnerSummary {
   learningPace: IndividualLearningPace;
   trainingStatus: TrainingTrackerStatus;
   progressPct: number;
-  attendancePct: number;
+  attendancePct: number | null;
   verifiedFieldHours: number;
   verifiedShiftsCount: number;
   assignedInstructorName: string | null;
@@ -3444,7 +3444,7 @@ export interface StudentOverviewPayload {
     verifiedShiftsCount: number;
     verifiedFieldHours: number;
     practicalAttendedCount: number;
-    attendancePct: number;
+    attendancePct: number | null;
     attendanceSessionsCount: number;
   };
   upcomingSessions: AcademySession[];
@@ -4518,10 +4518,10 @@ export async function fetchHmOverview(actorRoleHint?: string) {
       ).length;
       const emailKey = String(row.email || "").trim().toLowerCase();
       const apiRow = apiSummaryMap.get(row.userId) || (emailKey ? apiEmailSummaryMap.get(emailKey) : undefined);
-      const attendancePct =
+      const attendancePct: number | null =
         learnerAtt.length > 0
           ? Math.round((presentCount / learnerAtt.length) * 100)
-          : apiRow?.attendancePct ?? 100;
+          : apiRow?.attendancePct ?? null;
       const certsCount = Object.keys(row.certification?.certificates || {}).length;
       const lifecycleStage: LearnerLifecycleStage =
         row.learnerType === "STAFF"
@@ -4564,7 +4564,12 @@ export async function fetchHmOverview(actorRoleHint?: string) {
     }
 
     const atRiskStudents = learnersSummary
-      .filter((l) => l.attendancePct < (policy.atRiskAttendanceThresholdPct || 75) || l.trainingStatus === "OVERDUE")
+      .filter(
+        (l) =>
+          (l.attendancePct !== null &&
+            l.attendancePct < (policy.atRiskAttendanceThresholdPct || 75)) ||
+          l.trainingStatus === "OVERDUE"
+      )
       .map((l) => ({
         userId: l.userId,
         fullName: l.fullName,
@@ -4572,7 +4577,8 @@ export async function fetchHmOverview(actorRoleHint?: string) {
         attendancePct: l.attendancePct,
         progressPct: l.progressPct,
         reasons: [
-          ...(l.attendancePct < (policy.atRiskAttendanceThresholdPct || 75)
+          ...(l.attendancePct !== null &&
+          l.attendancePct < (policy.atRiskAttendanceThresholdPct || 75)
             ? [`Attendance ${l.attendancePct}% (<${policy.atRiskAttendanceThresholdPct || 75}%)`]
             : []),
           ...(l.trainingStatus === "OVERDUE" ? ["Training schedule overdue"] : []),
@@ -4584,10 +4590,10 @@ export async function fetchHmOverview(actorRoleHint?: string) {
     const presentAtt = attendance.filter((a) =>
       ["PRESENT", "LATE"].includes(String(a.status || "").toUpperCase())
     ).length;
-    const avgProgress =
+    const avgProgress: number | null =
       learnersSummary.length > 0
         ? Math.round(learnersSummary.reduce((acc, l) => acc + l.progressPct, 0) / learnersSummary.length)
-        : 0;
+        : null;
 
     const recentEnrollments = [...learnersSummary]
       .sort((a, b) => (b.enrolledAtIso || b.dateJoined).localeCompare(a.enrolledAtIso || a.dateJoined))
@@ -4622,7 +4628,7 @@ export async function fetchHmOverview(actorRoleHint?: string) {
           attendanceRatePct:
             totalAtt > 0
               ? Math.round((presentAtt / totalAtt) * 100)
-              : apiRes.data?.kpis?.attendanceRatePct ?? 100,
+              : apiRes.data?.kpis?.attendanceRatePct ?? null,
           courseCompletionRatePct: avgProgress,
           pendingAssignments:
             submissions.length > 0 || assignments.length > 0
@@ -4687,7 +4693,8 @@ export async function fetchStudentOverview(userId: string) {
     const sessions = sessRes.data?.sessions || [];
     const attendance = (attRes.data?.attendance || []).filter((a) => a.studentId === userId);
     const presentCount = attendance.filter((a) => a.status === "PRESENT" || a.status === "LATE").length;
-    const attendancePct = attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : 100;
+    const attendancePct: number | null =
+      attendance.length > 0 ? Math.round((presentCount / attendance.length) * 100) : null;
     const assignments = (assignRes.data?.assignments || []).map((a) => ({
       ...a,
       submission: (assignRes.data?.submissions || []).find((s) => s.assignmentId === a.id && s.studentId === userId) || null,
@@ -4703,7 +4710,7 @@ export async function fetchStudentOverview(userId: string) {
         policy: DEFAULT_ACADEMY_POLICY_SETTINGS,
         courseCompletionPct: bundle.progressPct,
         bestAssessmentScorePct: 80,
-        attendancePct,
+        attendancePct: attendancePct ?? 0,
         verifiedFieldHours: Number(cert.verifiedShiftsCount || 0) * 8,
         verifiedShiftsCount: Number(cert.verifiedShiftsCount || 0),
         rnApproved: Boolean(cert.rnSignOffTier4),

@@ -1,0 +1,46 @@
+﻿VACS Dashboard Live-Data Refactoring & Audit Prompt
+Use this master prompt in Google AI Studio (or with your engineering team) to replace hardcoded/static dashboard metrics, make KPI cards interactive and drillable, wire all portals to live database queries, and audit the codebase for similar static display bugs.
+Copy-Paste Prompt for Google AI Studio
+Objective:
+Audit and refactor all dashboards and portals across the Visiting Angels Caregivers Solutions (VACS) application so that every KPI card, percentage, counter, and summary report is computed from live database records rather than hardcoded values, defaults, or unclickable static widgets.
+
+Priority Context (Observed in RN Oversight Summary Reports):
+- The RN Oversight Summary Reports view currently shows summary cards (for example: Reports RN Approved, Reports Pending RN, Returned / Rejected, Care Observations Logged) and an Export Oversight CSV action.
+- Earlier HR / RN portal checks also flagged zeroed or hardcoded percentages (such as 0% compliance/KYC or static approval rates) and missing underlying report records.
+
+Required Changes Across ALL Dashboards & Portals (HR, RN, Admin, Caregiver, Client/Beneficiary):
+1. Remove Hardcoded Metrics & Fake Defaults:
+  - Locate all static integers, placeholder percentages (e.g., 0%, 100%), mock arrays, and silent catch-fallbacks in dashboard components and API routes.
+  - Replace them with server-side or authenticated API aggregate queries scoped by tenant/organization, role, date range, and active status.
+  - Distinguish clearly between "zero real records" (with an explicit empty state) and "query/permission failure" (with an error state and retry action).
+
+2. Make Metric Cards Interactive & Drillable:
+  - Convert unclickable KPI cards into interactive controls or links that navigate to the filtered underlying queue/table (e.g., Approved, Pending, Returned/Rejected, Care Observations, KYC Cleared vs. Pending).
+  - Ensure the displayed card count matches the exact row count returned by the corresponding detail endpoint and CSV export.
+
+3. Standardize Calculation Rules:
+  - Define explicit denominators and null-handling for every percentage (e.g., KYC clearance %, report approval %). Return null or "N/A" when the denominator is 0 instead of forcing 100% or 0%.
+  - Align Export CSV endpoints with the exact same query filters and RBAC checks as the UI cards.
+
+4. Repository-Wide Audit & Regression Tests:
+  - Search the codebase for hardcoded KPI literals, mock fixtures imported in production builds, unused/stubbed endpoints, and missing loading/error states.
+  - Add integration/API tests verifying counts across list views, summary cards, and exports.
+  - Output a file-by-file audit report listing: File Path, Metric/Widget Name, Issue Found, Fix Applied, and Verification Status.
+Target Audit Checklist
+Area / Portal
+	What to Check
+	Expected Live Behavior
+ 
+	RN Oversight Reports
+	Approved, Pending, Returned/Rejected, and Care Observations cards + CSV export
+	Clicking each card opens the matching filtered records; CSV matches UI counts
+	HR Overview
+	Caregiver KYC %, approval %, and report visibility
+	Computed from verified compliance records; no silent 0% or 100% defaults
+	Quality & Compliance
+	Care Quality, Compliance, Visit Sign-Off Queue, Incidents
+	Role-scoped live queries with explicit empty/error states
+	Verification Steps After Applying
+1. Create a test record in a non-zero state (e.g., a pending RN report or care observation) and confirm the card increments without a hardcoded override.
+2. Click each metric card and verify the filtered table rows match the card number.
+3. Export the CSV and confirm row counts and status values match the active dashboard filters.

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   Calendar,
@@ -337,7 +337,9 @@ export function HmStudentDirectoryView({
                     </td>
                     <td className="p-4">
                       <p className="font-bold text-[#212E61]">{l.progressPct}% lessons</p>
-                      <p className="text-[#667085]">{l.attendancePct}% attendance</p>
+                      <p className="text-[#667085]">
+                        {l.attendancePct === null ? "No attendance yet" : `${l.attendancePct}% attendance`}
+                      </p>
                     </td>
                     <td className="p-4">
                       <p className="font-bold text-[#065F46]">{l.verifiedFieldHours} hrs</p>
@@ -704,6 +706,10 @@ export function HmCohortsView({ onRefresh }: { onRefresh: () => void }) {
 // -------------------------------------------------------------------------
 export function HmCoursesView({ onRefresh }: { onRefresh: () => void }) {
   const [courses, setCourses] = useState<TieredAcademyCourse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [levelFilter, setLevelFilter] = useState<string>("ALL");
   const [title, setTitle] = useState("");
   const [tierId, setTierId] = useState<"TIER_1" | "TIER_2" | "TIER_3" | "TIER_4">("TIER_1");
   const [summary, setSummary] = useState("");
@@ -712,13 +718,41 @@ export function HmCoursesView({ onRefresh }: { onRefresh: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = async () => {
-    const res = await fetchAcademyCourses();
-    if (res.ok && res.data) setCourses(res.data.courses || []);
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetchAcademyCourses();
+      if (res.ok && res.data) {
+        setCourses(res.data.courses || []);
+      } else {
+        setLoadError("Could not load curriculum modules from the database.");
+      }
+    } catch {
+      setLoadError("Could not reach the Academy course service.");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
+  const filteredCourses = useMemo(() => {
+    return courses.filter((c) => {
+      if (levelFilter !== "ALL" && String(c.tierNumber) !== levelFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          String(c.title || "").toLowerCase().includes(q) ||
+          String(c.summary || "").toLowerCase().includes(q) ||
+          String(c.requiredRankLabel || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [courses, levelFilter, searchQuery]);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoadError(null);
     const res = await saveAcademyCourse({ title, tierId, summary, content, durationMins });
     if (res.ok) {
       setTitle("");
@@ -727,6 +761,8 @@ export function HmCoursesView({ onRefresh }: { onRefresh: () => void }) {
       setMsg("Course module saved and published to the curriculum.");
       await load();
       onRefresh();
+    } else {
+      setLoadError("Could not publish course module. Please try again.");
     }
   };
 
@@ -735,11 +771,19 @@ export function HmCoursesView({ onRefresh }: { onRefresh: () => void }) {
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-[#212E61]">Courses &amp; Curriculum</h1>
         <p className="text-xs sm:text-sm text-[#667085] mt-0.5">
-          Manage weekly study subjects and add new VACS caregiver modules across PCA, HCA, SCA I, and SCA II.
+          Manage weekly study subjects and add live VACS caregiver modules across PCA, HCA, SCA I, and SCA II.
         </p>
       </div>
+      {loadError && (
+        <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#991B1B] flex flex-wrap items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <Button type="button" variant="outline" onClick={load} className="h-9 px-3 rounded-lg text-xs border-[#FECACA] bg-white text-[#991B1B]">
+            Retry
+          </Button>
+        </div>
+      )}
       {msg && <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-semibold text-[#065F46]">{msg}</div>}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <form onSubmit={handleSave} className="lg:col-span-4 bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-3 text-xs">
           <h2 className="text-base font-bold text-[#212E61]">Add Course Module</h2>
           <div>
@@ -772,17 +816,56 @@ export function HmCoursesView({ onRefresh }: { onRefresh: () => void }) {
           <Button type="submit" className="w-full h-10 rounded-xl text-xs font-bold">Publish Module</Button>
         </form>
 
-        <div className="lg:col-span-8 bg-white border border-[#E6EAF0] rounded-2xl divide-y divide-[#E6EAF0]">
-          {courses.map((c) => (
-            <div key={c.id} className="p-4 flex items-start justify-between gap-3 text-xs">
-              <div>
-                <p className="font-bold text-[#86602B]">Level {c.tierNumber} · {c.requiredRankLabel}</p>
-                <h3 className="text-sm font-bold text-[#212E61] mt-0.5">{c.title}</h3>
-                <p className="text-[#475569] mt-1">{c.summary}</p>
-              </div>
-              <span className="font-semibold text-[#667085] whitespace-nowrap tabular-nums">{c.durationMins} mins</span>
+        <div className="lg:col-span-8 bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+          <div className="p-4 border-b border-[#E6EAF0] flex flex-wrap items-center justify-between gap-2.5 bg-[#F7F8FA]">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search course title, topic, or rank..."
+                className="h-9 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs text-[#263044] min-w-[190px] flex-1 max-w-xs"
+              />
+              <select
+                aria-label="Filter courses by level"
+                value={levelFilter}
+                onChange={(e) => setLevelFilter(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-[#E6EAF0] bg-white text-xs font-semibold text-[#212E61]"
+              >
+                <option value="ALL">All Levels ({courses.length})</option>
+                <option value="1">Level 1 · PCA</option>
+                <option value="2">Level 2 · HCA</option>
+                <option value="3">Level 3 · SCA I</option>
+                <option value="4">Level 4 · SCA II</option>
+              </select>
             </div>
-          ))}
+            <span className="text-xs font-semibold text-[#667085] tabular-nums whitespace-nowrap">
+              Showing {filteredCourses.length} of {courses.length}
+            </span>
+          </div>
+
+          {loading ? (
+            <div className="p-8 text-center text-xs text-[#667085]">Loading live curriculum modules...</div>
+          ) : filteredCourses.length === 0 ? (
+            <div className="p-8 text-center text-xs text-[#667085]">
+              {courses.length === 0
+                ? "No curriculum modules published yet. Use the form on the left to add your first module."
+                : "No modules match your search or level filter."}
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E6EAF0]">
+              {filteredCourses.map((c) => (
+                <div key={c.id} className="p-4 flex items-start justify-between gap-3 text-xs hover:bg-[#F9FAFB]">
+                  <div>
+                    <p className="font-bold text-[#86602B]">Level {c.tierNumber} · {c.requiredRankLabel}</p>
+                    <h3 className="text-sm font-bold text-[#212E61] mt-0.5">{c.title}</h3>
+                    <p className="text-[#475569] mt-1">{c.summary}</p>
+                  </div>
+                  <span className="font-semibold text-[#667085] whitespace-nowrap tabular-nums">{c.durationMins} mins</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -1244,7 +1327,9 @@ export function HmAttendanceView({
                       <p className="font-bold text-[#212E61]">{l.fullName}</p>
                       <p className="text-[#667085]">{l.programmeCode.replace("_", " ")}</p>
                     </td>
-                    <td className="p-4 font-bold text-[#212E61]">{l.attendancePct}%</td>
+                    <td className="p-4 font-bold text-[#212E61]">
+                      {l.attendancePct === null ? "—" : `${l.attendancePct}%`}
+                    </td>
                     <td className="p-4 font-semibold text-[#263044]">{existing?.status || "Not marked"}</td>
                     <td className="p-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
@@ -1479,11 +1564,19 @@ export function HmReportsView({ overview }: { overview: HmOverviewPayload | null
         </div>
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4">
           <p className="text-xs text-[#667085]">Average Completion</p>
-          <p className="text-2xl font-extrabold text-[#065F46] mt-1">{overview?.kpis.courseCompletionRatePct || 0}%</p>
+          <p className="text-2xl font-extrabold text-[#065F46] mt-1">
+            {overview?.kpis.courseCompletionRatePct == null
+              ? "—"
+              : `${overview.kpis.courseCompletionRatePct}%`}
+          </p>
         </div>
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4">
           <p className="text-xs text-[#667085]">Attendance Average</p>
-          <p className="text-2xl font-extrabold text-[#212E61] mt-1">{overview?.kpis.attendanceRatePct || 0}%</p>
+          <p className="text-2xl font-extrabold text-[#212E61] mt-1">
+            {overview?.kpis.attendanceRatePct == null
+              ? "—"
+              : `${overview.kpis.attendanceRatePct}%`}
+          </p>
         </div>
         <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4">
           <p className="text-xs text-[#667085]">Queued for Staff Onboarding</p>
@@ -1513,7 +1606,7 @@ export function HmReportsView({ overview }: { overview: HmOverviewPayload | null
                   <td className="p-4">{l.programmeCode.replace("_", " ")}</td>
                   <td className="p-4">{LIFECYCLE_STAGE_LABELS[l.lifecycleStage]}</td>
                   <td className="p-4 font-bold">{l.progressPct}%</td>
-                  <td className="p-4">{l.attendancePct}%</td>
+                  <td className="p-4">{l.attendancePct === null ? "—" : `${l.attendancePct}%`}</td>
                   <td className="p-4">{l.verifiedFieldHours} hrs ({l.verifiedShiftsCount} shifts)</td>
                 </tr>
               ))}
