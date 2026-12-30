@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { ShieldCheck, Lock, FileText, ArrowLeft } from "lucide-react";
 
 export default function LegalPage({ mode }: { mode: "privacy" | "terms" }) {
@@ -8,6 +9,19 @@ export default function LegalPage({ mode }: { mode: "privacy" | "terms" }) {
 
   return (
     <MainLayout>
+      <SEOHead
+        title={
+          isPrivacy
+            ? "Privacy & Data Protection Policy | VACS Nigeria"
+            : "Terms of Non-Medical Care Service | VACS Nigeria"
+        }
+        description={
+          isPrivacy
+            ? "Read how Visiting Angels Caregivers Solutions protects family, client, and caregiver records in Nigeria."
+            : "Review the terms for VACS non-medical daily living support, live-in schedules, and service standards in Nigeria."
+        }
+        canonicalPath={isPrivacy ? "/privacy" : "/terms"}
+      />
       <div className="pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-6">
         <Link
           to="/"

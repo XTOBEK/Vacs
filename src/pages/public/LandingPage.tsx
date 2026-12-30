@@ -43,8 +43,8 @@ export default function LandingPage() {
     <MainLayout>
       <SEOHead
         title="Home Caregiver & Caregiver Service Nigeria | VACS"
-        description="Trusted home caregiver and live-in home caregiver service in Owerri, Lagos, and Abuja. RN-overseen non-medical daily living support."
-        keywords="home caregiver, live-in home caregiver, caregiver service, caregiver jobs, caregiver jobs near me, non-medical home care Nigeria, VACS Nigeria"
+        description="Trusted home caregiver and live-in home caregiver service in New Owerri, Lagos, and Abuja. Structured, supervised non-medical daily living support."
+        keywords="home caregiver, live-in home caregiver, caregiver service, caregiver jobs, caregiver jobs near me, non-medical home care Nigeria, New Owerri home care, VACS Nigeria"
         canonicalPath="/"
         schema={[
           {
@@ -54,14 +54,16 @@ export default function LandingPage() {
             url: "https://visitingangels.com.ng",
             logo: "https://visitingangels.com.ng/pwa-512x512.png",
             description:
-              "Trusted home caregiver and live-in home caregiver service in Nigeria with Registered Nurse quality-of-care oversight.",
+              "Trusted home caregiver and live-in home caregiver service in Nigeria offering structured, supervised non-medical daily living support.",
             address: {
               "@type": "PostalAddress",
-              addressLocality: "Owerri",
+              streetAddress: "Unit #1, FXHH+8X5, Ogbosisi Road / Umuguma Road corridor",
+              addressLocality: "New Owerri",
               addressRegion: "Imo State",
+              postalCode: "460281",
               addressCountry: "NG",
             },
-            areaServed: ["Owerri", "Lagos", "Abuja", "Port Harcourt", "Enugu", "Nigeria"],
+            areaServed: ["New Owerri", "Owerri", "Umuguma", "Lagos", "Abuja", "Port Harcourt", "Enugu", "Nigeria"],
             telephone: "+2348062146613",
           },
           {

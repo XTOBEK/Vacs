@@ -2039,12 +2039,20 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
                         >
                           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                             <div>
-                              <h3 className="text-base font-bold text-[#212E61]">
-                                {app.fullName || app.email}
-                              </h3>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-base font-bold text-[#212E61]">
+                                  {app.fullName || app.email}
+                                </h3>
+                                {app.source === "ACADEMY_GRADUATE" && (
+                                  <span className="px-2 py-0.5 rounded-md bg-[#EEF6F6] border border-[#A3C7CF] text-[11px] font-bold text-[#0F4C5C]">
+                                    Academy Graduate
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-xs text-[#667085]">
-                                {app.rankLabel || app.requestedRank || "PCA"} ·{" "}
+                                {app.rankLabel || app.requestedRank || app.targetRank || "PCA"} ·{" "}
                                 {app.email} · {app.phone || "No phone"}
+                                {app.id ? ` · Ref: ${app.id}` : ""}
                               </p>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">

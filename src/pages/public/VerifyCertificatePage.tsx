@@ -22,6 +22,7 @@ import {
 import { verifyMintedCertificateWithFallback } from "../../lib/academyClientStore";
 import { RichVacsCertificate } from "../../components/admin/RichVacsCertificate";
 import SiteFooter from "../../components/layout/SiteFooter";
+import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
 
 export default function VerifyCertificatePage() {
@@ -87,6 +88,11 @@ export default function VerifyCertificatePage() {
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] flex flex-col font-sans text-[#212E61]">
+      <SEOHead
+        title="Verify VACS E-Academy Certificate | Official Lookup"
+        description="Verify a Visiting Angels Caregivers Solutions E-Academy training certificate using its official reference number."
+        canonicalPath="/verify-certificate"
+      />
       {/* Public Header Navigation */}
       <header className="bg-[#212E61] text-white border-b border-[#CEA663]/30 sticky top-0 z-40 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">

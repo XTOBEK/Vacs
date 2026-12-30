@@ -43,6 +43,7 @@ import VerifyCertificatePage from "./pages/public/VerifyCertificatePage";
 import VerifyIdentityPage from "./pages/public/VerifyIdentityPage";
 import AcademyPortalPage from "./pages/public/AcademyPortalPage";
 import DownloadAppPage from "./pages/public/DownloadAppPage";
+import NewOwerriPage from "./pages/public/NewOwerriPage";
 import AutoLogoutManager from "./components/common/AutoLogoutManager";
 import OfflineIndicator from "./components/pwa/OfflineIndicator";
 
@@ -830,6 +831,7 @@ export default function App() {
         <PersistentTeamCliqShell user={effectiveUser} loading={loading}>
         <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/new-owerri" element={<NewOwerriPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/faq" element={<FAQPage />} />

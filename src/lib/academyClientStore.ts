@@ -3410,6 +3410,8 @@ export interface HmLearnerSummary {
   staffRole?: string | null;
   lifecycleStage: LearnerLifecycleStage;
   onboardingTransferred: boolean;
+  onboardingApplicationId?: string | null;
+  onboardingStatus?: string | null;
   programmeCode: ProgrammeCode;
   programmeName: string;
   learningPace: IndividualLearningPace;
@@ -4494,13 +4496,34 @@ export async function fetchHmOverview(actorRoleHint?: string) {
     const policy = policyRes.data?.settings || apiRes.data?.policy || DEFAULT_ACADEMY_POLICY_SETTINGS;
     const totalCourses = coursesRes.data?.courses?.length || apiRes.data?.kpis?.totalCourses || TIERED_ACADEMY_COURSES.length;
 
-    // Preserve onboardingTransferred status from server API if available
+    // Preserve onboardingTransferred status from server API and Firestore applications
     const apiSummaryMap = new Map<string, HmLearnerSummary>();
     const apiEmailSummaryMap = new Map<string, HmLearnerSummary>();
     (apiRes.data?.learnersSummary || []).forEach((s) => {
       apiSummaryMap.set(s.userId, s);
       if (s.email) apiEmailSummaryMap.set(s.email.trim().toLowerCase(), s);
     });
+
+    const fsOnboardingApps: Array<{
+      id: string;
+      email: string;
+      status: string;
+      sourceAcademyUserId: string;
+    }> = [];
+    try {
+      const appSnap = await getDocs(collection(db, "applications"));
+      appSnap.docs.forEach((d) => {
+        const data = d.data() as any;
+        fsOnboardingApps.push({
+          id: d.id,
+          email: String(data?.email || "").trim().toLowerCase(),
+          status: String(data?.status || "PENDING_REVIEW"),
+          sourceAcademyUserId: String(data?.sourceAcademyUserId || "").trim(),
+        });
+      });
+    } catch {
+      // non-blocking if caller lacks list access
+    }
 
     const programmeBreakdown: Record<ProgrammeCode, number> = {
       HCA: 0,
@@ -4532,6 +4555,18 @@ export async function fetchHmOverview(actorRoleHint?: string) {
           ? "TRAINING_GRADUATE"
           : "STUDENT";
 
+      const fsMatchedApp = fsOnboardingApps.find(
+        (a) =>
+          (a.sourceAcademyUserId && a.sourceAcademyUserId === row.userId) ||
+          a.id.includes(row.userId) ||
+          (emailKey && a.email === emailKey)
+      );
+      const onboardingTransferred = Boolean(apiRow?.onboardingTransferred || fsMatchedApp);
+      const onboardingApplicationId =
+        apiRow?.onboardingApplicationId || fsMatchedApp?.id || null;
+      const onboardingStatus =
+        apiRow?.onboardingStatus || fsMatchedApp?.status || null;
+
       return {
         userId: row.userId,
         fullName: row.fullName,
@@ -4539,7 +4574,9 @@ export async function fetchHmOverview(actorRoleHint?: string) {
         learnerType: row.learnerType === "STAFF" ? "STAFF" : "STUDENT",
         staffRole: row.staffRole || apiRow?.staffRole || (row.learnerType === "STAFF" ? "STAFF" : "ACADEMY_STUDENT"),
         lifecycleStage,
-        onboardingTransferred: Boolean(apiRow?.onboardingTransferred),
+        onboardingTransferred,
+        onboardingApplicationId,
+        onboardingStatus,
         programmeCode: code,
         programmeName: row.programmeName || DEFAULT_PROGRAMME_POLICIES[code].name,
         learningPace: row.learningPace,
@@ -4782,19 +4819,46 @@ export async function revokeAcademyCertificate(certId: string, reason: string) {
 
 export async function transferGraduateToStaffOnboarding(
   userId: string,
-  targetRole = "CAREGIVER"
+  targetRole = "CAREGIVER",
+  actorRoleHint = "HM"
 ) {
-  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
-  return fetchJsonSafe<{
+  const headers = await getBearerHeaders({
+    "Content-Type": "application/json",
+    "x-vacs-role": actorRoleHint,
+  });
+  const res = await fetchJsonSafe<{
     success: boolean;
     alreadyTransferred?: boolean;
     applicationId: string;
+    status?: string;
+    applicationDoc?: Record<string, any>;
     message: string;
+    error?: string;
   }>(`/api/academy/graduates/${encodeURIComponent(userId)}/transfer-onboarding`, {
     method: "POST",
     headers,
     body: JSON.stringify({ targetRole }),
   });
+
+  if (
+    res.ok &&
+    res.data?.applicationId &&
+    !res.data?.alreadyTransferred &&
+    res.data?.applicationDoc &&
+    auth.currentUser
+  ) {
+    try {
+      await setDoc(
+        doc(db, "applications", res.data.applicationId),
+        res.data.applicationDoc,
+        { merge: true }
+      );
+    } catch {
+      // non-blocking: server SQLite remains authoritative if client rule denies write
+    }
+  }
+
+  return res;
 }
 
 

@@ -3,16 +3,21 @@ import { collection, getDocs } from "firebase/firestore";
 import {
   AlertTriangle,
   Building2,
+  Check,
   CheckCircle2,
   Clock,
+  Code2,
+  Copy,
   Eye,
   Filter,
   Mail,
+  Monitor,
   Plus,
   RefreshCw,
   Search,
   Send,
   ShieldCheck,
+  Smartphone,
   UserCheck,
   Users,
   X,
@@ -21,6 +26,7 @@ import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import { logAudit } from "../../lib/audit";
+import { buildVacsEmailHtml } from "../../lib/vacsEmailHtml";
 
 export interface EmailSenderOption {
   email: string;
@@ -189,17 +195,26 @@ function resolvePortalUrl(role?: string, userType?: string): string {
 }
 
 function previewVariables(text: string, sample?: EmailRecipient): string {
-  if (!sample) return text;
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://visitingangels.com.ng";
   const vars: Record<string, string> = {
-    full_name: sample.fullName,
-    rank: sample.rankLabel,
-    branch: sample.branch,
-    staff_id: sample.staffId,
-    portal_link: sample.portalLink,
-    status_note: "Reviewed by VACS Super Admin",
-    amount_ngn: "₦50,000",
+    full_name: sample?.fullName || "Chidinma Okeke",
+    rank: sample?.rankLabel || "Senior Care Assistant I (SCA I)",
+    branch: sample?.branch || "Owerri",
+    staff_id: sample?.staffId || "VACS-OWR-2026-042",
+    portal_link: sample?.portalLink || `${origin}/portal/caregiver`,
+    status_note: "Approved following NIN & two-guarantor verification.",
+    amount_ngn: "₦85,000",
     course_level: "Level 1 Foundation Care (PCA)",
     exam_outcome: "PASSED (92%)",
+    manager_name: "Mrs. Adaeze Adebayo",
+    username: "chidinma",
+    email: sample?.email || "chidinma@example.com",
+    temp_password: "••••••••••••",
+    timestamp_wat: "29 Dec 2026, 09:30 AM WAT",
+    source_dept: "RN Oversight",
+    target_dept: "HR & Payroll",
+    sender_name: "RN Chidinma Eze",
+    reply_to_email: "hr@visitingangels.com.ng",
   };
   return text.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, k) => vars[k] || `{{${k}}}`);
 }
@@ -451,7 +466,7 @@ export default function SuperAdminEmailCenter({ user }: { user: any }) {
     user?.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com" ||
     user?.isSuper === true;
 
-  const [activeView, setActiveView] = useState<"compose" | "logs">("compose");
+  const [activeView, setActiveView] = useState<"compose" | "preview" | "logs">("compose");
   const [senders, setSenders] = useState<EmailSenderOption[]>([]);
   const [templates, setTemplates] = useState<EmailTemplateItem[]>([]);
   const [zohoConfigured, setZohoConfigured] = useState<boolean>(false);
@@ -472,6 +487,11 @@ export default function SuperAdminEmailCenter({ user }: { user: any }) {
   const [manualEmailInput, setManualEmailInput] = useState("");
   const [manualNameInput, setManualNameInput] = useState("");
   const [showLivePreview, setShowLivePreview] = useState(false);
+
+  const [previewTemplateId, setPreviewTemplateId] = useState<string>("offer_onboarding");
+  const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
+  const [previewMode, setPreviewMode] = useState<"visual" | "html">("visual");
+  const [copiedHtml, setCopiedHtml] = useState(false);
 
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "warn" | "err"; text: string } | null>(null);
@@ -866,7 +886,7 @@ export default function SuperAdminEmailCenter({ user }: { user: any }) {
         </div>
 
         {/* View Mode Switcher */}
-        <div className="flex items-center gap-1.5 p-1 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl shrink-0">
           <button
             type="button"
             onClick={() => setActiveView("compose")}
@@ -878,6 +898,19 @@ export default function SuperAdminEmailCenter({ user }: { user: any }) {
             )}
           >
             Compose &amp; Send
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("preview")}
+            className={cn(
+              "px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5",
+              activeView === "preview"
+                ? "bg-[#212E61] text-white"
+                : "text-[#475569] hover:text-[#212E61]"
+            )}
+          >
+            <Eye size={13} />
+            <span>HTML Email Preview</span>
           </button>
           <button
             type="button"
@@ -896,6 +929,218 @@ export default function SuperAdminEmailCenter({ user }: { user: any }) {
 
       {activeView === "logs" ? (
         <EmailActivityLogsPanel />
+      ) : activeView === "preview" ? (
+        (() => {
+          const sampleRecipient = selectedRecipientsList[0];
+          const chosenTpl =
+            previewTemplateId === "__DRAFT__"
+              ? null
+              : templates.find((t) => t.id === previewTemplateId) || templates[0] || null;
+          const activeSubjectRaw =
+            previewTemplateId === "__DRAFT__"
+              ? subject || "Welcome to Visiting Angels Caregivers Solutions"
+              : chosenTpl?.subject || "Welcome to VACS — Your {{rank}} Account Is Approved ({{branch}})";
+          const activeBodyRaw =
+            previewTemplateId === "__DRAFT__"
+              ? bodyText ||
+                "Dear {{full_name}},\n\nThank you for working with Visiting Angels Caregivers Solutions (VACS).\n\nStaff ID: {{staff_id}}\nBranch Hub: {{branch}}\n\nOpen your VACS portal:\n{{portal_link}}\n\nWarm regards,\nVACS Executive Office"
+              : chosenTpl?.body ||
+                "Dear {{full_name}},\n\nCongratulations! Your VACS application for {{rank}} ({{branch}} branch) has been approved by Super Admin.\n\nStaff / Reference ID: {{staff_id}}\nBranch Hub: {{branch}}\n\nNext Steps:\n1. Sign in with your registered email and password using the portal link below.\n2. Complete your NIN, BVN, Nigerian bank vault, and two guarantor records for field clearance.\n3. Visit the VACS Training Academy inside your dashboard to start your weekly modules.\n\n{{portal_link}}\n\nWarm regards,\nVACS HR & Onboarding";
+          const activeSender =
+            previewTemplateId === "__DRAFT__"
+              ? senderEmail
+              : chosenTpl?.defaultSender || "hr@visitingangels.com.ng";
+          const renderedSubj = previewVariables(activeSubjectRaw, sampleRecipient);
+          const renderedBody = previewVariables(activeBodyRaw, sampleRecipient);
+          const logoUrl =
+            typeof window !== "undefined"
+              ? `${window.location.origin}/pwa-512x512.png`
+              : "https://visitingangels.com.ng/pwa-512x512.png";
+          const previewHtml = buildVacsEmailHtml(
+            renderedSubj,
+            renderedBody,
+            activeSender,
+            activeSender,
+            { logoUrl }
+          );
+          const handleCopyHtml = async () => {
+            try {
+              await navigator.clipboard.writeText(
+                buildVacsEmailHtml(renderedSubj, renderedBody, activeSender, activeSender)
+              );
+              setCopiedHtml(true);
+              window.setTimeout(() => setCopiedHtml(false), 2000);
+            } catch {
+              // ignore clipboard block
+            }
+          };
+
+          return (
+            <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 space-y-5">
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-4 border-b border-[#E6EAF0]">
+                <div className="space-y-1">
+                  <h2 className="text-lg font-bold text-[#212E61]">
+                    VACS Official Branded HTML Email
+                  </h2>
+                  <p className="text-xs text-[#667085]">
+                    This is the exact layout sent through Zoho Mail for every template and department address.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Choose template to preview"
+                    value={previewTemplateId}
+                    onChange={(e) => setPreviewTemplateId(e.target.value)}
+                    className="h-10 px-3 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-semibold text-[#212E61]"
+                  >
+                    <option value="__DRAFT__">My Current Draft (From Composer)</option>
+                    {templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="inline-flex items-center p-1 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewViewport("desktop")}
+                      className={cn(
+                        "h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer",
+                        previewViewport === "desktop"
+                          ? "bg-[#212E61] text-white"
+                          : "text-[#475569] hover:text-[#212E61]"
+                      )}
+                    >
+                      <Monitor size={13} />
+                      <span>Desktop</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewViewport("mobile")}
+                      className={cn(
+                        "h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer",
+                        previewViewport === "mobile"
+                          ? "bg-[#212E61] text-white"
+                          : "text-[#475569] hover:text-[#212E61]"
+                      )}
+                    >
+                      <Smartphone size={13} />
+                      <span>Mobile</span>
+                    </button>
+                  </div>
+
+                  <div className="inline-flex items-center p-1 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("visual")}
+                      className={cn(
+                        "h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer",
+                        previewMode === "visual"
+                          ? "bg-[#212E61] text-white"
+                          : "text-[#475569] hover:text-[#212E61]"
+                      )}
+                    >
+                      <Eye size={13} />
+                      <span>Preview</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode("html")}
+                      className={cn(
+                        "h-8 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 cursor-pointer",
+                        previewMode === "html"
+                          ? "bg-[#212E61] text-white"
+                          : "text-[#475569] hover:text-[#212E61]"
+                      )}
+                    >
+                      <Code2 size={13} />
+                      <span>HTML</span>
+                    </button>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCopyHtml}
+                    className="h-10 px-3 rounded-xl text-xs font-semibold gap-1.5"
+                  >
+                    {copiedHtml ? <Check size={14} className="text-[#065F46]" /> : <Copy size={14} />}
+                    <span>{copiedHtml ? "Copied!" : "Copy HTML"}</span>
+                  </Button>
+                </div>
+              </div>
+
+              {feedback && (
+                <div
+                  className={cn(
+                    "p-3.5 rounded-xl border text-xs font-semibold flex items-start gap-2.5",
+                    feedback.type === "ok"
+                      ? "bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]"
+                      : feedback.type === "warn"
+                      ? "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]"
+                      : "bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]"
+                  )}
+                >
+                  {feedback.type === "ok" ? (
+                    <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                  )}
+                  <span>{feedback.text}</span>
+                </div>
+              )}
+
+              {/* Email Envelope Header */}
+              <div className="rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-[#475569]">
+                    <span className="font-bold text-[#212E61]">From:</span>{" "}
+                    <span className="font-mono">{activeSender}</span>
+                  </p>
+                  <p className="text-[#475569]">
+                    <span className="font-bold text-[#212E61]">Subject:</span>{" "}
+                    <span className="font-semibold text-[#1E293B]">{renderedSubj}</span>
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={sending}
+                  onClick={handleSendTestToSelf}
+                  className="h-9 px-3.5 rounded-lg bg-[#212E61] text-white text-xs font-semibold gap-1.5 shrink-0"
+                >
+                  <Mail size={13} />
+                  <span>{sending ? "Sending..." : "Send Test to Me"}</span>
+                </Button>
+              </div>
+
+              {previewMode === "visual" ? (
+                <div className="rounded-2xl bg-[#E2E8F0] p-3 sm:p-6 flex justify-center overflow-x-auto">
+                  <div
+                    className={cn(
+                      "w-full transition-all rounded-xl overflow-hidden shadow-md bg-[#EEF2F6]",
+                      previewViewport === "mobile" ? "max-w-[390px]" : "max-w-[700px]"
+                    )}
+                  >
+                    <iframe
+                      title="VACS Branded HTML Email Preview"
+                      sandbox=""
+                      srcDoc={previewHtml}
+                      className="w-full h-[760px] border-0 bg-[#EEF2F6]"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <pre className="w-full max-h-[640px] overflow-auto rounded-xl bg-[#0F172A] text-[#E2E8F0] p-4 text-xs font-mono leading-relaxed">
+                  {buildVacsEmailHtml(renderedSubj, renderedBody, activeSender, activeSender)}
+                </pre>
+              )}
+            </div>
+          );
+        })()
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT PANEL: Role-Hierarchy, Branch & Individual Recipient Picker */}
@@ -1080,16 +1325,28 @@ export default function SuperAdminEmailCenter({ user }: { user: any }) {
                   Pick a VACS department address and a ready template, or write your own message.
                 </p>
               </div>
-              {selectedRecipientsList.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowLivePreview((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-semibold text-[#212E61] hover:bg-white cursor-pointer"
+                  onClick={() => {
+                    setPreviewTemplateId("__DRAFT__");
+                    setActiveView("preview");
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#CEA663] bg-[#FFFBEB] text-xs font-bold text-[#86602B] hover:bg-[#FEF3C7] cursor-pointer"
                 >
                   <Eye size={14} />
-                  <span>{showLivePreview ? "Hide Preview" : "Preview Variables"}</span>
+                  <span>Preview Branded HTML</span>
                 </button>
-              )}
+                {selectedRecipientsList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLivePreview((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#E6EAF0] bg-[#F7F8FA] text-xs font-semibold text-[#212E61] hover:bg-white cursor-pointer"
+                  >
+                    <span>{showLivePreview ? "Hide Variables" : "Check Variables"}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {feedback && (

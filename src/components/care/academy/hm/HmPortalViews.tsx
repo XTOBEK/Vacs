@@ -91,8 +91,11 @@ export function HmStudentDirectoryView({
   const [typeFilter, setTypeFilter] = useState<"ALL" | "STUDENT" | "STAFF">("ALL");
   const [stageFilter, setStageFilter] = useState<string>("ALL");
   const [rankFilter, setRankFilter] = useState<string>("ALL");
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; tone: "success" | "error" } | null>(null);
   const [transferringId, setTransferringId] = useState<string | null>(null);
+  const [localTransfers, setLocalTransfers] = useState<
+    Record<string, { applicationId: string; status: string }>
+  >({});
 
   useEffect(() => {
     if (initialSelectedLearnerId) setSelectedId(initialSelectedLearnerId);
@@ -146,16 +149,34 @@ export function HmStudentDirectoryView({
     setFeedback(null);
     setTransferringId(learner.userId);
     try {
-      const res = await transferGraduateToStaffOnboarding(learner.userId, "CAREGIVER");
-      if (!res.ok) {
-        setFeedback((res.data as any)?.error || "Could not transfer graduate to staff onboarding.");
+      const roleHint = String(user?.role || "HM").toUpperCase();
+      const res = await transferGraduateToStaffOnboarding(learner.userId, "CAREGIVER", roleHint);
+      if (!res.ok || res.data?.success === false) {
+        const errMsg =
+          res.data?.error ||
+          (res.data as any)?.message ||
+          `Could not send ${learner.fullName} to HR Staff Onboarding (HTTP ${res.status || "error"}).`;
+        setFeedback({ text: errMsg, tone: "error" });
       } else {
-        setFeedback(
-          res.data?.message ||
-            `${learner.fullName} added to VACS HR & RN Staff Onboarding queue (pending review).`
-        );
+        const appId = res.data?.applicationId || "";
+        const status = res.data?.status || "PENDING_REVIEW";
+        setLocalTransfers((prev) => ({
+          ...prev,
+          [learner.userId]: { applicationId: appId, status },
+        }));
+        setFeedback({
+          text:
+            res.data?.message ||
+            `${learner.fullName} sent to HR Staff Onboarding${appId ? ` (Ref: ${appId})` : ""}.`,
+          tone: "success",
+        });
         onRefresh();
       }
+    } catch (err: any) {
+      setFeedback({
+        text: err?.message || "Could not reach the server to transfer this learner.",
+        tone: "error",
+      });
     } finally {
       setTransferringId(null);
     }
@@ -229,8 +250,21 @@ export function HmStudentDirectoryView({
       </div>
 
       {feedback && (
-        <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-semibold text-[#065F46]">
-          {feedback}
+        <div
+          className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+            feedback.tone === "error"
+              ? "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+              : "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs font-bold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -316,7 +350,12 @@ export function HmStudentDirectoryView({
                   </td>
                 </tr>
               ) : (
-                filtered.map((l) => (
+                filtered.map((l) => {
+                  const localTx = localTransfers[l.userId];
+                  const isTransferred = Boolean(l.onboardingTransferred || localTx);
+                  const txAppId = l.onboardingApplicationId || localTx?.applicationId || "";
+                  const txStatus = String(l.onboardingStatus || localTx?.status || "PENDING_REVIEW").replace(/_/g, " ");
+                  return (
                   <tr key={l.userId} className="hover:bg-[#F7F8FA]/60">
                     <td className="p-4">
                       <p className="font-bold text-[#212E61] text-sm">{l.fullName}</p>
@@ -332,7 +371,7 @@ export function HmStudentDirectoryView({
                       <p className="font-bold text-[#212E61]">{formatStaffRoleLabel(l)}</p>
                       <p className="text-[#667085]">
                         {LIFECYCLE_STAGE_LABELS[l.lifecycleStage]}
-                        {l.onboardingTransferred ? " · Onboarding queued" : ""}
+                        {isTransferred ? ` · Sent to HR (${txStatus})` : ""}
                       </p>
                     </td>
                     <td className="p-4">
@@ -354,20 +393,32 @@ export function HmStudentDirectoryView({
                         >
                           Manage Learning Plan
                         </Button>
-                        {l.lifecycleStage !== "ACTIVE_VACS_STAFF" && !l.onboardingTransferred && (
+                        {l.lifecycleStage !== "ACTIVE_VACS_STAFF" && !isTransferred && (
                           <button
                             type="button"
                             disabled={transferringId === l.userId}
                             onClick={() => handleTransferToOnboarding(l)}
-                            className="h-9 px-3 rounded-xl border border-[#CEA663] bg-[#FFFBEB] hover:bg-[#FEF3C7] text-[#86602B] font-bold whitespace-nowrap cursor-pointer"
+                            className="h-9 px-3 rounded-xl border border-[#CEA663] bg-[#FFFBEB] hover:bg-[#FEF3C7] text-[#86602B] font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
                           >
-                            {transferringId === l.userId ? "Transferring..." : "Transfer to Staff Onboarding"}
+                            {transferringId === l.userId ? "Sending to HR..." : "Transfer to Staff Onboarding"}
                           </button>
+                        )}
+                        {l.lifecycleStage !== "ACTIVE_VACS_STAFF" && isTransferred && (
+                          <span
+                            title={txAppId ? `HR Onboarding Ref: ${txAppId}` : "Queued for HR review"}
+                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] font-bold whitespace-nowrap"
+                          >
+                            <CheckCircle2 size={14} />
+                            <span>
+                              Sent to HR{txAppId ? ` · ${txAppId}` : ""}
+                            </span>
+                          </span>
                         )}
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -384,7 +435,7 @@ export function HmAdmissionsView({ onRefresh }: { onRefresh: () => void }) {
   const [applications, setApplications] = useState<AcademyApplication[]>([]);
   const [cohorts, setCohorts] = useState<AcademyCohort[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<{ text: string; tone: "success" | "error" } | null>(null);
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -400,7 +451,10 @@ export function HmAdmissionsView({ onRefresh }: { onRefresh: () => void }) {
     if (appRes.ok && appRes.data) {
       setApplications(appRes.data.applications || []);
     } else if (!appRes.ok) {
-      setStatusMsg((appRes.data as any)?.error || (appRes.data as any)?.message || "Could not load applications from database.");
+      setStatusMsg({
+        text: (appRes.data as any)?.error || (appRes.data as any)?.message || "Could not load applications from database.",
+        tone: "error",
+      });
     }
     if (cohRes.ok && cohRes.data) setCohorts(cohRes.data.cohorts || []);
     setLoading(false);
@@ -428,20 +482,29 @@ export function HmAdmissionsView({ onRefresh }: { onRefresh: () => void }) {
       setFullName("");
       setEmail("");
       setPhone("");
-      setStatusMsg("Student registered and enrolled on Student Track.");
+      setStatusMsg({ text: "Student registered and enrolled on Student Track.", tone: "success" });
       await loadData();
       onRefresh();
     } else {
-      setStatusMsg((res.data as any)?.error || "Could not register student.");
+      setStatusMsg({
+        text: (res.data as any)?.error || (res.data as any)?.message || "Could not register student.",
+        tone: "error",
+      });
     }
   };
 
   const handleReview = async (id: string, status: AcademyApplication["status"]) => {
+    setStatusMsg(null);
     const res = await reviewAcademyApplication(id, { status });
     if (res.ok) {
-      setStatusMsg(`Application updated to ${status}.`);
+      setStatusMsg({ text: `Application updated to ${status.replace(/_/g, " ")}.`, tone: "success" });
       await loadData();
       onRefresh();
+    } else {
+      setStatusMsg({
+        text: (res.data as any)?.error || (res.data as any)?.message || "Could not update application status.",
+        tone: "error",
+      });
     }
   };
 
@@ -455,8 +518,21 @@ export function HmAdmissionsView({ onRefresh }: { onRefresh: () => void }) {
       </div>
 
       {statusMsg && (
-        <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-semibold text-[#065F46]">
-          {statusMsg}
+        <div
+          className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+            statusMsg.tone === "error"
+              ? "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+              : "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+          }`}
+        >
+          <span>{statusMsg.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusMsg(null)}
+            className="text-xs font-bold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

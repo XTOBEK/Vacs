@@ -21,6 +21,7 @@ import {
 } from "firebase/firestore";
 import { db, firebaseConfig } from "../../lib/firebase";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
 import {
   CheckCircle2,
@@ -650,6 +651,11 @@ export default function ApplicationForm() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="Apply for Caregiver Jobs | VACS Careers Application"
+        description="Submit your application for non-medical home caregiver, live-in care, or coordinator roles in New Owerri, Lagos, and Abuja with VACS Nigeria."
+        canonicalPath="/careers/apply"
+      />
       <div className="min-h-dvh bg-[#F8FAFC] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 font-sans text-[#1E293B]">
         <div className="max-w-3xl mx-auto space-y-5">
           <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

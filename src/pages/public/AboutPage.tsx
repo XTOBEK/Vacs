@@ -25,14 +25,14 @@ export default function AboutPage() {
     <MainLayout>
       <SEOHead
         title="About VACS | Trusted Home Caregiver Service Nigeria"
-        description="Learn how Visiting Angels Caregivers Solutions delivers safe, RN-overseen non-medical home caregiver services across Nigeria."
-        keywords="home caregiver, caregiver service Nigeria, Visiting Angels Caregivers Solutions, live-in home caregiver agency Owerri Lagos Abuja"
+        description="Learn how Visiting Angels Caregivers Solutions delivers safe, structured, supervised non-medical home caregiver services from New Owerri across Nigeria."
+        keywords="home caregiver, caregiver service Nigeria, Visiting Angels Caregivers Solutions, New Owerri home care, live-in home caregiver agency Owerri Lagos Abuja"
         canonicalPath="/about"
         schema={{
           "@type": "AboutPage",
           name: "About VACS | Trusted Home Caregiver Service Nigeria",
           description:
-            "Visiting Angels Caregivers Solutions (VACS) delivers safe, RN-overseen non-medical home caregiver services across Nigeria.",
+            "Visiting Angels Caregivers Solutions (VACS) delivers safe, structured, supervised non-medical home caregiver services from New Owerri across Nigeria.",
         }}
       />
       <section className="pt-20 sm:pt-24 lg:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">

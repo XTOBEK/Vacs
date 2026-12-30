@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
 import {
   CaregiverRankCode,
@@ -529,6 +530,12 @@ export default function RegistrationPage() {
 
   return (
     <MainLayout>
+      <SEOHead
+        title="Book Non-Medical Home Care | Client Signup | VACS"
+        description="Sign up for structured, supervised non-medical home care in New Owerri, Lagos, and Abuja. Compare plans and request a vetted caregiver today."
+        keywords="book home caregiver Nigeria, client signup VACS, New Owerri home care booking, non-medical home care plans"
+        canonicalPath="/enroll"
+      />
       <div className="min-h-dvh bg-[#F7F8FA] pt-20 sm:pt-24 lg:pt-32 pb-20 px-4 sm:px-6 font-sans text-[#263044]">
         <div className="max-w-4xl mx-auto space-y-5">
           {/* Job Seeker Switch Notice */}

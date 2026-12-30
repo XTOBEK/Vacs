@@ -83,7 +83,7 @@ export default function FAQPage() {
               Care &amp; Service FAQ
             </h1>
             <p className="text-base text-[#667085] max-w-xl mx-auto">
-              Clear answers about VACS non-medical home care, Nigeria pricing, 7-day live-in rotation, and RN quality oversight.
+              Clear answers about VACS non-medical home care, Nigeria pricing, 7-day live-in rotation, and structured quality supervision.
             </p>
           </div>
 

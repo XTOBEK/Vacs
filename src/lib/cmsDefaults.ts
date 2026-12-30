@@ -1,7 +1,7 @@
 export const VACS_CANONICAL_BRANDING = {
   name: "Visiting Angels Caregivers Solutions",
   shortName: "VACS",
-  tagline: "Dependable non-medical home care across Nigeria, overseen by Registered Nurses.",
+  tagline: "Structured, supervised non-medical home care and daily living support across Nigeria.",
   primaryColor: "#212E61",
   secondaryColor: "#CEA663",
 };
@@ -10,7 +10,8 @@ export const VACS_CANONICAL_CONTACT = {
   phone: "+234 806 214 6613",
   emergency: "+234 806 214 6613",
   email: "info@visitingangels.com.ng",
-  address: "Owerri, Imo State, Nigeria",
+  address:
+    "Unit #1, FXHH+8X5, Ogbosisi Road / Umuguma Road corridor, New Owerri, Imo State, 460281, Nigeria",
   mapsUrl: "",
 };
 
@@ -32,6 +33,8 @@ const LEGACY_EMAIL_PLACEHOLDERS = new Set([
 const LEGACY_ADDRESS_PLACEHOLDERS = new Set([
   "Owerri & Lagos Regional Hubs, Nigeria",
   "HQ: Owerri, Imo State, Nigeria",
+  "Owerri, Imo State, Nigeria",
+  "Owerri Municipal",
   "Our Service Area",
 ]);
 
@@ -153,7 +156,7 @@ export function sanitizeCmsAbout(raw?: any) {
     missionText: cleanNonPlaceholder(
       raw?.missionText || raw?.mission_statement,
       new Set(["To keep every loved one safe, respected, and cared for at home.", ...LEGACY_ABOUT_DESCRIPTIONS]),
-      "Give every family peace of mind through kind, non-medical home care with RN quality oversight."
+      "Give every family peace of mind through kind, structured non-medical home care and attentive quality supervision."
     ),
     integrityText: cleanNonPlaceholder(
       raw?.integrityText,

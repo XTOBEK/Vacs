@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type Database from "better-sqlite3";
+import { buildVacsEmailHtml as renderVacsEmailHtml } from "../src/lib/vacsEmailHtml";
 
 export type ZohoSenderEmail =
   | "info@visitingangels.com.ng"
@@ -480,59 +481,7 @@ export function buildVacsEmailHtml(
   senderEmail: string,
   replyTo?: string | null
 ): string {
-  const safeSubject = escapeHtml(subject);
-  const paragraphs = String(plainBody || "")
-    .split(/\r?\n\r?\n/)
-    .map((block) => block.trim())
-    .filter(Boolean)
-    .map((block) => {
-      const lines = block
-        .split(/\r?\n/)
-        .map((line) => {
-          const escaped = escapeHtml(line);
-          return escaped.replace(
-            /(https?:\/\/[^\s<]+)/g,
-            '<a href="$1" style="color:#212E61;font-weight:600;text-decoration:underline;">$1</a>'
-          );
-        })
-        .join("<br />");
-      return `<p style="margin:0 0 14px 0;line-height:1.65;color:#263044;font-size:14px;">${lines}</p>`;
-    })
-    .join("");
-
-  const replyLine = replyTo
-    ? `<div style="margin-top:4px;">Direct replies route back to: <strong>${escapeHtml(replyTo)}</strong></div>`
-    : "";
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8" /><title>${safeSubject}</title></head>
-<body style="margin:0;padding:24px;background-color:#F5F7FA;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:620px;margin:0 auto;background:#FFFFFF;border:1px solid #E6EAF0;border-radius:14px;overflow:hidden;">
-    <tr>
-      <td style="background:#212E61;padding:20px 24px;border-bottom:3px solid #CEA663;">
-        <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#CEA663;">
-          Visiting Angels Caregivers Solutions (VACS)
-        </div>
-        <div style="font-size:18px;font-weight:700;color:#FFFFFF;margin-top:4px;">
-          ${safeSubject}
-        </div>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:24px;">
-        ${paragraphs}
-      </td>
-    </tr>
-    <tr>
-      <td style="background:#F8FAFC;padding:14px 24px;border-top:1px solid #E6EAF0;font-size:12px;color:#667085;">
-        Sent via VACS Official Dispatch (${escapeHtml(senderEmail)}) &middot; visitingangels.com.ng
-        ${replyLine}
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return renderVacsEmailHtml(subject, plainBody, senderEmail, replyTo);
 }
 
 export function getSenderGroupForEmail(senderEmail: string): ZohoSenderGroup {

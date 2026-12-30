@@ -87,7 +87,7 @@ export default function ServicesPage() {
             { "@type": "Country", name: "Nigeria" },
           ],
           description:
-            "Non-medical home caregiver service and live-in daily living support across Nigeria with Registered Nurse quality-of-care oversight.",
+            "Structured, supervised non-medical home caregiver service and live-in daily living support from New Owerri across Nigeria.",
         }}
       />
       <section className="pt-20 sm:pt-24 lg:pt-32 pb-16 px-4 sm:px-6 lg:px-8 bg-[#F7F8FA]">

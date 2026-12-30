@@ -132,11 +132,13 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
       logo: "https://visitingangels.com.ng/pwa-512x512.png",
       image: resolvedOgImage,
       description:
-        "Safe, dignified, and accountable non-medical home care in Nigeria with Registered Nurse quality-of-care oversight.",
+        "Safe, dignified, and accountable non-medical home care in Nigeria with structured quality-of-care supervision.",
       address: {
         "@type": "PostalAddress",
-        addressLocality: "Owerri",
+        streetAddress: "Unit #1, FXHH+8X5, Ogbosisi Road / Umuguma Road corridor",
+        addressLocality: "New Owerri",
         addressRegion: "Imo State",
+        postalCode: "460281",
         addressCountry: "NG",
       },
       telephone: "+2348062146613",
@@ -144,13 +146,21 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
 
     const academySchema = {
       "@type": "EducationalOrganization",
-      "@id": "https://visitingangels.com.ng/dashboard/academy#school",
+      "@id": "https://visitingangels.com.ng/academy#school",
       name: "VACS Caregiver Training Academy",
-      url: "https://visitingangels.com.ng/dashboard/academy",
+      url: "https://visitingangels.com.ng/academy",
       logo: "https://visitingangels.com.ng/pwa-512x512.png",
       image: resolvedOgImage,
       description:
-        "Accredited caregiver training school certifying PCA, HCA, SCA I, and SCA II professionals across Nigeria.",
+        "Certified VACS E-Academy training school preparing PCA, HCA, SCA I, and SCA II non-medical caregivers across Nigeria.",
+      address: {
+        "@type": "PostalAddress",
+        streetAddress: "Unit #1, FXHH+8X5, Ogbosisi Road / Umuguma Road corridor",
+        addressLocality: "New Owerri",
+        addressRegion: "Imo State",
+        postalCode: "460281",
+        addressCountry: "NG",
+      },
       telephone: "+2348062146613",
     };
 

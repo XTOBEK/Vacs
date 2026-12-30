@@ -18,6 +18,7 @@ import {
   verifyPublicIdentityCard,
 } from "../../lib/identityCardEngine";
 import SiteFooter from "../../components/layout/SiteFooter";
+import { SEOHead } from "../../components/SEOHead";
 import { Button } from "../../components/ui/Button";
 
 export default function VerifyIdentityPage() {
@@ -98,6 +99,11 @@ export default function VerifyIdentityPage() {
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] flex flex-col font-sans text-[#212E61]">
+      <SEOHead
+        title="Verify VACS Staff or Student ID | Official Lookup"
+        description="Confirm the active status of a Visiting Angels Caregivers Solutions caregiver, staff member, or Academy student ID card."
+        canonicalPath="/verify-id"
+      />
       <header className="bg-[#212E61] text-white border-b border-[#CEA663]/40 sticky top-0 z-40">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between gap-3">
           <Link to="/" className="flex items-center gap-3 min-w-0">

@@ -12684,8 +12684,19 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       .map((r) => JSON.parse(r.payload_json));
     const certMints = (db.prepare("SELECT * FROM academy_certificates ORDER BY issued_at_iso DESC").all() as any[]);
     const staffApps = (
-      db.prepare("SELECT id, email, status, role, COALESCE(created_at, created_at_iso) AS created_at FROM applications").all() as any[]
-    );
+      db.prepare("SELECT id, email, status, role, payload_json, COALESCE(created_at, created_at_iso) AS created_at FROM applications").all() as any[]
+    ).map((a) => {
+      let sourceAcademyUserId: string | null = null;
+      try {
+        const parsed = a.payload_json ? JSON.parse(a.payload_json) : null;
+        if (parsed?.sourceAcademyUserId) {
+          sourceAcademyUserId = String(parsed.sourceAcademyUserId).trim();
+        }
+      } catch {
+        sourceAcademyUserId = null;
+      }
+      return { ...a, sourceAcademyUserId };
+    });
 
     const nowMs = Date.now();
     const programmeBreakdown: Record<ProgrammeCode, number> = { HCA: 0, PCA: 0, SCA_I: 0, SCA_II: 0 };
@@ -12766,11 +12777,17 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         ? "TRAINING_GRADUATE"
         : "STUDENT";
 
-      const onboardingTransferred = staffApps.some(
-        (a) =>
-          (userRec?.email && String(a.email || "").toLowerCase() === String(userRec.email).toLowerCase()) ||
-          String(a.id || "").includes(cert.userId)
-      );
+      const userEmailLower = String(userRec?.email || "").trim().toLowerCase();
+      const planEmailLower = String(plan.email || "").trim().toLowerCase();
+      const matchedOnboardingApp = staffApps.find((a) => {
+        const appEmailLower = String(a.email || "").trim().toLowerCase();
+        if (a.sourceAcademyUserId && a.sourceAcademyUserId === cert.userId) return true;
+        if (String(a.id || "").includes(cert.userId)) return true;
+        if (userEmailLower && appEmailLower === userEmailLower) return true;
+        if (planEmailLower && appEmailLower === planEmailLower) return true;
+        return false;
+      });
+      const onboardingTransferred = Boolean(matchedOnboardingApp);
 
       learnersSummary.push({
         userId: cert.userId,
@@ -12780,6 +12797,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         staffRole: userRec?.role ? String(userRec.role).toUpperCase() : plan.learnerType === "STAFF" ? "STAFF" : "ACADEMY_STUDENT",
         lifecycleStage,
         onboardingTransferred,
+        onboardingApplicationId: matchedOnboardingApp?.id || null,
+        onboardingStatus: matchedOnboardingApp?.status || null,
         programmeCode: rankKey,
         programmeName: plan.programmeName,
         learningPace: plan.learningPace,
@@ -13604,16 +13623,26 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const email = String(plan.email || userRec?.email || `${targetUserId}@academy.vacs.local`).toLowerCase();
     const fullName = String(plan.fullName || cert.caregiverName || userRec?.full_name || targetUserId);
 
-    const existingApp = db
-      .prepare("SELECT id, status FROM applications WHERE lower(email) = ? LIMIT 1")
-      .get(email) as any;
+    const allApps = db
+      .prepare("SELECT id, email, status, payload_json FROM applications")
+      .all() as any[];
+    const existingApp = allApps.find((a) => {
+      if (String(a.email || "").trim().toLowerCase() === email) return true;
+      if (String(a.id || "").includes(targetUserId)) return true;
+      try {
+        const parsed = a.payload_json ? JSON.parse(a.payload_json) : null;
+        return Boolean(parsed?.sourceAcademyUserId && String(parsed.sourceAcademyUserId).trim() === targetUserId);
+      } catch {
+        return false;
+      }
+    });
     if (existingApp) {
       return res.json({
         success: true,
         alreadyTransferred: true,
         applicationId: existingApp.id,
         status: existingApp.status,
-        message: `${fullName} is already queued in VACS Staff Onboarding (${existingApp.status}).`,
+        message: `${fullName} is already in VACS Staff Onboarding (${existingApp.status.replace(/_/g, " ")}, Ref: ${existingApp.id}).`,
       });
     }
 
@@ -13622,11 +13651,12 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const rankCode = cert.currentRank && cert.currentRank !== "NCA" ? cert.currentRank : "PCA";
     const appDoc = {
       id: appId,
-      fullName,
-      email,
-      phone: String(userRec?.phone || req.body?.phone || "Not provided"),
+      fullName: fullName.slice(0, 120),
+      email: email.slice(0, 200),
+      phone: String(userRec?.phone || req.body?.phone || "Not provided").slice(0, 40),
       role: "CAREGIVER",
       targetRank: rankCode,
+      requestedRank: rankCode,
       branchId: "owerri",
       state: "Imo State",
       status: "PENDING_REVIEW",
@@ -13640,13 +13670,13 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     db.prepare(`
       INSERT INTO applications (id, full_name, email, phone, requested_rank, role, branch_id, status, created_at_iso, created_at, payload_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(appId, fullName, email, appDoc.phone, rankCode, "CAREGIVER", "owerri", "PENDING_REVIEW", nowIso, nowIso, JSON.stringify(appDoc));
+    `).run(appId, appDoc.fullName, appDoc.email, appDoc.phone, rankCode, "CAREGIVER", "owerri", "PENDING_REVIEW", nowIso, nowIso, JSON.stringify(appDoc));
     void adminDb.collection("applications").doc(appId).set(appDoc).catch(() => {});
 
     recordAcademyAudit({
       actor,
       action: "ACADEMY_GRADUATE_TRANSFERRED_TO_ONBOARDING",
-      summary: `Transferred graduate ${fullName} (${rankCode}) to HR Staff Onboarding queue (pending review — not auto-hired).`,
+      summary: `Transferred graduate ${appDoc.fullName} (${rankCode}) to HR Staff Onboarding queue (pending review — not auto-hired).`,
       targetId: appId,
     });
 
@@ -13654,7 +13684,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       success: true,
       applicationId: appId,
       status: "PENDING_REVIEW",
-      message: `${fullName} transferred to VACS Staff Onboarding for HR & RN review.`,
+      applicationDoc: appDoc,
+      message: `${appDoc.fullName} sent to HR Staff Onboarding (Ref: ${appId}).`,
     });
   });
 
@@ -21699,51 +21730,118 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     "/": {
       title: "Home Caregiver & Caregiver Service Nigeria | VACS",
       description:
-        "Trusted home caregiver and live-in home caregiver service in Owerri, Lagos, and Abuja. RN-overseen non-medical daily living support.",
+        "Trusted home caregiver and live-in home caregiver service in New Owerri, Lagos, and Abuja. Structured, supervised non-medical daily living support.",
       keywords:
-        "home caregiver, live-in home caregiver, caregiver service, caregiver jobs, caregiver jobs near me, non-medical home care Nigeria, VACS Nigeria",
+        "home caregiver, live-in home caregiver, caregiver service, caregiver jobs, caregiver jobs near me, non-medical home care Nigeria, New Owerri home care, VACS Nigeria",
+    },
+    "/new-owerri": {
+      title: "Home Care in New Owerri, Imo State | VACS Head Office",
+      description:
+        "Structured, supervised non-medical home care from our New Owerri head office at Unit #1, FXHH+8X5, Ogbosisi / Umuguma Road corridor, 460281.",
+      keywords:
+        "New Owerri home care, home caregiver New Owerri, Umuguma caregiver service, Ogbosisi Road home care, Imo State non-medical home care, VACS 460281",
+    },
+    "/enroll": {
+      title: "Book Non-Medical Home Care | Client Signup | VACS",
+      description:
+        "Sign up for structured, supervised non-medical home care in New Owerri, Lagos, and Abuja. Compare plans and request a vetted caregiver today.",
+      keywords:
+        "book home caregiver Nigeria, client signup VACS, New Owerri home care booking, non-medical home care plans",
+    },
+    "/academy": {
+      title: "VACS Training E-Academy | 4-Level Caregiver School",
+      description:
+        "Certified VACS E-Academy training in Nigeria. Explore 4 non-medical caregiving levels (PCA to SCA II), study options, fees, and student admissions.",
+      keywords:
+        "VACS E-Academy, caregiver training Nigeria, certified caregiver school New Owerri, PCA HCA SCA training",
     },
     "/services": {
       title: "Caregiver Service & Home Caregiver Support | VACS",
       description:
-        "Book a dependable home caregiver service in Nigeria: companionship, personal care, meal prep, errands, and live-in home caregiver support.",
+        "Book a dependable non-medical home caregiver service in Nigeria: companionship, personal care, meal prep, errands, and live-in daily living support.",
       keywords:
-        "caregiver service, home caregiver, live-in home caregiver, non-medical caregiver service Nigeria, senior companion care Owerri Lagos Abuja",
+        "caregiver service, home caregiver, live-in home caregiver, non-medical caregiver service Nigeria, senior companion care New Owerri Lagos Abuja",
     },
     "/plans": {
       title: "Live-In Home Caregiver Plans & Rates | VACS",
       description:
         "Compare Naira plans for a home caregiver or 24/7 live-in home caregiver service in Nigeria—companionship, assisted living, and respite.",
       keywords:
-        "live-in home caregiver, home caregiver plans, caregiver service pricing Nigeria, 24/7 live-in care Owerri Lagos Abuja, Naira home care rates",
+        "live-in home caregiver, home caregiver plans, caregiver service pricing Nigeria, 24/7 live-in care New Owerri Lagos Abuja, Naira home care rates",
     },
     "/careers": {
       title: "Caregiver Jobs Near Me in Nigeria | VACS Careers",
       description:
-        "Apply for caregiver jobs near me in Owerri, Lagos, Abuja & more. Fair Naira pay for day, night, and live-in home caregiver roles.",
+        "Apply for caregiver jobs near me in New Owerri, Lagos, Abuja & more. Fair Naira pay for day, night, and live-in home caregiver roles.",
       keywords:
         "caregiver jobs, caregiver jobs near me, live-in home caregiver jobs, home caregiver vacancies Nigeria, PCA HCA SCA caregiver jobs Owerri Lagos Abuja",
+    },
+    "/careers/apply": {
+      title: "Apply for Caregiver Jobs | VACS Careers Application",
+      description:
+        "Submit your application for non-medical home caregiver, live-in care, or coordinator roles in New Owerri, Lagos, and Abuja with VACS Nigeria.",
+      keywords:
+        "apply caregiver job Nigeria, VACS careers application, home caregiver recruitment New Owerri",
     },
     "/about": {
       title: "About VACS | Trusted Home Caregiver Service Nigeria",
       description:
-        "Learn how Visiting Angels Caregivers Solutions delivers safe, RN-overseen non-medical home caregiver services across Nigeria.",
+        "Learn how Visiting Angels Caregivers Solutions delivers safe, structured, supervised non-medical home caregiver services from New Owerri across Nigeria.",
       keywords:
-        "home caregiver, caregiver service Nigeria, Visiting Angels Caregivers Solutions, live-in home caregiver agency Owerri Lagos Abuja",
+        "home caregiver, caregiver service Nigeria, Visiting Angels Caregivers Solutions, New Owerri home care, live-in home caregiver agency Owerri Lagos Abuja",
     },
     "/contact": {
       title: "Contact VACS | Book Caregiver Service or Ask Us",
       description:
-        "Contact VACS in Owerri, Lagos, and Abuja to book a home caregiver service, live-in care, or ask about open caregiver jobs.",
+        "Contact VACS at Unit #1, FXHH+8X5, Ogbosisi / Umuguma Road, New Owerri, 460281 to book non-medical home care or ask about caregiver roles.",
       keywords:
-        "caregiver service contact, book home caregiver Nigeria, live-in home caregiver inquiry, caregiver jobs near me Owerri Lagos Abuja",
+        "caregiver service contact, book home caregiver Nigeria, New Owerri head office VACS, caregiver jobs near me Owerri Lagos Abuja",
     },
     "/faq": {
       title: "Home Caregiver & Live-In Care FAQ | VACS Nigeria",
       description:
-        "Get clear answers about VACS home caregiver service pricing, vetting, live-in home caregiver schedules, and caregiver jobs in Nigeria.",
+        "Get clear answers about VACS non-medical home caregiver pricing, vetting, live-in schedules, and structured supervision in Nigeria.",
       keywords:
         "home caregiver FAQ, live-in home caregiver schedule, caregiver service cost Nigeria, caregiver jobs FAQ, VACS Nigeria",
+    },
+    "/download": {
+      title: "Download VACS App & Official WhatsApp | Home Care",
+      description:
+        "Install the standalone VACS web app or connect directly on WhatsApp for structured non-medical home care and certified VACS E-Academy training.",
+      keywords:
+        "VACS app, Visiting Angels Nigeria app, standalone web app, VACS WhatsApp care desk",
+    },
+    "/verify-certificate": {
+      title: "Verify VACS E-Academy Certificate | Official Lookup",
+      description:
+        "Verify a Visiting Angels Caregivers Solutions E-Academy training certificate using its official reference number.",
+      keywords:
+        "verify caregiver certificate Nigeria, VACS certificate lookup, VACS E-Academy verification",
+    },
+    "/verify-id": {
+      title: "Verify VACS Staff or Student ID | Official Lookup",
+      description:
+        "Confirm the active status of a Visiting Angels Caregivers Solutions caregiver, staff member, or Academy student ID card.",
+      keywords:
+        "verify caregiver ID Nigeria, VACS staff ID check, VACS student ID verification",
+    },
+    "/privacy": {
+      title: "Privacy & Data Protection Policy | VACS Nigeria",
+      description:
+        "Read how Visiting Angels Caregivers Solutions protects family, client, and caregiver records in Nigeria.",
+      keywords: "VACS privacy policy, Visiting Angels Nigeria data protection",
+    },
+    "/terms": {
+      title: "Terms of Non-Medical Care Service | VACS Nigeria",
+      description:
+        "Review the terms for VACS non-medical daily living support, live-in schedules, and service standards in Nigeria.",
+      keywords: "VACS terms of service, non-medical home care terms Nigeria",
+    },
+    "/portals": {
+      title: "VACS Sign-In Portals | Clients, Staff & Students",
+      description:
+        "Access official VACS sign-in portals for families, caregivers, Academy students, and coordination teams.",
+      keywords: "VACS login, VACS client portal, VACS student login",
     },
   };
 

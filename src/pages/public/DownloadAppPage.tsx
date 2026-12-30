@@ -36,7 +36,7 @@ export default function DownloadAppPage() {
     apkVersion: "v2.8.4",
     apkSizeLabel: "Android Package (.apk)",
     releaseNotes:
-      "Official VACS Android package for caregivers, families, RN supervisors, and Academy students.",
+      "Official VACS Android app for caregivers, families, care supervisors, and Academy students.",
   });
   const [loadingRelease, setLoadingRelease] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -90,15 +90,15 @@ export default function DownloadAppPage() {
     <MainLayout>
       <SEOHead
         title="Download VACS App & Official WhatsApp | Home Care & Academy"
-        description="Get the VACS Android APK, install the standalone mobile app, or connect directly with VACS Home Care and VACS Training Academy on WhatsApp."
+        description="Install the standalone VACS web app or connect directly on WhatsApp for structured non-medical home care and certified VACS E-Academy training."
         canonicalPath="/download"
         schema={{
           "@type": "SoftwareApplication",
           name: "VACS Mobile App | Visiting Angels Caregivers Solutions",
-          applicationCategory: "HealthApplication",
+          applicationCategory: "LifestyleApplication",
           operatingSystem: "Android, iOS, Web",
           description:
-            "Nurse-supervised home care coordination, family alerts, and VACS Training Academy portal.",
+            "Structured, supervised non-medical home care coordination, family alerts, and certified VACS E-Academy training portal.",
         }}
       />
 
@@ -114,7 +114,7 @@ export default function DownloadAppPage() {
                 Carry VACS Home Care &amp; Training Academy in Your Pocket
               </h1>
               <p className="text-[15px] sm:text-base text-[#667085] leading-relaxed max-w-2xl">
-                Install the standalone VACS app on Android or iPhone without browser clutter, download the official Android package when published, or reach our care and school desk on WhatsApp in one tap.
+                Install the standalone VACS app on Android or iPhone in seconds without browser clutter, or reach our care desk and VACS E-Academy admissions on WhatsApp in one tap.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -200,20 +200,20 @@ export default function DownloadAppPage() {
                       className={`px-2.5 py-0.5 rounded-md text-xs font-semibold ${
                         hasLiveApk
                           ? "bg-[#D1FAE5] text-[#065F46]"
-                          : "bg-[#FEF3C7] text-[#92400E]"
+                          : "bg-[#EEF6F6] text-[#0F4C5C]"
                       }`}
                     >
                       {loadingRelease
                         ? "Checking..."
                         : hasLiveApk
                           ? "Ready"
-                          : "Build Pending"}
+                          : "Coming Soon"}
                     </span>
                   </div>
                   <p className="text-sm text-[#667085] leading-relaxed">
                     {hasLiveApk
                       ? release.releaseNotes
-                      : "Dedicated signed Android .apk package for direct installation outside Play Store or Chrome shortcuts. Super Admin can attach the signed APK link in App Settings."}
+                      : "Our dedicated Android install package is coming soon. In the meantime, use our standalone web app for the exact same full-screen experience on Android and iPhone."}
                   </p>
                 </div>
 
@@ -240,15 +240,11 @@ export default function DownloadAppPage() {
                 </a>
               ) : (
                 <div className="space-y-2.5">
-                  <Button
-                    type="button"
-                    disabled
-                    className="w-full min-h-[46px] rounded-xl bg-[#E6EAF0] text-[#667085] border-none cursor-not-allowed"
-                  >
-                    Signed APK Pending Upload
-                  </Button>
+                  <div className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] text-[#0F4C5C] text-xs font-bold flex items-center justify-center text-center leading-snug">
+                    Android App Coming Soon — Use Standalone Web App Today
+                  </div>
                   <p className="text-[11px] text-[#667085] text-center">
-                    Use the Standalone App button beside this card for immediate full-screen install today.
+                    Tap &ldquo;Install VACS App Now&rdquo; beside this card to add VACS straight to your home screen.
                   </p>
                 </div>
               )}
@@ -370,7 +366,7 @@ export default function DownloadAppPage() {
                   <span>Client &amp; Guardian Login</span>
                 </Button>
               </Link>
-              <Link to="/dashboard/academy">
+              <Link to="/academy">
                 <Button variant="outline" className="min-h-[44px] rounded-xl">
                   Visit Training Academy
                 </Button>

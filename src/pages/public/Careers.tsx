@@ -82,12 +82,12 @@ export default function CareersPage() {
           "@type": "WebPage",
           name: "Caregiver Jobs Near Me in Nigeria | VACS Careers",
           description:
-            "Apply for non-medical home caregiver jobs, live-in home caregiver shifts, RN quality oversight, and care coordination roles across Owerri, Lagos, Abuja, and Nigeria.",
+            "Apply for non-medical home caregiver jobs, live-in home caregiver shifts, quality supervision, and care coordination roles across New Owerri, Lagos, Abuja, and Nigeria.",
           mainEntity: {
             "@type": "JobPosting",
             title: "Home Caregiver & Live-In Home Caregiver (PCA, HCA, SCA)",
             description:
-              "Non-medical home caregiver positions delivering companionship, personal care, meal preparation, and daily living support across Nigeria with Registered Nurse quality-of-care oversight and free internal Training Academy growth.",
+              "Non-medical home caregiver positions delivering companionship, personal care, meal preparation, and daily living support across Nigeria with structured quality supervision and certified VACS E-Academy training growth.",
             employmentType: ["FULL_TIME", "PART_TIME"],
             hiringOrganization: {
               "@type": "Organization",
@@ -99,8 +99,10 @@ export default function CareersPage() {
                 "@type": "Place",
                 address: {
                   "@type": "PostalAddress",
-                  addressLocality: "Owerri",
+                  streetAddress: "Unit #1, FXHH+8X5, Ogbosisi Road / Umuguma Road corridor",
+                  addressLocality: "New Owerri",
                   addressRegion: "Imo State",
+                  postalCode: "460281",
                   addressCountry: "NG",
                 },
               },

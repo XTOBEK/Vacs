@@ -201,7 +201,7 @@ export default function SiteFooter({
                   </Link>
                 </li>
                 <li>
-                  <Link to="/dashboard/academy" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
+                  <Link to="/academy" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     Training Academy
                   </Link>
                 </li>
@@ -254,6 +254,11 @@ export default function SiteFooter({
                   </Link>
                 </li>
                 <li>
+                  <Link to="/new-owerri" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
+                    New Owerri Office
+                  </Link>
+                </li>
+                <li>
                   <Link to="/contact" className="hover:text-[#CEA663] transition-colors inline-flex items-center py-1.5">
                     Contact Desk
                   </Link>
@@ -266,7 +271,7 @@ export default function SiteFooter({
           <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-5">
             <div className="space-y-2">
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#CEA663]">
-                Owerri Head Office
+                New Owerri Head Office
               </h3>
               <ul className="space-y-1.5 text-xs text-[#E6EAF0]/90">
                 <li className="flex items-start gap-2">
