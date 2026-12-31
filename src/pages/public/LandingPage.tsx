@@ -90,15 +90,36 @@ export default function LandingPage() {
           },
         ]}
       />
-      {/* Hero Section: Balanced 2-Column Split Aligned Across Desktop, Tablet & Mobile */}
-      <section className="pt-[64px] sm:pt-[80px] lg:pt-[116px] bg-[#F5F7FA] border-b border-[#E6EAF0]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 lg:py-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            <div className="lg:col-span-6 space-y-4 sm:space-y-5 min-w-0">
+      {/* Hero Section: Full-bleed photo with text hovering cleanly over the quiet left side */}
+      <section className="pt-[64px] sm:pt-[80px] lg:pt-[116px] bg-[#F5F7FA] border-b border-[#E6EAF0] overflow-x-clip">
+        <div className="relative w-full md:min-h-[500px] lg:min-h-[560px] xl:min-h-[600px] flex items-center">
+          {/* Full-bleed hero background starting directly below the header */}
+          <img
+            src={heroImgSrc}
+            alt="Visiting Angels Caregivers Solutions caregiver in navy uniform smiling with an older Nigerian adult at home"
+            referrerPolicy="no-referrer"
+            onError={() => {
+              if (!heroImgError) setHeroImgError(true);
+            }}
+            className="hidden md:block absolute inset-0 w-full h-full object-cover object-[100%_8%]"
+          />
+          {/* Left-side fade keeps hovering text crisp while leaving the caregiver and older adult vivid */}
+          <div
+            aria-hidden="true"
+            className="hidden md:block absolute inset-0 bg-gradient-to-r from-[#F5F7FA]/96 from-0% via-[#F5F7FA]/86 via-34% to-transparent to-58%"
+          />
+          {/* Subtle top/bottom vignette on medium tablets for comfortable text contrast */}
+          <div
+            aria-hidden="true"
+            className="hidden md:block lg:hidden absolute inset-0 bg-gradient-to-r from-[#F5F7FA]/95 via-[#F5F7FA]/75 to-transparent"
+          />
+
+          <div className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 md:py-14 lg:py-16">
+            <div className="max-w-[560px] lg:max-w-[580px] space-y-4 sm:space-y-5 min-w-0">
               <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
                 Nigeria · Non-Medical Home Care
               </p>
-              <h1 className="text-[clamp(1.85rem,3.6vw,3rem)] font-extrabold text-[#212E61] leading-[1.12] tracking-tight break-words text-balance">
+              <h1 className="text-[clamp(1.9rem,3.8vw,3.15rem)] font-extrabold text-[#212E61] leading-[1.12] tracking-tight break-words text-balance drop-shadow-[0_1px_0_rgba(255,255,255,0.65)]">
                 {cleanLanding.heroTitle ? (
                   cleanLanding.heroTitle
                 ) : (
@@ -127,7 +148,7 @@ export default function LandingPage() {
                 </Link>
                 <Link
                   to="/careers"
-                  className="w-full sm:w-auto inline-flex items-center justify-center min-h-[46px] px-7 rounded-xl border border-[#CEA663] bg-white text-[#212E61] text-sm font-semibold hover:bg-[#F7F0E4] transition-colors shadow-xs whitespace-nowrap"
+                  className="w-full sm:w-auto inline-flex items-center justify-center min-h-[46px] px-7 rounded-xl border border-[#CEA663] bg-white/95 text-[#212E61] text-sm font-semibold hover:bg-[#F7F0E4] transition-colors shadow-xs whitespace-nowrap"
                 >
                   Join Our Care Team
                 </Link>
@@ -144,7 +165,7 @@ export default function LandingPage() {
                 <button
                   type="button"
                   onClick={() => setIsDiscoveryOpen(true)}
-                  className="text-[#475569] hover:text-[#212E61] inline-flex items-center gap-1 cursor-pointer transition-colors py-2 min-h-[44px]"
+                  className="text-[#334155] hover:text-[#212E61] inline-flex items-center gap-1 cursor-pointer transition-colors py-2 min-h-[44px]"
                 >
                   <span>Quick Portals</span>
                   <ChevronRight size={15} />
@@ -152,19 +173,17 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Right Column: Crisp Framed Hero Photo on All Viewports */}
-            <div className="lg:col-span-6 w-full">
-              <div className="relative aspect-[16/10] sm:aspect-[16/10] lg:aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#E6EAF0] shadow-md bg-[#EAE6DF]">
-                <img
-                  src={heroImgSrc}
-                  alt="Visiting Angels Caregivers Solutions caregiver in navy uniform smiling with an older Nigerian adult at home"
-                  referrerPolicy="no-referrer"
-                  onError={() => {
-                    if (!heroImgError) setHeroImgError(true);
-                  }}
-                  className="w-full h-full object-cover object-[100%_16%]"
-                />
-              </div>
+            {/* Mobile-only clean framed photo beneath the text so faces never hide behind copy on narrow screens */}
+            <div className="md:hidden mt-6 relative aspect-[16/10] w-full rounded-2xl overflow-hidden border border-[#E6EAF0] shadow-sm bg-[#EAE6DF]">
+              <img
+                src={heroImgSrc}
+                alt="Visiting Angels Caregivers Solutions caregiver in navy uniform smiling with an older Nigerian adult at home"
+                referrerPolicy="no-referrer"
+                onError={() => {
+                  if (!heroImgError) setHeroImgError(true);
+                }}
+                className="w-full h-full object-cover object-[100%_8%]"
+              />
             </div>
           </div>
         </div>
