@@ -301,7 +301,7 @@ export default function SiteFooter({
               <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#CEA663]">
                 Care Tips Newsletter
               </h3>
-              <form onSubmit={handleSubscribe} className="flex items-stretch rounded-xl overflow-hidden bg-white p-1 shadow-sm">
+              <form onSubmit={handleSubscribe} className="flex flex-col min-[380px]:flex-row items-stretch rounded-xl overflow-hidden bg-white p-1 gap-1 shadow-sm">
                 <label htmlFor="footer-newsletter-email" className="sr-only">
                   Your Email Address
                 </label>

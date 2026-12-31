@@ -1015,14 +1015,14 @@ export function HmPathwaysView({ onRefresh }: { onRefresh: () => void }) {
                 </div>
               </div>
               <p className="text-[#475569]">{r.restrictionNotice}</p>
-              <div className="grid grid-cols-3 gap-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                 <div>
                   <label className="block font-bold text-[#212E61] mb-1">Exam Pass %</label>
                   <input
                     type="number"
                     value={r.minAssessmentScorePct}
                     onChange={(e) => updateRule(code, "minAssessmentScorePct", Number(e.target.value))}
-                    className="w-full h-9 px-2.5 border border-[#E6EAF0] rounded-lg"
+                    className="w-full min-h-[42px] px-3 border border-[#E6EAF0] rounded-lg"
                   />
                 </div>
                 <div>
@@ -1031,7 +1031,7 @@ export function HmPathwaysView({ onRefresh }: { onRefresh: () => void }) {
                     type="number"
                     value={r.minAttendancePct}
                     onChange={(e) => updateRule(code, "minAttendancePct", Number(e.target.value))}
-                    className="w-full h-9 px-2.5 border border-[#E6EAF0] rounded-lg"
+                    className="w-full min-h-[42px] px-3 border border-[#E6EAF0] rounded-lg"
                   />
                 </div>
                 <div>
@@ -1040,7 +1040,7 @@ export function HmPathwaysView({ onRefresh }: { onRefresh: () => void }) {
                     type="number"
                     value={r.minFieldHours}
                     onChange={(e) => updateRule(code, "minFieldHours", Number(e.target.value))}
-                    className="w-full h-9 px-2.5 border border-[#E6EAF0] rounded-lg"
+                    className="w-full min-h-[42px] px-3 border border-[#E6EAF0] rounded-lg"
                   />
                 </div>
               </div>
@@ -1253,18 +1253,18 @@ export function HmTimetableView({ onRefresh }: { onRefresh: () => void }) {
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
               <label className="block font-bold text-[#212E61] mb-1">Date</label>
-              <input type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)} className="w-full h-10 px-2 border border-[#E6EAF0] rounded-xl" />
+              <input type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)} className="w-full min-h-[42px] px-3 border border-[#E6EAF0] rounded-xl" />
             </div>
             <div>
               <label className="block font-bold text-[#212E61] mb-1">Start</label>
-              <input value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full h-10 px-2 border border-[#E6EAF0] rounded-xl" />
+              <input value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full min-h-[42px] px-3 border border-[#E6EAF0] rounded-xl" />
             </div>
             <div>
               <label className="block font-bold text-[#212E61] mb-1">End</label>
-              <input value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-full h-10 px-2 border border-[#E6EAF0] rounded-xl" />
+              <input value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-full min-h-[42px] px-3 border border-[#E6EAF0] rounded-xl" />
             </div>
           </div>
           <div>

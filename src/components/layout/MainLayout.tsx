@@ -422,7 +422,23 @@ export default function MainLayout({ children }: MainLayoutProps) {
           </div>
 
           {/* Mobile & Tablet Controls (< 1024px) */}
-          <div className="flex lg:hidden items-center shrink-0">
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
+            <a
+              href="https://wa.me/2348062146613?text=Hello%20VACS%20Support%2C%20I%20would%20like%20assistance."
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="WhatsApp VACS Support"
+              className="hidden md:inline-flex items-center justify-center h-10 px-3.5 rounded-xl bg-[#0F766E] hover:bg-[#0D5F59] text-white text-xs font-semibold gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <MessageCircle size={15} />
+              <span>WhatsApp</span>
+            </a>
+            <Link to="/client-login" className="hidden sm:inline-flex">
+              <Button variant="gold" size="sm" className="h-10 px-3.5 gap-1.5 rounded-xl whitespace-nowrap text-xs">
+                <User size={15} />
+                <span>Client Login</span>
+              </Button>
+            </Link>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -643,7 +659,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                       src={vacsNurseHeroImg}
                       alt="Visiting Angels nurse caring for an older adult"
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-[72%_20%]"
+                      className="w-full h-full object-cover object-[100%_8%]"
                     />
                     <div
                       className="absolute inset-0 bg-gradient-to-b from-[#F5F7FA] via-[#F5F7FA]/80 to-transparent"

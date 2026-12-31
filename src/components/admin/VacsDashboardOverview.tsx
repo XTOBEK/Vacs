@@ -462,7 +462,7 @@ export default function VacsDashboardOverview({
               </div>
 
               <div className="overflow-x-auto -mx-1 px-1">
-              <div className="flex items-end gap-3 h-40 pt-3 min-w-[290px]">
+              <div className="flex items-end gap-3 h-40 pt-3 min-w-[340px]">
                 {/* Y-axis scale */}
                 <div className="flex flex-col justify-between h-full text-[11px] font-medium text-[#667085] tabular-nums pb-6 pr-1 shrink-0">
                   <span>{maxWorkforceCount}</span>

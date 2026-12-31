@@ -2477,15 +2477,16 @@ export default function FinancialManager({
       {/* 3-Day Written Grace Modal (Super Admin Only) */}
       {graceModalInvoice && isSuper && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-md w-full p-6 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-lg font-bold text-[#1E293B]">
                 Grant Written Grace Period
               </h3>
               <button
                 type="button"
                 onClick={() => setGraceModalInvoice(null)}
-                className="p-1.5 text-[#475569] hover:text-[#1E293B] cursor-pointer"
+                aria-label="Close grace period modal"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-[#475569] hover:text-[#1E293B] hover:bg-[#F7F8FA] cursor-pointer shrink-0"
               >
                 <X size={18} />
               </button>
@@ -2747,7 +2748,7 @@ export default function FinancialManager({
       {/* Uploaded Bank Receipt Preview Modal */}
       {previewProofImage && (
         <div className="fixed inset-0 z-[130] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-lg w-full p-5 space-y-4 shadow-2xl">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-mono font-bold text-[#212E61]">

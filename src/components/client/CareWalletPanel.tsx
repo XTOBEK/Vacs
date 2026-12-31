@@ -849,14 +849,14 @@ export default function CareWalletPanel({ client, onNotify }: CareWalletPanelPro
                   />
                 </div>
 
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {["50000", "100000", "140000", "240000"].map((val) => (
                     <button
                       key={val}
                       type="button"
                       onClick={() => setTopUpAmount(val)}
                       className={cn(
-                        "py-2 rounded-xl border text-xs font-bold tabular-nums cursor-pointer",
+                        "min-h-[44px] py-2 px-2 rounded-xl border text-xs font-bold tabular-nums cursor-pointer whitespace-nowrap",
                         topUpAmount === val
                           ? "bg-[#212E61] text-white border-[#212E61]"
                           : "bg-[#F7F8FA] text-[#212E61] border-[#E6EAF0]"

@@ -262,34 +262,36 @@ export function StudentAttendanceView({ overview }: { overview: StudentOverviewP
       </div>
 
       <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
-        <table className="w-full text-left border-collapse text-xs tabular-nums">
-          <thead>
-            <tr className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-[#667085] font-semibold">
-              <th className="p-4">Class Session</th>
-              <th className="p-4">Date</th>
-              <th className="p-4">Status</th>
-              <th className="p-4">Recorded By</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#E6EAF0]">
-            {records.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="p-8 text-center text-[#667085]">
-                  No attendance entries recorded yet.
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-left border-collapse text-xs tabular-nums">
+            <thead>
+              <tr className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-[#667085] font-semibold">
+                <th className="p-4">Class Session</th>
+                <th className="p-4">Date</th>
+                <th className="p-4">Status</th>
+                <th className="p-4">Recorded By</th>
               </tr>
-            ) : (
-              records.map((r) => (
-                <tr key={r.id}>
-                  <td className="p-4 font-bold text-[#212E61]">{r.sessionTitle || r.sessionId}</td>
-                  <td className="p-4 text-[#475569]">{r.sessionDate || r.markedAtIso.slice(0, 10)}</td>
-                  <td className="p-4 font-bold text-[#065F46]">{r.status}</td>
-                  <td className="p-4 text-[#667085]">{r.markedBy}</td>
+            </thead>
+            <tbody className="divide-y divide-[#E6EAF0]">
+              {records.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="p-8 text-center text-[#667085]">
+                    No attendance entries recorded yet.
+                  </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                records.map((r) => (
+                  <tr key={r.id}>
+                    <td className="p-4 font-bold text-[#212E61]">{r.sessionTitle || r.sessionId}</td>
+                    <td className="p-4 text-[#475569]">{r.sessionDate || r.markedAtIso.slice(0, 10)}</td>
+                    <td className="p-4 font-bold text-[#065F46]">{r.status}</td>
+                    <td className="p-4 text-[#667085]">{r.markedBy}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

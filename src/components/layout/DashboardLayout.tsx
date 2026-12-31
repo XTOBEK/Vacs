@@ -1068,33 +1068,33 @@ export default function DashboardLayout({
               <span className="hidden sm:inline">Welcome back, {greetingSubject}!</span>
             </h1>
 
-            {/* Quick Find Trigger (Works on All Screens) */}
+            {/* Quick Find Trigger (Compact icon on < lg, full bar on lg+) */}
             <button
               type="button"
               onClick={() => setIsQuickFindOpen(true)}
-              className="hidden sm:inline-flex items-center justify-between gap-3 h-10 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] text-xs text-[#667085] transition-colors cursor-pointer min-w-[200px] lg:min-w-[250px] ml-2"
+              className="hidden lg:inline-flex items-center justify-between gap-3 h-10 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] text-xs text-[#667085] transition-colors cursor-pointer min-w-[210px] xl:min-w-[260px] ml-2"
             >
               <span className="inline-flex items-center gap-2 truncate">
                 <Search size={14} className="text-[#212E61] shrink-0" />
                 <span>Jump to any page or task...</span>
               </span>
-              <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-bold text-[#212E61] bg-white border border-[#E6EAF0] rounded">
+              <kbd className="inline-block px-1.5 py-0.5 text-[10px] font-bold text-[#212E61] bg-white border border-[#E6EAF0] rounded">
                 Ctrl+K
               </kbd>
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsQuickFindOpen(true)}
               aria-label="Quick find page"
-              className="sm:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-[#212E61] bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl hover:bg-[#EEF6F6] transition-colors cursor-pointer"
+              className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-[#212E61] bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl hover:bg-[#EEF6F6] transition-colors cursor-pointer"
             >
               <Search size={18} />
             </button>
 
-            <div className="hidden md:block">
+            <div className="hidden xl:block">
               <WatLiveClockBadge compact />
             </div>
 
@@ -1142,17 +1142,18 @@ export default function DashboardLayout({
             <button
               type="button"
               onClick={() => setIsPasswordModalOpen(true)}
-              title="Change or Reset Password"
-              className="hidden sm:flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors cursor-pointer text-left"
+              title={`${shortBadgeLabel} — Change or Reset Password`}
+              aria-label="Account and password settings"
+              className="hidden sm:flex items-center gap-2.5 p-1.5 xl:pl-2 xl:pr-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] hover:border-[#212E61] transition-colors cursor-pointer text-left shrink-0"
             >
               <div className="w-8 h-8 rounded-full bg-[#212E61] text-[#CEA663] flex items-center justify-center text-xs font-bold shrink-0">
                 {initials.slice(0, 2)}
               </div>
-              <div className="leading-tight min-w-0">
-                <p className="text-xs font-bold text-[#212E61] truncate max-w-[160px]">
+              <div className="hidden xl:block leading-tight min-w-0">
+                <p className="text-xs font-bold text-[#212E61] truncate max-w-[150px]">
                   {shortBadgeLabel}
                 </p>
-                <p className="text-[10px] font-medium text-[#667085] truncate max-w-[160px]">
+                <p className="text-[10px] font-medium text-[#667085] truncate max-w-[150px]">
                   {canonicalRoleLabel}
                 </p>
               </div>
@@ -1164,9 +1165,7 @@ export default function DashboardLayout({
           <div
             className={cn(
               "max-w-7xl mx-auto w-full p-3.5 sm:p-4 md:p-6",
-              hasCustomBottomNav
-                ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-8"
-                : Array.isArray(mobileQuickNav) && mobileQuickNav.length > 0
+              hasCustomBottomNav || (Array.isArray(mobileQuickNav) && mobileQuickNav.length > 0)
                 ? "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-8"
                 : "pb-[max(2rem,env(safe-area-inset-bottom))]"
             )}

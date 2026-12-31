@@ -885,13 +885,13 @@ function ClientBilling({ client }: { wallet?: any; client: any }) {
 
       {selectedReceipt && (
         <div className="fixed inset-0 z-[120] bg-[#212E61]/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 sm:p-8 max-w-md w-full space-y-5 shadow-xl border border-[#E6EAF0]">
-            <div className="flex items-center justify-between">
+          <div className="bg-white rounded-2xl p-5 sm:p-8 max-w-md w-full max-h-[90dvh] overflow-y-auto space-y-5 shadow-xl border border-[#E6EAF0]">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-xl font-bold text-[#212E61]">Payment Receipt</h3>
               <button
                 type="button"
                 onClick={() => setSelectedReceipt(null)}
-                className="w-9 h-9 rounded-lg text-[#667085] hover:bg-[#F7F8FA] flex items-center justify-center cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl text-[#667085] hover:bg-[#F7F8FA] flex items-center justify-center cursor-pointer shrink-0"
                 aria-label="Close receipt"
               >
                 <X size={18} />
@@ -1250,15 +1250,15 @@ function ClientOverview({ client, wallet, basePath }: any) {
 
       {showGuaranteeModal && (
         <div className="fixed inset-0 z-[120] bg-[#212E61]/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 sm:p-8 max-w-lg w-full space-y-5 shadow-xl border border-[#E6EAF0]">
-            <div className="flex items-center justify-between">
+          <div className="bg-white rounded-2xl p-5 sm:p-8 max-w-lg w-full max-h-[90dvh] overflow-y-auto space-y-5 shadow-xl border border-[#E6EAF0]">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-xl font-bold text-[#212E61]">
                 VACS Care &amp; Privacy Promise
               </h3>
               <button
                 type="button"
                 onClick={() => setShowGuaranteeModal(false)}
-                className="w-9 h-9 rounded-lg text-[#667085] hover:bg-[#F7F8FA] flex items-center justify-center cursor-pointer"
+                className="min-h-[44px] min-w-[44px] rounded-xl text-[#667085] hover:bg-[#F7F8FA] flex items-center justify-center cursor-pointer shrink-0"
                 aria-label="Close modal"
               >
                 <X size={18} />
@@ -2202,8 +2202,8 @@ export default function ClientDashboard({ user: initialUser, onLogout }: any) {
         />
       </Routes>
 
-      {/* Mobile & Tablet Bottom Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E6EAF0] grid grid-cols-5 px-1 pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-lg">
+      {/* Mobile Bottom Navigation (Hidden on Tablet/Desktop where Sidebar Rail is visible) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E6EAF0] grid grid-cols-5 px-1 pt-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-lg">
         {[
           { to: basePath, label: "Home", icon: Home },
           { to: `${basePath}/schedule`, label: "Schedule", icon: Calendar },

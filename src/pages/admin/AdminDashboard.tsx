@@ -747,7 +747,7 @@ const AdminOverview = ({ user, isSuper = false }: any) => {
               completed: d.completed,
             }))}
           />
-          <div className="grid grid-cols-3 gap-3 pt-2 border-t border-[#F1F5F9] text-xs tabular-nums">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 pt-2 border-t border-[#F1F5F9] text-xs tabular-nums">
             <div>
               <span className="text-[#667085]">Scheduled Visits:</span>{" "}
               <strong className="text-[#212E61]">{opsMetrics.scheduledVisits}</strong>
