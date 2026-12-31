@@ -102,6 +102,18 @@ const PORTALS: PortalCardInfo[] = [
     accentClass: "bg-[#F7F0E4] text-[#86602B] border-[#CEA663]/60",
     icon: GraduationCap,
   },
+  {
+    id: "creator",
+    title: "Content Creator Portal",
+    subtitle: "View-Only E-Academy Partner Metrics & Statements",
+    routePath: "/login/creator",
+    dashboardPath: "/portal/creator",
+    roleScope: "Locked to Content Creator Partners (/portal/creator). Read-only except username & password.",
+    permissionsSummary:
+      "View aggregated cohort tuition earnings (8% / 15%), 15-day gate progress, payout statements, and campaign brand kit.",
+    accentClass: "bg-[#EEF6F6] text-[#212E61] border-[#A3C7CF]/60",
+    icon: Lock,
+  },
 ];
 
 export default function PortalDirectoryPage() {

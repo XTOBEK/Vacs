@@ -4740,13 +4740,18 @@ export async function fetchStudentOverview(userId: string) {
     const totalModules = TIERED_ACADEMY_COURSES.length;
     const inProgress = Object.values(cert.subjectProgress || {}).filter((p) => p.startedAtIso && !p.completedAtIso).length;
 
+    const bestAttemptScore = Math.max(
+      0,
+      ...(cert.recentAttempts || []).map((a: any) => Number(a?.scorePct || 0)),
+      ...bundle.scheduledExams.map((e: any) => Number(e?.scorePct || 0))
+    );
     const eligibilityByProgramme = {} as Record<ProgrammeCode, CertificateEligibilityEvaluation>;
     (["PCA", "HCA", "SCA_I", "SCA_II"] as ProgrammeCode[]).forEach((code) => {
       eligibilityByProgramme[code] = evaluateProgrammeCertificateEligibility({
         programmeCode: code,
         policy: DEFAULT_ACADEMY_POLICY_SETTINGS,
         courseCompletionPct: bundle.progressPct,
-        bestAssessmentScorePct: 80,
+        bestAssessmentScorePct: bestAttemptScore,
         attendancePct: attendancePct ?? 0,
         verifiedFieldHours: Number(cert.verifiedShiftsCount || 0) * 8,
         verifiedShiftsCount: Number(cert.verifiedShiftsCount || 0),
@@ -4861,5 +4866,143 @@ export async function transferGraduateToStaffOnboarding(
   return res;
 }
 
+export interface HmTuitionSummary {
+  totalCollectedNgn: number;
+  paidPaymentsCount: number;
+  pendingPaymentsCount: number;
+  pendingTransferProofsCount: number;
+  pendingTransferProofsNgn: number;
+  unpaidStudentsCount: number;
+  partiallyPaidStudentsCount: number;
+  penaltyDueStudentsCount: number;
+  totalPendingStudentsCount: number;
+  fullyPaidStudentsCount: number;
+  totalOutstandingNgn: number;
+  totalPendingPenaltiesNgn: number;
+  staffWaivedCount: number;
+  fullProgramTuitionNgn: number;
+  remindersSentCount: number;
+}
 
+export interface HmTuitionPaymentRow {
+  reference: string;
+  userId: string;
+  studentName: string;
+  studentEmail: string;
+  userType: string;
+  tierId: string;
+  tierLabel: string;
+  levelNumber: number;
+  amountNgn: number;
+  status: string;
+  provider: string;
+  paymentType: string;
+  createdAtIso: string;
+  verifiedAtIso: string | null;
+}
 
+export interface HmTuitionProofRow {
+  id: string;
+  reference: string;
+  targetType: string;
+  payerId: string;
+  payerName: string;
+  payerEmail: string;
+  payerPhone: string;
+  amountNgn: number;
+  senderBankName: string;
+  senderAccountName: string;
+  status: string;
+  notes: string;
+  createdAtIso: string;
+  verifiedAtIso: string | null;
+}
+
+export interface HmPendingTuitionStudent {
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  paymentStatus: "UNPAID" | "APPLICATION_UNPAID" | "PARTIAL" | "PENALTY_DUE";
+  paidLevels: number[];
+  unpaidLevels: number[];
+  amountPaidNgn: number;
+  balanceRemainingNgn: number;
+  pendingPenaltyNgn: number;
+  enrolledAtIso: string | null;
+  remindersSentCount: number;
+  lastReminderAtIso: string | null;
+  reminderPreviewText: string;
+}
+
+export interface HmPaidTuitionStudent {
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  paidLevels: number[];
+  amountPaidNgn: number;
+  enrolledAtIso: string | null;
+}
+
+export interface HmTuitionReminderLogRow {
+  id: string;
+  studentUid: string;
+  studentName: string;
+  studentEmail: string;
+  balanceDueNgn: number;
+  pendingPenaltyNgn: number;
+  channelEmail: boolean;
+  channelInApp: boolean;
+  emailStatus: string | null;
+  emailError: string | null;
+  sentByName: string;
+  sentAtIso: string;
+}
+
+export interface HmTuitionLedgerPayload {
+  summary: HmTuitionSummary;
+  payments: HmTuitionPaymentRow[];
+  pendingProofs: HmTuitionProofRow[];
+  pendingStudents: HmPendingTuitionStudent[];
+  paidStudents: HmPaidTuitionStudent[];
+  remindersLog: HmTuitionReminderLogRow[];
+}
+
+export async function fetchHmTuitionLedger() {
+  const headers = await getBearerHeaders();
+  return fetchJsonSafe<HmTuitionLedgerPayload>("/api/academy/hm/tuition-ledger", {
+    headers,
+    cache: "no-store",
+  });
+}
+
+export async function sendHmTuitionReminders(payload: {
+  studentIds: string[];
+  customMessage?: string;
+  sendEmail: boolean;
+  sendInApp: boolean;
+}) {
+  const headers = await getBearerHeaders({ "Content-Type": "application/json" });
+  return fetchJsonSafe<{
+    success: boolean;
+    sentCount: number;
+    failedCount: number;
+    results: Array<{
+      studentUid: string;
+      fullName?: string;
+      ok: boolean;
+      error?: string;
+      inAppSaved?: boolean;
+      emailStatus?: string | null;
+      emailError?: string | null;
+      whatsappText?: string;
+    }>;
+    message?: string;
+    error?: string;
+  }>("/api/academy/hm/tuition-reminders", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+}

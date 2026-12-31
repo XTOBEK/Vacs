@@ -61,9 +61,6 @@ export const AUTO_USERS: Record<string, any> = {
       nin: "48291038472",
       ninSlipName: "amaka_nin_slip.pdf",
       ninStatus: "VERIFIED",
-      bvnMasked: "*******8912",
-      bvnLast4: "8912",
-      bvnStatus: "VERIFIED",
       oLevel: {
         body: "WAEC",
         year: "2019",
@@ -138,9 +135,6 @@ export const AUTO_USERS: Record<string, any> = {
       nin: "71930482615",
       ninSlipName: "chinedu_nin_slip.pdf",
       ninStatus: "VERIFIED",
-      bvnMasked: "*******4419",
-      bvnLast4: "4419",
-      bvnStatus: "VERIFIED",
       oLevel: {
         body: "NECO",
         year: "2020",

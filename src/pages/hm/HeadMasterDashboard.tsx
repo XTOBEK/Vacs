@@ -12,7 +12,9 @@ import { CertificateGeneratorModule } from "../../components/admin/CertificateGe
 import IdCardManagementPanel from "../../components/id/IdCardManagementPanel";
 import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import HmOverviewView from "../../components/care/academy/hm/HmOverviewView";
+import HmTuitionView from "../../components/care/academy/hm/HmTuitionView";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
+import AdminProfileSettingsView from "../../components/dashboard/AdminProfileSettingsView";
 import {
   HmAdmissionsView,
   HmAnnouncementsView,
@@ -52,6 +54,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Wallet,
 } from "lucide-react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../../lib/firebase";
@@ -135,12 +138,14 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
     { path: `${basePath}/certificates`, label: "Certificate Management", mobileLabel: "Certificates", icon: Award, section: "Credentials & Reports", keywords: "certificates eligibility release revoke hca pca sca" },
     { path: `${basePath}/id-cards`, label: "Student ID Cards", mobileLabel: "ID Cards", icon: CreditCard, section: "Credentials & Reports", keywords: "student id cards cr80 qr barcode verify badge" },
     { path: `${basePath}/reprimands`, label: "Student Warnings", mobileLabel: "Warnings", icon: ShieldAlert, section: "Credentials & Reports", keywords: "warnings strikes reprimands discipline academy students" },
+    { path: `${basePath}/tuition`, label: "Tuition & Payments", mobileLabel: "Tuition", icon: Wallet, section: "Credentials & Reports", keywords: "tuition fees payments bank transfer proofs reminders unpaid students" },
     { path: `${basePath}/reports`, label: "Academy Reports", mobileLabel: "Reports", icon: BarChart3, section: "Credentials & Reports", keywords: "academy reports csv export completion attendance" },
     { path: `${basePath}/announcements`, label: "Announcements", mobileLabel: "Notices", icon: Megaphone, section: "Communication & Admin", keywords: "announcements notices alerts broadcasts" },
     { path: `${basePath}/messages`, label: "Messages", mobileLabel: "Messages", icon: Mail, section: "Communication & Admin", keywords: "messages inbox communication students instructors" },
     { path: `${basePath}/cliq`, label: "Team Cliq", mobileLabel: "Cliq", icon: Mail, section: "Communication & Admin", keywords: "cliq chat collaboration team messages" },
     { path: `${basePath}/referrals`, label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Communication & Admin", keywords: "referrals refer earn campaigns flyers share handle" },
     { path: `${basePath}/guide`, label: "HM Guide & Check", mobileLabel: "Guide", icon: Compass, section: "Communication & Admin", keywords: "hm guide playbook checklist daily routine academy" },
+    { path: `${basePath}/profile`, label: "My Profile & Resume", mobileLabel: "Profile", icon: UserCheck, section: "Communication & Admin", keywords: "profile resume cv photo bank nin guarantors 2fa security password settings" },
     { path: `${basePath}/settings`, label: "Academy Settings", mobileLabel: "Settings", icon: Settings, section: "Communication & Admin", keywords: "academy settings rules at-risk thresholds" },
     { path: `${basePath}/audit`, label: "Audit History", mobileLabel: "Audit", icon: History, section: "Communication & Admin", keywords: "audit history logs activity accountability" },
   ];
@@ -233,10 +238,23 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
           path="reprimands"
           element={<StaffReprimandPanel user={user} mode="STUDENT" />}
         />
+        <Route path="tuition" element={<HmTuitionView />} />
         <Route path="reports" element={<HmReportsView overview={overview} />} />
         <Route path="announcements" element={<HmAnnouncementsView onRefresh={loadOverview} />} />
         <Route path="messages" element={<HmMessagesView overview={overview} />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
+        <Route
+          path="profile"
+          element={
+            <AdminProfileSettingsView
+              user={user}
+              roleMode="HM"
+              roleTitle="Academy Head Master (HM)"
+              portalPath="/login/head-master"
+              scopeLabel="VACS E-Academy"
+            />
+          }
+        />
         <Route path="settings" element={<HmSettingsView onRefresh={loadOverview} />} />
         <Route path="audit" element={<HmAuditHistoryView />} />
 

@@ -2523,10 +2523,6 @@ export const ApplicantManager = ({
                           </span>
                         </p>
                         <p>
-                          <span className="text-[#667085]">BVN (Masked):</span>{" "}
-                          <span className="font-mono font-semibold">{app.kyc?.bvnMasked || "N/A"}</span>
-                        </p>
-                        <p>
                           <span className="text-[#667085]">CV / Resume:</span>{" "}
                           <span className="font-semibold">
                             {app.kyc?.cv?.fileName || "Not attached"}

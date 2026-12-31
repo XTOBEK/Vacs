@@ -11,7 +11,8 @@ export type VacsCanonicalRole =
   | "CAREGIVER"
   | "FAMILY_CARE_MANAGER"
   | "CARE_RECIPIENT"
-  | "ACADEMY_STUDENT";
+  | "ACADEMY_STUDENT"
+  | "CONTENT_CREATOR";
 
 export const HUB_TO_DEFAULT_STATE: Record<string, string> = {
   owerri: "Imo State",
@@ -44,6 +45,7 @@ export function resolveCanonicalRole(user: any): VacsCanonicalRole {
   if (roleUpper === "INSTRUCTOR" || roleUpper === "ACADEMY_INSTRUCTOR") return "INSTRUCTOR";
   if (roleUpper === "CAREGIVER") return "CAREGIVER";
   if (roleUpper === "ACADEMY_STUDENT") return "ACADEMY_STUDENT";
+  if (roleUpper === "CONTENT_CREATOR") return "CONTENT_CREATOR";
   if (roleUpper === "FAMILY_CARE_MANAGER") return "FAMILY_CARE_MANAGER";
   if (roleUpper === "CARE_RECIPIENT") return "CARE_RECIPIENT";
   if (roleUpper === "CLIENT" || roleUpper === "PATIENT") {

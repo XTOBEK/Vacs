@@ -238,8 +238,13 @@ export function setStoredReferralAttribution(codeOrHandle: string) {
   }
   try {
     const maxAgeSec = REFERRAL_COOKIE_DAYS * 24 * 60 * 60;
-    document.cookie = `${REFERRAL_STORAGE_HANDLE_KEY}=${encodeURIComponent(normalized)}; Max-Age=${maxAgeSec}; Path=/; SameSite=Lax`;
-    document.cookie = `${REFERRAL_STORAGE_TS_KEY}=${encodeURIComponent(nowStr)}; Max-Age=${maxAgeSec}; Path=/; SameSite=Lax`;
+    const isHttps = typeof window !== "undefined" && window.location?.protocol === "https:";
+    const sameSiteAttrs = isHttps ? "SameSite=None; Secure" : "SameSite=Lax";
+    document.cookie = `${REFERRAL_STORAGE_HANDLE_KEY}=${encodeURIComponent(normalized)}; Max-Age=${maxAgeSec}; Path=/; ${sameSiteAttrs}`;
+    if (isReferralCodeFormat(normalized)) {
+      document.cookie = `${REFERRAL_STORAGE_CODE_KEY}=${encodeURIComponent(normalized)}; Max-Age=${maxAgeSec}; Path=/; ${sameSiteAttrs}`;
+    }
+    document.cookie = `${REFERRAL_STORAGE_TS_KEY}=${encodeURIComponent(nowStr)}; Max-Age=${maxAgeSec}; Path=/; ${sameSiteAttrs}`;
   } catch {
     // ignore cookie restrictions
   }

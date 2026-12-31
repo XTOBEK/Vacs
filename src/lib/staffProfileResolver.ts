@@ -101,7 +101,6 @@ export function buildCompleteApprovedUserPayload(
       ? {
           ...rawKyc,
           ninStatus: "VERIFIED",
-          bvnStatus: "VERIFIED",
           oLevel: rawKyc.oLevel ? { ...rawKyc.oLevel, status: "VERIFIED" } : undefined,
           jamb: rawKyc.jamb ? { ...rawKyc.jamb, status: "VERIFIED" } : undefined,
         }

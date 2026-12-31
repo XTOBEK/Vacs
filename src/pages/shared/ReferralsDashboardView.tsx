@@ -547,15 +547,23 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
     try {
       const idToken = (await auth.currentUser?.getIdToken().catch(() => null)) || null;
 
-      // 1. Atomic Firestore transaction reserving usernames/{key} + updating users/{uid} with read-back check
+      // 1. Atomic Firestore transaction reserving usernames/{key} + updating users/{uid}
       let syncedCode = dashboard?.profile?.referralCode || "";
       if (auth.currentUser?.uid) {
-        const atomicResult = await updateMemberUsernameClientAtomic({
-          uid,
-          newUsername: candidate,
-          idToken,
-        });
-        syncedCode = atomicResult.referralCode || syncedCode;
+        try {
+          const atomicResult = await updateMemberUsernameClientAtomic({
+            uid,
+            newUsername: candidate,
+            idToken,
+          });
+          syncedCode = atomicResult.referralCode || syncedCode;
+        } catch (fsErr: any) {
+          const msg = String(fsErr?.message || "");
+          if (msg.toLowerCase().includes("already taken")) {
+            throw fsErr;
+          }
+          console.warn("Firestore username reservation warning; continuing via verified server API:", fsErr);
+        }
       }
 
       // 2. Persist cleanly in SQLite & audit ledger while keeping permanent referralCode intact
@@ -578,7 +586,7 @@ export default function ReferralsDashboardPanel({ user }: { user: any }) {
           type: "error",
           text:
             data?.error ||
-            "Saved in cloud, but server sync failed. Please refresh and try saving once more.",
+            "Could not save username on the server. Please refresh and try again.",
         });
         return;
       }

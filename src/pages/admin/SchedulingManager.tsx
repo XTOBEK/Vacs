@@ -1,14 +1,23 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { auth, db } from "../../lib/firebase";
-import { 
-  collection, 
-  onSnapshot, 
-  addDoc, 
+import {
+  collection,
+  onSnapshot,
+  addDoc,
   doc,
   updateDoc,
 } from "firebase/firestore";
 import { Button } from "../../components/ui/Button";
-import { Calendar, Clock, MapPin, Navigation } from "lucide-react";
+import {
+  Calendar,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  Navigation,
+  Search,
+  UserCheck,
+  XCircle,
+} from "lucide-react";
 import { cn } from "../../lib/utils";
 import { GeoFenceMapCard } from "../../components/care/GeoFenceMapCard";
 import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
@@ -79,6 +88,10 @@ export default function SchedulingManager({
   const [pinAddressLabel, setPinAddressLabel] = useState("");
   const [savingPin, setSavingPin] = useState(false);
   const [pinNotice, setPinNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // Schedule List Filter State
+  const [shiftSearch, setShiftSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "SCHEDULED" | "ONGOING" | "COMPLETED" | "CANCELLED">("ALL");
 
   const derivedShift = deriveShiftFromTier(serviceTier, tierVariant);
 
@@ -395,7 +408,7 @@ export default function SchedulingManager({
         endTime: endDT.toISOString(),
         status: "SCHEDULED",
         createdAt: new Date().toISOString(),
-        assignedBy: "ADMIN_SYSTEM"
+        assignedBy: user?.email || auth.currentUser?.email || "Coordinator"
       };
 
       await addDoc(collection(db, "shifts"), shiftData);
@@ -404,7 +417,7 @@ export default function SchedulingManager({
         userId: selectedCaregiver,
         branchId: shiftData.branchId,
         type: "SHIFT_ASSIGNED",
-        title: isEpisodicLiveIn ? `New Live-In Surge Shift (Day ${rotationDay} of 7)` : "New Visit Scheduled",
+        title: isEpisodicLiveIn ? `New Live-In Shift (Day ${rotationDay} of 7)` : "New Visit Scheduled",
         text: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${formatWatScheduleSlot(startTime, true)}.`,
         message: `Care visit with ${shiftData.clientName} on ${shiftDate} at ${formatWatScheduleSlot(startTime, true)}.`,
         createdAt: new Date().toISOString(),
@@ -422,14 +435,14 @@ export default function SchedulingManager({
         read: false
       });
 
-      setFeedback({ type: 'success', text: "Visit scheduled and notifications sent." });
+      setFeedback({ type: 'success', text: "Visit scheduled. Both caregiver and client have been notified." });
       setSelectedCaregiver("");
       setSelectedClient("");
       setShiftDate("");
-      setStartTime("");
-      setEndTime("");
+      setReliefCaregiverId("");
+      applyTierDefaults(serviceTier, tierVariant);
     } catch (error: any) {
-      setFeedback({ type: 'error', text: error.message || "Could not create shift." });
+      setFeedback({ type: 'error', text: error.message || "Could not schedule this visit." });
     } finally {
       setIsAssigning(false);
     }
@@ -445,410 +458,600 @@ export default function SchedulingManager({
     }
   };
 
+  const shiftStats = useMemo(() => {
+    let scheduled = 0;
+    let ongoing = 0;
+    let completed = 0;
+    let gpsVerified = 0;
+    for (const s of shifts) {
+      const st = String(s.status || "").toUpperCase();
+      if (st === "SCHEDULED") scheduled += 1;
+      else if (st === "ONGOING") ongoing += 1;
+      else if (st === "COMPLETED") completed += 1;
+      if (s.checkInGeoValidation?.status === "INSIDE_GEOFENCE") gpsVerified += 1;
+    }
+    return { total: shifts.length, scheduled, ongoing, completed, gpsVerified };
+  }, [shifts]);
+
+  const filteredShifts = useMemo(() => {
+    const q = shiftSearch.trim().toLowerCase();
+    return [...shifts]
+      .filter((shift) => {
+        const st = String(shift.status || "").toUpperCase();
+        if (statusFilter !== "ALL" && st !== statusFilter) return false;
+        if (!q) return true;
+        const cgName = (
+          caregivers.find((c) => c.id === shift.caregiverId)?.fullName ||
+          shift.caregiverName ||
+          ""
+        ).toLowerCase();
+        const clName = (
+          clients.find((c) => c.id === shift.clientId)?.fullName ||
+          shift.clientName ||
+          ""
+        ).toLowerCase();
+        const tierText = `${shift.tierLabel || ""} ${shift.derivedShiftType || ""} ${shift.serviceTier || ""}`.toLowerCase();
+        return cgName.includes(q) || clName.includes(q) || tierText.includes(q);
+      })
+      .sort((a, b) => new Date(b.startTime || 0).getTime() - new Date(a.startTime || 0).getTime());
+  }, [shifts, statusFilter, shiftSearch, caregivers, clients]);
+
+  const scopeLabel = isGlobalScope ? "All States" : getUserAssignedState(user);
+
   return (
-    <div className="space-y-12">
-      <div className="bg-[#212E61] rounded-[3rem] p-10 text-white relative overflow-hidden shadow-2xl border border-white/5">
-         <div className="relative z-10">
-            <div className="flex items-center gap-3 mb-6">
-                <div className="w-12 h-12 bg-[#CEA663] rounded-2xl flex items-center justify-center text-[#212E61] shadow-lg shadow-[#CEA663]/20">
-                    <Calendar size={24} />
-                </div>
-                <div>
-                   <h3 className="text-2xl font-black tracking-tighter uppercase italic">Scheduling & Care Management</h3>
-                   <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest mt-1">Caregiver Schedule Registry</p>
-                </div>
-            </div>
-            <p className="text-slate-400 text-sm max-w-xl font-medium leading-relaxed italic">
-               Plan and manage caregiver schedules here. The system prevents double-booking and ensures care standards are met for every family.
-            </p>
-         </div>
-         <Calendar size={200} className="absolute -bottom-10 -right-10 text-white/5 rotate-12" />
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl sm:text-[28px] font-bold text-[#212E61] tracking-tight">
+            Shift Scheduling
+          </h2>
+          <p className="text-sm text-[#667085] mt-1">
+            Assign caregivers to client homes. Double-bookings, rank checks, and rest gaps are verified automatically.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-3 py-1.5 rounded-xl bg-[#EEF6F9] border border-[#CFE0E5] text-xs font-semibold text-[#212E61] whitespace-nowrap">
+            Scope: {scopeLabel}
+          </span>
+        </div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-10">
-         {/* Assignment Form */}
-         <div className="lg:col-span-1 bg-white p-8 md:p-10 rounded-[3rem] border border-slate-200 shadow-sm space-y-8">
-            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Schedule a New Visit</h4>
-            <form onSubmit={handleCreateShift} className="space-y-6">
-               <div className="space-y-2">
-                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Service Tier</label>
-                  <select
-                    value={serviceTier}
-                    onChange={(e) => {
-                      const nextTier = e.target.value as ServiceTierId;
-                      setServiceTier(nextTier);
-                      applyTierDefaults(nextTier);
-                    }}
-                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
-                  >
-                     {SERVICE_TIERS.map(t => (
-                       <option key={t.id} value={t.id}>{t.name}</option>
-                     ))}
-                  </select>
-               </div>
+      {/* Live Shift KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div className="bg-[#212E61] text-white rounded-2xl p-4 sm:p-5 border border-[#212E61]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-white/80">Total Visits</p>
+            <Calendar size={17} className="text-[#CEA663] shrink-0" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-bold mt-2 tabular-nums">
+            {loading ? "—" : shiftStats.total}
+          </p>
+        </div>
 
-               <div className="space-y-2">
-                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Non-Medical Care Specialty Gate</label>
-                  <select
-                    value={careSpecialty}
-                    onChange={(e) => setCareSpecialty(e.target.value as AcademyCareSpecialty)}
-                    className="w-full h-12 bg-slate-50 border border-slate-100 rounded-2xl px-5 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none"
-                  >
-                     <option value="GENERAL">General Non-Medical Support (Tier Rank Applies)</option>
-                     <option value="DEMENTIA_MEMORY">Dementia &amp; Memory Care (Requires SCA I / II Badge)</option>
-                     <option value="BEDBOUND_PALLIATIVE">Bedbound &amp; Palliative Comfort (Requires SCA II Mastery)</option>
-                  </select>
-               </div>
+        <div className="bg-[#EBF4FA] text-[#212E61] rounded-2xl p-4 sm:p-5 border border-[#CFE0EE]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#334155]">Scheduled</p>
+            <Clock size={17} className="text-[#0F4C5C] shrink-0" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-bold mt-2 tabular-nums">
+            {loading ? "—" : shiftStats.scheduled}
+          </p>
+        </div>
 
-               {(serviceTier === "TIER_1" || serviceTier === "TIER_3" || serviceTier === "TIER_5") && (
-                 <div className="space-y-2">
-                   <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">
-                     {serviceTier === "TIER_5" ? "Tier 5 Call-In State" : "Tier Schedule Window"}
-                   </label>
-                   <select
-                     value={tierVariant}
-                     onChange={(e) => applyTierDefaults(serviceTier, e.target.value as any)}
-                     className="w-full h-12 bg-slate-50 border border-slate-100 rounded-2xl px-5 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none"
-                   >
-                     {serviceTier === "TIER_1" && (
-                       <>
-                         <option value="MORNING">Morning Shift (08:00 AM to 02:00 PM WAT)</option>
-                         <option value="AFTERNOON">Afternoon Shift (12:00 PM to 06:00 PM WAT)</option>
-                       </>
-                     )}
-                     {serviceTier === "TIER_3" && (
-                       <>
-                         <option value="DAY">Daytime Shift (08:00 AM to 08:00 PM WAT)</option>
-                         <option value="GRAVEYARD">Graveyard Shift (08:00 PM to 08:00 AM WAT)</option>
-                       </>
-                     )}
-                     {serviceTier === "TIER_5" && (
-                       <>
-                         <option value="SURGE_ACTIVE">Active Call-In Respite (24-Hr Live-In Dispatch)</option>
-                         <option value="STANDBY">Standby Retainer Check-In (On-Call Watch)</option>
-                       </>
-                     )}
-                   </select>
-                 </div>
-               )}
+        <div className="bg-[#FBF3E4] text-[#212E61] rounded-2xl p-4 sm:p-5 border border-[#EDD7AE]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#5C431C]">Ongoing</p>
+            <UserCheck size={17} className="text-[#86602B] shrink-0" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-bold mt-2 tabular-nums">
+            {loading ? "—" : shiftStats.ongoing}
+          </p>
+        </div>
 
-               {(serviceTier === "TIER_3" || serviceTier === "TIER_4") && (
-                 <div className="p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
-                   <div className="space-y-1.5">
-                     <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-                       Continuity Role (Split-Shift Guard)
-                     </label>
-                     <select
-                       value={shiftAssignmentRole === "RELIEF" ? "RELIEF" : "PRIMARY"}
-                       onChange={(e) => setShiftAssignmentRole(e.target.value as "SINGLE" | "PRIMARY" | "RELIEF")}
-                       className="w-full h-11 bg-white border border-slate-200 rounded-xl px-4 text-xs font-bold text-slate-900 outline-none"
-                     >
-                       <option value="PRIMARY">Primary Continuity Caregiver</option>
-                       <option value="RELIEF">Designated Relief Caregiver (Rest / Day-7 Swap)</option>
-                     </select>
-                   </div>
-                   <div className="space-y-1.5">
-                     <label className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-                       Paired Relief Caregiver (Optional)
-                     </label>
-                     <select
-                       value={reliefCaregiverId}
-                       onChange={(e) => setReliefCaregiverId(e.target.value)}
-                       className="w-full h-11 bg-white border border-slate-200 rounded-xl px-4 text-xs font-bold text-slate-900 outline-none"
-                     >
-                       <option value="">Assign relief caregiver later...</option>
-                       {caregivers
-                         .filter((c) => c.id !== selectedCaregiver && evaluateStaffHrEligibility(c).eligible)
-                         .map((c) => (
-                           <option key={c.id} value={c.id}>
-                             {c.fullName || c.full_name} ({getRankDefinition(c.requestedRank || c.rank || "PCA").shortLabel})
-                           </option>
-                         ))}
-                     </select>
-                   </div>
-                   <p className="text-[11px] text-[#475569]">
-                     Mandatory {MIN_SHIFT_REST_GAP_HOURS}h rest gap enforced between consecutive shifts for the same caregiver.
-                   </p>
-                 </div>
-               )}
+        <div className="bg-[#ECFDF5] text-[#065F46] rounded-2xl p-4 sm:p-5 border border-[#A7F3D0]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#065F46]">Completed</p>
+            <CheckCircle2 size={17} className="text-[#059669] shrink-0" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-bold mt-2 tabular-nums">
+            {loading ? "—" : shiftStats.completed}
+          </p>
+        </div>
 
-               <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-1">
-                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#1E293B]">
-                   <span>{derivedShift.derivedShiftType}</span>
-                   <span className="px-2 py-0.5 rounded-md bg-[#EEF6F6] text-[#0F4C5C] border border-[#A3C7CF] text-[11px] font-semibold">
-                     {derivedShift.tierState}
-                   </span>
-                 </div>
-                 <p className="text-xs text-[#475569] font-medium">
-                   {derivedShift.windowLabelWat}
-                 </p>
-               </div>
+        <div className="bg-white text-[#212E61] rounded-2xl p-4 sm:p-5 border border-[#E6EAF0] col-span-2 lg:col-span-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#475569]">GPS Verified</p>
+            <MapPin size={17} className="text-[#212E61] shrink-0" />
+          </div>
+          <p className="text-2xl sm:text-3xl font-bold mt-2 tabular-nums">
+            {loading ? "—" : shiftStats.gpsVerified}
+          </p>
+        </div>
+      </div>
 
-               <div className="space-y-2">
-                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Caregiver</label>
-                  <select 
-                    value={selectedCaregiver} 
-                    onChange={(e) => setSelectedCaregiver(e.target.value)}
-                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
-                  >
-                     <option value="">Select Caregiver...</option>
-                     {caregivers.map(c => {
-                       const rankCode = c.requestedRank || c.rank || c.tier || "PCA";
-                       const surgeBlocked = (serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(rankCode);
-                       const academyEval = evaluateShiftRankEligibility({
-                         caregiverRank: rankCode,
-                         serviceTier,
-                         careSpecialty,
-                       });
-                       const ineligible = surgeBlocked || !academyEval.eligible;
-                       return (
-                         <option key={c.id} value={c.id} disabled={ineligible}>
-                           {c.fullName || c.full_name} ({getRankDefinition(rankCode).shortLabel}){ineligible ? ` (Requires ${academyEval.requiredRankLabel})` : ""}
-                         </option>
-                       );
-                     })}
-                  </select>
-                  {serviceTier === "TIER_1" &&
-                    selectedCaregiver &&
-                    getRankDefinition(
-                      caregivers.find((c) => c.id === selectedCaregiver)?.requestedRank ||
-                        caregivers.find((c) => c.id === selectedCaregiver)?.rank ||
-                        caregivers.find((c) => c.id === selectedCaregiver)?.tier ||
-                        "PCA"
-                    ).code !== "PCA" && (
-                      <p className="text-[11px] font-semibold text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] rounded-xl px-3 py-2">
-                        Flexible Tier 1 cover: Because this visit is Tier 1 (PCA), Manual Wellness entry stays turned off on this caregiver&apos;s dashboard for this client.
-                      </p>
-                    )}
-               </div>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Assignment Form */}
+        <div className="xl:col-span-4 bg-white p-5 sm:p-6 rounded-2xl border border-[#E6EAF0] space-y-5">
+          <div className="border-b border-[#E6EAF0] pb-4">
+            <h3 className="text-lg font-bold text-[#212E61]">Schedule a Visit</h3>
+            <p className="text-xs text-[#667085] mt-0.5">
+              Choose a care plan, caregiver, client, and time slot.
+            </p>
+          </div>
 
-               <div className="space-y-2">
-                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Client / Loved One</label>
-                  <select 
-                    value={selectedClient} 
-                    onChange={(e) => setSelectedClient(e.target.value)}
-                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
-                  >
-                     <option value="">Select Client...</option>
-                     {clients.map(c => (
-                       <option key={c.id} value={c.id}>{c.fullName || c.full_name}</option>
-                     ))}
-                  </select>
-               </div>
+          <form onSubmit={handleCreateShift} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[#475569]">Care Plan Tier</label>
+              <select
+                value={serviceTier}
+                onChange={(e) => {
+                  const nextTier = e.target.value as ServiceTierId;
+                  setServiceTier(nextTier);
+                  applyTierDefaults(nextTier);
+                }}
+                className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-sm font-medium text-[#263044] focus:bg-white focus:border-[#212E61] focus:ring-2 focus:ring-[#CEA663]/40 outline-none transition-colors duration-150"
+              >
+                {SERVICE_TIERS.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                  <label className="flex items-center gap-2.5 text-xs font-bold text-slate-900 cursor-pointer">
-                     <input
-                       type="checkbox"
-                       checked={isEpisodicLiveIn}
-                       onChange={(e) => setIsEpisodicLiveIn(e.target.checked)}
-                       className="w-4 h-4 accent-[#212E61]"
-                     />
-                     <span>24-Hr Live-In / 7-Day Rotation Shift</span>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[#475569]">Care Type Needed</label>
+              <select
+                value={careSpecialty}
+                onChange={(e) => setCareSpecialty(e.target.value as AcademyCareSpecialty)}
+                className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-sm font-medium text-[#263044] focus:bg-white focus:border-[#212E61] focus:ring-2 focus:ring-[#CEA663]/40 outline-none transition-colors duration-150"
+              >
+                <option value="GENERAL">Standard Daily Support</option>
+                <option value="DEMENTIA_MEMORY">Memory Care (Requires SCA I / II)</option>
+                <option value="BEDBOUND_PALLIATIVE">Bedbound Comfort Care (Requires SCA II)</option>
+              </select>
+            </div>
+
+            {(serviceTier === "TIER_1" || serviceTier === "TIER_3" || serviceTier === "TIER_5") && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#475569]">
+                  {serviceTier === "TIER_5" ? "Call-In Mode" : "Shift Window"}
+                </label>
+                <select
+                  value={tierVariant}
+                  onChange={(e) => applyTierDefaults(serviceTier, e.target.value as any)}
+                  className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-sm font-medium text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
+                >
+                  {serviceTier === "TIER_1" && (
+                    <>
+                      <option value="MORNING">Morning (08:00 AM – 02:00 PM WAT)</option>
+                      <option value="AFTERNOON">Afternoon (12:00 PM – 06:00 PM WAT)</option>
+                    </>
+                  )}
+                  {serviceTier === "TIER_3" && (
+                    <>
+                      <option value="DAY">Daytime (08:00 AM – 08:00 PM WAT)</option>
+                      <option value="GRAVEYARD">Overnight (08:00 PM – 08:00 AM WAT)</option>
+                    </>
+                  )}
+                  {serviceTier === "TIER_5" && (
+                    <>
+                      <option value="SURGE_ACTIVE">Active Call-In (24-Hr Live-In)</option>
+                      <option value="STANDBY">Standby Watch (On-Call)</option>
+                    </>
+                  )}
+                </select>
+              </div>
+            )}
+
+            {(serviceTier === "TIER_3" || serviceTier === "TIER_4") && (
+              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-3">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#475569]">
+                    Caregiver Role
                   </label>
-                  {isEpisodicLiveIn && (
-                    <div className="grid grid-cols-2 gap-3 pt-1">
-                      <div>
-                        <label className="block text-[9px] font-black uppercase text-slate-500 mb-1">Rotation Day (1 to 7)</label>
-                        <select
-                          value={rotationDay}
-                          onChange={(e) => setRotationDay(Number(e.target.value))}
-                          className="w-full h-10 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold"
-                        >
-                          {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                            <option key={d} value={d}>
-                              Day {d} of 7 {d === 7 ? "(Rotation Due)" : ""}
-                            </option>
-                          ))}
-                        </select>
+                  <select
+                    value={shiftAssignmentRole === "RELIEF" ? "RELIEF" : "PRIMARY"}
+                    onChange={(e) =>
+                      setShiftAssignmentRole(e.target.value as "SINGLE" | "PRIMARY" | "RELIEF")
+                    }
+                    className="w-full h-10 bg-white border border-[#E6EAF0] rounded-xl px-3 text-sm font-medium text-[#263044] outline-none"
+                  >
+                    <option value="PRIMARY">Main Caregiver</option>
+                    <option value="RELIEF">Relief / Backup Caregiver</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#475569]">
+                    Backup Caregiver (Optional)
+                  </label>
+                  <select
+                    value={reliefCaregiverId}
+                    onChange={(e) => setReliefCaregiverId(e.target.value)}
+                    className="w-full h-10 bg-white border border-[#E6EAF0] rounded-xl px-3 text-sm font-medium text-[#263044] outline-none"
+                  >
+                    <option value="">Assign backup later...</option>
+                    {caregivers
+                      .filter((c) => c.id !== selectedCaregiver && evaluateStaffHrEligibility(c).eligible)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.fullName || c.full_name} ({getRankDefinition(c.requestedRank || c.rank || "PCA").shortLabel})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <p className="text-xs text-[#667085] tabular-nums">
+                  Caregivers must rest at least {MIN_SHIFT_REST_GAP_HOURS} hours between shifts.
+                </p>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-xl bg-[#EEF6F9] border border-[#CFE0E5] space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#212E61]">
+                <span>{derivedShift.derivedShiftType}</span>
+                <span className="px-2 py-0.5 rounded-md bg-white text-[#0F4C5C] border border-[#A3C7CF] text-[11px] font-semibold">
+                  {derivedShift.tierState}
+                </span>
+              </div>
+              <p className="text-xs text-[#334155] font-medium">
+                {derivedShift.windowLabelWat}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[#475569]">Caregiver</label>
+              <select
+                value={selectedCaregiver}
+                onChange={(e) => setSelectedCaregiver(e.target.value)}
+                className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-sm font-medium text-[#263044] focus:bg-white focus:border-[#212E61] outline-none transition-colors duration-150"
+              >
+                <option value="">Choose caregiver...</option>
+                {caregivers.map((c) => {
+                  const rankCode = c.requestedRank || c.rank || c.tier || "PCA";
+                  const surgeBlocked =
+                    (serviceTier === "TIER_5" || isEpisodicLiveIn) && !isRankEligibleForTier5Surge(rankCode);
+                  const academyEval = evaluateShiftRankEligibility({
+                    caregiverRank: rankCode,
+                    serviceTier,
+                    careSpecialty,
+                  });
+                  const ineligible = surgeBlocked || !academyEval.eligible;
+                  return (
+                    <option key={c.id} value={c.id} disabled={ineligible}>
+                      {c.fullName || c.full_name} ({getRankDefinition(rankCode).shortLabel})
+                      {ineligible ? ` — Needs ${academyEval.requiredRankLabel}` : ""}
+                    </option>
+                  );
+                })}
+              </select>
+              {serviceTier === "TIER_1" &&
+                selectedCaregiver &&
+                getRankDefinition(
+                  caregivers.find((c) => c.id === selectedCaregiver)?.requestedRank ||
+                    caregivers.find((c) => c.id === selectedCaregiver)?.rank ||
+                    caregivers.find((c) => c.id === selectedCaregiver)?.tier ||
+                    "PCA"
+                ).code !== "PCA" && (
+                  <p className="text-xs font-medium text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] rounded-xl px-3 py-2">
+                    Tier 1 cover: Wellness readings stay turned off for this visit to match the client&apos;s plan.
+                  </p>
+                )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[#475569]">Client</label>
+              <select
+                value={selectedClient}
+                onChange={(e) => setSelectedClient(e.target.value)}
+                className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-sm font-medium text-[#263044] focus:bg-white focus:border-[#212E61] outline-none transition-colors duration-150"
+              >
+                <option value="">Choose client...</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fullName || c.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] space-y-3">
+              <label className="flex items-center gap-2.5 text-xs font-semibold text-[#212E61] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isEpisodicLiveIn}
+                  onChange={(e) => setIsEpisodicLiveIn(e.target.checked)}
+                  className="w-4 h-4 accent-[#212E61]"
+                />
+                <span>24-Hr Live-In / 7-Day Rotation</span>
+              </label>
+              {isEpisodicLiveIn && (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Rotation Day
+                    </label>
+                    <select
+                      value={rotationDay}
+                      onChange={(e) => setRotationDay(Number(e.target.value))}
+                      className="w-full h-10 px-3 rounded-xl bg-white border border-[#E6EAF0] text-xs font-semibold text-[#263044]"
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                        <option key={d} value={d}>
+                          Day {d} of 7{d === 7 ? " (Swap)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Daily Meals
+                    </label>
+                    <select
+                      value={subsistenceOption}
+                      onChange={(e) => setSubsistenceOption(e.target.value as SubsistenceOption)}
+                      className="w-full h-10 px-3 rounded-xl bg-white border border-[#E6EAF0] text-xs font-semibold text-[#263044]"
+                    >
+                      <option value="HOUSEHOLD_MEALS">3 Family Meals</option>
+                      <option value="FEEDING_ALLOWANCE">₦2,500/day</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[#475569]">Visit Date</label>
+              <input
+                type="date"
+                value={shiftDate}
+                onChange={(e) => setShiftDate(e.target.value)}
+                className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-sm font-medium text-[#263044] focus:bg-white focus:border-[#212E61] outline-none transition-colors duration-150"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#475569]">Start Time</label>
+                <input
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-sm font-medium text-[#263044] focus:bg-white focus:border-[#212E61] outline-none transition-colors duration-150"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#475569]">End Time</label>
+                <input
+                  type="time"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  className="w-full h-11 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3.5 text-sm font-medium text-[#263044] focus:bg-white focus:border-[#212E61] outline-none transition-colors duration-150"
+                />
+              </div>
+            </div>
+
+            {feedback && (
+              <div
+                className={cn(
+                  "p-3 rounded-xl text-xs font-semibold border",
+                  feedback.type === "success"
+                    ? "bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]"
+                    : "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]"
+                )}
+              >
+                {feedback.text}
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              disabled={isAssigning}
+              className="w-full h-11 rounded-xl bg-[#212E61] text-white border-none text-sm font-semibold hover:bg-[#19234B] transition-colors duration-150"
+            >
+              {isAssigning ? "Scheduling..." : "Assign Visit"}
+            </Button>
+          </form>
+        </div>
+
+        {/* Active Shift Schedule List */}
+        <div className="xl:col-span-8 bg-white p-5 sm:p-6 rounded-2xl border border-[#E6EAF0] space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
+            <div>
+              <h3 className="text-lg font-bold text-[#212E61]">Scheduled Visits</h3>
+              <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
+                Showing {filteredShifts.length} of {shifts.length} visits
+              </p>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]" />
+              <input
+                type="text"
+                value={shiftSearch}
+                onChange={(e) => setShiftSearch(e.target.value)}
+                placeholder="Search caregiver or client..."
+                className="w-full h-10 pl-9 pr-3 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-medium text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {(["ALL", "SCHEDULED", "ONGOING", "COMPLETED", "CANCELLED"] as const).map((status) => {
+              const active = statusFilter === status;
+              const label =
+                status === "ALL"
+                  ? "All"
+                  : status.charAt(0) + status.slice(1).toLowerCase();
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  className={cn(
+                    "px-3.5 h-8 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap cursor-pointer",
+                    active
+                      ? "bg-[#212E61] text-white border-[#212E61]"
+                      : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0] hover:border-[#212E61]/40 hover:text-[#212E61]"
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-3">
+            {loading ? (
+              <div className="py-16 text-center text-sm font-medium text-[#667085]">
+                Loading schedule...
+              </div>
+            ) : filteredShifts.length === 0 ? (
+              <div className="py-16 text-center border border-dashed border-[#CBD5E1] rounded-2xl bg-[#F8FAFC] px-4">
+                <Clock size={36} className="mx-auto text-[#94A3B8] mb-3" />
+                <p className="text-sm font-semibold text-[#212E61]">
+                  {shifts.length === 0 ? "No visits scheduled yet" : "No visits match this filter"}
+                </p>
+                <p className="text-xs text-[#667085] mt-1">
+                  {shifts.length === 0
+                    ? "Use the form on the left to assign the first visit."
+                    : "Try clearing the search box or picking another status."}
+                </p>
+              </div>
+            ) : (
+              filteredShifts.map((shift) => {
+                const caregiverName =
+                  caregivers.find((c) => c.id === shift.caregiverId)?.fullName ||
+                  shift.caregiverName ||
+                  "Assigned Caregiver";
+                const clientName =
+                  clients.find((c) => c.id === shift.clientId)?.fullName ||
+                  shift.clientName ||
+                  "Assigned Client";
+                const info = deriveShiftFromTier(shift.serviceTier);
+                const statusUpper = String(shift.status || "SCHEDULED").toUpperCase();
+                return (
+                  <div
+                    key={shift.id}
+                    className="p-4 sm:p-5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-white hover:border-[#CEA663]/60 transition-colors duration-150"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                      <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-[#212E61] border border-[#E6EAF0] shrink-0">
+                        <Clock size={18} />
                       </div>
-                      <div>
-                        <label className="block text-[9px] font-black uppercase text-slate-500 mb-1">Subsistence</label>
-                        <select
-                          value={subsistenceOption}
-                          onChange={(e) => setSubsistenceOption(e.target.value as SubsistenceOption)}
-                          className="w-full h-10 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold"
-                        >
-                          <option value="HOUSEHOLD_MEALS">3 Meals</option>
-                          <option value="FEEDING_ALLOWANCE">₦2,500/day</option>
-                        </select>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-[#212E61] truncate">
+                          {caregiverName} <span className="text-[#86602B] font-semibold">to</span> {clientName}
+                        </p>
+                        <p className="text-xs text-[#475569] font-medium mt-0.5 tabular-nums">
+                          {formatWatDate(shift.startTime)} · {formatWatTime(shift.startTime, false)} – {formatWatTime(shift.endTime, false)}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[#E6EAF0] text-[#0F4C5C]">
+                            {shift.tierLabel || info.tierShortLabel}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[#E6EAF0] text-[#263044]">
+                            {shift.derivedShiftType || info.derivedShiftType}
+                          </span>
+                          {(shift.isEpisodicLiveIn || shift.serviceTier === "TIER_5") && (
+                            <>
+                              <span
+                                className={cn(
+                                  "px-2 py-0.5 rounded-md text-[11px] font-semibold border tabular-nums",
+                                  (shift.rotationDay || 1) >= 7
+                                    ? "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]"
+                                    : "bg-[#EEF6F9] border-[#CFE0E5] text-[#0F4C5C]"
+                                )}
+                              >
+                                Day {shift.rotationDay || 1} of {shift.rotationCycleDays || 7}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[#E6EAF0] text-[#475569]">
+                                {shift.subsistenceOption === "FEEDING_ALLOWANCE"
+                                  ? "₦2,500/day Meals"
+                                  : "3 Family Meals"}
+                              </span>
+                            </>
+                          )}
+                          {(shift.shiftAssignmentRole === "PRIMARY" ||
+                            shift.shiftAssignmentRole === "RELIEF") && (
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[#E6EAF0] text-[#263044]">
+                              {shift.shiftAssignmentRole === "PRIMARY"
+                                ? "Main Caregiver"
+                                : "Relief Caregiver"}
+                              {shift.reliefCaregiverName ? ` · Backup: ${shift.reliefCaregiverName}` : ""}
+                            </span>
+                          )}
+                          {shift.checkInGeoValidation && (
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 rounded-md text-[11px] font-semibold border inline-flex items-center gap-1 tabular-nums",
+                                shift.checkInGeoValidation.status === "INSIDE_GEOFENCE"
+                                  ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+                                  : "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]"
+                              )}
+                            >
+                              <MapPin size={11} />
+                              {shift.checkInGeoValidation.status === "INSIDE_GEOFENCE"
+                                ? `GPS OK (${shift.checkInGeoValidation.distanceMeters} m)`
+                                : `GPS Flag (${shift.checkInGeoValidation.distanceMeters ?? "?"} m)`}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  )}
-               </div>
 
-               <div className="space-y-2">
-                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Visit Date</label>
-                  <input 
-                    type="date" 
-                    value={shiftDate}
-                    onChange={(e) => setShiftDate(e.target.value)}
-                    className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
-                  />
-               </div>
-
-               <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                     <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Start Time</label>
-                     <input 
-                        type="time" 
-                        value={startTime}
-                        onChange={(e) => setStartTime(e.target.value)}
-                        className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
-                     />
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <span
+                        className={cn(
+                          "px-2.5 py-1 rounded-md text-xs font-semibold border whitespace-nowrap",
+                          statusUpper === "SCHEDULED"
+                            ? "bg-[#EBF4FA] border-[#CFE0EE] text-[#212E61]"
+                            : statusUpper === "ONGOING"
+                              ? "bg-[#FBF3E4] border-[#EDD7AE] text-[#86602B]"
+                              : statusUpper === "COMPLETED"
+                                ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+                                : "bg-[#F1F5F9] border-[#CBD5E1] text-[#475569]"
+                        )}
+                      >
+                        {statusUpper.charAt(0) + statusUpper.slice(1).toLowerCase()}
+                      </span>
+                      {(statusUpper === "SCHEDULED" || statusUpper === "ONGOING") && (
+                        <>
+                          <Button
+                            type="button"
+                            onClick={() => handleUpdateShiftStatus(shift.id, "COMPLETED")}
+                            size="sm"
+                            className="h-8 px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white border-none text-xs font-semibold whitespace-nowrap gap-1"
+                          >
+                            <CheckCircle2 size={13} />
+                            Complete
+                          </Button>
+                          <Button
+                            type="button"
+                            onClick={() => handleUpdateShiftStatus(shift.id, "CANCELLED")}
+                            variant="outline"
+                            size="sm"
+                            className="h-8 px-3 rounded-lg border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2] text-xs font-semibold whitespace-nowrap gap-1"
+                          >
+                            <XCircle size={13} />
+                            Cancel
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                     <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">End Time</label>
-                     <input 
-                        type="time" 
-                        value={endTime}
-                        onChange={(e) => setEndTime(e.target.value)}
-                        className="w-full h-14 bg-slate-50 border border-slate-100 rounded-2xl px-6 text-xs font-bold text-slate-900 focus:ring-2 focus:ring-[#CEA663] outline-none transition-colors duration-150"
-                     />
-                  </div>
-               </div>
-
-               {feedback && (
-                 <div className={cn("p-3 rounded-xl text-xs font-bold", feedback.type === 'success' ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>
-                   {feedback.text}
-                 </div>
-               )}
-
-               <Button 
-                type="submit" 
-                disabled={isAssigning}
-                className="w-full h-16 rounded-full bg-[#212E61] text-white border-none text-[10px] font-black uppercase tracking-widest gap-3 shadow-xl hover:bg-[#1A2550] transition-colors duration-150"
-               >
-                  {isAssigning ? "Scheduling visit..." : "Confirm Schedule"}
-               </Button>
-            </form>
-         </div>
-
-         {/* Active Shift Ledger */}
-         <div className="lg:col-span-2 bg-white p-8 md:p-10 rounded-[3rem] border border-slate-200 shadow-sm space-y-8">
-            <div className="flex items-center justify-between">
-               <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">Current Schedule Feed</h4>
-               <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-emerald-500">Live Feed</span>
-               </div>
-            </div>
-
-            <div className="space-y-4">
-               {loading ? (
-                 <div className="py-20 text-center text-xs font-semibold uppercase tracking-widest text-slate-400">Updating schedule...</div>
-               ) : shifts.length === 0 ? (
-                 <div className="py-20 text-center border-2 border-dashed border-slate-50 rounded-[2rem]">
-                    <Clock size={48} className="mx-auto text-slate-100 mb-4" />
-                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No visits scheduled yet.</p>
-                 </div>
-               ) : (
-                 shifts.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()).map(shift => (
-                   <div key={shift.id} className="p-6 bg-slate-50 border border-slate-100 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-6 group hover:bg-white hover:border-[#CEA663]/30 transition-colors duration-150">
-                      <div className="flex items-center gap-6 w-full md:w-auto">
-                         <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center text-[#212E61] shadow-sm border border-slate-100 group-hover:bg-[#212E61] group-hover:text-white transition-colors">
-                            <Clock size={20} />
-                         </div>
-                         <div className="min-w-0">
-                            <p className="text-sm font-black text-slate-900 tracking-tight uppercase italic truncate">
-                               {caregivers.find(c => c.id === shift.caregiverId)?.fullName || shift.caregiverName || "Assigned Caregiver"} → {clients.find(c => c.id === shift.clientId)?.fullName || shift.clientName || "Assigned Client"}
-                            </p>
-                            <p className="text-[11px] text-[#475569] font-semibold mt-1">
-                               {formatWatDate(shift.startTime)} · {formatWatTime(shift.startTime, false)} to {formatWatTime(shift.endTime, false)}
-                            </p>
-                            <div className="flex flex-wrap gap-1.5 mt-2">
-                              {(() => {
-                                const info = deriveShiftFromTier(shift.serviceTier);
-                                return (
-                                  <>
-                                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[#E2E8F0] text-[#0F4C5C]">
-                                      {shift.tierLabel || info.tierShortLabel}
-                                    </span>
-                                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-[#E2E8F0] text-[#1E293B]">
-                                      {shift.derivedShiftType || info.derivedShiftType}
-                                    </span>
-                                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[#EEF6F6] border border-[#A3C7CF] text-[#0F4C5C]">
-                                      {shift.tierState || info.tierState}
-                                    </span>
-                                  </>
-                                );
-                              })()}
-                              {(shift.isEpisodicLiveIn || shift.serviceTier === "TIER_5") && (
-                                <>
-                                  <span className={cn(
-                                    "px-2.5 py-0.5 rounded-md text-[11px] font-bold border",
-                                    (shift.rotationDay || 1) >= 7
-                                      ? "bg-amber-50 border-amber-200 text-amber-800"
-                                      : "bg-sky-50 border-sky-200 text-sky-900"
-                                  )}>
-                                    Day {shift.rotationDay || 1} of {shift.rotationCycleDays || 7}: Rotation Due Day 7
-                                  </span>
-                                  <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-white border border-slate-200 text-slate-700">
-                                    {shift.subsistenceOption === "FEEDING_ALLOWANCE"
-                                      ? "₦2,500/day Feeding"
-                                      : "3 Household Meals"}
-                                  </span>
-                                </>
-                              )}
-                              {(shift.shiftAssignmentRole === "PRIMARY" || shift.shiftAssignmentRole === "RELIEF") && (
-                                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B]">
-                                  {shift.shiftAssignmentRole === "PRIMARY" ? "Primary Continuity" : "Designated Relief"}
-                                  {shift.reliefCaregiverName ? ` · Relief: ${shift.reliefCaregiverName}` : ""}
-                                </span>
-                              )}
-                              {shift.checkInGeoValidation && (
-                                <span
-                                  className={cn(
-                                    "px-2.5 py-0.5 rounded-md text-[11px] font-semibold border inline-flex items-center gap-1 tabular-nums",
-                                    shift.checkInGeoValidation.status === "INSIDE_GEOFENCE"
-                                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                                      : "bg-amber-50 border-amber-200 text-amber-800"
-                                  )}
-                                >
-                                  <MapPin size={11} />
-                                  {shift.checkInGeoValidation.status === "INSIDE_GEOFENCE"
-                                    ? `GPS Verified (${shift.checkInGeoValidation.distanceMeters} m)`
-                                    : `GPS Exception (${shift.checkInGeoValidation.distanceMeters ?? "?"} m)`}
-                                </span>
-                              )}
-                            </div>
-                         </div>
-                      </div>
-
-                      <div className="flex items-center gap-3 shrink-0">
-                         <span className={cn(
-                           "px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
-                           shift.status === 'SCHEDULED' ? "bg-blue-50 border-blue-100 text-blue-600" :
-                           shift.status === 'ONGOING' ? "bg-emerald-50 border-emerald-100 text-emerald-600" :
-                           shift.status === 'COMPLETED' ? "bg-emerald-50 border-emerald-200 text-emerald-700" :
-                           "bg-slate-100 border-slate-200 text-slate-500"
-                         )}>
-                            {shift.status}
-                         </span>
-                         {(shift.status === 'SCHEDULED' || shift.status === 'ONGOING') && (
-                           <>
-                             <Button onClick={() => handleUpdateShiftStatus(shift.id, 'COMPLETED')} size="sm" className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white border-none text-[9px] font-black uppercase">
-                               Complete
-                             </Button>
-                             <Button onClick={() => handleUpdateShiftStatus(shift.id, 'CANCELLED')} variant="outline" size="sm" className="h-8 px-3 rounded-lg border-rose-200 text-rose-600 hover:bg-rose-50 text-[9px] font-black uppercase">
-                               Cancel
-                             </Button>
-                           </>
-                         )}
-                      </div>
-                   </div>
-                 ))
-               )}
-            </div>
-         </div>
+                );
+              })
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Client Home GPS Check-In Area Pinning */}
-      <section className="bg-white p-6 md:p-8 rounded-[2.5rem] border border-slate-200 shadow-sm space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+      <section className="bg-white p-5 sm:p-6 rounded-2xl border border-[#E6EAF0] space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E6EAF0] pb-4">
           <div className="space-y-1">
-            <h4 className="text-lg font-bold text-[#263044] flex items-center gap-2">
-              <MapPin size={18} className="text-[#212E61]" />
+            <h4 className="text-lg font-bold text-[#212E61] flex items-center gap-2">
+              <MapPin size={18} className="text-[#86602B]" />
               Client Home GPS Check-In Area
             </h4>
             <p className="text-xs sm:text-sm text-[#667085]">

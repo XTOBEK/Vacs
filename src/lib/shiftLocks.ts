@@ -57,26 +57,6 @@ function readLocalSnapshot(): LockSnapshot {
     // ignore storage errors
   }
 
-  if (!alreadySeeded && Object.keys(locks).length === 0) {
-    const seedLock = buildDefaultDemoActiveLock();
-    locks = { [seedLock.clientId]: seedLock };
-    audits = [
-      {
-        id: `LOCK-AUD-SEED-01`,
-        clientId: seedLock.clientId,
-        clientName: seedLock.clientName,
-        action: "CLOCK_IN_LOCK_ACQUIRED",
-        actorId: seedLock.activeStaffId,
-        actorName: seedLock.activeStaffName,
-        actorRole: seedLock.activeStaffRank,
-        reason: `Caregiver A clocked in at ${seedLock.clockInTimeWAT}.`,
-        timestampIso: seedLock.clockInTimeIso,
-        timestampWat: seedLock.clockInTimeWAT,
-      },
-    ];
-    writeLocalSnapshot({ locks, audits }, true);
-  }
-
   return { locks, audits };
 }
 

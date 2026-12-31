@@ -1769,6 +1769,90 @@ async function startServer() {
       created_at_iso TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS creator_profiles (
+      uid TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      legal_name TEXT,
+      platform TEXT DEFAULT 'TikTok / Instagram',
+      social_handle TEXT,
+      commission_rate_pct REAL NOT NULL DEFAULT 8,
+      tier_status TEXT NOT NULL DEFAULT 'BASELINE_8',
+      agreement_start_date TEXT,
+      agreement_end_date TEXT,
+      videos_first_15_days INTEGER NOT NULL DEFAULT 0,
+      videos_total_30_days INTEGER NOT NULL DEFAULT 0,
+      cumulative_views INTEGER NOT NULL DEFAULT 0,
+      qualified_enquiries INTEGER NOT NULL DEFAULT 0,
+      paid_enrollments_attributed INTEGER NOT NULL DEFAULT 0,
+      compliance_breaches INTEGER NOT NULL DEFAULT 0,
+      scholarship_seat_status TEXT NOT NULL DEFAULT 'LOCKED',
+      scholarship_nominee_state TEXT,
+      bank_name TEXT,
+      account_number TEXT,
+      account_name TEXT,
+      notes TEXT,
+      created_at_iso TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS creator_cohorts (
+      id TEXT PRIMARY KEY,
+      cohort_name TEXT NOT NULL,
+      cohort_tag TEXT NOT NULL DEFAULT '#VACSCohort1',
+      window_start TEXT NOT NULL,
+      window_end TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      gross_public_tuition_ngn REAL NOT NULL DEFAULT 0,
+      excluded_staff_tuition_ngn REAL NOT NULL DEFAULT 0,
+      excluded_staff_referral_tuition_ngn REAL NOT NULL DEFAULT 0,
+      excluded_scholarship_count INTEGER NOT NULL DEFAULT 0,
+      refunds_ngn REAL NOT NULL DEFAULT 0,
+      processing_fees_ngn REAL NOT NULL DEFAULT 0,
+      discounts_ngn REAL NOT NULL DEFAULT 0,
+      public_paid_students_count INTEGER NOT NULL DEFAULT 0,
+      instalment_payments_count INTEGER NOT NULL DEFAULT 0,
+      payout_due_date TEXT,
+      updated_at_iso TEXT NOT NULL,
+      created_at_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS creator_payout_statements (
+      id TEXT PRIMARY KEY,
+      creator_uid TEXT NOT NULL,
+      cohort_id TEXT NOT NULL,
+      period_label TEXT NOT NULL,
+      net_collected_tuition_ngn REAL NOT NULL DEFAULT 0,
+      commission_rate_pct REAL NOT NULL DEFAULT 8,
+      commission_earned_ngn REAL NOT NULL DEFAULT 0,
+      deductions_note TEXT,
+      status TEXT NOT NULL DEFAULT 'ESTIMATED',
+      payout_due_date TEXT,
+      bank_reference TEXT,
+      paid_at_iso TEXT,
+      created_at_iso TEXT NOT NULL,
+      updated_at_iso TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS academy_payment_reminders (
+      id TEXT PRIMARY KEY,
+      student_uid TEXT NOT NULL,
+      student_name TEXT NOT NULL,
+      student_email TEXT,
+      student_phone TEXT,
+      balance_due_ngn REAL NOT NULL DEFAULT 0,
+      pending_penalty_ngn REAL NOT NULL DEFAULT 0,
+      unpaid_levels_json TEXT NOT NULL DEFAULT '[]',
+      channel_email INTEGER NOT NULL DEFAULT 0,
+      channel_in_app INTEGER NOT NULL DEFAULT 0,
+      email_status TEXT,
+      email_error TEXT,
+      message_text TEXT NOT NULL,
+      sent_by_uid TEXT NOT NULL,
+      sent_by_name TEXT NOT NULL,
+      sent_at_iso TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS crm_leads (
       id TEXT PRIMARY KEY,
       full_name TEXT NOT NULL,
@@ -2461,6 +2545,53 @@ async function startServer() {
     return null;
   };
 
+  const lookupProfileByHandleAsync = async (rawHandle: string): Promise<any | null> => {
+    const localHit = lookupProfileByHandle(rawHandle);
+    if (localHit) return localHit;
+
+    const rawTrimmed = String(rawHandle || "").trim();
+    if (!rawTrimmed || isGenericUsernameValue(rawTrimmed)) return null;
+    const upperCode = normalizeReferralCodeServer(rawTrimmed);
+    const clean = normHandle(rawTrimmed);
+    const isCodeFormat = REFERRAL_CODE_REGEX_SERVER.test(upperCode);
+
+    if (!isCodeFormat && (!clean || isGenericUsernameValue(clean))) return null;
+
+    try {
+      let fsUid = "";
+      if (isCodeFormat) {
+        const codeDoc = await adminDb.collection("referralCodes").doc(upperCode).get();
+        if (codeDoc.exists && codeDoc.data()?.status !== "REVOKED") {
+          fsUid = String(codeDoc.data()?.uid || "").trim();
+        }
+      } else {
+        const unameDoc = await adminDb.collection("usernames").doc(clean).get();
+        if (unameDoc.exists) {
+          fsUid = String(unameDoc.data()?.uid || "").trim();
+        }
+      }
+      if (fsUid) {
+        const uDoc = await adminDb.collection("users").doc(fsUid).get();
+        if (uDoc.exists) {
+          const d = uDoc.data() as any;
+          return ensureReferralProfile({
+            uid: fsUid,
+            email: d.email || "",
+            role: d.role || "CLIENT",
+            fullName: d.fullName || d.full_name || "VACS Member",
+            phone: d.phone || "",
+            address: d.address || "",
+            username: d.usernameKey || d.username,
+            referralCode: d.referralCode || (isCodeFormat ? upperCode : undefined),
+          });
+        }
+      }
+    } catch {
+      // Firestore Admin SDK may be unavailable on Starter Tier
+    }
+    return null;
+  };
+
   const generateUniqueFallbackHandle = (role: string): string => {
     const r = String(role || "").toUpperCase();
     const roleTag =
@@ -2627,6 +2758,64 @@ async function startServer() {
 
     return db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid) as any;
   };
+
+  // One-time startup backfill: ensure every existing referral profile has a permanent VACS-XXXXXX code
+  // and migrate legacy hyphenated fallback handles (e.g. vacs-cg-7640 -> vacs_cg_7640) while preserving lookup history.
+  try {
+    const legacyProfiles = db.prepare("SELECT * FROM user_referrals_profile").all() as any[];
+    const usedCodesBackfill = collectUsedReferralCodes();
+    for (const lp of legacyProfiles) {
+      let nextCode = normalizeReferralCodeServer(lp.referral_code || "");
+      let dirty = false;
+      if (!REFERRAL_CODE_REGEX_SERVER.test(nextCode)) {
+        nextCode = generateUniqueReferralCode(usedCodesBackfill);
+        usedCodesBackfill.add(nextCode);
+        dirty = true;
+      }
+      let nextHandle = String(lp.referral_handle || "").trim();
+      let nextPrevJson = lp.previous_handles_json || "[]";
+      if (nextHandle && nextHandle.includes("-") && /^vacs-[a-z]{2}-\d+$/i.test(nextHandle)) {
+        const prevList: string[] = (() => {
+          try {
+            const parsed = JSON.parse(nextPrevJson);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        })();
+        if (!prevList.includes(nextHandle.toLowerCase())) {
+          prevList.push(nextHandle.toLowerCase());
+        }
+        nextPrevJson = JSON.stringify(prevList);
+        nextHandle = nextHandle.toLowerCase().replace(/-/g, "_");
+        dirty = true;
+      }
+      if (dirty) {
+        db.prepare(
+          "UPDATE user_referrals_profile SET referral_code = ?, referral_handle = ?, username = COALESCE(NULLIF(username, ''), ?), username_key = COALESCE(NULLIF(username_key, ''), ?), previous_handles_json = ?, updated_at_iso = ? WHERE uid = ?"
+        ).run(nextCode, nextHandle, nextHandle, nextHandle, nextPrevJson, new Date().toISOString(), lp.uid);
+      }
+    }
+    // Also ensure a default active cohort row exists (zeroed, honest real-data baseline) if none created yet
+    const existingCohortCount = (db.prepare("SELECT COUNT(*) as c FROM creator_cohorts").get() as any)?.c || 0;
+    if (existingCohortCount === 0) {
+      const nowIso = new Date().toISOString();
+      const today = nowIso.slice(0, 10);
+      const in90Days = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const in97Days = new Date(Date.now() + 97 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      db.prepare(`
+        INSERT INTO creator_cohorts (
+          id, cohort_name, cohort_tag, window_start, window_end, status,
+          gross_public_tuition_ngn, excluded_staff_tuition_ngn, excluded_staff_referral_tuition_ngn,
+          excluded_scholarship_count, refunds_ngn, processing_fees_ngn, discounts_ngn,
+          public_paid_students_count, instalment_payments_count, payout_due_date,
+          created_at_iso, updated_at_iso
+        ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', 0, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?, ?)
+      `).run("COHORT-1", "VACS E-Academy Cohort 1", "#VACSCohort1", today, in90Days, in97Days, nowIso, nowIso);
+    }
+  } catch (backfillErr) {
+    console.warn("Referral/Creator startup backfill skipped:", backfillErr);
+  }
 
   const checkSelfReferralFraud = (
     referrerProfile: any,
@@ -2823,9 +3012,12 @@ async function startServer() {
       )
       .get(userId) as any;
 
-    if (!refRow && refereeProfile?.referred_by_handle) {
+    const fallbackRefCodeOrHandle = String(
+      refereeProfile?.referred_by_code || refereeProfile?.referred_by_handle || ""
+    ).trim();
+    if (!refRow && fallbackRefCodeOrHandle) {
       const attr = createOrAttributeReferral({
-        handleUsed: refereeProfile.referred_by_handle,
+        handleUsed: fallbackRefCodeOrHandle,
         refereeUid: userId,
         refereeName: refereeProfile.full_name,
         refereeEmail: refereeProfile.email,
@@ -12852,6 +13044,588 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     });
   });
 
+  // ------------------------------------------------------------------------
+  // HM / HEAD OF ACADEMY — TUITION PAYMENTS LEDGER & UNPAID STUDENT REMINDERS
+  // ------------------------------------------------------------------------
+  const isHmOrSuperActor = (actor: VerifiedActorContext | null): boolean => {
+    if (!actor) return false;
+    if (actor.isSuper || actor.email?.toLowerCase().trim() === "princewill.iwuoha@gmail.com") {
+      return true;
+    }
+    const r = String(actor.role || "").toUpperCase();
+    return r === "HM" || r === "HEAD_MASTER" || r === "SUPER_ADMIN" || r === "SUPERADMIN";
+  };
+
+  const buildAcademyPaymentReminderText = (params: {
+    studentName: string;
+    balanceRemainingNgn: number;
+    pendingPenaltyNgn: number;
+    unpaidLevels: number[];
+    customMessage?: string;
+  }): string => {
+    const firstName = String(params.studentName || "Student").trim().split(/\s+/)[0] || "Student";
+    const totalDue = Math.max(0, Number(params.balanceRemainingNgn || 0) + Number(params.pendingPenaltyNgn || 0));
+    const levelText =
+      params.unpaidLevels.length === 4
+        ? "Levels 1 to 4 (Full Program)"
+        : params.unpaidLevels.length > 0
+          ? `Level${params.unpaidLevels.length === 1 ? "" : "s"} ${params.unpaidLevels.join(", ")}`
+          : "your pending fee";
+    const lines = [
+      `Hello ${firstName},`,
+      "",
+      `This is a friendly reminder from the VACS E-Academy Head Master's office.`,
+    ];
+    if (params.balanceRemainingNgn > 0) {
+      lines.push(
+        `Your school tuition for ${levelText} is still pending: ₦${Math.round(params.balanceRemainingNgn).toLocaleString("en-NG")}.`
+      );
+    }
+    if (params.pendingPenaltyNgn > 0) {
+      lines.push(
+        `There is also a pending fee of ₦${Math.round(params.pendingPenaltyNgn).toLocaleString("en-NG")}.`
+      );
+    }
+    if (totalDue > 0) {
+      lines.push(`Total due: ₦${Math.round(totalDue).toLocaleString("en-NG")}.`);
+    }
+    if (params.customMessage?.trim()) {
+      lines.push("", params.customMessage.trim());
+    }
+    lines.push(
+      "",
+      "You can pay online or upload your bank transfer proof here:",
+      "https://visitingangels.com.ng/portal/student/tuition",
+      "",
+      "Need help? Reply to academy@visitingangels.com.ng.",
+      "— VACS E-Academy Office · Care Dignity Always"
+    );
+    return lines.join("\n");
+  };
+
+  app.get("/api/academy/hm/tuition-ledger", async (req, res) => {
+    const { verified, actor } = await resolveAcademyActor(req);
+    if (!verified || !isHmOrSuperActor(actor)) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only the Head Master (HM) or Super Admin can view school tuition payments and send reminders.",
+      });
+    }
+
+    await syncFirestoreAcademyToSqlite();
+
+    const tierPriceMap = new Map<number, number>();
+    const tierLabelMap = new Map<string, string>();
+    for (const t of ACADEMY_TIERS) {
+      tierPriceMap.set(Number(t.tierNumber), Number(t.publicTuitionNgn || 0));
+      tierLabelMap.set(t.tierId, t.title || `Level ${t.tierNumber}`);
+    }
+    tierLabelMap.set("FULL_PROGRAM", "Full Program (Levels 1–4)");
+
+    const userRows = db
+      .prepare("SELECT id, email, full_name, phone, role, status, created_at FROM users")
+      .all() as any[];
+    const userById = new Map<string, any>();
+    for (const u of userRows) userById.set(String(u.id), u);
+
+    const certRows = db.prepare("SELECT * FROM user_certifications ORDER BY updated_at_iso DESC").all() as any[];
+    const certById = new Map<string, any>();
+    for (const c of certRows) certById.set(String(c.user_id), c);
+
+    const planRows = db.prepare("SELECT user_id, payload_json FROM academy_learner_plans").all() as any[];
+    const planById = new Map<string, any>();
+    for (const p of planRows) {
+      try {
+        planById.set(String(p.user_id), JSON.parse(p.payload_json));
+      } catch {
+        // ignore corrupt row
+      }
+    }
+
+    const paymentRows = db
+      .prepare("SELECT * FROM academy_tuition_payments ORDER BY COALESCE(verified_at_iso, created_at_iso) DESC")
+      .all() as any[];
+
+    const reminderRows = db
+      .prepare("SELECT * FROM academy_payment_reminders ORDER BY sent_at_iso DESC LIMIT 200")
+      .all() as any[];
+
+    const reminderStatsByStudent = new Map<string, { count: number; lastAt: string }>();
+    for (const r of reminderRows) {
+      const key = String(r.student_uid);
+      const prev = reminderStatsByStudent.get(key);
+      if (!prev) {
+        reminderStatsByStudent.set(key, { count: 1, lastAt: r.sent_at_iso });
+      } else {
+        prev.count += 1;
+        if (r.sent_at_iso > prev.lastAt) prev.lastAt = r.sent_at_iso;
+      }
+    }
+
+    // Track actual cleared payments per user
+    const paidSumByUser = new Map<string, number>();
+    const payments = paymentRows.map((p) => {
+      const uid = String(p.user_id || "");
+      const u = userById.get(uid);
+      const cert = certById.get(uid);
+      const plan = planById.get(uid);
+      const amount = Math.max(0, Number(p.amount_ngn || 0));
+      const statusUpper = String(p.status || "PENDING").toUpperCase();
+      if (statusUpper === "PAID") {
+        paidSumByUser.set(uid, (paidSumByUser.get(uid) || 0) + amount);
+      }
+      return {
+        reference: p.reference,
+        userId: uid,
+        studentName: plan?.fullName || cert?.caregiver_name || u?.full_name || uid,
+        studentEmail: plan?.email || u?.email || "",
+        userType: String(cert?.user_type || (u?.role === "ACADEMY_STUDENT" ? "PUBLIC" : "STAFF")).toUpperCase(),
+        tierId: p.tier_id,
+        tierLabel: tierLabelMap.get(String(p.tier_id)) || `Level ${p.level_number || 1}`,
+        levelNumber: Number(p.level_number || 0),
+        amountNgn: amount,
+        status: statusUpper,
+        provider: p.provider || "PAYSTACK",
+        paymentType: p.payment_type || "LEVEL",
+        createdAtIso: p.created_at_iso,
+        verifiedAtIso: p.verified_at_iso || null,
+      };
+    });
+
+    const paidPayments = payments.filter((p) => p.status === "PAID");
+    const totalCollectedNgn = paidPayments.reduce((sum, p) => sum + p.amountNgn, 0);
+
+    // Academy-related bank transfer proofs
+    const allProofs = db
+      .prepare("SELECT * FROM manual_payment_proofs ORDER BY created_at_iso DESC LIMIT 150")
+      .all() as any[];
+    const academyProofs = allProofs
+      .filter((pr) => {
+        const t = String(pr.target_type || "").toUpperCase();
+        const ref = String(pr.reference || "").toUpperCase();
+        return (
+          t.includes("ACADEMY") ||
+          t.includes("TUITION") ||
+          t.includes("SCHOOL") ||
+          ref.startsWith("ACA-") ||
+          ref.startsWith("VACS-ACA")
+        );
+      })
+      .map((pr) => ({
+        id: pr.id,
+        reference: pr.reference,
+        targetType: pr.target_type,
+        payerId: pr.payer_id,
+        payerName: pr.payer_name || pr.payer_email || pr.payer_id,
+        payerEmail: pr.payer_email || "",
+        payerPhone: pr.payer_phone || "",
+        amountNgn: Math.max(0, Number(pr.amount_ngn || 0)),
+        senderBankName: pr.sender_bank_name || "",
+        senderAccountName: pr.sender_account_name || "",
+        status: String(pr.status || "PENDING").toUpperCase(),
+        notes: pr.notes || "",
+        createdAtIso: pr.created_at_iso,
+        verifiedAtIso: pr.verified_at_iso || null,
+      }));
+    const pendingProofs = academyProofs.filter((pr) => pr.status === "PENDING");
+    const pendingProofsNgn = pendingProofs.reduce((sum, pr) => sum + pr.amountNgn, 0);
+
+    // Evaluate pending vs fully paid PUBLIC students + staff waived count
+    const pendingStudents: any[] = [];
+    const paidStudents: any[] = [];
+    const seenStudentIds = new Set<string>();
+    let staffWaivedCount = 0;
+
+    const evaluatePublicStudent = (uid: string, sourceHint?: any) => {
+      if (!uid || seenStudentIds.has(uid)) return;
+      const u = userById.get(uid);
+      const cert = certById.get(uid);
+      const plan = planById.get(uid);
+      const email = String(plan?.email || u?.email || sourceHint?.email || "").trim().toLowerCase();
+      if (email === "princewill.iwuoha@gmail.com" || uid === "admin-1") return;
+
+      const userType = String(
+        cert?.user_type ||
+          plan?.learnerType ||
+          (u?.role === "ACADEMY_STUDENT" ? "PUBLIC" : sourceHint ? "PUBLIC" : "STAFF")
+      ).toUpperCase();
+      if (userType === "STAFF") {
+        staffWaivedCount += 1;
+        seenStudentIds.add(uid);
+        return;
+      }
+
+      seenStudentIds.add(uid);
+      const paidLevels: number[] = (() => {
+        try {
+          const parsed = JSON.parse(cert?.paid_levels_json || "[]");
+          return Array.isArray(parsed) ? parsed.map(Number).filter((n) => n >= 1 && n <= 4) : [];
+        } catch {
+          return [];
+        }
+      })();
+      const fullPaid = Number(cert?.full_tuition_paid || 0) === 1 || paidLevels.length >= 4;
+      const unpaidLevels = fullPaid ? [] : [1, 2, 3, 4].filter((lvl) => !paidLevels.includes(lvl));
+      const balanceRemainingNgn = fullPaid
+        ? 0
+        : unpaidLevels.reduce((sum, lvl) => sum + (tierPriceMap.get(lvl) || 0), 0);
+      const pendingPenaltyNgn = Math.max(0, Number(cert?.pending_penalty_ngn || 0));
+      const amountPaidNgn =
+        paidSumByUser.get(uid) ??
+        (fullPaid
+          ? FULL_PROGRAM_TUITION_NGN
+          : paidLevels.reduce((sum, lvl) => sum + (tierPriceMap.get(lvl) || 0), 0));
+
+      const fullName = String(
+        plan?.fullName || cert?.caregiver_name || u?.full_name || sourceHint?.fullName || email || uid
+      ).trim();
+      const phone = String(plan?.phone || u?.phone || sourceHint?.phone || "").trim();
+      const stats = reminderStatsByStudent.get(uid);
+
+      if (!fullPaid || pendingPenaltyNgn > 0) {
+        const paymentStatus =
+          sourceHint && !cert && !u
+            ? "APPLICATION_UNPAID"
+            : fullPaid && pendingPenaltyNgn > 0
+              ? "PENALTY_DUE"
+              : paidLevels.length > 0
+                ? "PARTIAL"
+                : "UNPAID";
+        pendingStudents.push({
+          userId: uid,
+          fullName,
+          email,
+          phone,
+          paymentStatus,
+          paidLevels,
+          unpaidLevels,
+          amountPaidNgn,
+          balanceRemainingNgn,
+          pendingPenaltyNgn,
+          enrolledAtIso: cert?.enrolled_at_iso || u?.created_at || sourceHint?.submittedAtIso || null,
+          remindersSentCount: stats?.count || 0,
+          lastReminderAtIso: stats?.lastAt || null,
+          reminderPreviewText: buildAcademyPaymentReminderText({
+            studentName: fullName,
+            balanceRemainingNgn,
+            pendingPenaltyNgn,
+            unpaidLevels,
+          }),
+        });
+      } else {
+        paidStudents.push({
+          userId: uid,
+          fullName,
+          email,
+          phone,
+          paidLevels: fullPaid ? [1, 2, 3, 4] : paidLevels,
+          amountPaidNgn,
+          enrolledAtIso: cert?.enrolled_at_iso || u?.created_at || null,
+        });
+      }
+    };
+
+    for (const c of certRows) evaluatePublicStudent(String(c.user_id));
+    for (const u of userRows) {
+      if (String(u.role || "").toUpperCase() === "ACADEMY_STUDENT") {
+        evaluatePublicStudent(String(u.id));
+      }
+    }
+
+    // Also include unpaid Academy applications (PENDING / APPROVED) not yet linked to a student user row
+    const appRows = db.prepare("SELECT payload_json FROM academy_applications ORDER BY submitted_at_iso DESC").all() as any[];
+    for (const row of appRows) {
+      try {
+        const appObj = JSON.parse(row.payload_json);
+        const st = String(appObj?.status || "").toUpperCase();
+        if (!["PENDING", "UNDER_REVIEW", "APPROVED"].includes(st)) continue;
+        const appEmail = String(appObj?.email || "").toLowerCase().trim();
+        const existingUser = appEmail ? userRows.find((u) => String(u.email || "").toLowerCase().trim() === appEmail) : null;
+        if (existingUser) {
+          evaluatePublicStudent(String(existingUser.id), appObj);
+        } else {
+          evaluatePublicStudent(`app:${appObj.id}`, {
+            fullName: appObj.fullName || appObj.applicantName || "Applicant",
+            email: appObj.email || "",
+            phone: appObj.phone || "",
+            submittedAtIso: appObj.submittedAtIso || null,
+          });
+        }
+      } catch {
+        // ignore corrupt row
+      }
+    }
+
+    const totalOutstandingNgn = pendingStudents.reduce(
+      (sum, s) => sum + Number(s.balanceRemainingNgn || 0),
+      0
+    );
+    const totalPendingPenaltiesNgn = pendingStudents.reduce(
+      (sum, s) => sum + Number(s.pendingPenaltyNgn || 0),
+      0
+    );
+
+    const remindersLog = reminderRows.slice(0, 50).map((r) => ({
+      id: r.id,
+      studentUid: r.student_uid,
+      studentName: r.student_name,
+      studentEmail: r.student_email || "",
+      balanceDueNgn: Number(r.balance_due_ngn || 0),
+      pendingPenaltyNgn: Number(r.pending_penalty_ngn || 0),
+      channelEmail: Number(r.channel_email || 0) === 1,
+      channelInApp: Number(r.channel_in_app || 0) === 1,
+      emailStatus: r.email_status || null,
+      emailError: r.email_error || null,
+      sentByName: r.sent_by_name,
+      sentAtIso: r.sent_at_iso,
+    }));
+
+    return res.json({
+      summary: {
+        totalCollectedNgn,
+        paidPaymentsCount: paidPayments.length,
+        pendingPaymentsCount: payments.filter((p) => p.status !== "PAID").length,
+        pendingTransferProofsCount: pendingProofs.length,
+        pendingTransferProofsNgn: pendingProofsNgn,
+        unpaidStudentsCount: pendingStudents.filter((s) => s.paymentStatus === "UNPAID" || s.paymentStatus === "APPLICATION_UNPAID").length,
+        partiallyPaidStudentsCount: pendingStudents.filter((s) => s.paymentStatus === "PARTIAL").length,
+        penaltyDueStudentsCount: pendingStudents.filter((s) => s.paymentStatus === "PENALTY_DUE").length,
+        totalPendingStudentsCount: pendingStudents.length,
+        fullyPaidStudentsCount: paidStudents.length,
+        totalOutstandingNgn,
+        totalPendingPenaltiesNgn,
+        staffWaivedCount,
+        fullProgramTuitionNgn: FULL_PROGRAM_TUITION_NGN,
+        remindersSentCount: reminderRows.length,
+      },
+      payments,
+      pendingProofs: academyProofs,
+      pendingStudents,
+      paidStudents,
+      remindersLog,
+    });
+  });
+
+  app.post("/api/academy/hm/tuition-reminders", async (req, res) => {
+    const { verified, actor } = await resolveAcademyActor(req);
+    if (!verified || !isHmOrSuperActor(actor) || !actor) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only the Head Master (HM) or Super Admin can send school fee reminders.",
+      });
+    }
+
+    const body = req.body || {};
+    const rawIds: string[] = Array.isArray(body.studentIds)
+      ? body.studentIds.map((x: any) => String(x || "").trim()).filter(Boolean)
+      : [];
+    const uniqueIds = Array.from(new Set(rawIds)).slice(0, 50);
+    if (uniqueIds.length === 0) {
+      return res.status(400).json({ error: "Please select at least one student to remind." });
+    }
+    const customMessage = String(body.customMessage || "").trim().slice(0, 600);
+    const sendEmail = body.sendEmail !== false;
+    const sendInApp = body.sendInApp !== false;
+
+    if (!sendEmail && !sendInApp) {
+      return res.status(400).json({ error: "Select at least one delivery option (In-App Message or Email)." });
+    }
+
+    const tierPriceMap = new Map<number, number>();
+    for (const t of ACADEMY_TIERS) {
+      tierPriceMap.set(Number(t.tierNumber), Number(t.publicTuitionNgn || 0));
+    }
+
+    const results: any[] = [];
+    const nowIso = new Date().toISOString();
+
+    for (const studentUid of uniqueIds) {
+      let fullName = studentUid;
+      let email = "";
+      let phone = "";
+      let unpaidLevels: number[] = [1, 2, 3, 4];
+      let balanceRemainingNgn = FULL_PROGRAM_TUITION_NGN;
+      let pendingPenaltyNgn = 0;
+
+      if (studentUid.startsWith("app:")) {
+        const appId = studentUid.slice(4);
+        const appRow = db
+          .prepare("SELECT payload_json FROM academy_applications WHERE id = ? LIMIT 1")
+          .get(appId) as any;
+        if (!appRow?.payload_json) {
+          results.push({ studentUid, ok: false, error: "Application not found." });
+          continue;
+        }
+        try {
+          const appObj = JSON.parse(appRow.payload_json);
+          fullName = String(appObj.fullName || appObj.applicantName || "Applicant").trim();
+          email = String(appObj.email || "").trim().toLowerCase();
+          phone = String(appObj.phone || "").trim();
+        } catch {
+          results.push({ studentUid, ok: false, error: "Application record could not be read." });
+          continue;
+        }
+      } else {
+        const cert = db.prepare("SELECT * FROM user_certifications WHERE user_id = ? LIMIT 1").get(studentUid) as any;
+        const u = db.prepare("SELECT id, email, full_name, phone, role FROM users WHERE id = ? LIMIT 1").get(studentUid) as any;
+        const planRow = db.prepare("SELECT payload_json FROM academy_learner_plans WHERE user_id = ? LIMIT 1").get(studentUid) as any;
+        const plan = planRow?.payload_json ? (() => { try { return JSON.parse(planRow.payload_json); } catch { return null; } })() : null;
+
+        if (!cert && !u) {
+          results.push({ studentUid, ok: false, error: "Student record not found." });
+          continue;
+        }
+        if (String(cert?.user_type || "").toUpperCase() === "STAFF") {
+          results.push({ studentUid, ok: false, error: "Internal staff carry a ₦0 tuition waiver." });
+          continue;
+        }
+
+        const paidLevels: number[] = (() => {
+          try {
+            const parsed = JSON.parse(cert?.paid_levels_json || "[]");
+            return Array.isArray(parsed) ? parsed.map(Number).filter((n) => n >= 1 && n <= 4) : [];
+          } catch {
+            return [];
+          }
+        })();
+        const fullPaid = Number(cert?.full_tuition_paid || 0) === 1 || paidLevels.length >= 4;
+        unpaidLevels = fullPaid ? [] : [1, 2, 3, 4].filter((lvl) => !paidLevels.includes(lvl));
+        balanceRemainingNgn = fullPaid
+          ? 0
+          : unpaidLevels.reduce((sum, lvl) => sum + (tierPriceMap.get(lvl) || 0), 0);
+        pendingPenaltyNgn = Math.max(0, Number(cert?.pending_penalty_ngn || 0));
+        if (balanceRemainingNgn === 0 && pendingPenaltyNgn === 0) {
+          results.push({ studentUid, ok: false, error: "Student has already paid in full." });
+          continue;
+        }
+
+        fullName = String(plan?.fullName || cert?.caregiver_name || u?.full_name || studentUid).trim();
+        email = String(plan?.email || u?.email || "").trim().toLowerCase();
+        phone = String(plan?.phone || u?.phone || "").trim();
+      }
+
+      const messageText = buildAcademyPaymentReminderText({
+        studentName: fullName,
+        balanceRemainingNgn,
+        pendingPenaltyNgn,
+        unpaidLevels,
+        customMessage,
+      });
+
+      let inAppSaved = false;
+      if (sendInApp && !studentUid.startsWith("app:")) {
+        const msgId = `ACA-MSG-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+        const msgPayload = {
+          id: msgId,
+          senderUid: actor.uid,
+          senderName: actor.fullName || "Head of Academy",
+          senderRole: actor.role || "HM",
+          recipientUid: studentUid,
+          recipientName: fullName,
+          studentId: studentUid,
+          subject: "School Tuition Payment Reminder",
+          body: messageText,
+          createdAtIso: nowIso,
+          read: false,
+        };
+        db.prepare(
+          "INSERT INTO academy_messages (id, sender_uid, recipient_uid, student_id, created_at_iso, payload_json) VALUES (?, ?, ?, ?, ?, ?)"
+        ).run(msgId, actor.uid, studentUid, studentUid, nowIso, JSON.stringify(msgPayload));
+        void adminDb.collection("academy_messages").doc(msgId).set(msgPayload).catch(() => {});
+        void adminDb
+          .collection("notifications")
+          .add({
+            userId: studentUid,
+            type: "TUITION_REMINDER",
+            title: "VACS E-Academy Tuition Reminder",
+            message: `Tuition balance pending: ₦${Math.round(balanceRemainingNgn + pendingPenaltyNgn).toLocaleString("en-NG")}. Tap to view payment options.`,
+            text: messageText,
+            branchId: "owerri",
+            read: false,
+            createdAt: nowIso,
+          })
+          .catch(() => {});
+        inAppSaved = true;
+      }
+
+      let emailStatus: string | null = null;
+      let emailError: string | null = null;
+      if (sendEmail && email) {
+        try {
+          const emailRes = await zohoMail.sendEmail({
+            senderEmail: "academy@visitingangels.com.ng",
+            toEmail: email,
+            toName: fullName,
+            subject: "Friendly Reminder: VACS E-Academy Tuition Payment",
+            bodyText: messageText,
+            templateId: "academy_tuition_reminder",
+            eventType: "ACADEMY_TUITION_REMINDER",
+            triggeredBy: actor.email || actor.uid,
+          });
+          emailStatus = String(emailRes?.status || "QUEUED").toUpperCase();
+          if (emailRes?.errorMessage) emailError = String(emailRes.errorMessage);
+        } catch (err: any) {
+          emailStatus = "FAILED";
+          emailError = err?.message || "Email dispatch failed";
+        }
+      } else if (sendEmail && !email) {
+        emailStatus = "NO_EMAIL";
+      }
+
+      const reminderId = `ACA-REM-${Date.now()}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+      db.prepare(`
+        INSERT INTO academy_payment_reminders (
+          id, student_uid, student_name, student_email, student_phone,
+          balance_due_ngn, pending_penalty_ngn, unpaid_levels_json,
+          channel_email, channel_in_app, email_status, email_error,
+          message_text, sent_by_uid, sent_by_name, sent_at_iso
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        reminderId,
+        studentUid,
+        fullName,
+        email || null,
+        phone || null,
+        balanceRemainingNgn,
+        pendingPenaltyNgn,
+        JSON.stringify(unpaidLevels),
+        sendEmail ? 1 : 0,
+        inAppSaved ? 1 : 0,
+        emailStatus,
+        emailError,
+        messageText,
+        actor.uid,
+        actor.fullName || actor.email || "Head of Academy",
+        nowIso
+      );
+
+      recordAcademyAudit({
+        actor,
+        action: "TUITION_REMINDER_SENT",
+        targetId: studentUid,
+        summary: `Sent tuition reminder to ${fullName} (Due: ₦${Math.round(balanceRemainingNgn + pendingPenaltyNgn).toLocaleString("en-NG")}${emailStatus ? `, Email: ${emailStatus}` : ""}${inAppSaved ? ", In-App: SENT" : ""}).`,
+      });
+
+      results.push({
+        studentUid,
+        fullName,
+        ok: true,
+        inAppSaved,
+        emailStatus,
+        emailError,
+        whatsappText: messageText,
+      });
+    }
+
+    const okCount = results.filter((r) => r.ok).length;
+    return res.json({
+      success: okCount > 0,
+      sentCount: okCount,
+      failedCount: results.length - okCount,
+      results,
+    });
+  });
+
   app.get("/api/academy/student/overview/:userId", async (req, res) => {
     const targetUserId = String(req.params.userId || "").trim().slice(0, 128);
     const { verified, actor, isSupervisor } = await resolveAcademyActor(req);
@@ -13778,7 +14552,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const existingProf = db.prepare("SELECT * FROM user_referrals_profile WHERE uid = ?").get(uid) as any;
 
     if (rawRefInput && !existingProf?.referred_by_uid) {
-      const refProfile = lookupProfileByHandle(rawRefInput);
+      const refProfile = await lookupProfileByHandleAsync(rawRefInput);
       if (!refProfile) {
         return res.status(404).json({
           error: "The referral code entered does not match any active VACS member.",
@@ -13949,7 +14723,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     let verifiedRefCode: string | undefined;
     const rawRefInput = String(body.referredByCode || body.referredByHandle || "").trim();
     if (rawRefInput && !existingProf?.referred_by_uid) {
-      const refOwner = lookupProfileByHandle(rawRefInput);
+      const refOwner = await lookupProfileByHandleAsync(rawRefInput);
       if (refOwner && refOwner.uid !== uid) {
         verifiedRefUid = refOwner.uid;
         verifiedRefCode = refOwner.referral_code || normalizeReferralCodeServer(rawRefInput);
@@ -13973,22 +14747,29 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       referredByCode: verifiedRefCode,
     });
 
-    if (rawRefInput && profile && !profile.referred_by_uid) {
+    if (rawRefInput && profile) {
       const programType =
         String(body.programType || "").toUpperCase() === "HOME_CARE" ||
         String(body.role || "").toUpperCase() === "CLIENT"
           ? "HOME_CARE"
           : "ACADEMY";
-      createOrAttributeReferral({
-        handleUsed: rawRefInput,
-        refereeUid: uid,
-        refereeName: body.fullName || profile.full_name,
-        refereeEmail: body.email || profile.email,
-        refereePhone: body.phone || profile.phone,
-        refereeAddress: body.address || profile.address,
-        programType,
-        serviceTier: body.serviceTier || null,
-      });
+      const existingRefRow = db
+        .prepare(
+          "SELECT id FROM referrals WHERE referee_uid = ? AND program_type = ? AND status != 'VOIDED' LIMIT 1"
+        )
+        .get(uid, programType) as any;
+      if (!existingRefRow) {
+        createOrAttributeReferral({
+          handleUsed: verifiedRefCode || rawRefInput,
+          refereeUid: uid,
+          refereeName: body.fullName || profile.full_name,
+          refereeEmail: body.email || profile.email,
+          refereePhone: body.phone || profile.phone,
+          refereeAddress: body.address || profile.address,
+          programType,
+          serviceTier: body.serviceTier || null,
+        });
+      }
     }
 
     const refreshed = db
@@ -14384,6 +15165,9 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     if (!handleUsed || !refereeUid) {
       return res.status(400).json({ error: "referralCode (or username) and refereeUid are required." });
     }
+
+    // Prime SQLite cache if referrer currently exists only in Firestore
+    await lookupProfileByHandleAsync(handleUsed);
 
     const result = createOrAttributeReferral({
       handleUsed,
@@ -14995,6 +15779,720 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       firestoreIncluded,
     };
   };
+
+  // ========================================================================
+  // CONTENT CREATOR PROGRAM — STRICT READ-ONLY PARTNER APIS + SUPER ADMIN
+  // Grounded in VACS E-Academy Content Creator Promotion & Cohort Revenue-Share Agreement
+  // ========================================================================
+  const CREATOR_CAMPAIGN_BRIEF = {
+    tagline: "Care Dignity Always",
+    websiteUrl: "https://visitingangels.com.ng",
+    agreementPdfUrl: "/assets/aistudio/VACS_Content_Creator_Promotion_Agreement_Official_Brand__1__2fe95f59.pdf",
+    contentMix: { academyPct: 80, brandTrustPct: 20 },
+    initialTermDays: 90,
+    terminationNoticeDays: 7,
+    payoutWindowDays: 7,
+    scholarshipSeatValueNgn: 250000,
+    scholarshipStateRequirement: "Imo State, Nigeria",
+    videoConcepts: [
+      {
+        title: "Care is a skill, not just a good intention.",
+        summary: "Introduce why practical training and supervision matter in everyday non-medical home care.",
+      },
+      {
+        title: "What does a non-medical home-care assistant do?",
+        summary: "Explain daily-living support honestly without implying nursing or clinical duties.",
+      },
+      {
+        title: "Could caregiving be a skill you learn?",
+        summary: "Introduce the VACS E-Academy and explain how to find verified cohort details.",
+      },
+      {
+        title: "Dignity in everyday care.",
+        summary: "Show respectful communication, patience, privacy, and compassion.",
+      },
+    ],
+    mandatoryHashtags: ["#VACSEAcademy", "#VisitingAngelsNigeria", "#VACSCohort", "#CareDignityAlways"],
+    permittedHashtags: ["#HomeCareTraining", "#CaregiversSkills", "#NonMedicalCare", "#LearnASkillNigeria", "#Owerri"],
+    prohibitedHashtags: ["#NursingTraining", "#MedicalAssistant", "#GuaranteedJob", "#UKCareVisa"],
+    brandColors: [
+      { name: "Royal Navy", hex: "#212E61" },
+      { name: "Champagne Gold", hex: "#CEA663" },
+      { name: "Soft Teal", hex: "#A3C7CF" },
+      { name: "Deep Gold", hex: "#86602B" },
+      { name: "Cloud", hex: "#F7F8FA" },
+      { name: "White", hex: "#FFFFFF" },
+    ],
+    allocationBreakdown: [
+      { category: "Expansion & Capital Reserve", pct: 55, note: "Infrastructure, institutional scale, and long-term reserve" },
+      { category: "Operations & Practical Costs", pct: 20, note: "Logistical coordination, materials, and delivery overhead" },
+      { category: "Curriculum & Assessment", pct: 12, note: "Course delivery, educator evaluations, and completion certification" },
+      { category: "Creator Revenue Share", pct: 8, note: "Direct performance-based baseline commission for cohort partners" },
+      { category: "Controlled Ad Reinvestment", pct: 5, note: "VACS-managed advertising reserve (not an additional payment owed to creators)" },
+    ],
+    callToAction: "Explore the VACS E-Academy and check the current cohort details at visitingangels.com.ng.",
+    complianceNotice:
+      "VACS provides non-medical home-care services and caregiver training. Do not describe training as a medical or nursing qualification, promise clinical services, or guarantee employment, salary, overseas visas, or enrolment outcomes.",
+  };
+
+  const computeCohortNetTuition = (c: any) => {
+    const grossPublic = Math.max(0, Number(c?.gross_public_tuition_ngn || 0));
+    const refunds = Math.max(0, Number(c?.refunds_ngn || 0));
+    const processingFees = Math.max(0, Number(c?.processing_fees_ngn || 0));
+    const discounts = Math.max(0, Number(c?.discounts_ngn || 0));
+    const netCollected = Math.max(0, grossPublic - refunds - processingFees - discounts);
+    return {
+      grossPublicTuitionNgn: grossPublic,
+      excludedStaffTuitionNgn: Math.max(0, Number(c?.excluded_staff_tuition_ngn || 0)),
+      excludedStaffReferralTuitionNgn: Math.max(0, Number(c?.excluded_staff_referral_tuition_ngn || 0)),
+      excludedScholarshipCount: Math.max(0, Number(c?.excluded_scholarship_count || 0)),
+      refundsNgn: refunds,
+      processingFeesNgn: processingFees,
+      discountsNgn: discounts,
+      netCollectedTuitionNgn: netCollected,
+      publicPaidStudentsCount: Math.max(0, Number(c?.public_paid_students_count || 0)),
+      instalmentPaymentsCount: Math.max(0, Number(c?.instalment_payments_count || 0)),
+    };
+  };
+
+  const formatCreatorProfileSafe = (p: any) => {
+    const videos15 = Math.max(0, Number(p.videos_first_15_days || 0));
+    const videos30 = Math.max(0, Number(p.videos_total_30_days || 0));
+    const views = Math.max(0, Number(p.cumulative_views || 0));
+    const enquiries = Math.max(0, Number(p.qualified_enquiries || 0));
+    const conversions = Math.max(0, Number(p.paid_enrollments_attributed || 0));
+    const breaches = Math.max(0, Number(p.compliance_breaches || 0));
+    const deliverablesPassed = videos15 >= 2 && breaches === 0;
+    const trafficPassed = views >= 2500 || enquiries >= 10;
+    const conversionPassed = conversions >= 2;
+    const gatePassed = deliverablesPassed && trafficPassed && conversionPassed;
+
+    return {
+      uid: p.uid,
+      email: p.email,
+      fullName: p.full_name,
+      legalName: p.legal_name || p.full_name,
+      platform: p.platform || "TikTok / Instagram",
+      socialHandle: p.social_handle || "",
+      commissionRatePct: Number(p.commission_rate_pct || 8),
+      tierStatus: p.tier_status || "BASELINE_8",
+      agreementStartDate: p.agreement_start_date || null,
+      agreementEndDate: p.agreement_end_date || null,
+      videosFirst15Days: videos15,
+      videosTotal30Days: videos30,
+      cumulativeViews: views,
+      qualifiedEnquiries: enquiries,
+      paidEnrollmentsAttributed: conversions,
+      complianceBreaches: breaches,
+      scholarshipSeatStatus: p.scholarship_seat_status || "LOCKED",
+      scholarshipNomineeState: p.scholarship_nominee_state || "Imo State, Nigeria",
+      bankName: p.bank_name || "",
+      accountNumberMasked: p.account_number
+        ? `${"*".repeat(Math.max(0, String(p.account_number).length - 4))}${String(p.account_number).slice(-4)}`
+        : "",
+      accountName: p.account_name || "",
+      performanceGate: {
+        deliverablesPassed,
+        trafficPassed,
+        conversionPassed,
+        gatePassed,
+        targets: {
+          videos15Days: 2,
+          videos30Days: 4,
+          views: 2500,
+          enquiries: 10,
+          paidEnrollments: 2,
+        },
+      },
+      updatedAtIso: p.updated_at_iso,
+    };
+  };
+
+  const syncLiveAcademyTuitionIntoCohort = (cohortId: string) => {
+    const cohort = db.prepare("SELECT * FROM creator_cohorts WHERE id = ?").get(cohortId) as any;
+    if (!cohort) return null;
+
+    const paidRows = db
+      .prepare("SELECT user_id, amount_ngn, payment_type, verified_at_iso, created_at_iso FROM academy_tuition_payments WHERE status = 'PAID'")
+      .all() as any[];
+
+    const certStmt = db.prepare("SELECT user_type FROM user_certifications WHERE user_id = ? LIMIT 1");
+    const refProfStmt = db.prepare("SELECT user_type, role, referred_by_uid FROM user_referrals_profile WHERE uid = ? LIMIT 1");
+    const referrerStmt = db.prepare("SELECT role, user_type FROM user_referrals_profile WHERE uid = ? LIMIT 1");
+    const userRowStmt = db.prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+    const refRowStmt = db.prepare(
+      "SELECT referrer_uid FROM referrals WHERE referee_uid = ? AND program_type = 'ACADEMY' AND status != 'VOIDED' ORDER BY created_at_iso DESC LIMIT 1"
+    );
+
+    const STAFF_ROLES = new Set(["CAREGIVER", "RN", "HR", "ADMIN", "HM", "HEAD_MASTER", "SUPER_ADMIN", "STAFF"]);
+
+    let grossPublic = 0;
+    let excludedStaff = 0;
+    let excludedStaffRef = 0;
+    const publicStudentSet = new Set<string>();
+    let instalmentCount = 0;
+
+    for (const row of paidRows) {
+      const amount = Math.max(0, Number(row.amount_ngn || 0));
+      if (amount <= 0) continue;
+      const payDate = String(row.verified_at_iso || row.created_at_iso || "").slice(0, 10);
+      if (cohort.window_start && payDate && payDate < cohort.window_start) continue;
+      if (cohort.window_end && payDate && payDate > cohort.window_end) continue;
+
+      const uid = String(row.user_id || "").trim();
+      const certRow = certStmt.get(uid) as any;
+      const refProf = refProfStmt.get(uid) as any;
+      const userRow = userRowStmt.get(uid) as any;
+
+      const isStaffLearner =
+        String(certRow?.user_type || "").toUpperCase() === "STAFF" ||
+        String(refProf?.user_type || "").toUpperCase() === "STAFF" ||
+        STAFF_ROLES.has(String(userRow?.role || "").toUpperCase()) ||
+        STAFF_ROLES.has(String(refProf?.role || "").toUpperCase());
+
+      if (isStaffLearner) {
+        excludedStaff += amount;
+        continue;
+      }
+
+      // Check Section 4 exclusion: students enrolled through VACS internal staff referral codes/links
+      const refRow = refRowStmt.get(uid) as any;
+      const referrerUid = String(refRow?.referrer_uid || refProf?.referred_by_uid || "").trim();
+      let referredByInternalStaff = false;
+      if (referrerUid) {
+        const referrerProf = referrerStmt.get(referrerUid) as any;
+        const referrerUser = userRowStmt.get(referrerUid) as any;
+        referredByInternalStaff =
+          String(referrerProf?.user_type || "").toUpperCase() === "STAFF" ||
+          STAFF_ROLES.has(String(referrerProf?.role || "").toUpperCase()) ||
+          STAFF_ROLES.has(String(referrerUser?.role || "").toUpperCase());
+      }
+
+      if (referredByInternalStaff) {
+        excludedStaffRef += amount;
+        continue;
+      }
+
+      grossPublic += amount;
+      if (uid) publicStudentSet.add(uid);
+      if (String(row.payment_type || "").toUpperCase() !== "FULL_PROGRAM") {
+        instalmentCount += 1;
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    db.prepare(`
+      UPDATE creator_cohorts
+      SET gross_public_tuition_ngn = ?,
+          excluded_staff_tuition_ngn = ?,
+          excluded_staff_referral_tuition_ngn = ?,
+          public_paid_students_count = ?,
+          instalment_payments_count = ?,
+          updated_at_iso = ?
+      WHERE id = ?
+    `).run(grossPublic, excludedStaff, excludedStaffRef, publicStudentSet.size, instalmentCount, nowIso, cohortId);
+
+    return db.prepare("SELECT * FROM creator_cohorts WHERE id = ?").get(cohortId) as any;
+  };
+
+  // STRICT READ-ONLY Content Creator Dashboard (zero student PII returned)
+  app.get("/api/creator/dashboard", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) {
+      return res.status(401).json({ error: "Please sign in to view your Content Creator dashboard." });
+    }
+    const actor = await resolveVerifiedStaffContext(req);
+    const isSuper = Boolean(actor?.isSuper || caller.email === "princewill.iwuoha@gmail.com");
+
+    const requestedUid = typeof req.query.uid === "string" ? req.query.uid.trim() : "";
+    const targetUid = isSuper && requestedUid ? requestedUid : caller.uid;
+
+    // Look up creator profile by uid or email (case-insensitive)
+    let creatorRow = db.prepare("SELECT * FROM creator_profiles WHERE uid = ?").get(targetUid) as any;
+    if (!creatorRow && targetUid === caller.uid && caller.email) {
+      creatorRow = db
+        .prepare("SELECT * FROM creator_profiles WHERE lower(email) = ? LIMIT 1")
+        .get(caller.email.toLowerCase().trim()) as any;
+    }
+
+    // Verify access: must be CONTENT_CREATOR (or enrolled in creator_profiles) or Super Admin
+    let isAuthorizedCreator = isSuper || Boolean(creatorRow);
+    if (!isAuthorizedCreator) {
+      const refProf = db.prepare("SELECT role FROM user_referrals_profile WHERE uid = ?").get(caller.uid) as any;
+      const uRow = db.prepare("SELECT role FROM users WHERE id = ?").get(caller.uid) as any;
+      if (
+        String(refProf?.role || "").toUpperCase() === "CONTENT_CREATOR" ||
+        String(uRow?.role || "").toUpperCase() === "CONTENT_CREATOR"
+      ) {
+        isAuthorizedCreator = true;
+      } else {
+        try {
+          const fsUser = await adminDb.collection("users").doc(caller.uid).get();
+          if (fsUser.exists && String(fsUser.data()?.role || "").toUpperCase() === "CONTENT_CREATOR") {
+            isAuthorizedCreator = true;
+          }
+        } catch {
+          // ignore if Admin SDK unavailable
+        }
+      }
+    }
+
+    if (!isAuthorizedCreator) {
+      return res.status(403).json({
+        error: "This dashboard is strictly reserved for approved VACS Content Creator partners.",
+      });
+    }
+
+    // Provision a read-only zeroed baseline creator row if approved user just signed in for first time
+    if (!creatorRow && !isSuper) {
+      const nowIso = new Date().toISOString();
+      const start = nowIso.slice(0, 10);
+      const end = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const displayName = caller.email ? caller.email.split("@")[0] : "VACS Creator";
+      db.prepare(`
+        INSERT OR IGNORE INTO creator_profiles (
+          uid, email, full_name, legal_name, platform, social_handle,
+          commission_rate_pct, tier_status, agreement_start_date, agreement_end_date,
+          created_at_iso, updated_at_iso
+        ) VALUES (?, ?, ?, ?, 'TikTok / Instagram', '', 8, 'BASELINE_8', ?, ?, ?, ?)
+      `).run(caller.uid, caller.email || "", displayName, displayName, start, end, nowIso, nowIso);
+      creatorRow = db.prepare("SELECT * FROM creator_profiles WHERE uid = ?").get(caller.uid) as any;
+    }
+
+    const refProfile = ensureReferralProfile({
+      uid: creatorRow?.uid || targetUid,
+      email: creatorRow?.email || caller.email || "",
+      role: "CONTENT_CREATOR",
+      userType: "PUBLIC",
+      fullName: creatorRow?.full_name || "VACS Creator Partner",
+    });
+
+    const cohortsRaw = db
+      .prepare("SELECT * FROM creator_cohorts ORDER BY created_at_iso DESC")
+      .all() as any[];
+
+    const ratePct = Number(creatorRow?.commission_rate_pct || 8);
+    const cohorts = cohortsRaw.map((c) => {
+      const calc = computeCohortNetTuition(c);
+      const estimatedCommissionNgn = Math.round(calc.netCollectedTuitionNgn * (ratePct / 100));
+      return {
+        id: c.id,
+        cohortName: c.cohort_name,
+        cohortTag: c.cohort_tag,
+        windowStart: c.window_start,
+        windowEnd: c.window_end,
+        status: c.status,
+        payoutDueDate: c.payout_due_date,
+        ...calc,
+        commissionRatePct: ratePct,
+        estimatedCommissionNgn,
+        updatedAtIso: c.updated_at_iso,
+      };
+    });
+
+    const activeCohort = cohorts.find((c) => c.status === "ACTIVE") || cohorts[0] || null;
+
+    const statementsRaw = creatorRow
+      ? (db
+          .prepare("SELECT * FROM creator_payout_statements WHERE creator_uid = ? ORDER BY created_at_iso DESC")
+          .all(creatorRow.uid) as any[])
+      : [];
+
+    const statements = statementsRaw.map((s) => ({
+      id: s.id,
+      cohortId: s.cohort_id,
+      periodLabel: s.period_label,
+      netCollectedTuitionNgn: Number(s.net_collected_tuition_ngn || 0),
+      commissionRatePct: Number(s.commission_rate_pct || 8),
+      commissionEarnedNgn: Number(s.commission_earned_ngn || 0),
+      deductionsNote: s.deductions_note || "",
+      status: s.status,
+      payoutDueDate: s.payout_due_date || null,
+      bankReference: s.bank_reference || "",
+      paidAtIso: s.paid_at_iso || null,
+      createdAtIso: s.created_at_iso,
+    }));
+
+    const totalPaidNgn = statements
+      .filter((s) => s.status === "PAID")
+      .reduce((sum, s) => sum + s.commissionEarnedNgn, 0);
+    const totalPendingNgn = statements
+      .filter((s) => s.status !== "PAID")
+      .reduce((sum, s) => sum + s.commissionEarnedNgn, 0);
+
+    return res.json({
+      readOnly: true,
+      allowedSelfMutations: ["username", "password"],
+      creator: creatorRow ? formatCreatorProfileSafe(creatorRow) : null,
+      account: {
+        uid: refProfile?.uid || targetUid,
+        email: creatorRow?.email || caller.email || "",
+        username: refProfile?.username_key || refProfile?.username || "",
+        referralCode: refProfile?.referral_code || "",
+        totalClicks: Number(refProfile?.total_clicks || 0),
+      },
+      activeCohort,
+      cohorts,
+      statements,
+      summary: {
+        commissionRatePct: ratePct,
+        totalPaidNgn,
+        totalPendingNgn,
+        activeEstimatedCommissionNgn: activeCohort?.estimatedCommissionNgn || 0,
+        activeNetCollectedTuitionNgn: activeCohort?.netCollectedTuitionNgn || 0,
+      },
+      campaignBrief: CREATOR_CAMPAIGN_BRIEF,
+      privacyNotice:
+        "Student personal, contact, and individual financial records are strictly excluded from creator reporting. All figures reflect aggregated cohort-level totals only.",
+    });
+  });
+
+  // Super Admin ONLY: Overview of all creators, cohorts, and payout statements
+  app.get("/api/superadmin/creators/overview", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) return res.status(401).json({ error: "Authentication required." });
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor?.isSuper && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "Only Super Admin can manage the Content Creator Program." });
+    }
+
+    const creators = (db.prepare("SELECT * FROM creator_profiles ORDER BY updated_at_iso DESC").all() as any[]).map((p) => ({
+      ...formatCreatorProfileSafe(p),
+      accountNumber: p.account_number || "",
+      notes: p.notes || "",
+    }));
+    const cohorts = (db.prepare("SELECT * FROM creator_cohorts ORDER BY created_at_iso DESC").all() as any[]).map((c) => ({
+      id: c.id,
+      cohortName: c.cohort_name,
+      cohortTag: c.cohort_tag,
+      windowStart: c.window_start,
+      windowEnd: c.window_end,
+      status: c.status,
+      payoutDueDate: c.payout_due_date,
+      ...computeCohortNetTuition(c),
+      updatedAtIso: c.updated_at_iso,
+    }));
+    const statements = (
+      db.prepare("SELECT * FROM creator_payout_statements ORDER BY created_at_iso DESC").all() as any[]
+    ).map((s) => ({
+      id: s.id,
+      creatorUid: s.creator_uid,
+      cohortId: s.cohort_id,
+      periodLabel: s.period_label,
+      netCollectedTuitionNgn: Number(s.net_collected_tuition_ngn || 0),
+      commissionRatePct: Number(s.commission_rate_pct || 8),
+      commissionEarnedNgn: Number(s.commission_earned_ngn || 0),
+      deductionsNote: s.deductions_note || "",
+      status: s.status,
+      payoutDueDate: s.payout_due_date || null,
+      bankReference: s.bank_reference || "",
+      paidAtIso: s.paid_at_iso || null,
+      createdAtIso: s.created_at_iso,
+    }));
+
+    return res.json({ creators, cohorts, statements });
+  });
+
+  // Super Admin ONLY: Create / update Content Creator partner profile & 15-day gate metrics
+  app.post("/api/superadmin/creators/profile", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) return res.status(401).json({ error: "Authentication required." });
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor?.isSuper && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "Only Super Admin can update Content Creator profiles." });
+    }
+
+    const b = req.body || {};
+    const email = String(b.email || "").trim().toLowerCase();
+    const uid = String(b.uid || `creator_${crypto.createHash("sha256").update(email || String(Date.now())).digest("hex").slice(0, 12)}`).trim();
+    const fullName = String(b.fullName || "").trim();
+    if (!email || !fullName) {
+      return res.status(400).json({ error: "Creator full name and email are required." });
+    }
+
+    const rateRaw = Number(b.commissionRatePct);
+    const commissionRatePct = rateRaw === 15 ? 15 : 8;
+    const tierStatus =
+      b.tierStatus === "SUSPENDED"
+        ? "SUSPENDED"
+        : commissionRatePct === 15
+          ? "LEAD_PARTNER_15"
+          : "BASELINE_8";
+    const scholarshipSeatStatus = ["LOCKED", "UNLOCKED", "REDEEMED", "VOIDED"].includes(String(b.scholarshipSeatStatus || ""))
+      ? String(b.scholarshipSeatStatus)
+      : "LOCKED";
+
+    const nowIso = new Date().toISOString();
+    const existing = db.prepare("SELECT * FROM creator_profiles WHERE uid = ? OR lower(email) = ? LIMIT 1").get(uid, email) as any;
+    const targetUid = existing ? existing.uid : uid;
+
+    if (existing) {
+      db.prepare(`
+        UPDATE creator_profiles
+        SET email = ?, full_name = ?, legal_name = ?, platform = ?, social_handle = ?,
+            commission_rate_pct = ?, tier_status = ?, agreement_start_date = ?, agreement_end_date = ?,
+            videos_first_15_days = ?, videos_total_30_days = ?, cumulative_views = ?,
+            qualified_enquiries = ?, paid_enrollments_attributed = ?, compliance_breaches = ?,
+            scholarship_seat_status = ?, scholarship_nominee_state = ?,
+            bank_name = ?, account_number = ?, account_name = ?, notes = ?, updated_at_iso = ?
+        WHERE uid = ?
+      `).run(
+        email,
+        fullName,
+        String(b.legalName || fullName).trim(),
+        String(b.platform || existing.platform || "TikTok / Instagram").trim(),
+        String(b.socialHandle || "").trim(),
+        commissionRatePct,
+        tierStatus,
+        b.agreementStartDate || existing.agreement_start_date || nowIso.slice(0, 10),
+        b.agreementEndDate || existing.agreement_end_date || new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10),
+        Math.max(0, Math.floor(Number(b.videosFirst15Days ?? existing.videos_first_15_days ?? 0))),
+        Math.max(0, Math.floor(Number(b.videosTotal30Days ?? existing.videos_total_30_days ?? 0))),
+        Math.max(0, Math.floor(Number(b.cumulativeViews ?? existing.cumulative_views ?? 0))),
+        Math.max(0, Math.floor(Number(b.qualifiedEnquiries ?? existing.qualified_enquiries ?? 0))),
+        Math.max(0, Math.floor(Number(b.paidEnrollmentsAttributed ?? existing.paid_enrollments_attributed ?? 0))),
+        Math.max(0, Math.floor(Number(b.complianceBreaches ?? existing.compliance_breaches ?? 0))),
+        scholarshipSeatStatus,
+        String(b.scholarshipNomineeState || existing.scholarship_nominee_state || "Imo State, Nigeria").trim(),
+        String(b.bankName ?? existing.bank_name ?? "").trim(),
+        String(b.accountNumber ?? existing.account_number ?? "").trim(),
+        String(b.accountName ?? existing.account_name ?? "").trim(),
+        String(b.notes ?? existing.notes ?? "").trim(),
+        nowIso,
+        targetUid
+      );
+    } else {
+      const start = b.agreementStartDate || nowIso.slice(0, 10);
+      const end =
+        b.agreementEndDate ||
+        new Date(Date.now() + (commissionRatePct === 15 ? 365 : 90) * 86400000).toISOString().slice(0, 10);
+      db.prepare(`
+        INSERT INTO creator_profiles (
+          uid, email, full_name, legal_name, platform, social_handle,
+          commission_rate_pct, tier_status, agreement_start_date, agreement_end_date,
+          videos_first_15_days, videos_total_30_days, cumulative_views,
+          qualified_enquiries, paid_enrollments_attributed, compliance_breaches,
+          scholarship_seat_status, scholarship_nominee_state,
+          bank_name, account_number, account_name, notes, created_at_iso, updated_at_iso
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        targetUid,
+        email,
+        fullName,
+        String(b.legalName || fullName).trim(),
+        String(b.platform || "TikTok / Instagram").trim(),
+        String(b.socialHandle || "").trim(),
+        commissionRatePct,
+        tierStatus,
+        start,
+        end,
+        Math.max(0, Math.floor(Number(b.videosFirst15Days || 0))),
+        Math.max(0, Math.floor(Number(b.videosTotal30Days || 0))),
+        Math.max(0, Math.floor(Number(b.cumulativeViews || 0))),
+        Math.max(0, Math.floor(Number(b.qualifiedEnquiries || 0))),
+        Math.max(0, Math.floor(Number(b.paidEnrollmentsAttributed || 0))),
+        Math.max(0, Math.floor(Number(b.complianceBreaches || 0))),
+        scholarshipSeatStatus,
+        String(b.scholarshipNomineeState || "Imo State, Nigeria").trim(),
+        String(b.bankName || "").trim(),
+        String(b.accountNumber || "").trim(),
+        String(b.accountName || "").trim(),
+        String(b.notes || "").trim(),
+        nowIso,
+        nowIso
+      );
+    }
+
+    // Ensure matching user_referrals_profile has CONTENT_CREATOR role if it's a standalone creator account
+    ensureReferralProfile({
+      uid: targetUid,
+      email,
+      role: "CONTENT_CREATOR",
+      userType: "PUBLIC",
+      fullName,
+    });
+
+    const saved = db.prepare("SELECT * FROM creator_profiles WHERE uid = ?").get(targetUid) as any;
+    return res.json({ success: true, creator: formatCreatorProfileSafe(saved) });
+  });
+
+  // Super Admin ONLY: Create / update cohort financials
+  app.post("/api/superadmin/creators/cohorts", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) return res.status(401).json({ error: "Authentication required." });
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor?.isSuper && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "Only Super Admin can update cohort financials." });
+    }
+
+    const b = req.body || {};
+    const id = String(b.id || `COHORT-${Date.now()}`).trim();
+    const cohortName = String(b.cohortName || "").trim();
+    if (!cohortName) return res.status(400).json({ error: "Cohort name is required." });
+
+    const nowIso = new Date().toISOString();
+    const status = ["ACTIVE", "CLOSED", "RECONCILED"].includes(String(b.status || ""))
+      ? String(b.status)
+      : "ACTIVE";
+    const existing = db.prepare("SELECT * FROM creator_cohorts WHERE id = ?").get(id) as any;
+
+    if (existing) {
+      db.prepare(`
+        UPDATE creator_cohorts
+        SET cohort_name = ?, cohort_tag = ?, window_start = ?, window_end = ?, status = ?,
+            gross_public_tuition_ngn = ?, excluded_staff_tuition_ngn = ?, excluded_staff_referral_tuition_ngn = ?,
+            excluded_scholarship_count = ?, refunds_ngn = ?, processing_fees_ngn = ?, discounts_ngn = ?,
+            public_paid_students_count = ?, instalment_payments_count = ?, payout_due_date = ?, updated_at_iso = ?
+        WHERE id = ?
+      `).run(
+        cohortName,
+        String(b.cohortTag || existing.cohort_tag || "#VACSCohort").trim(),
+        String(b.windowStart || existing.window_start).slice(0, 10),
+        String(b.windowEnd || existing.window_end).slice(0, 10),
+        status,
+        Math.max(0, Number(b.grossPublicTuitionNgn ?? existing.gross_public_tuition_ngn ?? 0)),
+        Math.max(0, Number(b.excludedStaffTuitionNgn ?? existing.excluded_staff_tuition_ngn ?? 0)),
+        Math.max(0, Number(b.excludedStaffReferralTuitionNgn ?? existing.excluded_staff_referral_tuition_ngn ?? 0)),
+        Math.max(0, Math.floor(Number(b.excludedScholarshipCount ?? existing.excluded_scholarship_count ?? 0))),
+        Math.max(0, Number(b.refundsNgn ?? existing.refunds_ngn ?? 0)),
+        Math.max(0, Number(b.processingFeesNgn ?? existing.processing_fees_ngn ?? 0)),
+        Math.max(0, Number(b.discountsNgn ?? existing.discounts_ngn ?? 0)),
+        Math.max(0, Math.floor(Number(b.publicPaidStudentsCount ?? existing.public_paid_students_count ?? 0))),
+        Math.max(0, Math.floor(Number(b.instalmentPaymentsCount ?? existing.instalment_payments_count ?? 0))),
+        b.payoutDueDate || existing.payout_due_date || null,
+        nowIso,
+        id
+      );
+    } else {
+      db.prepare(`
+        INSERT INTO creator_cohorts (
+          id, cohort_name, cohort_tag, window_start, window_end, status,
+          gross_public_tuition_ngn, excluded_staff_tuition_ngn, excluded_staff_referral_tuition_ngn,
+          excluded_scholarship_count, refunds_ngn, processing_fees_ngn, discounts_ngn,
+          public_paid_students_count, instalment_payments_count, payout_due_date,
+          created_at_iso, updated_at_iso
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        cohortName,
+        String(b.cohortTag || "#VACSCohort").trim(),
+        String(b.windowStart || nowIso.slice(0, 10)).slice(0, 10),
+        String(b.windowEnd || new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10)).slice(0, 10),
+        status,
+        Math.max(0, Number(b.grossPublicTuitionNgn || 0)),
+        Math.max(0, Number(b.excludedStaffTuitionNgn || 0)),
+        Math.max(0, Number(b.excludedStaffReferralTuitionNgn || 0)),
+        Math.max(0, Math.floor(Number(b.excludedScholarshipCount || 0))),
+        Math.max(0, Number(b.refundsNgn || 0)),
+        Math.max(0, Number(b.processingFeesNgn || 0)),
+        Math.max(0, Number(b.discountsNgn || 0)),
+        Math.max(0, Math.floor(Number(b.publicPaidStudentsCount || 0))),
+        Math.max(0, Math.floor(Number(b.instalmentPaymentsCount || 0))),
+        b.payoutDueDate || null,
+        nowIso,
+        nowIso
+      );
+    }
+
+    const saved = db.prepare("SELECT * FROM creator_cohorts WHERE id = ?").get(id) as any;
+    return res.json({ success: true, cohort: { id: saved.id, cohortName: saved.cohort_name, ...computeCohortNetTuition(saved) } });
+  });
+
+  // Super Admin ONLY: Pull real paid Academy tuition (excluding staff & staff-referred students) into cohort
+  app.post("/api/superadmin/creators/sync-live-tuition", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) return res.status(401).json({ error: "Authentication required." });
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor?.isSuper && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "Only Super Admin can sync live cohort tuition." });
+    }
+    const cohortId = String(req.body?.cohortId || "").trim();
+    if (!cohortId) return res.status(400).json({ error: "cohortId is required." });
+    const synced = syncLiveAcademyTuitionIntoCohort(cohortId);
+    if (!synced) return res.status(404).json({ error: "Cohort not found." });
+    return res.json({ success: true, cohort: { id: synced.id, cohortName: synced.cohort_name, ...computeCohortNetTuition(synced) } });
+  });
+
+  // Super Admin ONLY: Create / reconcile / mark paid a creator payout statement
+  app.post("/api/superadmin/creators/statements", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) return res.status(401).json({ error: "Authentication required." });
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor?.isSuper && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "Only Super Admin can issue or update creator payout statements." });
+    }
+
+    const b = req.body || {};
+    const creatorUid = String(b.creatorUid || "").trim();
+    const cohortId = String(b.cohortId || "").trim();
+    if (!creatorUid || !cohortId) {
+      return res.status(400).json({ error: "creatorUid and cohortId are required." });
+    }
+    const creator = db.prepare("SELECT * FROM creator_profiles WHERE uid = ?").get(creatorUid) as any;
+    const cohort = db.prepare("SELECT * FROM creator_cohorts WHERE id = ?").get(cohortId) as any;
+    if (!creator || !cohort) {
+      return res.status(404).json({ error: "Creator profile or cohort not found." });
+    }
+
+    const calc = computeCohortNetTuition(cohort);
+    const ratePct = Number(b.commissionRatePct || creator.commission_rate_pct || 8);
+    const earnedNgn = Math.round(calc.netCollectedTuitionNgn * (ratePct / 100));
+    const status = ["ESTIMATED", "RECONCILED", "PAID"].includes(String(b.status || ""))
+      ? String(b.status)
+      : "ESTIMATED";
+    const nowIso = new Date().toISOString();
+    const id = String(b.id || `CSTM-${Date.now()}`).trim();
+    const paidAtIso = status === "PAID" ? (b.paidAtIso || nowIso) : null;
+    const periodLabel = String(b.periodLabel || cohort.cohort_name || "Active Cohort").trim();
+
+    const existing = db.prepare("SELECT id FROM creator_payout_statements WHERE id = ?").get(id) as any;
+    if (existing) {
+      db.prepare(`
+        UPDATE creator_payout_statements
+        SET status = ?, net_collected_tuition_ngn = ?, commission_rate_pct = ?,
+            commission_earned_ngn = ?, deductions_note = ?, payout_due_date = ?,
+            bank_reference = ?, paid_at_iso = ?, updated_at_iso = ?
+        WHERE id = ?
+      `).run(
+        status,
+        calc.netCollectedTuitionNgn,
+        ratePct,
+        earnedNgn,
+        String(b.deductionsNote || "").trim(),
+        b.payoutDueDate || cohort.payout_due_date || null,
+        String(b.bankReference || "").trim(),
+        paidAtIso,
+        nowIso,
+        id
+      );
+    } else {
+      db.prepare(`
+        INSERT INTO creator_payout_statements (
+          id, creator_uid, cohort_id, period_label, net_collected_tuition_ngn,
+          commission_rate_pct, commission_earned_ngn, deductions_note, status,
+          payout_due_date, bank_reference, paid_at_iso, created_at_iso, updated_at_iso
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        creatorUid,
+        cohortId,
+        periodLabel,
+        calc.netCollectedTuitionNgn,
+        ratePct,
+        earnedNgn,
+        String(b.deductionsNote || "").trim(),
+        status,
+        b.payoutDueDate || cohort.payout_due_date || null,
+        String(b.bankReference || "").trim(),
+        paidAtIso,
+        nowIso,
+        nowIso
+      );
+    }
+
+    const saved = db.prepare("SELECT * FROM creator_payout_statements WHERE id = ?").get(id) as any;
+    return res.json({ success: true, statement: saved });
+  });
 
   app.post("/api/superadmin/referrals/migrate-dry-run", async (req, res) => {
     const caller = await verifyFirebaseUserFromReq(req);

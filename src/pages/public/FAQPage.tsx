@@ -47,7 +47,7 @@ export default function FAQPage() {
     {
       question: "How do you screen caregivers and handle 24-hour live-in rotation?",
       answer:
-        "Every caregiver passes Nigerian identity verification (NIN, masked BVN, school credentials, bank account, and 2 verified guarantors) plus a Care Kit check and VACS Academy non-medical training. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
+        "Every caregiver passes Nigerian identity verification (NIN, school credentials, bank account, and 2 verified guarantors) plus a Care Kit check and VACS Academy non-medical training. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
       category: "Standard",
     },
   ];

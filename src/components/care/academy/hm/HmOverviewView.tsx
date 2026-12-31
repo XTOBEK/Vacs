@@ -139,7 +139,7 @@ export default function HmOverviewView({
               <GraduationCap size={18} />
             </div>
             <span className="text-[11px] font-semibold text-[#A3C7CF]">
-              {kpis.activeStudents} active
+              {kpisUnavailable ? "—" : `${kpis.activeStudents} active`}
             </span>
           </div>
           <div>
@@ -332,7 +332,7 @@ export default function HmOverviewView({
                 })}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center tabular-nums">
-                <span className="text-xl font-extrabold text-[#212E61]">{kpis.totalStudents}</span>
+                <span className="text-xl font-extrabold text-[#212E61]">{kpisUnavailable ? "—" : kpis.totalStudents}</span>
                 <span className="text-[10px] font-semibold text-[#667085]">Learners</span>
               </div>
             </div>
@@ -539,7 +539,7 @@ export default function HmOverviewView({
             </div>
             <div className="tabular-nums">
               <p className="text-2xl font-extrabold text-[#B42318]">
-                {kpis.atRiskCount}
+                {kpisUnavailable ? "—" : kpis.atRiskCount}
               </p>
               <p className="text-xs font-semibold text-[#475569]">Need Support</p>
             </div>

@@ -37,7 +37,7 @@ export const MATRIX_ROLES: Array<{ key: MatrixRoleKey; label: string; short: str
 
 export const MATRIX_PERMISSIONS: Array<{ key: MatrixPermissionKey; label: string; help: string }> = [
   { key: "clients_care", label: "Clients & Care Plans", help: "View and manage family households and care requests" },
-  { key: "staff_management", label: "Staff Management & KYC", help: "Review staff profiles, NIN, BVN, CV, and guarantors" },
+  { key: "staff_management", label: "Staff Management & KYC", help: "Review staff profiles, NIN, CV, and guarantors" },
   { key: "rn_oversight", label: "RN Clinical Oversight", help: "Review daily wellness logs and nurse handovers" },
   { key: "scheduling", label: "Scheduling & Shifts", help: "Assign and adjust caregiver shifts" },
   { key: "attendance", label: "Attendance & Route Map", help: "Track check-ins, check-outs, and trip pings" },

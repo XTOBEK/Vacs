@@ -125,14 +125,7 @@ export default function VacsDashboardOverview({
   recentClientRows = [],
   paths,
 }: VacsDashboardOverviewProps) {
-  const [timeframe, setTimeframe] = useState<"7d" | "30d" | "all">("30d");
-
-  const timeframeLabel =
-    timeframe === "7d"
-      ? "Last 7 Days"
-      : timeframe === "30d"
-      ? "Last 30 Days"
-      : "All Time";
+  const timeframeLabel = "Live Snapshot";
 
   const totalDonut =
     carePlanCounts.active + carePlanCounts.pending + carePlanCounts.completed;
@@ -201,7 +194,7 @@ export default function VacsDashboardOverview({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `vacs-overview-${timeframe}.csv`);
+    link.setAttribute("download", "vacs-overview-live.csv");
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -222,16 +215,9 @@ export default function VacsDashboardOverview({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <select
-            aria-label="Filter dashboard timeframe"
-            value={timeframe}
-            onChange={(e) => setTimeframe(e.target.value as "7d" | "30d" | "all")}
-            className="h-10 px-3.5 rounded-xl bg-white border border-[#E6EAF0] text-xs font-semibold text-[#263044] outline-none focus:border-[#212E61] cursor-pointer"
-          >
-            <option value="7d">Last 7 Days</option>
-            <option value="30d">Last 30 Days</option>
-            <option value="all">All Time</option>
-          </select>
+          <span className="h-10 px-3.5 rounded-xl bg-white border border-[#E6EAF0] text-xs font-semibold text-[#263044] inline-flex items-center">
+            Live Snapshot
+          </span>
 
           <button
             type="button"

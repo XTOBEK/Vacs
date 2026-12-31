@@ -113,7 +113,7 @@ Assigned Portal: {{portal_link}}
 
 Next Steps:
 1. Sign in with your registered email and password using the portal link above.
-2. Complete your NIN, BVN, Nigerian bank vault, and two guarantor records for field clearance.
+2. Complete your NIN, Nigerian bank vault, and two guarantor records for field clearance.
 3. Visit the VACS Training Academy inside your dashboard to start your weekly modules.
 
 Welcome to the VACS Care Team,
@@ -124,7 +124,7 @@ VACS HR & Onboarding`,
     name: "KYC & Guarantor Verification Update",
     category: "HR_CAREERS",
     defaultSender: "hr@visitingangels.com.ng",
-    description: "Notify staff when their KYC, NIN/BVN, or guarantor review status is updated.",
+    description: "Notify staff when their KYC, NIN, or guarantor review status is updated.",
     subject: "VACS KYC & Guarantor Status Update — {{full_name}}",
     body: `Hello {{full_name}},
 

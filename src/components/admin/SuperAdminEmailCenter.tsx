@@ -945,7 +945,7 @@ export default function SuperAdminEmailCenter({ user }: { user: any }) {
               ? bodyText ||
                 "Dear {{full_name}},\n\nThank you for working with Visiting Angels Caregivers Solutions (VACS).\n\nStaff ID: {{staff_id}}\nBranch Hub: {{branch}}\n\nOpen your VACS portal:\n{{portal_link}}\n\nWarm regards,\nVACS Executive Office"
               : chosenTpl?.body ||
-                "Dear {{full_name}},\n\nCongratulations! Your VACS application for {{rank}} ({{branch}} branch) has been approved by Super Admin.\n\nStaff / Reference ID: {{staff_id}}\nBranch Hub: {{branch}}\n\nNext Steps:\n1. Sign in with your registered email and password using the portal link below.\n2. Complete your NIN, BVN, Nigerian bank vault, and two guarantor records for field clearance.\n3. Visit the VACS Training Academy inside your dashboard to start your weekly modules.\n\n{{portal_link}}\n\nWarm regards,\nVACS HR & Onboarding";
+                "Dear {{full_name}},\n\nCongratulations! Your VACS application for {{rank}} ({{branch}} branch) has been approved by Super Admin.\n\nStaff / Reference ID: {{staff_id}}\nBranch Hub: {{branch}}\n\nNext Steps:\n1. Sign in with your registered email and password using the portal link below.\n2. Complete your NIN, Nigerian bank vault, and two guarantor records for field clearance.\n3. Visit the VACS Training Academy inside your dashboard to start your weekly modules.\n\n{{portal_link}}\n\nWarm regards,\nVACS HR & Onboarding";
           const activeSender =
             previewTemplateId === "__DRAFT__"
               ? senderEmail

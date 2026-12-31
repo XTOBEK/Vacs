@@ -52,6 +52,7 @@ import CareLogsFeed from "../../components/care/CareLogsFeed";
 import AcademyModule from "../../components/care/AcademyModule";
 import CmsManagerModule from "../../components/care/CmsManagerModule";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
+import AdminProfileSettingsView from "../../components/dashboard/AdminProfileSettingsView";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import EmergencyBroadcastModal from "../../components/care/EmergencyBroadcastModal";
@@ -254,6 +255,14 @@ export default function RNDashboard({ user, onLogout }: any) {
       keywords: "referrals refer earn campaigns flyers share handle rewards",
     },
     {
+      path: `${basePath}/profile`,
+      label: "My Profile & Resume",
+      mobileLabel: "Profile",
+      icon: UserCheck,
+      section: "Training & Workspace",
+      keywords: "profile resume cv photo bank nin guarantors 2fa security password settings",
+    },
+    {
       path: `${basePath}/settings`,
       label: "Settings",
       mobileLabel: "Settings",
@@ -287,6 +296,18 @@ export default function RNDashboard({ user, onLogout }: any) {
         <Route path="route-map" element={<StaffRouteNavigator user={user} roleLabel="RN Supervisor" />} />
         <Route path="reprimands" element={<StaffReprimandPanel user={user} mode="STAFF" />} />
         <Route path="referrals" element={<ReferralsDashboardPanel user={user} />} />
+        <Route
+          path="profile"
+          element={
+            <AdminProfileSettingsView
+              user={user}
+              roleMode="RN"
+              roleTitle="Registered Nurse Supervisor (RN)"
+              portalPath="/login/rn-supervisor"
+              scopeLabel="Care Quality Oversight"
+            />
+          }
+        />
         <Route path="settings" element={<RnSettingsView rnUser={user} />} />
         <Route path="cliq" element={<TeamCliqRouteView />} />
         <Route path="academy" element={<AcademyModule user={user} initialTab="tiered" />} />

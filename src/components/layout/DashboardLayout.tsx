@@ -20,6 +20,7 @@ import {
   Mail,
   Headphones,
   KeyRound,
+  UserCheck,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { AccountPasswordModal } from "../auth/AccountPasswordModal";
@@ -953,6 +954,54 @@ export default function DashboardLayout({
                 </p>
               </div>
             </div>
+            {(() => {
+              const adminProfileRoute = location.pathname.startsWith("/admin/superadmin")
+                ? "/admin/superadmin/profile"
+                : location.pathname.startsWith("/admin/coordinator")
+                ? "/admin/coordinator/profile"
+                : location.pathname.startsWith("/admin/hr")
+                ? "/admin/hr/profile"
+                : location.pathname.startsWith("/admin/rm")
+                ? "/admin/rm/profile"
+                : location.pathname.startsWith("/admin/rn")
+                ? "/admin/rn/profile"
+                : location.pathname.startsWith("/admin/hm")
+                ? "/admin/hm/profile"
+                : portalRole === "SUPERADMIN"
+                ? "/admin/superadmin/profile"
+                : portalRole === "COORDINATOR"
+                ? "/admin/coordinator/profile"
+                : portalRole === "HR"
+                ? "/admin/hr/profile"
+                : portalRole === "RN"
+                ? "/admin/rm/profile"
+                : portalRole === "HM"
+                ? "/admin/hm/profile"
+                : null;
+              if (!adminProfileRoute) return null;
+              return (
+                <Link
+                  to={adminProfileRoute}
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  className={cn(
+                    "w-full mt-3 min-h-[38px] px-2.5 rounded-lg text-xs font-semibold text-[#E6EAF0] hover:text-white hover:bg-white/10 flex items-center gap-2 transition-colors",
+                    isSidebarExpanded
+                      ? "justify-start md:justify-center lg:justify-start"
+                      : "justify-center"
+                  )}
+                  title="My Profile & Resume"
+                >
+                  <UserCheck size={15} className="shrink-0 text-[#A3C7CF]" />
+                  <span
+                    className={cn(
+                      isSidebarExpanded ? "inline md:hidden lg:inline" : "hidden"
+                    )}
+                  >
+                    My Profile &amp; Resume
+                  </span>
+                </Link>
+              );
+            })()}
             <button
               type="button"
               onClick={() => {

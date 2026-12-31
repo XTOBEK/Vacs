@@ -82,6 +82,7 @@ import { formatWatDateTime } from "../../lib/nigeriaTime";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
 import CareLogsFeed from "../../components/care/CareLogsFeed";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
+import AdminProfileSettingsView from "../../components/dashboard/AdminProfileSettingsView";
 import CrmPipelineModule from "../../components/admin/CrmPipelineModule";
 import LegalContractsModule from "../../components/admin/LegalContractsModule";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
@@ -314,6 +315,14 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
       keywords: "referrals refer earn campaigns flyers share handle",
     },
     {
+      path: `${basePath}/profile`,
+      label: "My Profile & Resume",
+      mobileLabel: "Profile",
+      icon: UserCheck,
+      section: "Workspace & Support",
+      keywords: "profile resume cv photo bank nin guarantors 2fa security password settings",
+    },
+    {
       path: `${basePath}/settings`,
       label: "Settings",
       mobileLabel: "Settings",
@@ -326,16 +335,16 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
   return (
     <DashboardLayout user={user} onLogout={onLogout} menuItems={menuItems}>
       {!auth.currentUser && (
-        <div className="bg-amber-500 text-white p-3 text-[9px] font-black uppercase tracking-[0.2em] flex items-center justify-center gap-4 animate-in fade-in slide-in-from-top duration-150">
-          <ShieldAlert size={14} />
+        <div className="bg-[#FEF3C7] border-b border-[#FDE68A] text-[#92400E] px-4 py-2.5 text-xs font-semibold flex flex-wrap items-center justify-center gap-3">
+          <ShieldAlert size={15} className="shrink-0" />
           <span>
-            Working in Offline Mode: Please sign in to access live staff records.
+            Offline mode: Sign in to load live staff and client records.
           </span>
           <Link
             to="/login/coordinator"
-            className="bg-white text-amber-600 px-4 py-1 rounded-full hover:bg-white/90 transition-colors"
+            className="bg-[#212E61] text-white px-3.5 py-1 rounded-lg text-xs font-semibold hover:bg-[#19234B] transition-colors whitespace-nowrap"
           >
-            Sign In Now
+            Sign In
           </Link>
         </div>
       )}
@@ -356,6 +365,18 @@ export default function AdminDashboard({ user, onLogout, isSuper: propIsSuper }:
         <Route path="performance" element={<CoordinatorStatePerformanceView user={user} isSuper={isSuper} />} />
         <Route path="state-reports" element={<CoordinatorStateReportsView user={user} isSuper={isSuper} />} />
         <Route path="support" element={<CoordinatorSupportSettingsView user={user} mode="support" />} />
+        <Route
+          path="profile"
+          element={
+            <AdminProfileSettingsView
+              user={user}
+              roleMode={isSuper ? "SUPERADMIN" : "COORDINATOR"}
+              roleTitle={isSuper ? "Super Admin" : "Branch Coordinator"}
+              portalPath={isSuper ? "/login/superadmin" : "/login/coordinator"}
+              scopeLabel={getUserAssignedState(user)}
+            />
+          }
+        />
         <Route path="settings" element={<CoordinatorSupportSettingsView user={user} mode="settings" />} />
         <Route
           path="assessments"
@@ -864,6 +885,9 @@ function CMSManager({ user }: any) {
 
   const [activeSegment, setActiveSegment] = React.useState("branding");
   const [cmsData, setCmsData] = useState<any>({});
+  const [brandingDraft, setBrandingDraft] = useState<any>({});
+  const [aboutDraft, setAboutDraft] = useState<any>({});
+  const [contactDraft, setContactDraft] = useState<any>({});
   const [isSaving, setIsSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [cmsFeedback, setCmsFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -914,6 +938,13 @@ function CMSManager({ user }: any) {
           data[doc.id] = doc.data();
         });
         setCmsData(data);
+        setBrandingDraft({
+          ...sanitizeCmsBranding(data.branding),
+          primaryColor: data.branding?.primaryColor || VACS_CANONICAL_BRANDING.primaryColor,
+          secondaryColor: data.branding?.secondaryColor || VACS_CANONICAL_BRANDING.secondaryColor,
+        });
+        setAboutDraft(sanitizeCmsAbout(data.about));
+        setContactDraft(sanitizeCmsContact(data.contact));
         setLoading(false);
       },
       (error) => {
@@ -941,8 +972,8 @@ function CMSManager({ user }: any) {
 
   if (loading)
     return (
-      <div className="p-20 text-center text-xs font-semibold uppercase tracking-widest text-slate-400">
-        Loading Website Content...
+      <div className="p-16 text-center text-sm font-medium text-[#667085]">
+        Loading website content...
       </div>
     );
 
@@ -1006,7 +1037,7 @@ function CMSManager({ user }: any) {
     },
     {
       question: "How do you screen caregivers and handle 24-hour live-in rotation?",
-      answer: "Every caregiver passes Nigerian KYC verification (NIN, masked BVN, CV in PDF/DOCX, bank account, and 2 verified guarantors) plus a Care Kit check. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
+      answer: "Every caregiver passes Nigerian KYC verification (NIN, CV in PDF/DOCX, bank account, and 2 verified guarantors) plus a Care Kit check. For 24-hour live-in care, VACS enforces a mandatory 7-day caregiver rotation to prevent fatigue.",
       category: "Standard",
       sort_order: 4
     }
@@ -1211,172 +1242,142 @@ function CMSManager({ user }: any) {
   };
 
   return (
-    <div className="space-y-10">
-      <div className="bg-[#212E61] border border-white/10 text-white p-10 rounded-[3rem] relative overflow-hidden shadow-2xl">
-        <div className="relative z-10">
-          <div className="flex items-center gap-2 mb-4 text-xs font-semibold text-[#E8C587]">
-            <span>VACS Website Control</span>
-            <span aria-hidden="true">·</span>
-            <span>Super Admin Access</span>
-          </div>
-          <h3 className="text-5xl font-black mb-4 tracking-tighter italic uppercase underline decoration-[#CEA663]/50 decoration-8 underline-offset-8">
-            Website CMS Workstation
-          </h3>
-          <p className="text-slate-400 text-lg max-w-lg font-medium leading-relaxed">
-            Configure branding copy, about pages, care services, global plans, and help guides.
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl sm:text-[28px] font-bold text-[#212E61] tracking-tight">
+            Website Content Manager
+          </h2>
+          <p className="text-sm text-[#667085] mt-1">
+            Update brand details, about story, care services, FAQs, plans, and office contact info.
           </p>
         </div>
-        <LayoutDashboard className="absolute top-1/2 right-12 -translate-y-1/2 w-48 h-48 text-white/5 -z-0 rotate-12" />
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-10">
+      <div className="flex flex-col lg:flex-row gap-6">
         {/* CMS Navigation */}
-        <div className="w-full lg:w-72 shrink-0 space-y-4">
+        <div className="w-full lg:w-64 shrink-0 space-y-1.5 bg-white border border-[#E6EAF0] rounded-2xl p-3 h-fit">
           <CMSNavItem
             active={activeSegment === "branding"}
             onClick={() => { setActiveSegment("branding"); setIsAddingNew(false); setEditingItemIndex(null); }}
-            label="Agency Brand Identity"
+            label="Brand Identity"
           />
           <CMSNavItem
             active={activeSegment === "about"}
             onClick={() => { setActiveSegment("about"); setIsAddingNew(false); setEditingItemIndex(null); }}
-            label="About Story & Mission"
+            label="About & Mission"
           />
           <CMSNavItem
             active={activeSegment === "services"}
             onClick={() => { setActiveSegment("services"); setIsAddingNew(false); setEditingItemIndex(null); }}
-            label="Care Services Tracks"
+            label="Care Services"
           />
           <CMSNavItem
             active={activeSegment === "faq"}
             onClick={() => { setActiveSegment("faq"); setIsAddingNew(false); setEditingItemIndex(null); }}
-            label="Help FAQ Library"
+            label="Help FAQs"
           />
           <CMSNavItem
             active={activeSegment === "care_plans"}
             onClick={() => { setActiveSegment("care_plans"); setIsAddingNew(false); setEditingItemIndex(null); }}
-            label="Care Plans & Packages"
+            label="Care Plans"
           />
           <CMSNavItem
             active={activeSegment === "contact"}
             onClick={() => { setActiveSegment("contact"); setIsAddingNew(false); setEditingItemIndex(null); }}
-            label="Contact Office Details"
+            label="Contact Details"
           />
           <CMSNavItem
             active={activeSegment === "templates"}
             onClick={() => { setActiveSegment("templates"); setIsAddingNew(false); setEditingItemIndex(null); }}
-            label="Communication Templates"
+            label="Message Templates"
           />
         </div>
 
         {/* Editor Panes */}
-        <div className="flex-1 bg-white border border-slate-200 rounded-[3rem] p-10 shadow-sm min-h-[600px] relative">
+        <div className="flex-1 bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-7 min-h-[520px] relative">
           {cmsFeedback && (
             <div
               className={cn(
-                "mb-6 p-4 rounded-2xl border text-xs font-bold",
+                "mb-5 p-3.5 rounded-xl border text-xs font-semibold",
                 cmsFeedback.type === "success"
-                  ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                  : "bg-rose-50 border-rose-200 text-rose-700"
+                  ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+                  : "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
               )}
             >
               {cmsFeedback.text}
             </div>
           )}
-          
+
           {/* SEGMENT 1: BRANDING */}
           {activeSegment === "branding" && (
-            <div className="space-y-12 h-full flex flex-col">
-              <div className="grid md:grid-cols-2 gap-10">
-                <div className="space-y-8">
-                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 italic">
-                    Identity Settings
-                  </h4>
+            <div className="space-y-6 h-full flex flex-col">
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="space-y-4">
+                  <h4 className="text-sm font-bold text-[#212E61]">Identity Settings</h4>
                   <CMSField
                     label="Agency Name"
-                    defaultValue={brandingData.name}
+                    value={brandingDraft.name ?? brandingData.name}
                     onChange={(val: string) =>
-                      (cmsData.branding = { ...brandingData, ...cmsData.branding, name: val })
+                      setBrandingDraft((prev: any) => ({ ...prev, name: val }))
                     }
                   />
                   <CMSField
-                    label="Our Care Promise"
-                    defaultValue={brandingData.tagline}
+                    label="Care Promise Tagline"
+                    value={brandingDraft.tagline ?? brandingData.tagline}
                     onChange={(val: string) =>
-                      (cmsData.branding = { ...brandingData, ...cmsData.branding, tagline: val })
+                      setBrandingDraft((prev: any) => ({ ...prev, tagline: val }))
                     }
                   />
                   <div className="grid grid-cols-2 gap-4">
                     <CMSField
-                      label="Primary Color (HEX)"
-                      defaultValue={brandingData.primaryColor}
+                      label="Main Color (HEX)"
+                      value={brandingDraft.primaryColor ?? brandingData.primaryColor}
                       onChange={(val: string) =>
-                        (cmsData.branding = {
-                          ...brandingData,
-                          ...cmsData.branding,
-                          primaryColor: val,
-                        })
+                        setBrandingDraft((prev: any) => ({ ...prev, primaryColor: val }))
                       }
                     />
                     <CMSField
-                      label="Secondary Color (HEX)"
-                      defaultValue={brandingData.secondaryColor}
+                      label="Accent Color (HEX)"
+                      value={brandingDraft.secondaryColor ?? brandingData.secondaryColor}
                       onChange={(val: string) =>
-                        (cmsData.branding = {
-                          ...brandingData,
-                          ...cmsData.branding,
-                          secondaryColor: val,
-                        })
+                        setBrandingDraft((prev: any) => ({ ...prev, secondaryColor: val }))
                       }
                     />
                   </div>
                 </div>
-                <div className="space-y-6">
-                  <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 italic">
-                    Agency Logo
-                  </h4>
-                  <div className="p-8 border-2 border-dashed border-slate-100 bg-slate-50 rounded-[2rem] text-center group cursor-pointer hover:border-blue-500 transition-colors duration-150">
-                    <div className="flex items-center justify-center gap-2 mb-6">
-                      {cmsData.branding?.logoUrl ? (
+                <div className="space-y-4">
+                  <h4 className="text-sm font-bold text-[#212E61]">Agency Logo</h4>
+                  <div className="p-6 border border-dashed border-[#CBD5E1] bg-[#F7F8FA] rounded-2xl text-center space-y-4">
+                    <div className="flex items-center justify-center gap-2">
+                      {(brandingDraft.logoUrl ?? brandingData.logoUrl) ? (
                         <img
-                          src={cmsData.branding.logoUrl}
+                          src={brandingDraft.logoUrl ?? brandingData.logoUrl}
                           className="h-10 object-contain"
-                          alt="Logo"
+                          alt="Agency logo"
                         />
                       ) : (
                         <>
-                          <Heart
-                            className="text-blue-600"
-                            size={40}
-                            fill="currentColor"
-                          />
-                          <span className="text-2xl font-black tracking-tighter text-slate-900 italic uppercase">
-                            VACS
-                          </span>
+                          <Heart className="text-[#212E61]" size={32} fill="currentColor" />
+                          <span className="text-xl font-bold text-[#212E61]">VACS</span>
                         </>
                       )}
                     </div>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-6">
-                      Current Logo (Link)
-                    </p>
                     <CMSField
-                      label="Logo Link"
-                      defaultValue={cmsData.branding?.logoUrl || ""}
+                      label="Logo Link (URL)"
+                      value={brandingDraft.logoUrl ?? brandingData.logoUrl ?? ""}
                       onChange={(val: string) =>
-                        (cmsData.branding = {
-                          ...cmsData.branding,
-                          logoUrl: val,
-                        })
+                        setBrandingDraft((prev: any) => ({ ...prev, logoUrl: val }))
                       }
                     />
                   </div>
                 </div>
               </div>
-              <div className="mt-auto pt-10 border-t border-slate-100 flex justify-end gap-5">
+              <div className="mt-auto pt-5 border-t border-[#E6EAF0] flex justify-end">
                 <Button
                   disabled={isSaving}
-                  onClick={() => handleSave("branding", cmsData.branding)}
-                  className="h-14 px-12 rounded-full text-[11px] font-black uppercase tracking-widest bg-blue-600 border-none shadow-2xl shadow-blue-500/20"
+                  onClick={() => handleSave("branding", brandingDraft)}
+                  className="h-11 px-6 rounded-xl text-sm font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none"
                 >
                   {isSaving ? "Saving..." : "Save Brand Settings"}
                 </Button>
@@ -1386,51 +1387,63 @@ function CMSManager({ user }: any) {
 
           {/* SEGMENT 2: ABOUT STORY & MISSION */}
           {activeSegment === "about" && (
-            <div className="space-y-12">
-              <div className="grid md:grid-cols-2 gap-10">
+            <div className="space-y-6">
+              <div className="grid md:grid-cols-2 gap-5">
                 <CMSField
-                  label="Hero Large Headline"
-                  defaultValue={aboutData.title}
-                  onChange={(val: string) => (aboutData.title = val)}
+                  label="Page Headline"
+                  value={aboutDraft.title ?? aboutData.title}
+                  onChange={(val: string) =>
+                    setAboutDraft((prev: any) => ({ ...prev, title: val }))
+                  }
                 />
                 <CMSField
-                  label="Hero Small Tagline Badge"
-                  defaultValue={aboutData.tagline}
-                  onChange={(val: string) => (aboutData.tagline = val)}
+                  label="Short Tagline"
+                  value={aboutDraft.tagline ?? aboutData.tagline}
+                  onChange={(val: string) =>
+                    setAboutDraft((prev: any) => ({ ...prev, tagline: val }))
+                  }
                 />
                 <div className="md:col-span-2">
                   <CMSField
                     type="textarea"
-                    label="Core Story Description"
-                    defaultValue={aboutData.description}
-                    onChange={(val: string) => (aboutData.description = val)}
+                    label="About Story"
+                    value={aboutDraft.description ?? aboutData.description}
+                    onChange={(val: string) =>
+                      setAboutDraft((prev: any) => ({ ...prev, description: val }))
+                    }
                   />
                 </div>
                 <CMSField
-                  label="Our Mission Statement headline"
-                  defaultValue={aboutData.missionText}
-                  onChange={(val: string) => (aboutData.missionText = val)}
+                  label="Mission Statement"
+                  value={aboutDraft.missionText ?? aboutData.missionText}
+                  onChange={(val: string) =>
+                    setAboutDraft((prev: any) => ({ ...prev, missionText: val }))
+                  }
                 />
                 <CMSField
-                  label="RN Review / Care Integrity Paragraph"
-                  defaultValue={aboutData.integrityText}
-                  onChange={(val: string) => (aboutData.integrityText = val)}
+                  label="Care Quality Note"
+                  value={aboutDraft.integrityText ?? aboutData.integrityText}
+                  onChange={(val: string) =>
+                    setAboutDraft((prev: any) => ({ ...prev, integrityText: val }))
+                  }
                 />
                 <div className="md:col-span-2">
                   <CMSField
                     label="Banner Photo Link (URL)"
-                    defaultValue={aboutData.bannerUrl}
-                    onChange={(val: string) => (aboutData.bannerUrl = val)}
+                    value={aboutDraft.bannerUrl ?? aboutData.bannerUrl ?? ""}
+                    onChange={(val: string) =>
+                      setAboutDraft((prev: any) => ({ ...prev, bannerUrl: val }))
+                    }
                   />
                 </div>
               </div>
-              <div className="flex justify-end pt-10 border-t border-slate-100">
+              <div className="flex justify-end pt-5 border-t border-[#E6EAF0]">
                 <Button
                   disabled={isSaving}
-                  onClick={() => handleSave("about", aboutData)}
-                  className="h-14 px-12 rounded-full text-[11px] font-black uppercase tracking-widest bg-blue-600 border-none animate-none"
+                  onClick={() => handleSave("about", aboutDraft)}
+                  className="h-11 px-6 rounded-xl text-sm font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none"
                 >
-                  {isSaving ? "Saving..." : "Save About Settings"}
+                  {isSaving ? "Saving..." : "Save About Page"}
                 </Button>
               </div>
             </div>
@@ -1438,39 +1451,74 @@ function CMSManager({ user }: any) {
 
           {/* SEGMENT 3: SERVICES */}
           {activeSegment === "services" && (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {!isAddingNew && editingItemIndex === null ? (
-                // List services
-                <div className="space-y-6">
-                  <div className="flex justify-between items-center pb-4 border-b border-slate-150">
-                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Active Care Services</h3>
-                    <Button onClick={handleAddNewService} className="h-11 px-6 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-600 border-none flex items-center gap-2">
-                      <Plus size={14} /> Add Service Module
+                <div className="space-y-5">
+                  <div className="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-[#E6EAF0]">
+                    <h3 className="text-base font-bold text-[#212E61]">Care Services</h3>
+                    <Button
+                      onClick={handleAddNewService}
+                      className="h-10 px-4 rounded-xl text-xs font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none gap-1.5"
+                    >
+                      <Plus size={14} /> Add Service
                     </Button>
                   </div>
-                  
-                  <div className="grid md:grid-cols-2 gap-6">
+
+                  <div className="grid md:grid-cols-2 gap-4">
                     {servicesList.map((item: any, idx: number) => (
-                      <div key={idx} className="p-6 rounded-3xl border border-slate-150 bg-slate-50 relative flex flex-col justify-between">
+                      <div key={idx} className="p-5 rounded-2xl border border-[#E6EAF0] bg-[#F7F8FA] flex flex-col justify-between gap-4">
                         <div>
-                          <div className="flex justify-between items-start mb-2">
-                            <span className="text-[9px] font-mono bg-blue-100 text-blue-800 px-2 py-1 rounded uppercase font-black">{item.icon || "Users"}</span>
-                            <span className={`text-[9px] px-2 py-1 rounded font-black uppercase ${item.status !== false ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>
+                          <div className="flex justify-between items-center gap-2 mb-2">
+                            <span className="text-[11px] font-semibold bg-white border border-[#E6EAF0] text-[#212E61] px-2 py-0.5 rounded-md">
+                              {item.icon || "Users"}
+                            </span>
+                            <span
+                              className={cn(
+                                "text-[11px] px-2 py-0.5 rounded-md font-semibold border",
+                                item.status !== false
+                                  ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+                                  : "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+                              )}
+                            >
                               {item.status !== false ? "Active" : "Hidden"}
                             </span>
                           </div>
-                          <h4 className="text-base font-black text-slate-800 italic uppercase mb-2">{item.title}</h4>
-                          <p className="text-xs text-slate-500 font-medium line-clamp-2">{item.desc}</p>
+                          <h4 className="text-sm font-bold text-[#212E61] mb-1">{item.title}</h4>
+                          <p className="text-xs text-[#667085] line-clamp-2">{item.desc}</p>
                         </div>
-                        <div className="flex gap-3 justify-end pt-6 items-center">
-                          <button onClick={() => handleEditService(idx)} className="text-[10px] font-black uppercase tracking-wider text-blue-600 hover:text-blue-800">Edit</button>
+                        <div className="flex gap-3 justify-end items-center pt-2 border-t border-[#E6EAF0]">
+                          <button
+                            type="button"
+                            onClick={() => handleEditService(idx)}
+                            className="text-xs font-semibold text-[#212E61] hover:underline cursor-pointer"
+                          >
+                            Edit
+                          </button>
                           {confirmDelete?.type === "service" && confirmDelete.index === idx ? (
                             <>
-                              <button onClick={() => handleDeleteService(idx)} className="text-[10px] font-black uppercase tracking-wider text-white bg-red-600 px-2.5 py-1 rounded-md">Confirm Delete</button>
-                              <button onClick={() => setConfirmDelete(null)} className="text-[10px] font-black uppercase tracking-wider text-slate-500">Cancel</button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteService(idx)}
+                                className="text-xs font-semibold text-white bg-[#991B1B] px-2.5 py-1 rounded-lg cursor-pointer"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDelete(null)}
+                                className="text-xs font-semibold text-[#667085] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
                             </>
                           ) : (
-                            <button onClick={() => setConfirmDelete({ type: "service", index: idx })} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete({ type: "service", index: idx })}
+                              className="text-xs font-semibold text-[#991B1B] hover:underline cursor-pointer"
+                            >
+                              Delete
+                            </button>
                           )}
                         </div>
                       </div>
@@ -1478,74 +1526,94 @@ function CMSManager({ user }: any) {
                   </div>
                 </div>
               ) : (
-                // Form service
-                <div className="space-y-8">
-                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                    <h3 className="text-sm font-black text-slate-800 italic uppercase">{editingItemIndex !== null ? "Edit Service Block" : "Add Service Block"}</h3>
-                    <button onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }} className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Cancel</button>
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-[#E6EAF0]">
+                    <h3 className="text-base font-bold text-[#212E61]">
+                      {editingItemIndex !== null ? "Edit Service" : "Add Service"}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }}
+                      className="text-xs font-semibold text-[#667085] hover:text-[#212E61] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
                   </div>
-                  
-                  <div className="grid md:grid-cols-2 gap-8">
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Service Title</label>
-                      <input 
+
+                  <div className="grid md:grid-cols-2 gap-5">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Service Title</label>
+                      <input
                         value={serviceForm.title}
                         onChange={(e) => setServiceForm({ ...serviceForm, title: e.target.value })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                       />
                     </div>
 
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Lucide Symbol Icon</label>
-                      <select 
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Icon</label>
+                      <select
                         value={serviceForm.icon}
                         onChange={(e) => setServiceForm({ ...serviceForm, icon: e.target.value })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none"
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                       >
-                        <option value="Users">Companion Partners (Users)</option>
-                        <option value="Zap">Recovery Assist (Zap)</option>
-                        <option value="Activity">Physiological (Activity)</option>
-                        <option value="Shield">Safety Guard (Shield)</option>
-                        <option value="Stethoscope">RN Supervision (Stethoscope)</option>
-                        <option value="Heart">Caregivers Heart (Heart)</option>
-                        <option value="Clock">Time Shift (Clock)</option>
+                        <option value="Users">Companion Care (Users)</option>
+                        <option value="Zap">Daily Mobility (Zap)</option>
+                        <option value="Activity">Wellness Logs (Activity)</option>
+                        <option value="Shield">Safety Support (Shield)</option>
+                        <option value="Stethoscope">RN Oversight (Stethoscope)</option>
+                        <option value="Heart">Care Heart (Heart)</option>
+                        <option value="Clock">Shift Support (Clock)</option>
                       </select>
                     </div>
 
-                    <div className="md:col-span-2 space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Quick Service Description</label>
-                      <textarea 
+                    <div className="md:col-span-2 space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Short Description</label>
+                      <textarea
                         value={serviceForm.desc}
                         onChange={(e) => setServiceForm({ ...serviceForm, desc: e.target.value })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 min-h-[100px] focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none"
+                        className="w-full p-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] min-h-[100px] focus:bg-white focus:border-[#212E61] outline-none"
                       />
                     </div>
 
-                    <div className="md:col-span-2 space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Core Features Bullet points (comma-separated)</label>
-                      <input 
+                    <div className="md:col-span-2 space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Key Features (comma-separated)</label>
+                      <input
                         value={serviceForm.features}
                         onChange={(e) => setServiceForm({ ...serviceForm, features: e.target.value })}
-                        placeholder="e.g. Vital Monitoring, BP Tracking, Progress Auditing"
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
+                        placeholder="e.g. Meal reminders, Guided walks, Daily wellness logs"
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                       />
                     </div>
 
-                    <div className="flex items-center gap-3 pt-4">
-                      <input 
+                    <div className="flex items-center gap-2.5">
+                      <input
                         type="checkbox"
                         id="status"
                         checked={serviceForm.status}
                         onChange={(e) => setServiceForm({ ...serviceForm, status: e.target.checked })}
-                        className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        className="w-4 h-4 accent-[#212E61]"
                       />
-                      <label htmlFor="status" className="text-[11px] font-black text-slate-600 uppercase tracking-wider cursor-pointer">Service active and visible</label>
+                      <label htmlFor="status" className="text-sm font-medium text-[#263044] cursor-pointer">
+                        Show this service on the website
+                      </label>
                     </div>
                   </div>
 
-                  <div className="flex justify-end gap-4 pt-8 border-t border-slate-100">
-                    <button onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }} className="h-14 px-8 rounded-full text-[10px] font-bold uppercase tracking-wider text-slate-400">Cancel</button>
-                    <Button onClick={handleSaveServiceForm} className="h-14 px-12 rounded-full text-[11px] font-black uppercase tracking-widest bg-blue-600 border-none">Save Service</Button>
+                  <div className="flex justify-end gap-3 pt-5 border-t border-[#E6EAF0]">
+                    <Button
+                      variant="outline"
+                      onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }}
+                      className="h-11 px-5 rounded-xl text-sm font-semibold"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleSaveServiceForm}
+                      className="h-11 px-6 rounded-xl text-sm font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none"
+                    >
+                      Save Service
+                    </Button>
                   </div>
                 </div>
               )}
@@ -1554,36 +1622,66 @@ function CMSManager({ user }: any) {
 
           {/* SEGMENT 4: FAQ LIBRARY */}
           {activeSegment === "faq" && (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {!isAddingNew && editingItemIndex === null ? (
-                // FAQ List Overview
-                <div className="space-y-6">
-                  <div className="flex justify-between items-center pb-4 border-b border-slate-150">
-                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Care &amp; Service FAQ Library</h3>
-                    <Button onClick={handleAddNewFaq} className="h-11 px-6 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-600 border-none flex items-center gap-2">
-                      <Plus size={14} /> Add Question FAQ
+                <div className="space-y-5">
+                  <div className="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-[#E6EAF0]">
+                    <h3 className="text-base font-bold text-[#212E61]">Help FAQs</h3>
+                    <Button
+                      onClick={handleAddNewFaq}
+                      className="h-10 px-4 rounded-xl text-xs font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none gap-1.5"
+                    >
+                      <Plus size={14} /> Add Question
                     </Button>
                   </div>
-                  
-                  <div className="space-y-4">
+
+                  <div className="space-y-3">
                     {faqList.map((item: any, idx: number) => (
-                      <div key={idx} className="p-6 rounded-3xl border border-slate-150 bg-slate-50 relative flex justify-between items-center gap-8">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-2">
-                            <span className="text-[8px] font-mono bg-blue-100 text-blue-800 px-2 py-0.5 rounded uppercase font-black">{item.category || "General"}</span>
-                            <span className="text-[8px] font-mono bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-black">Weight: {item.sort_order || 0}</span>
+                      <div key={idx} className="p-4 sm:p-5 rounded-2xl border border-[#E6EAF0] bg-[#F7F8FA] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                            <span className="text-[11px] bg-white border border-[#E6EAF0] text-[#212E61] px-2 py-0.5 rounded-md font-semibold">
+                              {item.category || "General"}
+                            </span>
+                            <span className="text-[11px] text-[#667085] font-medium tabular-nums">
+                              Order: {item.sort_order || 0}
+                            </span>
                           </div>
-                          <h4 className="text-sm font-black text-slate-800">{item.question}</h4>
+                          <h4 className="text-sm font-bold text-[#212E61]">{item.question}</h4>
                         </div>
                         <div className="flex gap-3 shrink-0 items-center">
-                          <button onClick={() => handleEditFaq(idx)} className="text-[10px] font-black uppercase tracking-wider text-blue-600 hover:text-blue-800">Edit</button>
+                          <button
+                            type="button"
+                            onClick={() => handleEditFaq(idx)}
+                            className="text-xs font-semibold text-[#212E61] hover:underline cursor-pointer"
+                          >
+                            Edit
+                          </button>
                           {confirmDelete?.type === "faq" && confirmDelete.index === idx ? (
                             <>
-                              <button onClick={() => handleDeleteFaq(idx)} className="text-[10px] font-black uppercase tracking-wider text-white bg-red-600 px-2.5 py-1 rounded-md">Confirm Delete</button>
-                              <button onClick={() => setConfirmDelete(null)} className="text-[10px] font-black uppercase tracking-wider text-slate-500">Cancel</button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteFaq(idx)}
+                                className="text-xs font-semibold text-white bg-[#991B1B] px-2.5 py-1 rounded-lg cursor-pointer"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDelete(null)}
+                                className="text-xs font-semibold text-[#667085] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
                             </>
                           ) : (
-                            <button onClick={() => setConfirmDelete({ type: "faq", index: idx })} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete({ type: "faq", index: idx })}
+                              className="text-xs font-semibold text-[#991B1B] hover:underline cursor-pointer"
+                            >
+                              Delete
+                            </button>
                           )}
                         </div>
                       </div>
@@ -1591,60 +1689,78 @@ function CMSManager({ user }: any) {
                   </div>
                 </div>
               ) : (
-                // FAQ Form
-                <div className="space-y-8">
-                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                    <h3 className="text-sm font-black text-slate-800 italic uppercase">{editingItemIndex !== null ? "Edit FAQ Element" : "Add FAQ Element"}</h3>
-                    <button onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }} className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Cancel</button>
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-[#E6EAF0]">
+                    <h3 className="text-base font-bold text-[#212E61]">
+                      {editingItemIndex !== null ? "Edit Question" : "Add Question"}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }}
+                      className="text-xs font-semibold text-[#667085] hover:text-[#212E61] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
                   </div>
-                  
-                  <div className="grid md:grid-cols-2 gap-8">
-                    <div className="md:col-span-2 space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Question Title</label>
-                      <input 
+
+                  <div className="grid md:grid-cols-2 gap-5">
+                    <div className="md:col-span-2 space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Question</label>
+                      <input
                         value={faqForm.question}
                         onChange={(e) => setFaqForm({ ...faqForm, question: e.target.value })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                       />
                     </div>
 
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Category Group</label>
-                      <select 
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Topic</label>
+                      <select
                         value={faqForm.category}
                         onChange={(e) => setFaqForm({ ...faqForm, category: e.target.value })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none"
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                       >
                         <option value="General">General</option>
-                        <option value="Medical">Medical Oversight</option>
-                        <option value="Billing">Billing Fees</option>
-                        <option value="Standard">Caregivers Support</option>
+                        <option value="Care">Care &amp; Support</option>
+                        <option value="Billing">Billing &amp; Plans</option>
+                        <option value="Standard">Safety Standards</option>
                       </select>
                     </div>
 
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Sorting Weight</label>
-                      <input 
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Sort Order</label>
+                      <input
                         type="number"
                         value={faqForm.sort_order}
                         onChange={(e) => setFaqForm({ ...faqForm, sort_order: Number(e.target.value) })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none tabular-nums"
                       />
                     </div>
 
-                    <div className="md:col-span-2 space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">FAQ Answer Output</label>
-                      <textarea 
+                    <div className="md:col-span-2 space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Answer</label>
+                      <textarea
                         value={faqForm.answer}
                         onChange={(e) => setFaqForm({ ...faqForm, answer: e.target.value })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 min-h-[140px] focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none"
+                        className="w-full p-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] min-h-[130px] focus:bg-white focus:border-[#212E61] outline-none"
                       />
                     </div>
                   </div>
 
-                  <div className="flex justify-end gap-4 pt-8 border-t border-slate-100">
-                    <button onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }} className="h-14 px-8 rounded-full text-[10px] font-bold uppercase tracking-wider text-slate-400">Cancel</button>
-                    <Button onClick={handleSaveFaqForm} className="h-14 px-12 rounded-full text-[11px] font-black uppercase tracking-widest bg-blue-600 border-none">Save FAQ</Button>
+                  <div className="flex justify-end gap-3 pt-5 border-t border-[#E6EAF0]">
+                    <Button
+                      variant="outline"
+                      onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }}
+                      className="h-11 px-5 rounded-xl text-sm font-semibold"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleSaveFaqForm}
+                      className="h-11 px-6 rounded-xl text-sm font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none"
+                    >
+                      Save Question
+                    </Button>
                   </div>
                 </div>
               )}
@@ -1653,44 +1769,81 @@ function CMSManager({ user }: any) {
 
           {/* SEGMENT 5: CARE PLANS */}
           {activeSegment === "care_plans" && (
-            <div className="space-y-8">
+            <div className="space-y-6">
               {!isAddingNew && editingItemIndex === null ? (
-                // Care Tiers List
-                <div className="space-y-6">
-                  <div className="flex justify-between items-center pb-4 border-b border-slate-150">
-                    <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Care Tiers & Tiers Plans</h3>
-                    <Button onClick={handleAddNewPlan} className="h-11 px-6 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-600 border-none flex items-center gap-2">
-                      <Plus size={14} /> Add Care Package
+                <div className="space-y-5">
+                  <div className="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-[#E6EAF0]">
+                    <h3 className="text-base font-bold text-[#212E61]">Care Plans &amp; Packages</h3>
+                    <Button
+                      onClick={handleAddNewPlan}
+                      className="h-10 px-4 rounded-xl text-xs font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none gap-1.5"
+                    >
+                      <Plus size={14} /> Add Plan
                     </Button>
                   </div>
-                  
-                  <div className="grid md:grid-cols-2 gap-6">
+
+                  <div className="grid md:grid-cols-2 gap-4">
                     {plansList.map((item: any, idx: number) => (
-                      <div key={idx} className="p-6 rounded-2xl border border-slate-150 bg-slate-50 relative flex flex-col justify-between">
+                      <div key={idx} className="p-5 rounded-2xl border border-[#E6EAF0] bg-[#F7F8FA] flex flex-col justify-between gap-4">
                         <div>
-                          <div className="flex justify-between items-start mb-2">
-                            <span className="text-[9px] font-mono bg-blue-100 text-blue-800 px-2 py-1 rounded font-black uppercase">{item.price} / {item.period || "session"}</span>
-                            <div className="flex gap-2">
+                          <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
+                            <span className="text-[11px] bg-white border border-[#E6EAF0] text-[#212E61] px-2 py-0.5 rounded-md font-semibold tabular-nums">
+                              {item.price} / {item.period || "month"}
+                            </span>
+                            <div className="flex gap-1.5">
                               {item.popular === true && (
-                                <span className="text-[8px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded uppercase font-black">Popular</span>
+                                <span className="text-[11px] bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] px-2 py-0.5 rounded-md font-semibold">
+                                  Popular
+                                </span>
                               )}
-                              <span className={`text-[8px] px-1.5 py-0.5 rounded font-black uppercase ${item.status !== false ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>
+                              <span
+                                className={cn(
+                                  "text-[11px] px-2 py-0.5 rounded-md font-semibold border",
+                                  item.status !== false
+                                    ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+                                    : "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+                                )}
+                              >
                                 {item.status !== false ? "Active" : "Hidden"}
                               </span>
                             </div>
                           </div>
-                          <h4 className="text-sm font-black text-slate-800 italic uppercase mb-2">{item.name}</h4>
-                          <p className="text-xs text-slate-500 font-medium line-clamp-2">{item.desc}</p>
+                          <h4 className="text-sm font-bold text-[#212E61] mb-1">{item.name}</h4>
+                          <p className="text-xs text-[#667085] line-clamp-2">{item.desc}</p>
                         </div>
-                        <div className="flex gap-3 justify-end pt-6 items-center">
-                          <button onClick={() => handleEditPlan(idx)} className="text-[10px] font-black uppercase tracking-wider text-blue-600 hover:text-blue-800">Edit</button>
+                        <div className="flex gap-3 justify-end items-center pt-2 border-t border-[#E6EAF0]">
+                          <button
+                            type="button"
+                            onClick={() => handleEditPlan(idx)}
+                            className="text-xs font-semibold text-[#212E61] hover:underline cursor-pointer"
+                          >
+                            Edit
+                          </button>
                           {confirmDelete?.type === "plan" && confirmDelete.index === idx ? (
                             <>
-                              <button onClick={() => handleDeletePlan(idx)} className="text-[10px] font-black uppercase tracking-wider text-white bg-red-600 px-2.5 py-1 rounded-md">Confirm Delete</button>
-                              <button onClick={() => setConfirmDelete(null)} className="text-[10px] font-black uppercase tracking-wider text-slate-500">Cancel</button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePlan(idx)}
+                                className="text-xs font-semibold text-white bg-[#991B1B] px-2.5 py-1 rounded-lg cursor-pointer"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDelete(null)}
+                                className="text-xs font-semibold text-[#667085] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
                             </>
                           ) : (
-                            <button onClick={() => setConfirmDelete({ type: "plan", index: idx })} className="text-[10px] font-black uppercase tracking-wider text-red-600 hover:text-red-800">Delete</button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete({ type: "plan", index: idx })}
+                              className="text-xs font-semibold text-[#991B1B] hover:underline cursor-pointer"
+                            >
+                              Delete
+                            </button>
                           )}
                         </div>
                       </div>
@@ -1698,91 +1851,107 @@ function CMSManager({ user }: any) {
                   </div>
                 </div>
               ) : (
-                // Care Tier Form
-                <div className="space-y-8">
-                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                    <h3 className="text-sm font-black text-slate-800 italic uppercase">{editingItemIndex !== null ? "Edit Care Plan Package" : "Create Care Plan Package"}</h3>
-                    <button onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }} className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Cancel</button>
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-[#E6EAF0]">
+                    <h3 className="text-base font-bold text-[#212E61]">
+                      {editingItemIndex !== null ? "Edit Care Plan" : "Add Care Plan"}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }}
+                      className="text-xs font-semibold text-[#667085] hover:text-[#212E61] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
                   </div>
-                  
-                  <div className="grid md:grid-cols-2 gap-8">
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Plan Name</label>
-                      <input 
+
+                  <div className="grid md:grid-cols-2 gap-5">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Plan Name</label>
+                      <input
                         value={planForm.name}
                         onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Price Rate</label>
-                        <input 
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-[#475569]">Price</label>
+                        <input
                           value={planForm.price}
                           placeholder="e.g. ₦140,000"
                           onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })}
-                          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
+                          className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                         />
                       </div>
-                      <div className="space-y-2">
-                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Rate Period</label>
-                        <input 
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold text-[#475569]">Billing Period</label>
+                        <input
                           value={planForm.period}
                           placeholder="e.g. per month"
                           onChange={(e) => setPlanForm({ ...planForm, period: e.target.value })}
-                          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
+                          className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                         />
                       </div>
                     </div>
 
-                    <div className="md:col-span-2 space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Target Description</label>
-                      <textarea 
+                    <div className="md:col-span-2 space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Short Description</label>
+                      <textarea
                         value={planForm.desc}
                         onChange={(e) => setPlanForm({ ...planForm, desc: e.target.value })}
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 min-h-[90px] focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none"
+                        className="w-full p-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] min-h-[90px] focus:bg-white focus:border-[#212E61] outline-none"
                       />
                     </div>
 
-                    <div className="md:col-span-2 space-y-2">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Plan Features (comma-separated)</label>
-                      <input 
+                    <div className="md:col-span-2 space-y-1.5">
+                      <label className="text-xs font-semibold text-[#475569]">Features (comma-separated)</label>
+                      <input
                         value={planForm.features}
                         onChange={(e) => setPlanForm({ ...planForm, features: e.target.value })}
-                        placeholder="e.g. Advanced Academy Graduate, Daily RN Audit, Vital Sign Monitoring"
-                        className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none" 
+                        placeholder="e.g. Safe mobility help, Daily wellness logs, RN review"
+                        className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none"
                       />
                     </div>
 
-                    <div className="flex items-center gap-6 pt-4">
-                      <div className="flex items-center gap-3">
-                        <input 
+                    <div className="flex flex-wrap items-center gap-6">
+                      <label className="flex items-center gap-2 text-sm font-medium text-[#263044] cursor-pointer">
+                        <input
                           type="checkbox"
-                          id="popular"
                           checked={planForm.popular}
                           onChange={(e) => setPlanForm({ ...planForm, popular: e.target.checked })}
-                          className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          className="w-4 h-4 accent-[#212E61]"
                         />
-                        <label htmlFor="popular" className="text-[11px] font-black text-slate-600 uppercase tracking-wider cursor-pointer">Popular recommended badge</label>
-                      </div>
+                        <span>Mark as popular</span>
+                      </label>
 
-                      <div className="flex items-center gap-3">
-                        <input 
+                      <label className="flex items-center gap-2 text-sm font-medium text-[#263044] cursor-pointer">
+                        <input
                           type="checkbox"
-                          id="plan_status"
                           checked={planForm.status}
                           onChange={(e) => setPlanForm({ ...planForm, status: e.target.checked })}
-                          className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          className="w-4 h-4 accent-[#212E61]"
                         />
-                        <label htmlFor="plan_status" className="text-[11px] font-black text-slate-600 uppercase tracking-wider cursor-pointer">Plan package active and visible</label>
-                      </div>
+                        <span>Show on website</span>
+                      </label>
                     </div>
                   </div>
 
-                  <div className="flex justify-end gap-4 pt-8 border-t border-slate-100">
-                    <button onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }} className="h-14 px-8 rounded-full text-[10px] font-bold uppercase tracking-wider text-slate-400">Cancel</button>
-                    <Button onClick={handleSavePlanForm} className="h-14 px-12 rounded-full text-[11px] font-black uppercase tracking-widest bg-blue-600 border-none">Save Care Plan</Button>
+                  <div className="flex justify-end gap-3 pt-5 border-t border-[#E6EAF0]">
+                    <Button
+                      variant="outline"
+                      onClick={() => { setIsAddingNew(false); setEditingItemIndex(null); }}
+                      className="h-11 px-5 rounded-xl text-sm font-semibold"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      onClick={handleSavePlanForm}
+                      className="h-11 px-6 rounded-xl text-sm font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none"
+                    >
+                      Save Plan
+                    </Button>
                   </div>
                 </div>
               )}
@@ -1791,41 +1960,51 @@ function CMSManager({ user }: any) {
 
           {/* SEGMENT 6: CONTACT OFFICE DETAILS */}
           {activeSegment === "contact" && (
-            <div className="space-y-12">
-              <div className="grid md:grid-cols-2 gap-10">
+            <div className="space-y-6">
+              <div className="grid md:grid-cols-2 gap-5">
                 <CMSField
-                  label="Primary Contact Phone"
-                  defaultValue={contactData.phone}
-                  onChange={(val: string) => (contactData.phone = val)}
+                  label="Main Phone Number"
+                  value={contactDraft.phone ?? contactData.phone}
+                  onChange={(val: string) =>
+                    setContactDraft((prev: any) => ({ ...prev, phone: val }))
+                  }
                 />
                 <CMSField
-                  label="General Admissions Email Address"
-                  defaultValue={contactData.email}
-                  onChange={(val: string) => (contactData.email = val)}
+                  label="General Email"
+                  value={contactDraft.email ?? contactData.email}
+                  onChange={(val: string) =>
+                    setContactDraft((prev: any) => ({ ...prev, email: val }))
+                  }
                 />
                 <CMSField
-                  label="Physical Office Address String"
-                  defaultValue={contactData.address}
-                  onChange={(val: string) => (contactData.address = val)}
+                  label="Office Address"
+                  value={contactDraft.address ?? contactData.address}
+                  onChange={(val: string) =>
+                    setContactDraft((prev: any) => ({ ...prev, address: val }))
+                  }
                 />
                 <CMSField
-                  label="24/7 Support Hotline Line"
-                  defaultValue={contactData.emergency}
-                  onChange={(val: string) => (contactData.emergency = val)}
+                  label="24/7 Support Line"
+                  value={contactDraft.emergency ?? contactData.emergency}
+                  onChange={(val: string) =>
+                    setContactDraft((prev: any) => ({ ...prev, emergency: val }))
+                  }
                 />
                 <div className="md:col-span-2">
                   <CMSField
-                    label="Google Maps Embed Location Path (URL)"
-                    defaultValue={contactData.mapsUrl}
-                    onChange={(val: string) => (contactData.mapsUrl = val)}
+                    label="Google Maps Embed Link (URL)"
+                    value={contactDraft.mapsUrl ?? contactData.mapsUrl ?? ""}
+                    onChange={(val: string) =>
+                      setContactDraft((prev: any) => ({ ...prev, mapsUrl: val }))
+                    }
                   />
                 </div>
               </div>
-              <div className="flex justify-end pt-10 border-t border-slate-100">
+              <div className="flex justify-end pt-5 border-t border-[#E6EAF0]">
                 <Button
                   disabled={isSaving}
-                  onClick={() => handleSave("contact", contactData)}
-                  className="h-14 px-12 rounded-full text-[11px] font-black uppercase tracking-widest bg-blue-600 border-none"
+                  onClick={() => handleSave("contact", contactDraft)}
+                  className="h-11 px-6 rounded-xl text-sm font-semibold bg-[#212E61] hover:bg-[#19234B] text-white border-none"
                 >
                   {isSaving ? "Saving..." : "Save Contact Info"}
                 </Button>
@@ -1843,22 +2022,17 @@ function CMSManager({ user }: any) {
 function CMSNavItem({ active, onClick, label }: any) {
   return (
     <button
+      type="button"
       onClick={onClick}
       className={cn(
-        "w-full text-left p-6 rounded-2xl border transition-colors duration-150 flex items-center justify-between group",
+        "w-full text-left px-4 py-3 rounded-xl transition-colors duration-150 flex items-center justify-between text-sm font-semibold cursor-pointer",
         active
-          ? "bg-white border-blue-200 shadow-lg shadow-blue-500/5 text-blue-600 z-10"
-          : "bg-transparent border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-100/50",
+          ? "bg-[#212E61] text-white"
+          : "text-[#475569] hover:text-[#212E61] hover:bg-[#F7F8FA]",
       )}
     >
-      <span className="text-[11px] font-black uppercase tracking-widest italic">
-        {label}
-      </span>
-      {active ? (
-        <ChevronRight size={18} />
-      ) : (
-        <div className="w-1 h-1 bg-slate-200 rounded-full group-hover:bg-slate-400"></div>
-      )}
+      <span>{label}</span>
+      {active && <ChevronRight size={16} />}
     </button>
   );
 }
@@ -2132,10 +2306,9 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
   return (
     <div className="space-y-6">
       {!auth.currentUser && (
-        <div className="p-4 bg-slate-100 rounded-2xl border border-slate-200 text-slate-500 text-[10px] font-black uppercase tracking-widest flex items-center gap-3">
-          <ShieldAlert size={14} />
-          Note: Staff data hidden for privacy security. Sign in with Staff ID to
-          unlock repository.
+        <div className="p-3.5 bg-[#FEF3C7] rounded-xl border border-[#FDE68A] text-[#92400E] text-xs font-semibold flex items-center gap-2.5">
+          <ShieldAlert size={15} className="shrink-0" />
+          <span>Sign in with your staff account to view live staff records.</span>
         </div>
       )}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -2213,84 +2386,74 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
 
       {isSuper && showAddForm && (
         <div className="space-y-3">
-          <form onSubmit={handleAddStaff} className="p-6 bg-white border border-slate-200 rounded-3xl grid md:grid-cols-3 gap-4 items-end">
-            <div className="space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-400">Full Name</label>
-              <input type="text" required value={newStaffName} onChange={(e) => setNewStaffName(e.target.value)} placeholder="Adaobi Nwachukwu" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
+          <form onSubmit={handleAddStaff} className="p-5 bg-white border border-[#E6EAF0] rounded-2xl grid md:grid-cols-3 gap-4 items-end">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#475569]">Full Name</label>
+              <input type="text" required value={newStaffName} onChange={(e) => setNewStaffName(e.target.value)} placeholder="Adaobi Nwachukwu" className="w-full h-11 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none" />
             </div>
-            <div className="space-y-1">
-              <label className="text-[9px] font-black uppercase text-slate-400">Email</label>
-              <input type="email" required value={newStaffEmail} onChange={(e) => setNewStaffEmail(e.target.value)} placeholder="caregiver@vacs.test" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#475569]">Email Address</label>
+              <input type="email" required value={newStaffEmail} onChange={(e) => setNewStaffEmail(e.target.value)} placeholder="caregiver@visitingangels.com.ng" className="w-full h-11 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none" />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" className="h-11 px-5 rounded-xl bg-[#212E61] text-white border-none text-[10px] font-black uppercase">Save Profile Only</Button>
+              <Button type="submit" className="h-11 px-4 rounded-xl bg-[#212E61] hover:bg-[#19234B] text-white border-none text-xs font-semibold whitespace-nowrap">Save Profile</Button>
               <Link to="/admin/superadmin/access?tab=users&action=add&role=CAREGIVER">
-                <Button type="button" className="h-11 px-4 rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#B88F4D] border-none text-[10px] font-black uppercase">Add With Password</Button>
+                <Button type="button" className="h-11 px-4 rounded-xl bg-[#CEA663] text-[#212E61] hover:bg-[#B88F4D] border-none text-xs font-semibold whitespace-nowrap">Add With Password</Button>
               </Link>
-              <Button type="button" variant="outline" onClick={() => setShowAddForm(false)} className="h-11 px-4 rounded-xl text-[10px]">Cancel</Button>
+              <Button type="button" variant="outline" onClick={() => setShowAddForm(false)} className="h-11 px-4 rounded-xl text-xs font-semibold">Cancel</Button>
             </div>
           </form>
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-[2rem] overflow-hidden shadow-sm">
-        <table className="w-full text-left border-collapse">
-          <thead className="bg-slate-50 border-b border-slate-100 uppercase text-[10px] font-black tracking-widest text-slate-400">
-            <tr>
-              <th className="px-2 py-4 md:px-6 md:py-5">Name</th>
-              <th className="px-2 py-4 md:px-6 md:py-5 hidden sm:table-cell">
-                Role
-              </th>
-              <th className="px-2 py-4 md:px-6 md:py-5 hidden md:table-cell">
-                Status
-              </th>
-              <th className="px-2 py-4 md:px-6 md:py-5 hidden md:table-cell">
-                Kit Check
-              </th>
-              <th className="px-2 py-4 md:px-6 md:py-5 hidden md:table-cell">
-                Supervised By
-              </th>
-              <th className="px-2 py-4 md:px-6 md:py-5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {loading ? (
-              Array(3)
-                .fill(0)
-                .map((_, i) => (
-                  <tr key={i}>
-                    <td
-                      colSpan={5}
-                      className="px-6 py-8 h-10 bg-slate-100/50"
-                    ></td>
-                  </tr>
-                ))
-            ) : displayedStaff.length === 0 ? (
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-[#F7F8FA] border-b border-[#E6EAF0] text-xs font-semibold text-[#667085]">
               <tr>
-                <td
-                  colSpan={5}
-                  className="px-6 py-20 text-center text-[10px] font-black uppercase tracking-widest text-slate-400 opacity-50 italic"
-                >
-                  No caregivers registered yet.
-                </td>
+                <th className="px-4 py-3.5 md:px-6">Name</th>
+                <th className="px-4 py-3.5 md:px-6 hidden sm:table-cell">Role</th>
+                <th className="px-4 py-3.5 md:px-6 hidden md:table-cell">Status</th>
+                <th className="px-4 py-3.5 md:px-6 hidden md:table-cell">Kit Check</th>
+                <th className="px-4 py-3.5 md:px-6 hidden md:table-cell">Supervisor</th>
+                <th className="px-4 py-3.5 md:px-6 text-right">Actions</th>
               </tr>
-            ) : (
-              displayedStaff.map((agent) => (
-                <StaffRow
-                  key={agent.id}
-                  agent={agent}
-                  rns={rns}
-                  isSuper={isSuper}
-                  onAssignSupervisor={handleAssignSupervisor}
-                  onUpdateStatus={handleUpdateVerificationStatus}
-                  onDeactivate={handleDeactivateStaff}
-                  onDelete={handleDeleteStaff}
-                  onEditOnboarding={() => setEditingOnboarding(agent)}
-                />
-              ))
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-[#E6EAF0]">
+              {loading ? (
+                Array(3)
+                  .fill(0)
+                  .map((_, i) => (
+                    <tr key={i}>
+                      <td colSpan={6} className="px-6 py-6 bg-[#F7F8FA]/60 text-xs text-[#667085]">
+                        {i === 0 ? "Loading staff directory..." : ""}
+                      </td>
+                    </tr>
+                  ))
+              ) : displayedStaff.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-16 text-center text-sm font-medium text-[#667085]">
+                    No staff members match this filter.
+                  </td>
+                </tr>
+              ) : (
+                displayedStaff.map((agent) => (
+                  <StaffRow
+                    key={agent.id}
+                    agent={agent}
+                    rns={rns}
+                    isSuper={isSuper}
+                    onAssignSupervisor={handleAssignSupervisor}
+                    onUpdateStatus={handleUpdateVerificationStatus}
+                    onDeactivate={handleDeactivateStaff}
+                    onDelete={handleDeleteStaff}
+                    onEditOnboarding={() => setEditingOnboarding(agent)}
+                  />
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {editingOnboarding && (
@@ -2307,43 +2470,35 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
       )}
 
       {/* Care Quality Monitoring */}
-      <div className="mt-12 bg-white border border-slate-200 rounded-[3rem] overflow-hidden shadow-2xl relative">
-        <div className="p-10 border-b border-slate-100 bg-slate-900 text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-6">
-            <div className="w-14 h-14 bg-[#CEA663] rounded-2xl flex items-center justify-center text-[#212E61] shadow-xl">
-              <ShieldAlert size={28} />
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-[#E6EAF0] bg-[#212E61] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 bg-[#CEA663] rounded-xl flex items-center justify-center text-[#212E61] shrink-0">
+              <ShieldAlert size={22} />
             </div>
             <div>
-              <h3 className="text-2xl font-black tracking-tighter uppercase italic">
-                Care Quality Monitoring
-              </h3>
-              <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">
-                Live Updates on Services Provided
+              <h3 className="text-lg font-bold tracking-tight">Care Quality Warnings</h3>
+              <p className="text-xs text-[#E6EAF0]/85 mt-0.5">
+                Track caregivers with open cautions or accounts needing review.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-              System Status:
-            </span>
-            <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
-            <span className="text-[9px] font-black uppercase tracking-widest text-emerald-500">
-              Monitoring Active
-            </span>
-          </div>
+          <span className="text-xs font-semibold px-3 py-1 rounded-lg bg-white/10 text-white border border-white/15 w-fit tabular-nums">
+            {displayedStaff.filter((s) => (s.compliance_strikes || 0) > 0 || s.status === "locked_pending_review").length} Open Cases
+          </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead className="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
+            <thead className="bg-[#F7F8FA] text-xs font-semibold text-[#667085] border-b border-[#E6EAF0]">
               <tr>
-                <th className="px-10 py-6">Caregiver</th>
-                <th className="px-10 py-6 text-center">Caution Flags</th>
-                <th className="px-10 py-6">Status</th>
-                <th className="px-10 py-6 text-right">Actions</th>
+                <th className="px-6 py-3.5">Caregiver</th>
+                <th className="px-6 py-3.5 text-center">Caution Flags</th>
+                <th className="px-6 py-3.5">Status</th>
+                <th className="px-6 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#E6EAF0]">
               {displayedStaff
                 .filter(
                   (s) =>
@@ -2351,85 +2506,70 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
                     s.status === "locked_pending_review",
                 )
                 .map((agent) => (
-                  <tr
-                    key={agent.id}
-                    className="hover:bg-slate-50 transition-colors"
-                  >
-                    <td className="px-10 py-8">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 font-black italic">
-                          {agent.fullName?.[0] || agent.full_name?.[0]}
+                  <tr key={agent.id} className="hover:bg-[#F7F8FA] transition-colors">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-[#EEF6F9] text-[#212E61] flex items-center justify-center text-xs font-bold shrink-0">
+                          {(agent.fullName?.[0] || agent.full_name?.[0] || "C").toUpperCase()}
                         </div>
                         <div>
-                          <p className="text-base font-black text-slate-900 tracking-tight uppercase italic">
+                          <p className="text-sm font-bold text-[#212E61]">
                             {agent.fullName || agent.full_name}
                           </p>
-                          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
-                            {agent.role}
-                          </p>
+                          <p className="text-xs text-[#667085]">{agent.role}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-10 py-8 text-center">
-                      <div className="flex items-center justify-center gap-2">
+                    <td className="px-6 py-4 text-center">
+                      <div className="flex items-center justify-center gap-1.5">
                         {[1, 2, 3].map((i) => (
                           <div
                             key={i}
                             className={cn(
-                              "w-3 h-3 rounded-full",
+                              "w-2.5 h-2.5 rounded-full",
                               i <= (agent.compliance_strikes || 0)
-                                ? "bg-rose-500 shadow-lg shadow-rose-500/20"
-                                : "bg-slate-200",
+                                ? "bg-[#DC2626]"
+                                : "bg-[#E2E8F0]",
                             )}
-                          ></div>
+                          />
                         ))}
-                        <span className="text-xs font-black text-slate-900 ml-2">
-                          {agent.compliance_strikes || 0} / 3 Flags
+                        <span className="text-xs font-semibold text-[#212E61] ml-1.5 tabular-nums">
+                          {agent.compliance_strikes || 0} / 3
                         </span>
                       </div>
                     </td>
-                    <td className="px-10 py-8">
+                    <td className="px-6 py-4">
                       <span
                         className={cn(
-                          "px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border",
+                          "px-2.5 py-1 rounded-md text-xs font-semibold border whitespace-nowrap",
                           agent.status === "locked_pending_review"
-                            ? "bg-rose-50 border-rose-200 text-rose-600"
-                            : "bg-blue-50 border-blue-200 text-blue-600",
+                            ? "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+                            : "bg-[#EBF4FA] border-[#CFE0EE] text-[#212E61]",
                         )}
                       >
-                        {agent.status === "locked_pending_review"
-                          ? "Review Needed"
-                          : "Active"}
+                        {agent.status === "locked_pending_review" ? "Needs Review" : "Active"}
                       </span>
                     </td>
-                    <td className="px-10 py-8 text-right">
+                    <td className="px-6 py-4 text-right">
                       {isSuper ? (
-                        <div className="flex items-center justify-end gap-3">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                           <Button
                             onClick={() =>
-                              handleAdjustStrikes(
-                                agent.id,
-                                agent.compliance_strikes || 0,
-                                1,
-                              )
+                              handleAdjustStrikes(agent.id, agent.compliance_strikes || 0, 1)
                             }
                             variant="outline"
                             size="sm"
-                            className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-rose-200 text-rose-600 hover:bg-rose-50 gap-2"
+                            className="h-8 px-3 rounded-lg text-xs font-semibold border-[#FECACA] text-[#991B1B] hover:bg-[#FEF2F2]"
                           >
-                            Flag Issue
+                            Add Flag
                           </Button>
                           <Button
                             onClick={() =>
-                              handleAdjustStrikes(
-                                agent.id,
-                                agent.compliance_strikes || 0,
-                                -1,
-                              )
+                              handleAdjustStrikes(agent.id, agent.compliance_strikes || 0, -1)
                             }
                             variant="outline"
                             size="sm"
-                            className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-slate-200 text-slate-600 hover:bg-slate-50 gap-2"
+                            className="h-8 px-3 rounded-lg text-xs font-semibold border-[#E6EAF0] text-[#475569] hover:bg-[#F7F8FA]"
                           >
                             Clear Flag
                           </Button>
@@ -2437,9 +2577,9 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
                             onClick={() => handleTerminateUser(agent.id)}
                             variant="outline"
                             size="sm"
-                            className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest border-slate-200 text-slate-800 hover:bg-slate-50 gap-2"
+                            className="h-8 px-3 rounded-lg text-xs font-semibold border-[#E6EAF0] text-[#212E61] hover:bg-[#F7F8FA]"
                           >
-                            Lock Node
+                            Lock Account
                           </Button>
                           <Button
                             onClick={() =>
@@ -2456,14 +2596,14 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
                               String(agent.email || "").toLowerCase().trim() ===
                                 "princewill.iwuoha@gmail.com"
                             }
-                            className="h-9 px-4 rounded-xl text-[9px] font-black uppercase tracking-widest bg-rose-600 text-white border-none hover:bg-rose-700 gap-2 disabled:opacity-40"
+                            className="h-8 px-3 rounded-lg text-xs font-semibold bg-[#991B1B] text-white border-none hover:bg-[#7F1D1D] disabled:opacity-40"
                           >
-                            Delete Staff
+                            Delete
                           </Button>
                         </div>
                       ) : (
-                        <span className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold uppercase tracking-wider">
-                          Super Admin Only
+                        <span className="text-xs font-medium text-[#667085]">
+                          Super Admin only
                         </span>
                       )}
                     </td>
@@ -2475,13 +2615,13 @@ export function StaffManager({ user, isSuper = false, branchId = "owerri", viewe
                   s.status === "locked_pending_review",
               ).length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-10 py-20 text-center">
-                    <ShieldCheck
-                      size={48}
-                      className="mx-auto text-slate-100 mb-4"
-                    />
-                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest italic">
-                      All caregivers are following our standard care practices.
+                  <td colSpan={4} className="px-6 py-14 text-center">
+                    <ShieldCheck size={36} className="mx-auto text-[#059669]/60 mb-2.5" />
+                    <p className="text-sm font-semibold text-[#212E61]">
+                      No open care warnings
+                    </p>
+                    <p className="text-xs text-[#667085] mt-0.5">
+                      All caregivers in view are in good standing.
                     </p>
                   </td>
                 </tr>
@@ -2515,37 +2655,37 @@ function StaffRow({
     String(agent.email || "").toLowerCase().trim() === "princewill.iwuoha@gmail.com";
 
   return (
-    <tr className="hover:bg-slate-50 transition-colors group">
-      <td className="px-2 py-4 md:px-6">
+    <tr className="hover:bg-[#F7F8FA] transition-colors">
+      <td className="px-4 py-3.5 md:px-6">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 group-hover:bg-blue-100 group-hover:text-blue-700 font-bold text-[11px] font-serif italic transition-colors">
-            {initials}
+          <div className="w-9 h-9 rounded-full bg-[#EEF6F9] text-[#212E61] flex items-center justify-center font-bold text-xs shrink-0">
+            {initials.slice(0, 2).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-black text-slate-800 tracking-tight uppercase italic">
+            <p className="text-sm font-bold text-[#212E61] truncate">
               {fullName}
             </p>
-            <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest truncate">
+            <p className="text-xs text-[#667085] truncate">
               {agent.email}
             </p>
           </div>
         </div>
       </td>
-      <td className="px-2 py-4 md:px-6 hidden sm:table-cell">
-        <span className="px-2.5 py-1 bg-slate-100 text-slate-600 text-[9px] font-black rounded-lg border border-slate-200 uppercase tracking-widest">
+      <td className="px-4 py-3.5 md:px-6 hidden sm:table-cell">
+        <span className="px-2.5 py-1 bg-[#F7F8FA] text-[#263044] text-xs font-semibold rounded-md border border-[#E6EAF0] whitespace-nowrap">
           {agent.role}
         </span>
       </td>
-      <td className="px-2 py-4 md:px-6 hidden md:table-cell">
+      <td className="px-4 py-3.5 md:px-6 hidden md:table-cell">
         {isSuper ? (
           <select
             className={cn(
-              "p-2 text-[9px] font-black uppercase tracking-widest rounded-lg border",
+              "h-8 px-2.5 text-xs font-semibold rounded-lg border outline-none",
               agent.verificationStatus === "VERIFIED"
-                ? "bg-emerald-50 border-emerald-100 text-emerald-600"
+                ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
                 : agent.verificationStatus === "BLOCKED"
-                  ? "bg-red-50 border-red-100 text-red-600"
-                  : "bg-slate-50 border-slate-200 text-slate-400",
+                  ? "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+                  : "bg-[#F7F8FA] border-[#E6EAF0] text-[#475569]",
             )}
             defaultValue={agent.verificationStatus || "PENDING"}
             onChange={(e) => onUpdateStatus(agent.id, e.target.value)}
@@ -2559,46 +2699,38 @@ function StaffRow({
         ) : (
           <span
             className={cn(
-              "inline-flex px-2.5 py-1 text-[9px] font-black uppercase tracking-widest rounded-lg border",
+              "inline-flex px-2.5 py-1 text-xs font-semibold rounded-md border",
               agent.verificationStatus === "VERIFIED"
-                ? "bg-emerald-50 border-emerald-100 text-emerald-600"
+                ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
                 : agent.verificationStatus === "BLOCKED"
-                  ? "bg-red-50 border-red-100 text-red-600"
-                  : "bg-slate-50 border-slate-200 text-slate-500",
+                  ? "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+                  : "bg-[#F7F8FA] border-[#E6EAF0] text-[#475569]",
             )}
           >
             {agent.verificationStatus || "PENDING"}
           </span>
         )}
       </td>
-      <td className="px-2 py-4 md:px-6 hidden md:table-cell">
-        <div
+      <td className="px-4 py-3.5 md:px-6 hidden md:table-cell">
+        <span
           className={cn(
-            "inline-flex items-center gap-2 text-[9px] font-black uppercase tracking-widest",
+            "inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold border",
             agent.kitStatus === "VERIFIED"
-              ? "text-emerald-600"
-              : "text-amber-500",
+              ? "bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]"
+              : "bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]",
           )}
         >
-          <div
-            className={cn(
-              "w-1.5 h-1.5 rounded-full",
-              agent.kitStatus === "VERIFIED"
-                ? "bg-emerald-600"
-                : "bg-amber-500",
-            )}
-          ></div>
-          {agent.kitStatus || "MISSING"}
-        </div>
+          {agent.kitStatus === "VERIFIED" ? "Checked" : "Missing"}
+        </span>
       </td>
-      <td className="px-2 py-4 md:px-6 hidden md:table-cell">
+      <td className="px-4 py-3.5 md:px-6 hidden md:table-cell">
         {agent.role !== "RN" && agent.role !== "ADMIN" ? (
           <select
-            className="p-2 text-[9px] bg-slate-50 rounded-lg border border-slate-200"
+            className="h-8 px-2.5 text-xs bg-[#F7F8FA] text-[#263044] rounded-lg border border-[#E6EAF0] outline-none"
             defaultValue={agent.supervisorId || ""}
             onChange={(e) => onAssignSupervisor(agent.id, e.target.value)}
           >
-            <option value="">Select RN Supervisor</option>
+            <option value="">Assign RN...</option>
             {rns.map((rn: any) => (
               <option key={rn.id} value={rn.id}>
                 {rn.fullName || rn.full_name}
@@ -2606,9 +2738,7 @@ function StaffRow({
             ))}
           </select>
         ) : (
-          <span className="text-[9px] font-bold text-slate-400 uppercase">
-            N/A
-          </span>
+          <span className="text-xs font-medium text-[#667085]">—</span>
         )}
       </td>
       <td className="px-2 py-4 md:px-6 text-right">
@@ -2679,13 +2809,9 @@ function StaffRow({
 }
 function RuleInfo({ rule, desc }: any) {
   return (
-    <div className="p-8 bg-white/5 border border-white/10 rounded-[2rem] hover:bg-white/10 transition-colors group">
-      <p className="text-[10px] font-black text-[#CEA663] uppercase tracking-[0.2em] mb-4 group-hover:text-[#CEA663]/80 transition-colors">
-        {rule}
-      </p>
-      <p className="text-[11px] text-slate-300 font-bold leading-relaxed uppercase tracking-wide opacity-80">
-        {desc}
-      </p>
+    <div className="p-5 bg-white/10 border border-white/15 rounded-2xl">
+      <p className="text-xs font-bold text-[#CEA663] mb-2">{rule}</p>
+      <p className="text-xs text-[#E6EAF0] leading-relaxed">{desc}</p>
     </div>
   );
 }
@@ -2702,64 +2828,78 @@ function AssetCard({
   return (
     <div
       className={cn(
-        "p-8 rounded-[2.5rem] border shadow-sm relative overflow-hidden",
-        isRN ? "bg-slate-900 text-white" : "bg-white border-slate-200",
+        "p-5 sm:p-6 rounded-2xl border",
+        isRN
+          ? "bg-[#212E61] text-white border-[#212E61]"
+          : "bg-white text-[#263044] border-[#E6EAF0]",
       )}
     >
-      <div className="relative z-10">
-        <h4 className="font-black text-lg uppercase tracking-tight italic mb-6">
+      <div className="flex items-start justify-between gap-2 mb-4">
+        <h4 className={cn("font-bold text-base", isRN ? "text-white" : "text-[#212E61]")}>
           {title}
         </h4>
-        <ul className="space-y-3 mb-8">
-          {items.map((item: string, i: number) => (
-            <li
-              key={i}
-              className="flex items-center gap-3 text-xs font-medium opacity-80"
-            >
-              <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
-              {item}
-            </li>
-          ))}
-        </ul>
-        <div className="space-y-2 text-[10px] font-black uppercase tracking-widest opacity-60">
-          <p>Assigned: {assignedTo}</p>
-          <p>Managed: {managedBy}</p>
-          <p>Visibility: {visibility}</p>
-          <p className="pt-4 font-mono">{status}</p>
-        </div>
+        <span
+          className={cn(
+            "px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap",
+            isRN
+              ? "bg-white/10 border-white/20 text-[#CEA663]"
+              : "bg-[#EEF6F9] border-[#CFE0E5] text-[#0F4C5C]",
+          )}
+        >
+          {status}
+        </span>
+      </div>
+      <ul className="space-y-2 mb-5">
+        {items.map((item: string, i: number) => (
+          <li key={i} className="flex items-center gap-2.5 text-xs font-medium">
+            <CheckCircle2
+              size={14}
+              className={isRN ? "text-[#CEA663] shrink-0" : "text-[#059669] shrink-0"}
+            />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+      <div
+        className={cn(
+          "pt-4 border-t space-y-1 text-xs",
+          isRN ? "border-white/15 text-[#E6EAF0]/85" : "border-[#E6EAF0] text-[#667085]",
+        )}
+      >
+        <p><span className="font-semibold">Assigned:</span> {assignedTo}</p>
+        <p><span className="font-semibold">Managed by:</span> {managedBy}</p>
+        <p><span className="font-semibold">Visibility:</span> {visibility}</p>
       </div>
     </div>
   );
 }
 
-function StatCard({ title, value, trend, color, isCritical }: any) {
+function StatCard({ title, value, trend, isCritical }: any) {
   return (
     <div
       className={cn(
-        "bg-white p-5 rounded-2xl border shadow-sm relative overflow-hidden transition-colors duration-150",
+        "bg-white p-5 rounded-2xl border transition-colors duration-150",
         isCritical
-          ? "border-red-300 bg-red-50/40 hover:border-red-400"
-          : "border-slate-200 hover:border-slate-300",
+          ? "border-[#FECACA] bg-[#FEF2F2]/60"
+          : "border-[#E6EAF0] hover:border-[#CBD5E1]",
       )}
     >
-      <p className="text-xs font-semibold text-slate-500 mb-1">
-        {title}
-      </p>
+      <p className="text-xs font-semibold text-[#667085] mb-1">{title}</p>
       <div className="flex items-end justify-between">
         <h4
           className={cn(
-            "text-3xl font-bold tracking-tight tabular-nums",
-            isCritical ? "text-red-600" : "text-slate-900",
+            "text-2xl sm:text-3xl font-bold tracking-tight tabular-nums",
+            isCritical ? "text-[#991B1B]" : "text-[#212E61]",
           )}
         >
           {value}
         </h4>
         <span
           className={cn(
-            "text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-tighter",
-            trend.includes("+")
-              ? "bg-emerald-50 text-emerald-600"
-              : "bg-slate-50 text-slate-400",
+            "text-xs font-semibold px-2 py-0.5 rounded-md",
+            String(trend || "").includes("+")
+              ? "bg-[#ECFDF5] text-[#065F46]"
+              : "bg-[#F7F8FA] text-[#667085]",
           )}
         >
           {trend}
@@ -2769,22 +2909,24 @@ function StatCard({ title, value, trend, color, isCritical }: any) {
   );
 }
 
-function CMSField({ label, defaultValue, type = "text", onChange }: any) {
+function CMSField({ label, value, defaultValue, type = "text", onChange }: any) {
+  const inputProps =
+    value !== undefined
+      ? { value }
+      : { defaultValue };
   return (
-    <div className="space-y-2">
-      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">
-        {label}
-      </label>
+    <div className="space-y-1.5">
+      <label className="text-xs font-semibold text-[#475569]">{label}</label>
       {type === "textarea" ? (
         <textarea
-          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-600 focus:bg-white outline-none min-h-[120px] text-sm font-medium text-slate-700 transition-colors duration-150"
-          defaultValue={defaultValue}
+          className="w-full p-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl focus:border-[#212E61] focus:bg-white outline-none min-h-[110px] text-sm text-[#263044] transition-colors duration-150"
+          {...inputProps}
           onChange={(e) => onChange?.(e.target.value)}
         />
       ) : (
         <input
-          className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-600 focus:bg-white outline-none text-sm font-medium text-slate-700 transition-colors duration-150"
-          defaultValue={defaultValue}
+          className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl focus:border-[#212E61] focus:bg-white outline-none text-sm text-[#263044] transition-colors duration-150"
+          {...inputProps}
           onChange={(e) => onChange?.(e.target.value)}
         />
       )}
@@ -2810,151 +2952,12 @@ function AcademyManager({ user }: any) {
     return (
       <StaffLoginRequired
         title="Academy Locked"
-        description="Academy Access Restricted: Training records are only available to signed-in staff members."
+        description="Please sign in as staff to open training records."
         icon={GraduationCap}
       />
     );
   }
-  return (
-    <div className="space-y-12">
-      <div className="bg-blue-600 rounded-[3rem] p-12 text-white relative overflow-hidden shadow-2xl flex flex-col md:flex-row items-center justify-between gap-10">
-        <div className="relative z-10 max-w-xl">
-          <div className="flex items-center gap-3 mb-6">
-            <span className="px-3 py-1 bg-white/20 text-[10px] font-black rounded-lg uppercase tracking-widest">
-              LMS Control Center
-            </span>
-            <div className="w-1.5 h-1.5 bg-emerald-400 rounded-full"></div>
-          </div>
-          <h2 className="text-6xl font-black tracking-tighter italic uppercase mb-4">
-            VACS Academy Node
-          </h2>
-          <p className="text-blue-100 text-lg font-medium leading-relaxed opacity-80">
-            Manage certification locking, care kit checks, and the 6-month
-            loyalty threshold for Global SCA status.
-          </p>
-        </div>
-        <GraduationCap
-          size={240}
-          className="text-white/10 absolute -bottom-10 -right-10 -z-0"
-        />
-        <div className="bg-white text-slate-900 p-8 rounded-[2.5rem] min-w-[280px] shadow-2xl relative z-10">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">
-            Active Trainees
-          </p>
-          <h4 className="text-5xl font-black tracking-tighter italic mb-6">
-            142
-          </h4>
-          <Button className="w-full h-12 rounded-xl bg-blue-600 border-none text-white text-[10px] font-black uppercase tracking-widest shadow-xl shadow-blue-500/20 hover:bg-blue-700">
-            Deploy New Module
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-8">
-          <h3 className="text-xl font-black text-slate-900 uppercase italic tracking-tight underline decoration-blue-500 decoration-4 underline-offset-8">
-            Track Certification Locking
-          </h3>
-          {[
-            {
-              track: "Track 1: PCA Foundational",
-              lockType: "Care Kit Verification",
-              status: "82% Compliant",
-              isGlobal: false,
-            },
-            {
-              track: "Track 2: HCA & Live-In Care",
-              lockType: "RN Care Log Sign-Off",
-              status: "44% Pending Audit",
-              isGlobal: false,
-            },
-            {
-              track: "Track 3: Global SCA (Senior Care Assistant)",
-              lockType: "6-Month Tenure + Kit",
-              status: "Restricted Access",
-              isGlobal: true,
-            },
-          ].map((track, i) => (
-            <div
-              key={i}
-              className="bg-white border border-slate-200 rounded-[2.5rem] p-8 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6 group hover:border-blue-500 transition-colors duration-150"
-            >
-              <div className="flex items-center gap-6">
-                <div
-                  className={cn(
-                    "w-14 h-14 rounded-2xl flex items-center justify-center text-white",
-                    track.isGlobal ? "bg-slate-900" : "bg-blue-500",
-                  )}
-                >
-                  <ShieldAlert size={28} />
-                </div>
-                <div>
-                  <h4 className="text-lg font-black text-slate-900 tracking-tight uppercase italic">
-                    {track.track}
-                  </h4>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
-                    Digital Lock: {track.lockType}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-6">
-                <div className="text-right">
-                  <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">
-                    Ecosystem Status
-                  </p>
-                  <p className="text-xs font-black text-blue-600 uppercase tracking-tighter">
-                    {track.status}
-                  </p>
-                </div>
-                <ChevronRight
-                  size={24}
-                  className="text-slate-200 group-hover:text-blue-500 transition-colors"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="space-y-8">
-          <div className="bg-slate-50 border border-slate-200 rounded-[3rem] p-10 shadow-inner">
-            <h3 className="text-sm font-black italic uppercase tracking-tight mb-8">
-              Asset & Buyout Logic
-            </h3>
-            <div className="space-y-8">
-              <div className="space-y-4">
-                <h4 className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                  Tenure Protection
-                </h4>
-                <p className="text-xs font-medium text-slate-600 leading-relaxed">
-                  Certificates are hidden until Staff reach **180 days** of
-                  service or pay the **Buyout/Release Fee**.
-                </p>
-                <Button
-                  variant="outline"
-                  className="w-full h-10 rounded-xl text-[9px] font-black border-slate-200 uppercase tracking-widest"
-                >
-                  Configure Fees
-                </Button>
-              </div>
-              <div className="h-px bg-slate-200"></div>
-              <div className="space-y-4">
-                <h4 className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                  Gate Verification
-                </h4>
-                <p className="text-xs font-medium text-slate-600 leading-relaxed">
-                  RN-Manual Sign-Off required for <strong className="font-semibold">Live-In &amp; SCA Rank</strong>{" "}
-                  elevation.
-                </p>
-                <Button className="w-full h-12 rounded-xl bg-slate-950 text-white border-none text-[9px] font-black uppercase tracking-widest shadow-xl">
-                  RN Audit Queue
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return <AcademyModule user={user} />;
 }
 
 function FranchiseOverview() {
@@ -2962,7 +2965,7 @@ function FranchiseOverview() {
   useEffect(() => {
     const unsub = onSnapshot(collection(db, "users"), (snap) => {
       const counts: Record<string, { staff: number; verified: number }> = {};
-      snap.docs.forEach(d => {
+      snap.docs.forEach((d) => {
         const u: any = d.data();
         const b = (u.branchId || "owerri").toLowerCase();
         if (!counts[b]) counts[b] = { staff: 0, verified: 0 };
@@ -2975,17 +2978,17 @@ function FranchiseOverview() {
   }, []);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
-        <h2 className="text-3xl font-black text-slate-900 uppercase italic tracking-tighter">Branch & Franchise Network</h2>
-        <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">Regional operational metrics across active branches</p>
+        <h2 className="text-2xl font-bold text-[#212E61] tracking-tight">Branch Network</h2>
+        <p className="text-sm text-[#667085] mt-1">Staff counts across active VACS branches.</p>
       </div>
-      <div className="grid md:grid-cols-3 gap-6">
-        {branches.map(b => (
-          <div key={b.name} className="bg-white p-8 rounded-[2rem] border border-slate-200 shadow-sm space-y-2">
-            <p className="text-[10px] font-black uppercase tracking-widest text-blue-600">{b.name} branch</p>
-            <p className="text-3xl font-black text-slate-900">{b.staff} Staff</p>
-            <p className="text-xs text-slate-500">{b.verified} verified members</p>
+      <div className="grid md:grid-cols-3 gap-4">
+        {branches.map((b) => (
+          <div key={b.name} className="bg-white p-5 rounded-2xl border border-[#E6EAF0] space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#86602B]">{b.name}</p>
+            <p className="text-2xl font-bold text-[#212E61] tabular-nums">{b.staff} Staff</p>
+            <p className="text-xs text-[#667085] tabular-nums">{b.verified} verified members</p>
           </div>
         ))}
       </div>
@@ -3006,7 +3009,7 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
     return (
       <StaffLoginRequired
         title="Inventory Locked"
-        description="Inventory Access Locked: Please sign in to manage equipment and caregiver care kits."
+        description="Please sign in to manage equipment and caregiver care kits."
         icon={Package}
       />
     );
@@ -3048,7 +3051,7 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
       setAssetTitle("");
       setAssetAssignee("");
       setShowProvisionForm(false);
-      setFeedback("Equipment kit provisioned.");
+      setFeedback("Equipment kit saved.");
       setTimeout(() => setFeedback(null), 4000);
     } catch (err) {
       console.error(err);
@@ -3062,7 +3065,7 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
         kitStatus: "VERIFIED",
         kitVerifiedAt: new Date().toISOString()
       });
-      setFeedback("Staff kit verified.");
+      setFeedback("Staff kit marked verified.");
       setTimeout(() => setFeedback(null), 4000);
     } catch (err) {
       console.error(err);
@@ -3070,65 +3073,69 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
   };
 
   return (
-    <div className="space-y-12">
-      <div className="flex flex-col lg:flex-row items-center justify-between gap-10">
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-4xl lg:text-5xl font-black text-slate-900 tracking-tighter italic uppercase">
-            Asset & Kit Registry
+          <h2 className="text-2xl sm:text-[28px] font-bold text-[#212E61] tracking-tight">
+            Care Kits &amp; Equipment
           </h2>
-          <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-1">
-            Care Kits &amp; Home Monitoring Equipment Ledger
+          <p className="text-sm text-[#667085] mt-1">
+            Assign home monitoring kits and verify staff readiness.
           </p>
         </div>
-        <div className="flex gap-4">
-          <div className="p-6 bg-white border border-slate-200 rounded-[2rem] shadow-sm flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="px-4 py-2.5 bg-white border border-[#E6EAF0] rounded-2xl flex items-center gap-4">
             <div>
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">
-                Kit Verification Rate
-              </p>
-              <p className="text-2xl font-black text-slate-900 tracking-tighter">
+              <p className="text-xs font-semibold text-[#667085]">Kit Readiness</p>
+              <p className="text-xl font-bold text-[#212E61] tabular-nums">
                 {verifiedRate === null ? "—" : `${verifiedRate}%`}
               </p>
             </div>
-            <div className="w-12 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-blue-600 transition-[width] duration-150" style={{ width: `${verifiedRate ?? 0}%` }}></div>
+            <div className="w-16 h-2 bg-[#F1F5F9] rounded-full overflow-hidden">
+              <div className="h-full bg-[#212E61] transition-[width] duration-150" style={{ width: `${verifiedRate ?? 0}%` }} />
             </div>
           </div>
-          <Button onClick={() => setShowProvisionForm(!showProvisionForm)} className="h-16 px-10 rounded-[2rem] bg-blue-600 text-[11px] font-black uppercase tracking-widest shadow-2xl shadow-blue-500/20 border-none">
-            Provision Assets
+          <Button
+            onClick={() => setShowProvisionForm(!showProvisionForm)}
+            className="h-11 px-5 rounded-xl bg-[#212E61] hover:bg-[#19234B] text-white text-sm font-semibold border-none gap-1.5"
+          >
+            <Plus size={16} />
+            Add Equipment Kit
           </Button>
         </div>
       </div>
 
       {feedback && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">{feedback}</div>
+        <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-xs font-semibold">
+          {feedback}
+        </div>
       )}
 
       {showProvisionForm && (
-        <form onSubmit={handleProvisionAsset} className="bg-white border border-slate-200 rounded-[2rem] p-8 grid md:grid-cols-3 gap-4 items-end">
-          <div className="space-y-1">
-            <label className="text-[9px] font-black uppercase text-slate-400">Kit / Asset Title</label>
-            <input type="text" required value={assetTitle} onChange={e => setAssetTitle(e.target.value)} placeholder="HCA Caregiver Kit" className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold" />
+        <form onSubmit={handleProvisionAsset} className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 grid md:grid-cols-3 gap-4 items-end">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-[#475569]">Kit Name</label>
+            <input type="text" required value={assetTitle} onChange={e => setAssetTitle(e.target.value)} placeholder="HCA Caregiver Kit" className="w-full h-11 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none" />
           </div>
-          <div className="space-y-1">
-            <label className="text-[9px] font-black uppercase text-slate-400">Items (comma separated)</label>
-            <input type="text" value={assetItems} onChange={e => setAssetItems(e.target.value)} className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs" />
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-[#475569]">Included Items (comma-separated)</label>
+            <input type="text" value={assetItems} onChange={e => setAssetItems(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none" />
           </div>
-          <div className="space-y-1">
-            <label className="text-[9px] font-black uppercase text-slate-400">Assign To Staff (Optional)</label>
-            <select value={assetAssignee} onChange={e => setAssetAssignee(e.target.value)} className="w-full h-11 px-4 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold">
-              <option value="">Branch Equipment Pool</option>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-[#475569]">Assign to Staff (Optional)</label>
+            <select value={assetAssignee} onChange={e => setAssetAssignee(e.target.value)} className="w-full h-11 px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] focus:bg-white focus:border-[#212E61] outline-none">
+              <option value="">Branch Pool</option>
               {scopedStaff.map(s => <option key={s.id} value={s.uid || s.id}>{s.fullName}</option>)}
             </select>
           </div>
           <div className="md:col-span-3 flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setShowProvisionForm(false)} className="rounded-xl text-[10px]">Cancel</Button>
-            <Button type="submit" className="rounded-xl bg-[#212E61] text-white border-none text-[10px] px-6">Save Equipment</Button>
+            <Button type="button" variant="outline" onClick={() => setShowProvisionForm(false)} className="h-10 px-4 rounded-xl text-xs font-semibold">Cancel</Button>
+            <Button type="submit" className="h-10 px-5 rounded-xl bg-[#212E61] hover:bg-[#19234B] text-white border-none text-xs font-semibold">Save Kit</Button>
           </div>
         </form>
       )}
 
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
         {assets.length > 0 ? assets.map(a => (
           <AssetCard
             key={a.id}
@@ -3147,60 +3154,55 @@ function InventoryManager({ user, branchId = "owerri", isSuper = false }: any) {
               items={["BP Monitor", "Gait Belt", "Stethoscope"]}
               assignedTo="Individual Staff"
               managedBy="Supervising RN"
-              visibility="HIDDEN (Staff Profile Only)"
+              visibility="Staff Profile Only"
               status="Standard Kit"
             />
             <AssetCard
               title="RN Home Assessment Bag"
               items={["Sphygmomanometer", "Pulse Oximeter", "RN Scrubs"]}
               assignedTo="Supervising RN"
-              managedBy="Super-Admin"
-              visibility="RN EXCLUSIVE"
+              managedBy="Super Admin"
+              visibility="RN Only"
               status="Supervisor Kit"
               isRN
             />
           </>
         )}
 
-        <div className="p-10 bg-slate-900 rounded-[3rem] text-white relative overflow-hidden group shadow-2xl">
-          <div className="relative z-10">
-            <h4 className="text-xl font-black italic uppercase tracking-tight mb-4">
-              Kit Audit Queue
-            </h4>
-            <p className="text-slate-400 text-xs font-medium leading-relaxed mb-6">
-              Verify caregiver kits so staff can accept Tier II and Tier III cases.
+        <div className="p-6 bg-[#212E61] rounded-2xl text-white border border-[#212E61] flex flex-col gap-4">
+          <div>
+            <h4 className="text-lg font-bold">Kit Verification Queue</h4>
+            <p className="text-xs text-[#E6EAF0]/85 mt-1 leading-relaxed">
+              Check caregiver kits before assigning Tier 2 and Tier 3 care visits.
             </p>
-            <div className="bg-white/5 border border-white/10 p-5 rounded-2xl mb-6 space-y-3 max-h-48 overflow-y-auto">
-              <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest">
-                <span className="text-slate-400">Awaiting Verification</span>
-                <span className="text-amber-400">{unverifiedStaff.length} Staff</span>
-              </div>
-              {unverifiedStaff.slice(0, 4).map(s => (
-                <div key={s.id} className="flex items-center justify-between text-xs pt-2 border-t border-white/10">
-                  <span className="truncate pr-2 font-semibold">{s.fullName || s.email}</span>
-                  {isSuper ? (
-                    <button
-                      onClick={() => handleVerifyStaffKit(s.id)}
-                      className="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[9px] uppercase hover:bg-emerald-400"
-                    >
-                      Verify
-                    </button>
-                  ) : (
-                    <span className="px-2.5 py-1 rounded-lg bg-white/10 text-amber-300 font-bold text-[9px] uppercase">
-                      RN / Admin Verify
-                    </span>
-                  )}
-                </div>
-              ))}
-              {unverifiedStaff.length === 0 && (
-                <p className="text-[10px] text-emerald-400 font-bold">All branch caregiver kits verified.</p>
-              )}
-            </div>
           </div>
-          <Package
-            size={160}
-            className="absolute -bottom-10 -right-10 text-white/5 -z-0 group-hover:scale-110 transition-transform"
-          />
+          <div className="bg-white/10 border border-white/15 p-4 rounded-xl space-y-2.5 max-h-52 overflow-y-auto">
+            <div className="flex justify-between items-center text-xs font-semibold">
+              <span className="text-[#E6EAF0]">Waiting for Check</span>
+              <span className="text-[#CEA663] tabular-nums">{unverifiedStaff.length} Staff</span>
+            </div>
+            {unverifiedStaff.slice(0, 6).map(s => (
+              <div key={s.id} className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-white/10">
+                <span className="truncate font-medium">{s.fullName || s.email}</span>
+                {isSuper ? (
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyStaffKit(s.id)}
+                    className="px-2.5 py-1 rounded-lg bg-[#CEA663] text-[#212E61] font-semibold text-xs hover:bg-[#DFBC81] shrink-0 cursor-pointer"
+                  >
+                    Verify
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-[#CEA663] font-semibold shrink-0">
+                    RN / Admin
+                  </span>
+                )}
+              </div>
+            ))}
+            {unverifiedStaff.length === 0 && (
+              <p className="text-xs text-[#A7F3D0] font-semibold">All caregiver kits are verified.</p>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -3232,8 +3234,8 @@ function AuditLogsViewer({ isSuper }: { isSuper: boolean }) {
 
   if (!isSuper) {
     return (
-      <div className="p-12 text-center text-red-500 font-bold uppercase tracking-widest bg-red-50 rounded-2xl">
-        Access Denied: Super Admin Authority Required
+      <div className="p-8 text-center text-[#991B1B] text-sm font-semibold bg-[#FEF2F2] border border-[#FECACA] rounded-2xl">
+        Access denied. Only Super Admin can view activity logs.
       </div>
     );
   }
@@ -3241,68 +3243,64 @@ function AuditLogsViewer({ isSuper }: { isSuper: boolean }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-3xl font-black text-slate-900 uppercase tracking-tight">
-          Agency Audit Trail
-        </h2>
-        <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">
-          Timestamped activity record across VACS hubs
+        <h2 className="text-2xl font-bold text-[#212E61] tracking-tight">Activity Logs</h2>
+        <p className="text-sm text-[#667085] mt-1">
+          Time-stamped record of staff actions across VACS branches.
         </p>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden shadow-sm">
-        <div className="p-8 border-b border-slate-100 bg-slate-900 text-white flex items-center justify-between">
-          <h3 className="text-sm font-black uppercase tracking-widest">
-            Ledger Audit Stream
-          </h3>
-          <span className="text-[9px] font-black px-3 py-1 bg-emerald-500/10 text-emerald-400 rounded-full uppercase tracking-widest border border-emerald-500/20">
-            SECURE REPOSITORY LIVE
+      <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E6EAF0] bg-[#212E61] text-white flex items-center justify-between">
+          <h3 className="text-sm font-bold">Recent Activity</h3>
+          <span className="text-xs font-semibold text-[#CEA663] tabular-nums">
+            {logs.length} Entries
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead className="bg-slate-50 text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
+            <thead className="bg-[#F7F8FA] text-xs font-semibold text-[#667085] border-b border-[#E6EAF0]">
               <tr>
-                <th className="px-8 py-5">Timestamp</th>
-                <th className="px-8 py-5">Staff Identity</th>
-                <th className="px-8 py-5">Action Type</th>
-                <th className="px-8 py-5">Branch Silo</th>
-                <th className="px-8 py-5">Log Entry Parameters</th>
+                <th className="px-6 py-3.5">Date &amp; Time</th>
+                <th className="px-6 py-3.5">Staff Member</th>
+                <th className="px-6 py-3.5">Action</th>
+                <th className="px-6 py-3.5">Branch</th>
+                <th className="px-6 py-3.5">Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
+            <tbody className="divide-y divide-[#E6EAF0] text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-8 py-20 text-center text-slate-400">
-                    Loading audit records...
+                  <td colSpan={5} className="px-6 py-16 text-center text-[#667085]">
+                    Loading activity logs...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-8 py-20 text-center text-slate-400 italic">
-                    NO REGISTERED TRANSGREGATIONS RECORDED IN SILO
+                  <td colSpan={5} className="px-6 py-16 text-center text-[#667085]">
+                    No activity logs recorded yet.
                   </td>
                 </tr>
               ) : (
                 logs.map((log) => {
                   const dateStr = log.timestamp?.seconds
                     ? formatWatDateTime(log.timestamp.seconds * 1000)
-                    : "STAMP_PENDING";
+                    : "Pending";
                   return (
-                    <tr key={log.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-8 py-5 text-slate-500 whitespace-nowrap">{dateStr}</td>
-                      <td className="px-8 py-5 text-slate-900 font-black">{log.admin}</td>
-                      <td className="px-8 py-5">
-                        <span className="px-2 py-0.5 bg-slate-200 text-slate-700 rounded text-[9px] font-bold border border-slate-300 uppercase">
+                    <tr key={log.id} className="hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-6 py-3.5 text-[#667085] whitespace-nowrap tabular-nums">{dateStr}</td>
+                      <td className="px-6 py-3.5 text-[#212E61] font-semibold">{log.admin}</td>
+                      <td className="px-6 py-3.5">
+                        <span className="px-2 py-0.5 bg-[#F7F8FA] text-[#263044] rounded-md text-[11px] font-semibold border border-[#E6EAF0]">
                           {log.action}
                         </span>
                       </td>
-                      <td className="px-8 py-5">
-                        <span className="px-2 py-0.5 bg-blue-50 text-blue-600 rounded text-[9px] font-bold border border-blue-100 uppercase">
+                      <td className="px-6 py-3.5">
+                        <span className="px-2 py-0.5 bg-[#EEF6F9] text-[#0F4C5C] rounded-md text-[11px] font-semibold border border-[#CFE0E5] uppercase">
                           {log.branchId}
                         </span>
                       </td>
-                      <td className="px-8 py-5 text-slate-600 max-w-md break-words">{log.details}</td>
+                      <td className="px-6 py-3.5 text-[#475569] max-w-md break-words">{log.details}</td>
                     </tr>
                   );
                 })

@@ -27,17 +27,24 @@ import { sanitizeCmsLanding } from "../../lib/cmsDefaults";
 export default function LandingPage() {
   const [isDiscoveryOpen, setIsDiscoveryOpen] = useState(false);
   const [cmsData, setCmsData] = useState<any>(null);
+  const [heroImgError, setHeroImgError] = useState(false);
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, "cms", "landing"), (snap) => {
-      if (snap.exists()) setCmsData(snap.data());
+      if (snap.exists()) {
+        setCmsData(snap.data());
+        setHeroImgError(false);
+      }
     });
     return unsub;
   }, []);
 
   const cleanLanding = sanitizeCmsLanding(cmsData);
   const heroDescription = cleanLanding.heroDescription;
-  const heroImgSrc = cleanLanding.heroImage || vacsNurseHeroImg;
+  const heroImgSrc =
+    !heroImgError && cleanLanding.heroImage
+      ? cleanLanding.heroImage
+      : vacsNurseHeroImg;
 
   return (
     <MainLayout>
@@ -83,30 +90,15 @@ export default function LandingPage() {
           },
         ]}
       />
-      {/* Hero Section: Balanced 7/5 Grid Above the Fold + Clean Mobile Card */}
-      <section className="pt-[64px] sm:pt-[80px] lg:pt-[116px] bg-[#F5F7FA] border-b border-[#E6EAF0] overflow-hidden relative">
-        {/* Desktop Full-Bleed Background Image + Smooth Left Light Fade */}
-        <div
-          className="hidden lg:block absolute inset-0 top-[116px] pointer-events-none z-0"
-          aria-hidden="true"
-        >
-          <img
-            src={heroImgSrc}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-[78%_18%]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#F5F7FA] via-[#F5F7FA]/95 via-[48%] to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#F5F7FA]/25 via-transparent to-transparent" />
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9 lg:py-14 relative z-10">
+      {/* Hero Section: Balanced 2-Column Split Aligned Across Desktop, Tablet & Mobile */}
+      <section className="pt-[64px] sm:pt-[80px] lg:pt-[116px] bg-[#F5F7FA] border-b border-[#E6EAF0]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 lg:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            <div className="lg:col-span-7 space-y-4 sm:space-y-5 min-w-0">
+            <div className="lg:col-span-6 space-y-4 sm:space-y-5 min-w-0">
               <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
                 Nigeria · Non-Medical Home Care
               </p>
-              <h1 className="text-[clamp(1.85rem,4vw,3.15rem)] font-extrabold text-[#212E61] leading-[1.1] tracking-tight break-words text-balance">
+              <h1 className="text-[clamp(1.85rem,3.6vw,3rem)] font-extrabold text-[#212E61] leading-[1.12] tracking-tight break-words text-balance">
                 {cleanLanding.heroTitle ? (
                   cleanLanding.heroTitle
                 ) : (
@@ -119,7 +111,7 @@ export default function LandingPage() {
                 )}
               </h1>
 
-              <p className="text-[15px] sm:text-lg text-[#263044] max-w-xl leading-relaxed font-medium">
+              <p className="text-[15px] sm:text-[17px] text-[#263044] max-w-xl leading-relaxed font-medium">
                 {heroDescription}
               </p>
 
@@ -141,7 +133,7 @@ export default function LandingPage() {
                 </Link>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 pb-2 text-sm font-semibold">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-sm font-semibold">
                 <Link
                   to="/plans"
                   className="text-[#212E61] hover:text-[#86602B] inline-flex items-center gap-1 transition-colors py-2 min-h-[44px]"
@@ -160,17 +152,19 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Right Column: Clean Visual Balance on Desktop + Crisp Framed Photo on Mobile/Tablet */}
-            <div className="lg:col-span-5">
-              <div className="lg:hidden aspect-[16/10] rounded-2xl overflow-hidden border border-[#E6EAF0] shadow-md bg-white mb-2">
+            {/* Right Column: Crisp Framed Hero Photo on All Viewports */}
+            <div className="lg:col-span-6 w-full">
+              <div className="relative aspect-[16/10] sm:aspect-[16/10] lg:aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#E6EAF0] shadow-md bg-[#EAE6DF]">
                 <img
                   src={heroImgSrc}
-                  alt="Visiting Angels Caregivers Solutions caregiver in navy uniform caring for an older adult at home"
+                  alt="Visiting Angels Caregivers Solutions caregiver in navy uniform smiling with an older Nigerian adult at home"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-[72%_18%]"
+                  onError={() => {
+                    if (!heroImgError) setHeroImgError(true);
+                  }}
+                  className="w-full h-full object-cover object-[100%_16%]"
                 />
               </div>
-              <div className="hidden lg:block min-h-[340px]" aria-hidden="true" />
             </div>
           </div>
         </div>
@@ -317,12 +311,12 @@ export default function LandingPage() {
             </div>
 
             <div className="bg-white border border-[#E6EAF0] rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between">
-              <div className="aspect-[16/9] w-full overflow-hidden">
+              <div className="aspect-[16/9] w-full overflow-hidden bg-[#EAE6DF]">
                 <img
                   src={vacsAcademyImg}
                   alt="VACS Caregiver Training Academy instructor guiding uniformed healthcare learners"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover object-top"
                 />
               </div>
               <div className="p-6 sm:p-8 space-y-2 flex-1 flex flex-col justify-between">

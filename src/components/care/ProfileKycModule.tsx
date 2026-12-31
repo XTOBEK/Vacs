@@ -29,7 +29,6 @@ import {
   computeKycCompletion,
   GUARANTOR_ID_TYPES,
   GuarantorRecord,
-  maskBvn,
   NIGERIAN_BANKS,
   NIGERIAN_STATES_LGA,
   VerificationStatus,
@@ -39,9 +38,11 @@ import StaffPhotoUploader from "./StaffPhotoUploader";
 
 interface ProfileKycModuleProps {
   user: any;
-  mode: "CAREGIVER" | "COORDINATOR" | "RN" | "HR" | "SUPERADMIN" | "SUPERVISOR";
+  mode: "CAREGIVER" | "COORDINATOR" | "RN" | "HR" | "SUPERADMIN" | "SUPERVISOR" | "HM";
   initialCaregiverId?: string | null;
   initialEmail?: string | null;
+  selfOnly?: boolean;
+  initialTab?: KycTab;
 }
 
 type KycTab = "personal" | "bank" | "identity" | "academics" | "guarantors";
@@ -49,7 +50,7 @@ type KycTab = "personal" | "bank" | "identity" | "academics" | "guarantors";
 const TABS: Array<{ id: KycTab; label: string; icon: any }> = [
   { id: "personal", label: "Personal & Rank", icon: UserCheck },
   { id: "bank", label: "Bank Vault", icon: Building2 },
-  { id: "identity", label: "NIN & BVN", icon: ShieldCheck },
+  { id: "identity", label: "NIN Identity", icon: ShieldCheck },
   { id: "academics", label: "CV / Resume", icon: FileCheck },
   { id: "guarantors", label: "Guarantors", icon: Users },
 ];
@@ -112,12 +113,14 @@ export default function ProfileKycModule({
   mode,
   initialCaregiverId,
   initialEmail,
+  selfOnly = false,
+  initialTab = "personal",
 }: ProfileKycModuleProps) {
   const [searchParams] = useSearchParams();
   const effectiveInitialId = initialCaregiverId || searchParams.get("id") || "";
   const effectiveInitialEmail = (initialEmail || searchParams.get("email") || "").toLowerCase().trim();
 
-  const effectiveRole: "CAREGIVER" | "COORDINATOR" | "RN" | "HR" | "SUPERADMIN" =
+  const effectiveRole: "CAREGIVER" | "COORDINATOR" | "RN" | "HR" | "SUPERADMIN" | "HM" =
     mode === "SUPERVISOR"
       ? user?.isSuper || user?.email?.toLowerCase() === "princewill.iwuoha@gmail.com"
         ? "SUPERADMIN"
@@ -125,22 +128,24 @@ export default function ProfileKycModule({
         ? "RN"
         : user?.role === "HR"
         ? "HR"
+        : user?.role === "HM" || user?.role === "HEAD_MASTER"
+        ? "HM"
         : "COORDINATOR"
       : mode;
 
-  const isDirectoryView = effectiveRole !== "CAREGIVER";
-  const isCoordinatorView = effectiveRole === "COORDINATOR";
-  const isRnView = effectiveRole === "RN";
-  const isHrView = effectiveRole === "HR";
-  const isSuperAdminView = effectiveRole === "SUPERADMIN";
-  const canVerifyKyc = isRnView || isHrView || isSuperAdminView;
+  const isDirectoryView = !selfOnly && effectiveRole !== "CAREGIVER";
+  const isCoordinatorView = !selfOnly && effectiveRole === "COORDINATOR";
+  const isRnView = !selfOnly && effectiveRole === "RN";
+  const isHrView = !selfOnly && effectiveRole === "HR";
+  const isSuperAdminView = !selfOnly && effectiveRole === "SUPERADMIN";
+  const canVerifyKyc = !selfOnly && (isRnView || isHrView || isSuperAdminView);
 
   const [caregivers, setCaregivers] = useState<any[]>([]);
   const [selectedCgId, setSelectedCgId] = useState<string>(effectiveInitialId);
   const [searchQuery, setSearchQuery] = useState(effectiveInitialEmail);
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "VERIFIED">("ALL");
 
-  const [activeTab, setActiveTab] = useState<KycTab>("personal");
+  const [activeTab, setActiveTab] = useState<KycTab>(initialTab);
   const [saving, setSaving] = useState(false);
   const [confirmDeleteStaff, setConfirmDeleteStaff] = useState(false);
   const [deletingStaff, setDeletingStaff] = useState(false);
@@ -180,9 +185,9 @@ export default function ProfileKycModule({
   }, [isDirectoryView, isRnView, effectiveInitialId, effectiveInitialEmail]);
 
   const targetProfile = useMemo(() => {
-    if (!isDirectoryView) return user;
+    if (selfOnly || !isDirectoryView) return user;
     return caregivers.find((c) => c.id === selectedCgId) || caregivers[0] || null;
-  }, [isDirectoryView, user, caregivers, selectedCgId]);
+  }, [selfOnly, isDirectoryView, user, caregivers, selectedCgId]);
 
   // Form state synced from targetProfile
   const [fullName, setFullName] = useState("");
@@ -202,10 +207,6 @@ export default function ProfileKycModule({
   const [nin, setNin] = useState("");
   const [ninSlipName, setNinSlipName] = useState("");
   const [ninStatus, setNinStatus] = useState<VerificationStatus>("PENDING");
-
-  const [bvnInput, setBvnInput] = useState("");
-  const [bvnMasked, setBvnMasked] = useState("");
-  const [bvnStatus, setBvnStatus] = useState<VerificationStatus>("PENDING");
 
   const [cvFileName, setCvFileName] = useState("");
   const [cvMimeType, setCvMimeType] = useState("");
@@ -246,10 +247,6 @@ export default function ProfileKycModule({
     setNin(targetProfile.kyc?.nin || "");
     setNinSlipName(targetProfile.kyc?.ninSlipName || "");
     setNinStatus((targetProfile.kyc?.ninStatus as VerificationStatus) || "PENDING");
-
-    setBvnInput("");
-    setBvnMasked(targetProfile.kyc?.bvnMasked || "");
-    setBvnStatus((targetProfile.kyc?.bvnStatus as VerificationStatus) || "PENDING");
 
     setCvFileName(targetProfile.kyc?.cv?.fileName || "");
     setCvMimeType(targetProfile.kyc?.cv?.mimeType || "");
@@ -348,21 +345,11 @@ export default function ProfileKycModule({
 
   const buildPayload = (overrides?: Partial<{
     ninStatus: VerificationStatus;
-    bvnStatus: VerificationStatus;
     cvStatus: VerificationStatus;
     bankStatus: VerificationStatus;
     guarantorStatus: VerificationStatus;
   }>) => {
-    const cleanBvnDigits = bvnInput.replace(/\D/g, "");
-    const nextBvnMasked = cleanBvnDigits
-      ? maskBvn(cleanBvnDigits)
-      : bvnMasked || "";
-    const nextBvnLast4 = cleanBvnDigits
-      ? cleanBvnDigits.slice(-4)
-      : targetProfile?.kyc?.bvnLast4 || nextBvnMasked.slice(-4);
-
     const nextNinStatus = overrides?.ninStatus ?? ninStatus;
-    const nextBvnStatus = overrides?.bvnStatus ?? bvnStatus;
     const nextCvStatus = overrides?.cvStatus ?? cvStatus;
     const nextBankStatus = overrides?.bankStatus ?? bankStatus;
     const nextGuarantorStatus = overrides?.guarantorStatus ?? guarantorStatus;
@@ -398,9 +385,6 @@ export default function ProfileKycModule({
         nin: nin.replace(/\D/g, "").slice(0, 11),
         ninSlipName,
         ninStatus: nextNinStatus,
-        bvnMasked: nextBvnMasked,
-        bvnLast4: nextBvnLast4,
-        bvnStatus: nextBvnStatus,
         ...(cvFileName
           ? {
               cv: {
@@ -427,22 +411,23 @@ export default function ProfileKycModule({
     targetProfile?.verificationStatus || "DRAFT"
   ).toUpperCase();
   const caregiverLocked =
+    !selfOnly &&
     effectiveRole === "CAREGIVER" &&
     (profileLifecycleStatus === "PENDING" || profileLifecycleStatus === "VERIFIED");
 
   const canEditFields =
+    selfOnly ||
     isSuperAdminView ||
     isRnView ||
     isHrView ||
     (effectiveRole === "CAREGIVER" && !caregiverLocked);
 
   const canEditBankDetails =
-    isSuperAdminView || isHrView || (effectiveRole === "CAREGIVER" && !caregiverLocked);
+    selfOnly || isSuperAdminView || isHrView || (effectiveRole === "CAREGIVER" && !caregiverLocked);
 
   const handleSave = async (
     overrides?: Partial<{
       ninStatus: VerificationStatus;
-      bvnStatus: VerificationStatus;
       cvStatus: VerificationStatus;
       bankStatus: VerificationStatus;
       guarantorStatus: VerificationStatus;
@@ -450,7 +435,9 @@ export default function ProfileKycModule({
     }>,
     customMessage?: string
   ) => {
-    const targetUid = targetProfile?.uid || targetProfile?.id;
+    const targetUid = selfOnly
+      ? user?.uid || auth.currentUser?.uid || targetProfile?.uid || targetProfile?.id
+      : targetProfile?.uid || targetProfile?.id;
     if (!targetUid) return;
 
     if (isCoordinatorView) {
@@ -461,7 +448,7 @@ export default function ProfileKycModule({
       return;
     }
 
-    if (effectiveRole === "CAREGIVER" && caregiverLocked) {
+    if (!selfOnly && effectiveRole === "CAREGIVER" && caregiverLocked) {
       setFeedback({
         type: "err",
         text: `Your profile is ${profileLifecycleStatus} and locked. Ask Super Admin to unlock it to Draft before making changes.`,
@@ -476,11 +463,6 @@ export default function ProfileKycModule({
     }
     if (nin && !/^\d{11}$/.test(nin.replace(/\D/g, ""))) {
       setFeedback({ type: "err", text: "NIN must be exactly 11 digits." });
-      setActiveTab("identity");
-      return;
-    }
-    if (bvnInput && !/^\d{11}$/.test(bvnInput.replace(/\D/g, ""))) {
-      setFeedback({ type: "err", text: "BVN must be exactly 11 digits." });
       setActiveTab("identity");
       return;
     }
@@ -507,9 +489,11 @@ export default function ProfileKycModule({
         delete updateBody.bankInfo;
       }
 
-      if (canVerifyKyc) {
-        updateBody.idVerified =
-          payload.kyc.ninStatus === "VERIFIED" && payload.kyc.bvnStatus === "VERIFIED";
+      if (selfOnly) {
+        // Admin self-profile save: never alter role, isSuper, status, or verificationStatus
+        delete updateBody.role;
+      } else if (canVerifyKyc) {
+        updateBody.idVerified = payload.kyc.ninStatus === "VERIFIED";
         updateBody.verificationStatus =
           overrides?.nextLifecycleStatus ||
           (payload.guarantorStatus === "VERIFIED" && payload.kyc.ninStatus === "VERIFIED"
@@ -562,8 +546,6 @@ export default function ProfileKycModule({
         }
       }
 
-      setBvnInput("");
-      setBvnMasked(payload.kyc.bvnMasked);
       setFeedback({
         type: "ok",
         text:
@@ -723,10 +705,12 @@ export default function ProfileKycModule({
       <div className="bg-white border border-[#E6EAF0] rounded-2xl p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-[#212E61] uppercase tracking-wider">
-            Nigerian Caregiver KYC, Academic &amp; Bank Vault
+            {selfOnly ? "My Staff Profile, CV / Resume & Credentials" : "Nigerian Caregiver KYC, Academic & Bank Vault"}
           </p>
           <h2 className="text-2xl font-bold text-[#263044] tracking-tight mt-1 break-words">
-            {isCoordinatorView
+            {selfOnly
+              ? "My Profile & Resume"
+              : isCoordinatorView
               ? `Read-Only Status: ${fullName || targetProfile.email}`
               : isDirectoryView
               ? `Inspect & Verify: ${fullName || targetProfile.email}`
@@ -736,7 +720,7 @@ export default function ProfileKycModule({
             {targetProfile?.role && String(targetProfile.role).toUpperCase() !== "CAREGIVER"
               ? formatStaffDirectoryRoleLabel(targetProfile)
               : formatCaregiverRank(rank)}{" "}
-            · {stateLga} · KYC Completion{" "}
+            · {stateLga} · Profile Completion{" "}
             <span className="font-mono font-bold text-[#263044] tabular-nums">
               {completion.pct}%
             </span>
@@ -764,10 +748,6 @@ export default function ProfileKycModule({
             <span>NIN:</span>
             <StatusTag status={ninStatus} />
           </div>
-          <div className="px-3 py-2 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-xs font-semibold text-[#667085] flex items-center gap-2">
-            <span>BVN:</span>
-            <StatusTag status={bvnStatus} />
-          </div>
         </div>
       </div>
 
@@ -793,7 +773,7 @@ export default function ProfileKycModule({
           <div className="min-w-0">
             <p className="font-bold">Branch Coordinator Read-Only Mode</p>
             <p className="text-xs mt-0.5">
-              You can check verification statuses here. Sensitive numbers (NIN, BVN, and Bank Account) are masked, and only RN Supervisors or Super Admin can approve or edit KYC records.
+              You can check verification statuses here. Sensitive numbers (NIN and Bank Account) are masked, and only RN Supervisors or Super Admin can approve or edit KYC records.
             </p>
           </div>
         </div>
@@ -1176,7 +1156,7 @@ export default function ProfileKycModule({
                     disabled={!canEditBankDetails}
                     value={accountName}
                     onChange={(e) => setAccountName(e.target.value)}
-                    placeholder="Matches your NIN/BVN name"
+                    placeholder="Matches your NIN name"
                     className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] text-sm font-semibold text-[#263044] disabled:opacity-70"
                   />
                 </div>
@@ -1213,7 +1193,7 @@ export default function ProfileKycModule({
             </div>
           )}
 
-          {/* TAB 3: IDENTITY (NIN & BVN) */}
+          {/* TAB 3: IDENTITY (NIN) */}
           {activeTab === "identity" && (
             <div className="space-y-6">
               {/* NIN Block */}
@@ -1293,78 +1273,6 @@ export default function ProfileKycModule({
                       className="h-10 border-[#FECACA] text-[#991B1B] rounded-xl text-xs font-semibold"
                     >
                       Reject NIN
-                    </Button>
-                  </div>
-                )}
-              </div>
-
-              {/* BVN Block */}
-              <div className="p-4 sm:p-5 rounded-xl border border-[#E6EAF0] bg-[#F7F8FA] space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h4 className="text-base font-bold text-[#263044]">
-                      Bank Verification Number (BVN)
-                    </h4>
-                    <p className="text-xs text-[#667085]">
-                      Masked automatically after saving ({bvnMasked || "Not saved yet"}) for security.
-                    </p>
-                  </div>
-                  <StatusTag status={bvnStatus} />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {!isCoordinatorView && (
-                    <div>
-                      <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                        Enter 11-Digit BVN {bvnMasked ? "(Update)" : ""}
-                      </label>
-                      <input
-                        type="password"
-                        disabled={!canEditFields}
-                        maxLength={11}
-                        inputMode="numeric"
-                        value={bvnInput}
-                        onChange={(e) => setBvnInput(e.target.value.replace(/\D/g, ""))}
-                        placeholder={bvnMasked || "22190483912"}
-                        className="w-full h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-white text-sm font-mono font-bold text-[#263044] tabular-nums disabled:opacity-70"
-                      />
-                    </div>
-                  )}
-                  <div className={isCoordinatorView ? "md:col-span-2" : ""}>
-                    <label className="block text-xs font-semibold text-[#667085] mb-1.5">
-                      Stored Masked Reference
-                    </label>
-                    <div className="h-11 px-3.5 rounded-xl border border-[#E6EAF0] bg-[#F1F5F9] flex items-center text-sm font-mono font-bold text-[#263044] tabular-nums">
-                      {bvnMasked || "No BVN saved"}
-                    </div>
-                  </div>
-                </div>
-
-                {canVerifyKyc && (
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="success"
-                      onClick={() => {
-                        setBvnStatus("VERIFIED");
-                        handleSave({ bvnStatus: "VERIFIED" }, "BVN verified.");
-                      }}
-                      className="h-10 rounded-xl text-xs font-semibold"
-                    >
-                      Verify BVN
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setBvnStatus("REJECTED");
-                        handleSave({ bvnStatus: "REJECTED" }, "BVN marked REJECTED.");
-                      }}
-                      className="h-10 border-[#FECACA] text-[#991B1B] rounded-xl text-xs font-semibold"
-                    >
-                      Reject BVN
                     </Button>
                   </div>
                 )}
@@ -1657,7 +1565,6 @@ export default function ProfileKycModule({
                   variant="success"
                   onClick={() => {
                     setNinStatus("VERIFIED");
-                    setBvnStatus("VERIFIED");
                     if (cvFileName) setCvStatus("VERIFIED");
                     if (isSuperAdminView) {
                       setBankStatus("VERIFIED");
@@ -1666,7 +1573,6 @@ export default function ProfileKycModule({
                     handleSave(
                       {
                         ninStatus: "VERIFIED",
-                        bvnStatus: "VERIFIED",
                         ...(cvFileName ? { cvStatus: "VERIFIED" } : {}),
                         ...(isSuperAdminView ? { bankStatus: "VERIFIED" } : {}),
                         guarantorStatus: "VERIFIED",
@@ -1733,7 +1639,18 @@ export default function ProfileKycModule({
                   )
                 )}
 
-              {effectiveRole === "CAREGIVER" && !caregiverLocked && (
+              {selfOnly && (
+                <Button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSave(undefined, "Your profile and resume settings have been saved.")}
+                  className="h-11 px-6 rounded-xl text-sm font-semibold"
+                >
+                  {saving ? "Saving..." : "Save Profile & Resume"}
+                </Button>
+              )}
+
+              {!selfOnly && effectiveRole === "CAREGIVER" && !caregiverLocked && (
                 <>
                   <Button
                     type="button"
@@ -1765,7 +1682,7 @@ export default function ProfileKycModule({
                 </>
               )}
 
-              {effectiveRole === "CAREGIVER" && caregiverLocked && (
+              {!selfOnly && effectiveRole === "CAREGIVER" && caregiverLocked && (
                 <span className="inline-flex items-center gap-1.5 px-4 h-11 rounded-xl bg-[#F1F5F9] border border-[#E6EAF0] text-xs font-semibold text-[#667085]">
                   <Lock size={14} />
                   Locked ({profileLifecycleStatus})

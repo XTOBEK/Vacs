@@ -40,7 +40,6 @@ import {
   NIGERIAN_BANKS,
   NIGERIAN_STATES_LGA,
   GUARANTOR_ID_TYPES,
-  maskBvn,
   computeKycCompletion,
 } from "../../lib/vacsTypes";
 import { findDispatchHub, useDispatchHubs } from "../../lib/nigeriaLocations";
@@ -305,8 +304,6 @@ export default function ApplicationForm() {
     const kyc: Record<string, any> = {
       nin: nin.trim(),
       ninStatus: "PENDING",
-      bvnMasked: "",
-      bvnStatus: "PENDING",
       ...(cvFileName
         ? {
             cv: {

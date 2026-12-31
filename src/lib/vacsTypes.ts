@@ -23,9 +23,6 @@ export interface NigerianKycRecord {
   nin: string;
   ninSlipName?: string;
   ninStatus: VerificationStatus;
-  bvnMasked: string;
-  bvnLast4?: string;
-  bvnStatus: VerificationStatus;
   cv?: {
     fileName: string;
     mimeType?: string;
@@ -468,7 +465,7 @@ export const DEFAULT_SOPS: SopGuideline[] = [
     title: "Nigerian Caregiver KYC & Guarantor Verification SOP",
     category: "Compliance Gate",
     steps: [
-      "Submit accurate 11-digit NIN, BVN, CV (PDF or DOCX), Bank NUBAN, and 2 Guarantors.",
+      "Submit accurate 11-digit NIN, CV (PDF or DOCX), Bank NUBAN, and 2 Guarantors.",
       "Caregivers with PENDING or REJECTED credentials remain flagged on the Compliance Gate.",
       "Only RN Supervisors or Super Admins can switch KYC records to VERIFIED.",
     ],
@@ -505,13 +502,6 @@ export const DEFAULT_ROUTINE_TEMPLATES: RoutineTemplate[] = [
   },
 ];
 
-export function maskBvn(raw?: string): string {
-  const digits = (raw || "").replace(/\D/g, "");
-  if (!digits) return "";
-  if (digits.length <= 4) return digits;
-  return `${"*".repeat(digits.length - 4)}${digits.slice(-4)}`;
-}
-
 export function computeKycCompletion(profile: any): {
   pct: number;
   completedCount: number;
@@ -532,20 +522,16 @@ export function computeKycCompletion(profile: any): {
   const hasNin = Boolean(
     /^\d{11}$/.test(String(profile?.kyc?.nin || "").trim())
   );
-  const hasBvn = Boolean(
-    profile?.kyc?.bvnMasked && String(profile?.kyc?.bvnMasked).length >= 7
-  );
   const guarantorsList = Array.isArray(profile?.guarantors) ? profile.guarantors : [];
   const hasGuarantors = guarantorsList.length >= 2 && Boolean(guarantorsList[0]?.fullName && guarantorsList[1]?.fullName);
 
-  const checks = [hasPersonal, hasBank, hasNin, hasBvn, hasGuarantors];
+  const checks = [hasPersonal, hasBank, hasNin, hasGuarantors];
   const completedCount = checks.filter(Boolean).length;
   const totalCount = checks.length;
   const pct = Math.round((completedCount / totalCount) * 100);
 
   const blockers: string[] = [];
   if ((profile?.kyc?.ninStatus || "PENDING") !== "VERIFIED") blockers.push("NIN");
-  if ((profile?.kyc?.bvnStatus || "PENDING") !== "VERIFIED") blockers.push("BVN");
   if ((profile?.guarantorStatus || "PENDING") !== "VERIFIED") blockers.push("Guarantors");
 
   return { pct, completedCount, totalCount, blockers };
@@ -1696,9 +1682,7 @@ export function evaluateStaffHrEligibility(user: any): HrEligibilityResult {
   const kycVerified =
     verificationStatus === "VERIFIED" ||
     Boolean(
-      user?.idVerified &&
-        user?.kyc?.ninStatus === "VERIFIED" &&
-        user?.kyc?.bvnStatus === "VERIFIED"
+      user?.idVerified && user?.kyc?.ninStatus === "VERIFIED"
     );
 
   const guarantorsVerified =

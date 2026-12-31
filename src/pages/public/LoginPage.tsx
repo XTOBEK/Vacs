@@ -28,7 +28,7 @@ interface LoginPageProps {
   adminOnly?: boolean;
   staffOnly?: boolean;
   allowedRole?: string | string[] | null;
-  portalSlug?: "staff" | "caregiver" | "rn-supervisor" | "hr" | "client" | "student" | null;
+  portalSlug?: "staff" | "caregiver" | "rn-supervisor" | "hr" | "client" | "student" | "creator" | null;
   currentUser?: any;
 }
 
@@ -72,6 +72,12 @@ const PORTAL_META: Record<
     badge: "Academy Student Access",
     path: "/login/student",
   },
+  creator: {
+    heading: "Content Creator Portal",
+    subheading: "View-only dashboard for E-Academy cohort metrics, commission statements, and brand kit",
+    badge: "Content Creator Partners Only",
+    path: "/login/creator",
+  },
 };
 
 function getDashboardRouteForRole(role?: string, isSuper?: boolean): string {
@@ -82,6 +88,7 @@ function getDashboardRouteForRole(role?: string, isSuper?: boolean): string {
   if (role === "RN") return "/admin/rm";
   if (role === "CLIENT" || role === "PATIENT") return "/portal/client";
   if (role === "ACADEMY_STUDENT") return "/portal/student";
+  if (role === "CONTENT_CREATOR") return "/portal/creator";
   return "/portal/caregiver";
 }
 

@@ -97,6 +97,7 @@ import { AttendanceVerificationView, SuperAdminAnalyticsView } from "../../compo
 import { ApplicantManager } from "../admin/ApplicantManager";
 import { ClientManager, StaffManager } from "../admin/AdminDashboard";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
+import AdminProfileSettingsView from "../../components/dashboard/AdminProfileSettingsView";
 import ProofOfServiceModule from "../../components/hr/ProofOfServiceModule";
 import HrPayrollOverview from "../../components/hr/HrPayrollOverview";
 import TransportOperationsPanel from "../../components/admin/TransportOperationsPanel";
@@ -1053,11 +1054,11 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
     },
     {
       path: "/admin/hr/profile",
-      label: "My Profile",
+      label: "My Profile & Resume",
       mobileLabel: "Profile",
       icon: UserCheck,
       section: "Governance",
-      keywords: "my hr payroll profile portal link account",
+      keywords: "my hr payroll profile resume cv photo bank nin guarantors 2fa security password portal link account",
     },
   ];
 
@@ -2130,68 +2131,17 @@ export default function HRDashboard({ user, onLogout }: HRDashboardProps) {
             }
           />
 
-          {/* 7. My HR Profile */}
+          {/* 7. My HR Profile & Resume Settings */}
           <Route
             path="profile"
             element={
-              <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-5 max-w-2xl">
-                <div>
-                  <h2 className="text-xl font-bold text-[#212E61]">
-                    HR &amp; Compliance Profile
-                  </h2>
-                  <p className="text-sm text-[#667085]">
-                    Account scope and dedicated HR portal link.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                  <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                    <p className="text-xs text-[#667085]">Name</p>
-                    <p className="font-bold text-[#212E61] mt-0.5">
-                      {user?.fullName || user?.full_name || user?.displayName || user?.email || "Staff Account"}
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                    <p className="text-xs text-[#667085]">Email</p>
-                    <p className="font-bold text-[#212E61] mt-0.5">
-                      {user?.email || "Not provided"}
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                    <p className="text-xs text-[#667085]">Role</p>
-                    <p className="font-bold text-[#0F4C5C] mt-0.5">
-                      HR &amp; Payroll Manager (Unified HR + Accounting)
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0]">
-                    <p className="text-xs text-[#667085]">Assigned Scope</p>
-                    <p className="font-bold text-[#212E61] mt-0.5">
-                      All VACS Hubs (Global)
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-[#EEF6F6] border border-[#A3C7CF] flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[#0F4C5C]">
-                      Dedicated HR Login Link
-                    </p>
-                    <p className="text-xs font-mono text-[#212E61] truncate mt-0.5">
-                      {portalUrl}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={copyPortalLink}
-                    className="rounded-xl text-xs font-semibold gap-1.5 shrink-0 bg-white"
-                  >
-                    {copiedPortalUrl ? <Check size={14} /> : <Copy size={14} />}
-                    <span>{copiedPortalUrl ? "Copied" : "Copy Link"}</span>
-                  </Button>
-                </div>
-              </div>
+              <AdminProfileSettingsView
+                user={user}
+                roleMode="HR"
+                roleTitle="HR & Payroll Manager"
+                portalPath="/login/hr"
+                scopeLabel="All VACS Hubs (Global)"
+              />
             }
           />
 

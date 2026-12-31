@@ -126,6 +126,12 @@ service cloud.firestore {
       );
     }
 
+    function isContentCreator() {
+      return isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role == 'CONTENT_CREATOR';
+    }
+
     // ------------------------------------------------------------------------
     // Entity Validation Blueprints
     // ------------------------------------------------------------------------
@@ -621,6 +627,21 @@ service cloud.firestore {
         ) ||
         (
           isOwner(userId) &&
+          existing().role == 'CONTENT_CREATOR' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'usernameKey', 'usernameSetupRequired', 'updatedAt'
+          ]) &&
+          (!('usernameKey' in incoming()) || incoming().usernameKey == '' || (
+            isValidUsernameKey(incoming().usernameKey) &&
+            (
+              ('usernameKey' in existing() && incoming().usernameKey == existing().usernameKey) ||
+              getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameKey)).data.uid == request.auth.uid
+            )
+          ))
+        ) ||
+        (
+          isOwner(userId) &&
+          existing().role != 'CONTENT_CREATOR' &&
           !('isSuper' in incoming() && incoming().isSuper == true) &&
           // Immutable attribution & referral code ownership guarantees
           (!('referredByUid' in existing()) || existing().referredByUid == null || existing().referredByUid == '' || incoming().referredByUid == existing().referredByUid) &&
@@ -1731,6 +1752,27 @@ service cloud.firestore {
       allow get: if isValidId(logId) && isSuperAdmin();
       allow list: if isSuperAdmin();
       allow create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Content Creator Program (Strict Read-Only for Partners; Admin-Only Writes)
+    // ------------------------------------------------------------------------
+    match /creator_profiles/{creatorUid} {
+      allow get: if isValidId(creatorUid) && (isSuperAdmin() || (isContentCreator() && creatorUid == request.auth.uid));
+      allow list: if isSuperAdmin();
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    match /creator_cohorts/{cohortId} {
+      allow get: if isValidId(cohortId) && (isSuperAdmin() || isContentCreator());
+      allow list: if isSuperAdmin() || isContentCreator();
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    match /creator_payout_statements/{statementId} {
+      allow get: if isValidId(statementId) && (isSuperAdmin() || (isContentCreator() && existing().creatorUid == request.auth.uid));
+      allow list: if isSuperAdmin() || (isContentCreator() && existing().creatorUid == request.auth.uid);
+      allow create, update, delete: if isSuperAdmin();
     }
   }
 }

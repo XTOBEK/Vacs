@@ -38,6 +38,7 @@ import HRDashboard from "./pages/hr/HRDashboard";
 import CaregiverDashboard from "./pages/caregiver/CaregiverDashboard";
 import ClientDashboard from "./pages/client/ClientDashboard";
 import StudentDashboard from "./pages/student/StudentDashboard";
+import ContentCreatorDashboard from "./pages/creator/ContentCreatorDashboard";
 import LegalPage from "./pages/public/LegalPage";
 import VerifyCertificatePage from "./pages/public/VerifyCertificatePage";
 import VerifyIdentityPage from "./pages/public/VerifyIdentityPage";
@@ -73,6 +74,7 @@ function getHomePathForUser(user: any): string {
   if (role === "RN") return "/admin/rm";
   if (role === "CLIENT") return "/portal/client";
   if (role === "ACADEMY_STUDENT") return "/portal/student";
+  if (role === "CONTENT_CREATOR") return "/portal/creator";
   return "/portal/caregiver";
 }
 
@@ -88,6 +90,7 @@ function getRoleDisplayName(user: any): string {
   if (role === "RN") return "Registered Nurse Supervisor (RN)";
   if (role === "CLIENT") return "Client / Family";
   if (role === "ACADEMY_STUDENT") return "Public Academy Student";
+  if (role === "CONTENT_CREATOR") return "Content Creator Partner";
   if (role === "CAREGIVER") return "Caregiver";
   return "Signed-In Account";
 }
@@ -168,6 +171,7 @@ function ProtectedRoute({
     if (role === "RN") return <Navigate to="/login/rn-supervisor" replace />;
     if (role === "CLIENT") return <Navigate to="/client-login" replace />;
     if (role === "ACADEMY_STUDENT") return <Navigate to="/login/student" replace />;
+    if (role === "CONTENT_CREATOR") return <Navigate to="/login/creator" replace />;
     return <Navigate to="/login/caregiver" replace />;
   }
 
@@ -199,7 +203,7 @@ function ProtectedRoute({
 
   if (
     isUserSuper &&
-    ["HR", "RN", "HM", "HEAD_MASTER", "ADMIN", "CAREGIVER", "CLIENT", "ACADEMY_STUDENT"].includes(role)
+    ["HR", "RN", "HM", "HEAD_MASTER", "ADMIN", "CAREGIVER", "CLIENT", "ACADEMY_STUDENT", "CONTENT_CREATOR"].includes(role)
   ) {
     return <>{children}</>;
   }
@@ -214,11 +218,13 @@ function ProtectedRoute({
             ? "Client / Family"
             : role === "ACADEMY_STUDENT"
               ? "E-Academy Student"
-              : role === "HM"
-                ? "Academy Head Master (HM)"
-                : role === "ADMIN"
-                  ? "Branch Coordinator"
-                  : "Caregiver";
+              : role === "CONTENT_CREATOR"
+                ? "Content Creator Partner"
+                : role === "HM"
+                  ? "Academy Head Master (HM)"
+                  : role === "ADMIN"
+                    ? "Branch Coordinator"
+                    : "Caregiver";
     return <AccessRestrictedView user={user} requiredLabel={requiredLabel} />;
   }
 
@@ -894,6 +900,7 @@ export default function App() {
         <Route path="/login/rn-supervisor" element={<LoginPage allowedRole={["RN"]} portalSlug="rn-supervisor" currentUser={user} />} />
         <Route path="/login/hr" element={<LoginPage allowedRole={["HR"]} portalSlug="hr" currentUser={user} />} />
         <Route path="/login/student" element={<LoginPage allowedRole={["ACADEMY_STUDENT"]} portalSlug="student" currentUser={user} />} />
+        <Route path="/login/creator" element={<LoginPage allowedRole={["CONTENT_CREATOR"]} portalSlug="creator" currentUser={user} />} />
         <Route path="/login/head-master" element={<AdminLoginPage isHM={true} />} />
         <Route path="/login/headmaster" element={<Navigate to="/login/head-master" replace />} />
         <Route path="/login/hm" element={<Navigate to="/login/head-master" replace />} />
@@ -1115,6 +1122,18 @@ export default function App() {
         />
         <Route path="/student/*" element={<Navigate to="/portal/student" replace />} />
         <Route path="/student" element={<Navigate to="/portal/student" replace />} />
+
+        {/* Content Creator Program Portal (/portal/creator/* — strict read-only partner view) */}
+        <Route
+          path="/portal/creator/*"
+          element={
+            <ProtectedRoute user={effectiveUser} realSuper={isRealSuperAdmin} role="CONTENT_CREATOR">
+              <ContentCreatorDashboard user={effectiveUser} onLogout={handleLogout} />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/creator/*" element={<Navigate to="/portal/creator" replace />} />
+        <Route path="/creator" element={<Navigate to="/portal/creator" replace />} />
 
         {/* Clients & Families (/portal/client/* canonical + /client/* alias) */}
         <Route

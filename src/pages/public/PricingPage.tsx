@@ -497,7 +497,7 @@ export default function PricingPage() {
                 Icon: HeartHandshake,
                 iconClass: "bg-[#F7F0E4] text-[#86602B]",
                 title: "Safe & Trusted Care",
-                desc: "Caregivers pass NIN, BVN, guarantor checks, and VACS Academy training.",
+                desc: "Caregivers pass NIN, guarantor checks, and VACS Academy training.",
               },
               {
                 Icon: Shield,

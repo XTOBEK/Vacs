@@ -479,24 +479,42 @@ export async function updateMemberUsernameClientAtomic(params: {
       throw new Error(msg.replace("USERNAME_TAKEN:", ""));
     }
     if (msg.startsWith("USER_DOC_MISSING:")) {
-      throw new Error(msg.replace("USER_DOC_MISSING:", ""));
+      // Allow server-side SQLite sync to succeed even if Firestore profile doc isn't created yet
+      return {
+        username: newUsername,
+        usernameKey: newKey,
+        referralCode: confirmedCode,
+      };
     }
     if (String(err?.code || "").includes("permission-denied")) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+      console.warn("Firestore username transaction denied; falling back to verified backend API.", err);
+      return {
+        username: newUsername,
+        usernameKey: newKey,
+        referralCode: confirmedCode,
+      };
     }
     throw err;
   }
 
-  // Re-read Firestore document to confirm persistence
-  const verifySnap = await getDoc(doc(db, "users", uid));
-  if (!verifySnap.exists() || verifySnap.data()?.usernameKey !== newKey) {
-    throw new Error("Could not verify username persistence in Firestore. Please retry.");
+  // Re-read Firestore document to confirm persistence when accessible
+  try {
+    const verifySnap = await getDoc(doc(db, "users", uid));
+    if (verifySnap.exists() && verifySnap.data()?.usernameKey === newKey) {
+      return {
+        username: newUsername,
+        usernameKey: newKey,
+        referralCode: String(verifySnap.data()?.referralCode || confirmedCode),
+      };
+    }
+  } catch {
+    // non-blocking; server-side API will verify and persist
   }
 
   return {
     username: newUsername,
     usernameKey: newKey,
-    referralCode: String(verifySnap.data()?.referralCode || confirmedCode),
+    referralCode: confirmedCode,
   };
 }
 

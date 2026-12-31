@@ -247,7 +247,7 @@ export default function AppDownloadCenter({ role, userData }: DownloadCenterProp
               downloadGuideDocument(
                 "VACS Branch Operations Handbook",
                 [
-                  "1. Verify two guarantors and NIN/BVN ID checks before activating caregiver shifts.",
+                  "1. Verify two guarantors and NIN ID checks before activating caregiver shifts.",
                   "2. Enforce 7-day rotation cycles for 24-hour live-in Tier 4 and Tier 5 care.",
                   "3. Confirm advance payment receipts before deploying scheduled visits.",
                 ],

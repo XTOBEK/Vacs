@@ -89,6 +89,7 @@ import SuperAdminWalletControlCentre from "../../components/superadmin/SuperAdmi
 import SocialMediaManager from "../../components/admin/SocialMediaManager";
 import { CertificateGeneratorModule } from "../../components/admin/CertificateGeneratorModule";
 import SuperAdminReferralsPage from "./SuperAdminReferralsPage";
+import SuperAdminCreatorsPage from "./SuperAdminCreatorsPage";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import SuperAdminEmailCenter, { EmailActivityLogsPanel } from "../../components/admin/SuperAdminEmailCenter";
 import CrmPipelineModule from "../../components/admin/CrmPipelineModule";
@@ -101,6 +102,7 @@ import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import SupportTicketsAdminView from "../../components/admin/SupportTicketsAdminView";
 import { TeamCliqRouteView } from "../../components/care/PersistentTeamCliqShell";
 import AppDownloadCenter from "../../components/dashboard/AppDownloadCenter";
+import AdminProfileSettingsView from "../../components/dashboard/AdminProfileSettingsView";
 import CarePlanBillCalculator from "../../components/admin/CarePlanBillCalculator";
 import ClientAssessmentsQueue from "../../components/admin/ClientAssessmentsQueue";
 import VacsDashboardOverview from "../../components/admin/VacsDashboardOverview";
@@ -416,6 +418,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     { path: "/admin/superadmin/cliq", label: "Team Cliq & Messages", mobileLabel: "Messages", icon: Mail, section: "Support & Messages", keywords: "cliq chat collaboration internal messages client updates" },
     { path: "/admin/superadmin/email-center", label: "Email & Broadcast Center", mobileLabel: "Emails", icon: Mail, section: "Support & Messages", keywords: "zoho email broadcast center send templates logs hr academy billing info" },
     { path: "/admin/superadmin/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Support & Messages", keywords: "referrals refer earn campaigns flyers share handle" },
+    { path: "/admin/superadmin/creators", label: "Content Creator Program", mobileLabel: "Creators", icon: Share2, section: "Academy & Credentials", keywords: "content creator partner program 8% 15% cohort revenue share statements" },
     {
       path: "/admin/superadmin/wallets",
       label: "Wallet Control Centre",
@@ -468,6 +471,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     },
     { path: "/admin/superadmin/audit", label: "Audit Logs", mobileLabel: "Audit", icon: FileText, section: "System & Governance", keywords: "audit logs history security actions email delivery" },
     { path: "/admin/superadmin/architecture", label: "Portal Roles & Rules", mobileLabel: "Rules", icon: ShieldCheck, section: "System & Governance", keywords: "portal roles app rules system overview boundaries guide" },
+    { path: "/admin/superadmin/profile", label: "My Profile & Resume", mobileLabel: "Profile", icon: UserCheck, section: "System & Governance", keywords: "profile resume cv photo bank nin guarantors 2fa security password settings" },
     { path: "/admin/hr", label: "Open HR & Payroll Portal", mobileLabel: "HR", icon: UserCheck, section: "Role Portals (Override)", keywords: "hr payroll portal override step in" },
     { path: "/admin/coordinator", label: "Open Coordinator Portal", mobileLabel: "Coord", icon: MapPin, section: "Role Portals (Override)", keywords: "branch state coordinator portal override step in" },
     { path: "/admin/rm", label: "Open RN Supervisor Portal", mobileLabel: "RN", icon: ShieldCheck, section: "Role Portals (Override)", keywords: "rn registered nurse supervisor portal override step in" },
@@ -584,6 +588,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         />
         <Route path="analytics" element={<SuperAdminAnalyticsView />} />
         <Route path="referral-payouts" element={<SuperAdminReferralsPage user={user} />} />
+        <Route path="creators" element={<SuperAdminCreatorsPage user={user} />} />
         <Route
           path="referrals"
           element={
@@ -645,6 +650,18 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="staff" element={<SuperAdminStaffKycPage user={user} />} />
         <Route path="kyc" element={<SuperAdminStaffKycPage user={user} />} />
         <Route path="cms" element={<SuperAdminUnifiedCmsPage user={user} />} />
+        <Route
+          path="profile"
+          element={
+            <AdminProfileSettingsView
+              user={user}
+              roleMode="SUPERADMIN"
+              roleTitle="Super Admin & CEO"
+              portalPath="/login/superadmin"
+              scopeLabel="All Hubs (Global)"
+            />
+          }
+        />
         <Route path="settings" element={<Navigate to="/admin/superadmin/cms" replace />} />
         <Route path="access" element={<AccessControlManager user={user} />} />
         <Route path="users" element={<Navigate to="/admin/superadmin/access?tab=users" replace />} />
@@ -1088,8 +1105,7 @@ function SuperAdminOverview({ user }: { user: any }) {
       const kyc = c.kyc || {};
       return (
         (c.guarantorStatus || "PENDING") !== "VERIFIED" ||
-        (kyc.ninStatus || "PENDING") !== "VERIFIED" ||
-        (kyc.bvnStatus || "PENDING") !== "VERIFIED"
+        (kyc.ninStatus || "PENDING") !== "VERIFIED"
       );
     }).length;
   }, [caregivers]);
