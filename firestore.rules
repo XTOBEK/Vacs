@@ -61,7 +61,7 @@ service cloud.firestore {
 
     function isHrOfficer() {
       return isSignedIn() && (
-        request.auth.token.email == 'hr@vacs.test' ||
+        (request.auth.token.email == 'hr@vacs.test' && request.auth.token.email_verified == true) ||
         (userDocExists(request.auth.uid) && callerData().role == 'HR')
       );
     }
@@ -98,7 +98,7 @@ service cloud.firestore {
     function isHeadOfAcademy() {
       return isSuperAdmin() || (
         isSignedIn() && (
-          request.auth.token.email == 'hm@vacs.test' ||
+          (request.auth.token.email == 'hm@vacs.test' && request.auth.token.email_verified == true) ||
           (userDocExists(request.auth.uid) && callerData().role in ['HM', 'HEAD_MASTER'])
         )
       );
@@ -132,6 +132,12 @@ service cloud.firestore {
         callerData().role == 'CONTENT_CREATOR';
     }
 
+    function isReferralPartner() {
+      return isSignedIn() &&
+        userDocExists(request.auth.uid) &&
+        callerData().role in ['REFERRAL_PARTNER', 'TENDAWELL_PARTNER'];
+    }
+
     // ------------------------------------------------------------------------
     // Entity Validation Blueprints
     // ------------------------------------------------------------------------
@@ -148,7 +154,7 @@ service cloud.firestore {
     function isValidUser(data) {
       return data.keys().hasAll(['email', 'role']) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
-        data.role is string && data.role in ['ADMIN', 'HR', 'RN', 'HM', 'HEAD_MASTER', 'INSTRUCTOR', 'ACADEMY_INSTRUCTOR', 'CAREGIVER', 'CLIENT', 'PATIENT', 'FAMILY_CARE_MANAGER', 'CARE_RECIPIENT', 'ACADEMY_STUDENT'] &&
+        data.role is string && data.role in ['ADMIN', 'HR', 'RN', 'HM', 'HEAD_MASTER', 'INSTRUCTOR', 'ACADEMY_INSTRUCTOR', 'CAREGIVER', 'CLIENT', 'PATIENT', 'FAMILY_CARE_MANAGER', 'CARE_RECIPIENT', 'ACADEMY_STUDENT', 'CONTENT_CREATOR', 'REFERRAL_PARTNER', 'TENDAWELL_PARTNER'] &&
         (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
         (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 120)) &&
         (!('full_name' in data) || (data.full_name is string && data.full_name.size() <= 120)) &&
@@ -577,12 +583,14 @@ service cloud.firestore {
             hasApprovedApplicationForSelf(incoming()) ||
             (
               request.auth.token.email == 'hm@vacs.test' &&
+              request.auth.token.email_verified == true &&
               incoming().email == 'hm@vacs.test' &&
               incoming().role in ['HM', 'HEAD_MASTER'] &&
               (!('status' in incoming()) || incoming().status == 'active')
             ) ||
             (
               request.auth.token.email == 'hr@vacs.test' &&
+              request.auth.token.email_verified == true &&
               incoming().email == 'hr@vacs.test' &&
               incoming().role == 'HR' &&
               (!('status' in incoming()) || incoming().status == 'active')
@@ -853,7 +861,13 @@ service cloud.firestore {
         isRegisteredNurse() ||
         isHrOfficer() ||
         (isStateCoordinator() && matchesCallerState(existing())) ||
-        (isSignedIn() && existing().caregiverId == request.auth.uid)
+        (isSignedIn() && existing().caregiverId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'clockInAt', 'clockOutAt', 'clockInLat', 'clockInLng', 'clockOutLat', 'clockOutLng',
+            'checkInPhotoUrl', 'checkOutPhotoUrl', 'caregiverNotes', 'status', 'updatedAt'
+          ]) &&
+          (!('status' in incoming()) || incoming().status in ['IN_PROGRESS', 'STARTED', 'SUBMITTED', 'PENDING_VERIFICATION'])
+        )
       );
       allow delete: if isValidId(shiftId) && isSuperAdmin();
 
@@ -907,12 +921,12 @@ service cloud.firestore {
       allow get, list: if isSuperAdmin() ||
         isHrOfficer() ||
         isRegisteredNurse() ||
-        isStateCoordinator() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
         (isSignedIn() && existing().caregiverId == request.auth.uid);
       allow create, update: if isValidId(proofId) && isSignedIn() && isValidProofOfService(incoming()) && (
         isSuperAdmin() ||
         isRegisteredNurse() ||
-        isStateCoordinator() ||
+        (isStateCoordinator() && matchesCallerState(incoming())) ||
         incoming().caregiverId == request.auth.uid
       );
       allow delete: if isValidId(proofId) && isSuperAdmin();
@@ -957,7 +971,11 @@ service cloud.firestore {
     }
 
     match /activeShiftLocks/{clientId} {
-      allow get: if isValidId(clientId) && isSignedIn();
+      allow get: if isValidId(clientId) && isSignedIn() && (
+        isStaffOps() ||
+        existing().activeStaffId == request.auth.uid ||
+        clientId == request.auth.uid
+      );
       allow list: if isSignedIn() && (isStaffOps() || existing().activeStaffId == request.auth.uid);
       allow create, update: if isValidId(clientId) && isSignedIn() && isValidActiveShiftLock(incoming()) && (
         isSuperAdmin() ||
@@ -1645,7 +1663,7 @@ service cloud.firestore {
         isHrOfficer() ||
         isHeadMaster() ||
         isRegisteredNurse() ||
-        isStateCoordinator();
+        (isStateCoordinator() && matchesCallerState(existing()));
       allow create: if isValidId(strikeId) && (
         isSuperAdmin() ||
         (isHeadMaster() && incoming().targetType == 'STUDENT') ||
@@ -1684,13 +1702,13 @@ service cloud.firestore {
     match /trip_pings/{pingId} {
       allow get, list: if isSuperAdmin() ||
         isRegisteredNurse() ||
-        isStateCoordinator() ||
+        (isStateCoordinator() && matchesCallerState(existing())) ||
         (isSignedIn() && existing().staffUid == request.auth.uid);
       allow create: if isValidId(pingId) && isSignedIn() && (
-        isSuperAdmin() || isRegisteredNurse() || isStateCoordinator() || incoming().staffUid == request.auth.uid
+        isSuperAdmin() || isRegisteredNurse() || (isStateCoordinator() && matchesCallerState(incoming())) || incoming().staffUid == request.auth.uid
       );
       allow update: if isValidId(pingId) && isSignedIn() && (
-        isSuperAdmin() || isRegisteredNurse() || isStateCoordinator() || existing().staffUid == request.auth.uid
+        isSuperAdmin() || isRegisteredNurse() || (isStateCoordinator() && matchesCallerState(existing())) || existing().staffUid == request.auth.uid
       );
       allow delete: if isValidId(pingId) && isSuperAdmin();
     }
@@ -1773,6 +1791,74 @@ service cloud.firestore {
       allow get: if isValidId(statementId) && (isSuperAdmin() || (isContentCreator() && existing().creatorUid == request.auth.uid));
       allow list: if isSuperAdmin() || (isContentCreator() && existing().creatorUid == request.auth.uid);
       allow create, update, delete: if isSuperAdmin();
+    }
+
+    // ------------------------------------------------------------------------
+    // Referral Partners (Tendawell / Taskit Technology Limited) — NDPA 2023
+    // Strictly scoped to partner's own referred clients; ZERO access to other
+    // clients, payroll, wallet ledgers, or E-Academy tuition.
+    // ------------------------------------------------------------------------
+    match /referral_partners/{partnerId} {
+      allow get: if isValidId(partnerId) && (isSuperAdmin() || (isReferralPartner() && partnerId == request.auth.uid));
+      allow list: if isSuperAdmin();
+      allow create, update, delete: if isSuperAdmin();
+    }
+
+    match /partner_referrals/{referralId} {
+      allow get: if isValidId(referralId) && (isSuperAdmin() || (isReferralPartner() && existing().partnerId == request.auth.uid));
+      allow list: if isSuperAdmin() || (isReferralPartner() && existing().partnerId == request.auth.uid);
+      allow create: if isValidId(referralId) && (
+        isSuperAdmin() || (
+          isReferralPartner() &&
+          incoming().partnerId == request.auth.uid &&
+          incoming().familyConsentConfirmed == true
+        )
+      );
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /partner_commissions/{commissionId} {
+      allow get: if isValidId(commissionId) && (isSuperAdmin() || (isReferralPartner() && existing().partnerId == request.auth.uid));
+      allow list: if isSuperAdmin() || (isReferralPartner() && existing().partnerId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /partner_statements/{statementId} {
+      allow get: if isValidId(statementId) && (isSuperAdmin() || (isReferralPartner() && existing().partnerId == request.auth.uid));
+      allow list: if isSuperAdmin() || (isReferralPartner() && existing().partnerId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /partner_audit_logs/{logId} {
+      allow get, list: if isSuperAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // E-Academy Private Video Metadata, Watch Progress & Signed-URL Audit Trail
+    // Video binaries NEVER live in Firestore; served via short-lived signed URLs
+    // generated server-side after enrollment + fee-status verification.
+    // ------------------------------------------------------------------------
+    match /academy_video_assets/{courseId} {
+      allow get: if isValidId(courseId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update, delete: if isValidId(courseId) && (isSuperAdmin() || isHeadOfAcademy());
+    }
+
+    match /academy_video_progress/{progressId} {
+      allow get: if isValidId(progressId) && (
+        isSuperAdmin() ||
+        isHeadOfAcademy() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isSuperAdmin() || isHeadOfAcademy() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create, update: if isValidId(progressId) && isSignedIn() && incoming().userId == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /academy_video_signed_url_audit/{auditId} {
+      allow get, list: if isSuperAdmin() || isHeadOfAcademy();
+      allow create, update, delete: if false;
     }
   }
 }

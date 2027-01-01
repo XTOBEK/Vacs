@@ -53,6 +53,11 @@ import {
 import { RichVacsCertificate } from "../../admin/RichVacsCertificate";
 import AcademyPerformanceChart from "./AcademyPerformanceChart";
 import AcademyQuickNav from "./AcademyQuickNav";
+import LessonVideoPlayer from "./LessonVideoPlayer";
+import {
+  formatLevelLessonLabel,
+  getVideoManifestEntry,
+} from "../../../lib/academyVideoManifest";
 import {
   checkClassroomAccessWithFallback,
   fetchCurriculumWithFallback,
@@ -2391,10 +2396,11 @@ export default function TieredCurriculumTab({
                                 )}
                                 <div className="min-w-0">
                                   <p className="text-[11px] font-bold uppercase tracking-wider opacity-80">
-                                    {unitMeta?.weekLabel || `Subject ${idx + 1}`}
+                                    {course.displayLabel ||
+                                      formatLevelLessonLabel(tier.tierNumber, idx + 1)}
                                   </p>
                                   <p className="text-xs sm:text-sm font-bold leading-snug mt-0.5">
-                                    {idx + 1}. {course.title}
+                                    {course.title}
                                   </p>
                                   <p
                                     className={cn(
@@ -2451,7 +2457,9 @@ export default function TieredCurriculumTab({
                                 <div className="pb-4 border-b border-[#E6EAF0] space-y-2">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                                      {activeUnit.weekLabel} · Subject {activeCourse.orderIndex} of {tierCourses.length}
+                                      {activeCourse.displayLabel ||
+                                        formatLevelLessonLabel(tier.tierNumber, activeCourse.orderIndex)}{" "}
+                                      · {activeUnit.weekLabel}
                                     </p>
                                     <span className="text-xs font-semibold text-[#667085] inline-flex items-center gap-1 tabular-nums">
                                       <Clock size={14} /> ~{activeUnit.estimatedHours}h guided study
@@ -2470,6 +2478,21 @@ export default function TieredCurriculumTab({
                                     </p>
                                   )}
                                 </div>
+
+                                {/* Private Lesson Video Player */}
+                                <LessonVideoPlayer
+                                  course={activeCourse}
+                                  userId={effectiveUserId}
+                                  userName={user?.fullName || user?.email}
+                                  userRole={userRoleUpper || "ACADEMY_STUDENT"}
+                                  onSelectLesson={(nextCourseId) => {
+                                    const entry = getVideoManifestEntry(nextCourseId);
+                                    if (entry) {
+                                      setExpandedTierId(`TIER_${entry.level}` as AcademyTierId);
+                                    }
+                                    setSelectedCourseId(nextCourseId);
+                                  }}
+                                />
 
                                 {/* 3 Chapter Switcher Tabs */}
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -2709,7 +2732,9 @@ export default function TieredCurriculumTab({
                                 <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#E6EAF0]">
                                   <div>
                                     <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-                                      Subject {activeCourse.orderIndex} of {tierCourses.length}
+                                      {activeCourse.displayLabel ||
+                                        formatLevelLessonLabel(tier.tierNumber, activeCourse.orderIndex)}{" "}
+                                      of {tierCourses.length}
                                     </p>
                                     <h4 className="text-base sm:text-lg font-bold text-[#212E61] mt-0.5">
                                       {activeCourse.title}
@@ -2719,6 +2744,19 @@ export default function TieredCurriculumTab({
                                     <Clock size={14} /> {activeCourse.durationMins} min
                                   </span>
                                 </div>
+                                <LessonVideoPlayer
+                                  course={activeCourse}
+                                  userId={effectiveUserId}
+                                  userName={user?.fullName || user?.email}
+                                  userRole={userRoleUpper || "ACADEMY_STUDENT"}
+                                  onSelectLesson={(nextCourseId) => {
+                                    const entry = getVideoManifestEntry(nextCourseId);
+                                    if (entry) {
+                                      setExpandedTierId(`TIER_${entry.level}` as AcademyTierId);
+                                    }
+                                    setSelectedCourseId(nextCourseId);
+                                  }}
+                                />
                                 <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E6EAF0] text-sm text-[#263044] leading-relaxed">
                                   {activeCourse.content}
                                 </div>

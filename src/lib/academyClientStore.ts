@@ -3904,6 +3904,17 @@ export async function saveAcademyCourse(payload: Partial<TieredAcademyCourse> & 
         ),
         keyChecklist: Array.isArray(payload.keyChecklist) ? payload.keyChecklist : [],
         isPublished: payload.isPublished !== false,
+        level: (payload.level || tierDef.tierNumber) as 1 | 2 | 3 | 4,
+        lessonNumber: Number(payload.lessonNumber || payload.orderIndex || 1),
+        globalOrder: Number(payload.globalOrder || payload.orderIndex || 1),
+        displayLabel:
+          payload.displayLabel ||
+          `Level ${payload.level || tierDef.tierNumber} • Lesson ${payload.lessonNumber || payload.orderIndex || 1}`,
+        videoStoragePath: String(payload.videoStoragePath || ""),
+        captionsStoragePath: String(payload.captionsStoragePath || ""),
+        videoDurationMins: Number(payload.videoDurationMins || payload.durationMins || 25),
+        videoStatus: payload.videoStatus || "missing",
+        transcript: String(payload.transcript || ""),
       };
   if (auth.currentUser && isValidFirestoreDocId(course.id)) {
     try {

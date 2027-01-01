@@ -6,3 +6,17 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Private paid E-Academy lesson videos (NEVER commit to GitHub)
+academy-videos/**/*.mp4
+academy-videos/**/*.mov
+academy-videos/**/*.webm
+academy-videos/**/*.m4v
+academy-videos/**/*.srt
+academy-videos/*.mp4
+academy-videos/*.srt
+!academy-videos/README.md
+!academy-videos/manifest.json
+.private-academy-videos/
+
+

@@ -68,6 +68,11 @@ import {
 import { COORDINATOR_COMPETENCY_QUESTIONS } from "./src/lib/coordinatorOperationsGuide";
 import { getRankDefinition, normalizeRateCardConfig, type RateCardConfig } from "./src/lib/vacsTypes";
 import {
+  CREATOR_OUTREACH_REGISTER,
+  CREATOR_OUTREACH_STATUSES,
+  OFFICIAL_CREATOR_AGREEMENT_DETAILS,
+} from "./src/lib/creatorOutreachRegister";
+import {
   VACS_EMAIL_TEMPLATES,
   ZOHO_SENDERS,
   createZohoMailService,
@@ -77,6 +82,12 @@ import {
 } from "./server/zohoMail";
 import { WalletEngine } from "./server/walletEngine";
 import { registerWalletRoutes } from "./server/walletRoutes";
+import { registerTendawellRoutes } from "./server/tendawellRoutes";
+import { registerAcademyVideoRoutes } from "./server/academyVideoRoutes";
+import {
+  checkShiftPayrollEligibility,
+  computeHospitalisationSplit,
+} from "./src/lib/tendawellTypes";
 import {
   USERNAME_REGEX_SERVER,
   REFERRAL_CODE_REGEX_SERVER,
@@ -118,7 +129,7 @@ async function startServer() {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://maps.googleapis.com https://*.zohocdn.com https://translate.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com https://*.zohocdn.com",
         "img-src 'self' data: blob: https:",
-        "media-src 'self' blob: data:",
+        "media-src 'self' blob: data: https://storage.googleapis.com https://firebasestorage.googleapis.com",
         "connect-src 'self' https: wss: data: blob:",
         "worker-src 'self' blob:",
         "frame-src 'self' https://*.firebaseapp.com https://*.googleapis.com https://accounts.google.com https://www.google.com https://cliq.zoho.com https://*.zoho.com https://*.zohopublic.com https://checkout.paystack.com https://checkout.flutterwave.com",
@@ -1048,15 +1059,16 @@ async function startServer() {
       .get(caller.uid, caller.email) as any;
     const sqlRole = String(sqlUser?.role || "").trim().toUpperCase();
     const branch = String(sqlUser?.branch_id || (caller.email === "coordinator@vacs.test" ? "owerri" : "owerri")).toLowerCase().trim();
+    const allowDevTestEmails = process.env.NODE_ENV !== "production";
     const fallbackRole =
       sqlRole ||
-      (caller.email === "coordinator@vacs.test"
+      (allowDevTestEmails && caller.email === "coordinator@vacs.test"
         ? "ADMIN"
-        : caller.email === "rn@vacs.test"
+        : allowDevTestEmails && caller.email === "rn@vacs.test"
         ? "RN"
-        : caller.email === "hr@vacs.test"
+        : allowDevTestEmails && caller.email === "hr@vacs.test"
         ? "HR"
-        : caller.email === "hm@vacs.test"
+        : allowDevTestEmails && caller.email === "hm@vacs.test"
         ? "HM"
         : "CAREGIVER");
     return {
@@ -1869,6 +1881,20 @@ async function startServer() {
       notes TEXT,
       next_follow_up_iso TEXT,
       outreach_history_json TEXT DEFAULT '[]',
+      lead_type TEXT DEFAULT 'CLIENT',
+      batch_label TEXT,
+      batch_order INTEGER DEFAULT 0,
+      content_fit TEXT,
+      campaign_fit TEXT,
+      profile_url TEXT,
+      profile_link_label TEXT,
+      is_discovery_link INTEGER DEFAULT 0,
+      contact_status TEXT,
+      outreach_status TEXT DEFAULT 'Not contacted',
+      fixed_fee_quote_ngn REAL DEFAULT 0,
+      is_excluded INTEGER DEFAULT 0,
+      exclusion_reason TEXT,
+      verification_checks_json TEXT DEFAULT '{}',
       created_at_iso TEXT NOT NULL,
       updated_at_iso TEXT NOT NULL
     );
@@ -2812,6 +2838,71 @@ async function startServer() {
           created_at_iso, updated_at_iso
         ) VALUES (?, ?, ?, ?, ?, 'ACTIVE', 0, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?, ?)
       `).run("COHORT-1", "VACS E-Academy Cohort 1", "#VACSCohort1", today, in90Days, in97Days, nowIso, nowIso);
+    }
+
+    // Safe additive migrations for existing crm_leads databases
+    for (const stmt of [
+      "ALTER TABLE crm_leads ADD COLUMN lead_type TEXT DEFAULT 'CLIENT'",
+      "ALTER TABLE crm_leads ADD COLUMN batch_label TEXT",
+      "ALTER TABLE crm_leads ADD COLUMN batch_order INTEGER DEFAULT 0",
+      "ALTER TABLE crm_leads ADD COLUMN content_fit TEXT",
+      "ALTER TABLE crm_leads ADD COLUMN campaign_fit TEXT",
+      "ALTER TABLE crm_leads ADD COLUMN profile_url TEXT",
+      "ALTER TABLE crm_leads ADD COLUMN profile_link_label TEXT",
+      "ALTER TABLE crm_leads ADD COLUMN is_discovery_link INTEGER DEFAULT 0",
+      "ALTER TABLE crm_leads ADD COLUMN contact_status TEXT",
+      "ALTER TABLE crm_leads ADD COLUMN outreach_status TEXT DEFAULT 'Not contacted'",
+      "ALTER TABLE crm_leads ADD COLUMN fixed_fee_quote_ngn REAL DEFAULT 0",
+      "ALTER TABLE crm_leads ADD COLUMN is_excluded INTEGER DEFAULT 0",
+      "ALTER TABLE crm_leads ADD COLUMN exclusion_reason TEXT",
+      "ALTER TABLE crm_leads ADD COLUMN verification_checks_json TEXT DEFAULT '{}'",
+    ]) {
+      try {
+        db.exec(stmt);
+      } catch {
+        // column already exists
+      }
+    }
+
+    // Idempotent seed: Creator Outreach Register Batches 1-3 (40 prospects + 1 excluded guard)
+    const insertCreatorSeed = db.prepare(`
+      INSERT OR IGNORE INTO crm_leads (
+        id, full_name, email, phone, source, stage, branch_id, state_lga, service_interest,
+        estimated_monthly_ngn, assigned_to_name, assigned_to_role, notes, next_follow_up_iso,
+        outreach_history_json, lead_type, batch_label, batch_order, content_fit, campaign_fit,
+        profile_url, profile_link_label, is_discovery_link, contact_status, outreach_status,
+        fixed_fee_quote_ngn, is_excluded, exclusion_reason, verification_checks_json,
+        created_at_iso, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'SUPERADMIN', ?, '', '[]', 'CREATOR_OUTREACH', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, '{}', ?, ?)
+    `);
+    const seedNowIso = new Date().toISOString();
+    for (const c of CREATOR_OUTREACH_REGISTER) {
+      insertCreatorSeed.run(
+        c.id,
+        c.fullName,
+        c.email.toLowerCase(),
+        c.phone,
+        `Creator Outreach Register (${c.batchLabel})`,
+        c.isExcluded ? "ARCHIVED" : "NEW_LEAD",
+        c.branchId,
+        c.baseLocation,
+        c.campaignFit,
+        "VACS Partnerships Team",
+        c.notes,
+        c.batchLabel,
+        c.batchOrder,
+        c.contentFit,
+        c.campaignFit,
+        c.profileUrl,
+        c.profileLinkLabel,
+        c.isDiscoveryLink ? 1 : 0,
+        c.contactStatus,
+        c.outreachStatus,
+        c.isExcluded ? 1 : 0,
+        c.exclusionReason || "",
+        seedNowIso,
+        seedNowIso
+      );
     }
   } catch (backfillErr) {
     console.warn("Referral/Creator startup backfill skipped:", backfillErr);
@@ -6969,6 +7060,44 @@ async function startServer() {
         if (!row) continue;
         const parsed = JSON.parse(row.payload_json);
         if (parsed.verificationStatus === "FLAGGED" || parsed.completionFactor <= 0) continue;
+        const rnApproved = Boolean(
+          parsed.rnApproved ||
+            parsed.verificationStatus === "RN_APPROVED" ||
+            parsed.verificationStatus === "VERIFIED" ||
+            parsed.verificationStatus === "APPROVED"
+        );
+        const revenueCleared = Boolean(
+          parsed.revenueCleared !== false &&
+            parsed.paymentStatus !== "UNPAID" &&
+            parsed.paymentStatus !== "PENDING_TRANSFER" &&
+            parsed.paymentStatus !== "SCREENSHOT_ONLY"
+        );
+        const serviceVerified = Boolean(
+          parsed.serviceVerified !== false &&
+            !parsed.clockedOutOnly
+        );
+        const elig = checkShiftPayrollEligibility({
+          verificationStatus: String(parsed.verificationStatus || ""),
+          rnApproved,
+          revenueCleared,
+          serviceVerified,
+          completionFactor: Number(parsed.completionFactor ?? 1),
+          clockedOutOnly: Boolean(parsed.clockedOutOnly),
+        });
+        const superOverrideReason =
+          actor.isSuper && typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
+        if (!elig.eligible && !superOverrideReason) {
+          continue;
+        }
+        if (!elig.eligible && superOverrideReason) {
+          recordServerAuditLog({
+            actor,
+            action: "PAYROLL_ELIGIBILITY_OVERRIDE",
+            details: `Super Admin override for shift ${sid}: ${superOverrideReason} (blocked reasons: ${elig.reasons.join("; ")})`,
+            targetId: sid,
+            branchId: String(parsed.branchId || body.branchId || "owerri"),
+          });
+        }
         const next = {
           ...parsed,
           verificationStatus: targetStatus,
@@ -9912,6 +10041,19 @@ async function startServer() {
         if (cert.currentRank !== "SCA_II") cert.currentRank = "SCA_I";
       } else if (tierId === "TIER_4") {
         cert.currentRank = "SCA_II";
+      }
+
+      // Flag quiz-passed-after-video for analytics on lessons the learner started in this level
+      try {
+        db.prepare(`
+          UPDATE academy_video_progress
+          SET quiz_passed_after_video = 1, updated_at_iso = ?
+          WHERE user_id = ?
+            AND started_at_iso IS NOT NULL
+            AND course_id IN (SELECT course_id FROM academy_video_assets WHERE level = ?)
+        `).run(attemptedAtIso, userId, tierDef.tierNumber);
+      } catch {
+        // non-blocking if video table not yet queried
       }
 
       // Mint verifiable certificate ID VACS-[TIER]-[YEAR]-[HEX] (download locked until Super Admin release)
@@ -15785,15 +15927,37 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
   // Grounded in VACS E-Academy Content Creator Promotion & Cohort Revenue-Share Agreement
   // ========================================================================
   const CREATOR_CAMPAIGN_BRIEF = {
-    tagline: "Care Dignity Always",
-    websiteUrl: "https://visitingangels.com.ng",
-    agreementPdfUrl: "/assets/aistudio/VACS_Content_Creator_Promotion_Agreement_Official_Brand__1__2fe95f59.pdf",
-    contentMix: { academyPct: 80, brandTrustPct: 20 },
-    initialTermDays: 90,
-    terminationNoticeDays: 7,
-    payoutWindowDays: 7,
-    scholarshipSeatValueNgn: 250000,
-    scholarshipStateRequirement: "Imo State, Nigeria",
+    tagline: OFFICIAL_CREATOR_AGREEMENT_DETAILS.tagline,
+    websiteUrl: OFFICIAL_CREATOR_AGREEMENT_DETAILS.websiteUrl,
+    agreementPdfUrl: OFFICIAL_CREATOR_AGREEMENT_DETAILS.agreementPdfUrl,
+    modelLabel: OFFICIAL_CREATOR_AGREEMENT_DETAILS.modelLabel,
+    brandRepresentative: OFFICIAL_CREATOR_AGREEMENT_DETAILS.brandRepresentative,
+    location: OFFICIAL_CREATOR_AGREEMENT_DETAILS.location,
+    contentMix: OFFICIAL_CREATOR_AGREEMENT_DETAILS.contentMix,
+    initialTermDays: OFFICIAL_CREATOR_AGREEMENT_DETAILS.initialTermDays,
+    reviewCadenceDays: OFFICIAL_CREATOR_AGREEMENT_DETAILS.reviewCadenceDays,
+    evaluationGateDays: OFFICIAL_CREATOR_AGREEMENT_DETAILS.evaluationGateDays,
+    terminationNoticeDays: OFFICIAL_CREATOR_AGREEMENT_DETAILS.terminationNoticeDays,
+    payoutWindowDays: OFFICIAL_CREATOR_AGREEMENT_DETAILS.payoutWindowDays,
+    leadPartnerTermMonths: OFFICIAL_CREATOR_AGREEMENT_DETAILS.leadPartnerTermMonths,
+    videosPer30Days: OFFICIAL_CREATOR_AGREEMENT_DETAILS.videosPer30Days,
+    videosFirst15Days: OFFICIAL_CREATOR_AGREEMENT_DETAILS.videosFirst15Days,
+    scholarshipSeatValueNgn: OFFICIAL_CREATOR_AGREEMENT_DETAILS.scholarshipSeatValueNgn,
+    scholarshipStateRequirement: OFFICIAL_CREATOR_AGREEMENT_DETAILS.scholarshipStateRequirement,
+    campaignObjective: OFFICIAL_CREATOR_AGREEMENT_DETAILS.campaignObjective,
+    coreMessage: OFFICIAL_CREATOR_AGREEMENT_DETAILS.coreMessage,
+    targetAudience: OFFICIAL_CREATOR_AGREEMENT_DETAILS.targetAudience,
+    contentDirection: OFFICIAL_CREATOR_AGREEMENT_DETAILS.contentDirection,
+    trackingAndReporting: OFFICIAL_CREATOR_AGREEMENT_DETAILS.trackingAndReporting,
+    standaloneRule: OFFICIAL_CREATOR_AGREEMENT_DETAILS.standaloneRule,
+    falseScarcityRule: OFFICIAL_CREATOR_AGREEMENT_DETAILS.falseScarcityRule,
+    scholarshipConditions: OFFICIAL_CREATOR_AGREEMENT_DETAILS.scholarshipConditions,
+    adReinvestmentRule: OFFICIAL_CREATOR_AGREEMENT_DETAILS.adReinvestmentRule,
+    ipLicenceRule: OFFICIAL_CREATOR_AGREEMENT_DETAILS.ipLicenceRule,
+    disclosureRule: OFFICIAL_CREATOR_AGREEMENT_DETAILS.disclosureRule,
+    confidentialityRule: OFFICIAL_CREATOR_AGREEMENT_DETAILS.confidentialityRule,
+    payoutReversalRule: OFFICIAL_CREATOR_AGREEMENT_DETAILS.payoutReversalRule,
+    governingLaw: OFFICIAL_CREATOR_AGREEMENT_DETAILS.governingLaw,
     videoConcepts: [
       {
         title: "Care is a skill, not just a good intention.",
@@ -15824,15 +15988,15 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       { name: "White", hex: "#FFFFFF" },
     ],
     allocationBreakdown: [
-      { category: "Expansion & Capital Reserve", pct: 55, note: "Infrastructure, institutional scale, and long-term reserve" },
-      { category: "Operations & Practical Costs", pct: 20, note: "Logistical coordination, materials, and delivery overhead" },
-      { category: "Curriculum & Assessment", pct: 12, note: "Course delivery, educator evaluations, and completion certification" },
-      { category: "Creator Revenue Share", pct: 8, note: "Direct performance-based baseline commission for cohort partners" },
-      { category: "Controlled Ad Reinvestment", pct: 5, note: "VACS-managed advertising reserve (not an additional payment owed to creators)" },
+      { category: "Expansion & Capital Reserve", pct: 55, note: "Infrastructure, institutional scale, and long-term operating reserve" },
+      { category: "Operations & Practical Costs", pct: 20, note: "Logistical coordination, operational materials, and delivery overhead" },
+      { category: "Curriculum & Assessment", pct: 12, note: "Course delivery, educator evaluations, and cohort completion certification" },
+      { category: "Creator Revenue Share", pct: 8, note: "Direct performance-based commission for cohort campaign partners" },
+      { category: "Controlled Ad Reinvestment", pct: 5, note: "Dedicated advertising reserve managed internally by VACS (not owed to creators)" },
     ],
     callToAction: "Explore the VACS E-Academy and check the current cohort details at visitingangels.com.ng.",
     complianceNotice:
-      "VACS provides non-medical home-care services and caregiver training. Do not describe training as a medical or nursing qualification, promise clinical services, or guarantee employment, salary, overseas visas, or enrolment outcomes.",
+      "VACS provides non-medical home-care services and caregiver training. Do not describe training as a medical or nursing qualification, promise clinical services, publish false scarcity claims, or guarantee employment, salary, overseas visas, or enrolment outcomes.",
   };
 
   const computeCohortNetTuition = (c: any) => {
@@ -16190,7 +16354,22 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       createdAtIso: s.created_at_iso,
     }));
 
-    return res.json({ creators, cohorts, statements });
+    const outreachRows = db
+      .prepare("SELECT batch_label, outreach_status, is_excluded FROM crm_leads WHERE lead_type = 'CREATOR_OUTREACH'")
+      .all() as any[];
+    const outreachSummary = {
+      totalActiveProspects: outreachRows.filter((r) => !r.is_excluded).length,
+      excludedCount: outreachRows.filter((r) => Boolean(r.is_excluded)).length,
+      batch1Count: outreachRows.filter((r) => !r.is_excluded && String(r.batch_label || "").startsWith("Batch 1")).length,
+      batch2Count: outreachRows.filter((r) => !r.is_excluded && String(r.batch_label || "").startsWith("Batch 2")).length,
+      batch3Count: outreachRows.filter((r) => !r.is_excluded && String(r.batch_label || "").startsWith("Batch 3")).length,
+      contactedCount: outreachRows.filter((r) => !r.is_excluded && r.outreach_status && r.outreach_status !== "Not contacted").length,
+      interestedCount: outreachRows.filter((r) => !r.is_excluded && ["Interested", "Terms requested", "Replied"].includes(String(r.outreach_status || ""))).length,
+      commissionAcceptedCount: outreachRows.filter((r) => !r.is_excluded && r.outreach_status === "Commission accepted").length,
+      fixedFeeOnlyCount: outreachRows.filter((r) => !r.is_excluded && r.outreach_status === "Fixed-fee only").length,
+    };
+
+    return res.json({ creators, cohorts, statements, outreachSummary });
   });
 
   // Super Admin ONLY: Create / update Content Creator partner profile & 15-day gate metrics
@@ -16311,6 +16490,15 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       userType: "PUBLIC",
       fullName,
     });
+
+    if (existing && (Number(existing.commission_rate_pct || 8) !== commissionRatePct || existing.tier_status !== tierStatus)) {
+      recordServerAuditLog({
+        actor,
+        action: "CREATOR_GATE_DECISION",
+        details: `Creator ${targetUid} rate/tier updated from ${existing.commission_rate_pct}% (${existing.tier_status}) to ${commissionRatePct}% (${tierStatus}). Note: ${String(b.notes || b.overrideReason || "manual review").slice(0, 240)}`,
+        targetId: targetUid,
+      });
+    }
 
     const saved = db.prepare("SELECT * FROM creator_profiles WHERE uid = ?").get(targetUid) as any;
     return res.json({ success: true, creator: formatCreatorProfileSafe(saved) });
@@ -16445,7 +16633,21 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const paidAtIso = status === "PAID" ? (b.paidAtIso || nowIso) : null;
     const periodLabel = String(b.periodLabel || cohort.cohort_name || "Active Cohort").trim();
 
-    const existing = db.prepare("SELECT id FROM creator_payout_statements WHERE id = ?").get(id) as any;
+    const existingByPeriod = !b.id
+      ? (db
+          .prepare(
+            "SELECT * FROM creator_payout_statements WHERE creator_uid = ? AND cohort_id = ? AND period_label = ? LIMIT 1"
+          )
+          .get(creatorUid, cohortId, periodLabel) as any)
+      : null;
+    if (existingByPeriod && existingByPeriod.status === "PAID" && status !== "PAID") {
+      return res.status(409).json({
+        error: "DUPLICATE_STATEMENT",
+        message: "A PAID statement already exists for this creator, cohort, and period.",
+      });
+    }
+    const resolvedId = existingByPeriod ? existingByPeriod.id : id;
+    const existing = db.prepare("SELECT id FROM creator_payout_statements WHERE id = ?").get(resolvedId) as any;
     if (existing) {
       db.prepare(`
         UPDATE creator_payout_statements
@@ -16463,7 +16665,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         String(b.bankReference || "").trim(),
         paidAtIso,
         nowIso,
-        id
+        resolvedId
       );
     } else {
       db.prepare(`
@@ -16473,7 +16675,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
           payout_due_date, bank_reference, paid_at_iso, created_at_iso, updated_at_iso
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-        id,
+        resolvedId,
         creatorUid,
         cohortId,
         periodLabel,
@@ -16490,8 +16692,69 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       );
     }
 
-    const saved = db.prepare("SELECT * FROM creator_payout_statements WHERE id = ?").get(id) as any;
-    return res.json({ success: true, statement: saved });
+    recordServerAuditLog({
+      actor,
+      action: existing ? "CREATOR_STATEMENT_UPDATED" : "CREATOR_STATEMENT_CREATED",
+      details: `Creator statement ${resolvedId} (${creatorUid}, cohort=${cohortId}, rate=${ratePct}%, earned=₦${earnedNgn}, status=${status}).`,
+      targetId: resolvedId,
+    });
+    const saved = db.prepare("SELECT * FROM creator_payout_statements WHERE id = ?").get(resolvedId) as any;
+    return res.json({ success: true, statement: saved, duplicateReused: Boolean(existingByPeriod) });
+  });
+
+  // ========================================================================
+  // TENDAWELL REFERRAL PARTNER APIS (CONFIGURABLE, HOME-CARE ONLY, NDPA 2023)
+  // ========================================================================
+  registerTendawellRoutes({
+    app,
+    db,
+    resolveActor: resolveVerifiedStaffContext,
+    recordGlobalAudit: recordServerAuditLog,
+  });
+
+  // ========================================================================
+  // E-ACADEMY PRIVATE VIDEO ROUTES (SIGNED URLS, AUDIT, PROGRESS, ANALYTICS)
+  // ========================================================================
+  registerAcademyVideoRoutes({
+    app,
+    db,
+    adminDb,
+    adminStorageBucket: () => {
+      try {
+        const bucketName =
+          process.env.VITE_FIREBASE_STORAGE_BUCKET ||
+          process.env.FIREBASE_STORAGE_BUCKET ||
+          "gen-lang-client-0959347471.firebasestorage.app";
+        return gdAdmin.storage().bucket(bucketName);
+      } catch {
+        return null;
+      }
+    },
+    resolveActor: async (req) => {
+      const actor = await resolveVerifiedStaffContext(req);
+      if (!actor) return null;
+      // Ensure public academy learners are strictly gated by paidLevels even if users row defaults to CAREGIVER
+      if (actor.role === "CAREGIVER" && !actor.isSuper) {
+        try {
+          const certRow = db
+            .prepare("SELECT user_type FROM user_certifications WHERE user_id = ? LIMIT 1")
+            .get(actor.uid) as any;
+          if (String(certRow?.user_type || "").toUpperCase() === "PUBLIC") {
+            return { ...actor, role: "ACADEMY_STUDENT" };
+          }
+        } catch {
+          // keep resolved role
+        }
+      }
+      return actor;
+    },
+    getFeeEntitlement: (userId) => {
+      const cert = getOrCreateCertRecord(userId);
+      return {
+        paidLevels: Array.isArray(cert.paidLevels) ? cert.paidLevels : [],
+        fullTuitionPaid: Boolean(cert.fullTuitionPaid),
+      };
+    },
   });
 
   app.post("/api/superadmin/referrals/migrate-dry-run", async (req, res) => {
@@ -20320,6 +20583,27 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       assignedToRole: row.assigned_to_role || "",
       notes: row.notes || "",
       nextFollowUpIso: row.next_follow_up_iso || "",
+      leadType: (row.lead_type || "CLIENT") as "CLIENT" | "CREATOR_OUTREACH",
+      batchLabel: row.batch_label || "",
+      batchOrder: Number(row.batch_order || 0),
+      contentFit: row.content_fit || "",
+      campaignFit: row.campaign_fit || "",
+      profileUrl: row.profile_url || "",
+      profileLinkLabel: row.profile_link_label || "",
+      isDiscoveryLink: Boolean(row.is_discovery_link),
+      contactStatus: row.contact_status || "",
+      outreachStatus: row.outreach_status || "Not contacted",
+      fixedFeeQuoteNgn: Number(row.fixed_fee_quote_ngn || 0),
+      isExcluded: Boolean(row.is_excluded),
+      exclusionReason: row.exclusion_reason || "",
+      verificationChecks: (() => {
+        try {
+          const parsed = JSON.parse(row.verification_checks_json || "{}");
+          return parsed && typeof parsed === "object" ? parsed : {};
+        } catch {
+          return {};
+        }
+      })(),
       outreachHistory,
       createdAtIso: row.created_at_iso,
       updatedAtIso: row.updated_at_iso,
@@ -20331,12 +20615,32 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     if (!caller || (!caller.isSuper && caller.role !== "COORDINATOR" && caller.role !== "HR")) {
       return res.status(403).json({ error: "CRM access is restricted to authenticated Super Admin, HR, and State Coordinators." });
     }
+    const leadTypeFilter = String(req.query?.leadType || "").trim().toUpperCase();
     const branchFilter = String(req.query?.branchId || "").trim().toLowerCase();
-    const rows = !caller.isSuper && caller.role !== "HR"
-      ? db.prepare("SELECT * FROM crm_leads WHERE lower(branch_id) = ? ORDER BY updated_at_iso DESC").all(caller.branchId)
-      : branchFilter && branchFilter !== "global"
-        ? db.prepare("SELECT * FROM crm_leads WHERE lower(branch_id) = ? ORDER BY updated_at_iso DESC").all(branchFilter)
-        : db.prepare("SELECT * FROM crm_leads ORDER BY updated_at_iso DESC").all();
+    const isGlobalViewer = caller.isSuper || caller.role === "HR";
+
+    if (leadTypeFilter === "CREATOR_OUTREACH" && !isGlobalViewer) {
+      return res.status(403).json({ error: "Creator outreach register is managed by Super Admin and HR." });
+    }
+
+    let rows: any[] = [];
+    if (leadTypeFilter === "CREATOR_OUTREACH") {
+      rows = db
+        .prepare("SELECT * FROM crm_leads WHERE lead_type = 'CREATOR_OUTREACH' ORDER BY is_excluded ASC, batch_label ASC, batch_order ASC, full_name ASC")
+        .all() as any[];
+    } else if (leadTypeFilter === "CLIENT") {
+      rows = !isGlobalViewer
+        ? (db.prepare("SELECT * FROM crm_leads WHERE coalesce(lead_type, 'CLIENT') = 'CLIENT' AND lower(branch_id) = ? ORDER BY updated_at_iso DESC").all(caller.branchId) as any[])
+        : branchFilter && branchFilter !== "global"
+          ? (db.prepare("SELECT * FROM crm_leads WHERE coalesce(lead_type, 'CLIENT') = 'CLIENT' AND lower(branch_id) = ? ORDER BY updated_at_iso DESC").all(branchFilter) as any[])
+          : (db.prepare("SELECT * FROM crm_leads WHERE coalesce(lead_type, 'CLIENT') = 'CLIENT' ORDER BY updated_at_iso DESC").all() as any[]);
+    } else {
+      rows = !isGlobalViewer
+        ? (db.prepare("SELECT * FROM crm_leads WHERE coalesce(lead_type, 'CLIENT') = 'CLIENT' AND lower(branch_id) = ? ORDER BY updated_at_iso DESC").all(caller.branchId) as any[])
+        : branchFilter && branchFilter !== "global"
+          ? (db.prepare("SELECT * FROM crm_leads WHERE lower(branch_id) = ? ORDER BY updated_at_iso DESC").all(branchFilter) as any[])
+          : (db.prepare("SELECT * FROM crm_leads ORDER BY updated_at_iso DESC").all() as any[]);
+    }
     res.json({ leads: rows.map(mapCrmLeadRow) });
   });
 
@@ -20347,35 +20651,65 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     }
     const role = caller.role;
     const body = req.body || {};
-    const targetBranch = caller.isSuper || caller.role === "HR" ? String(body.branchId || "owerri").trim().toLowerCase() : caller.branchId;
+    const leadType = String(body.leadType || "CLIENT").toUpperCase() === "CREATOR_OUTREACH"
+      ? "CREATOR_OUTREACH"
+      : "CLIENT";
+    if (leadType === "CREATOR_OUTREACH" && !caller.isSuper && caller.role !== "HR") {
+      return res.status(403).json({ error: "Only Super Admin and HR can add creator outreach prospects." });
+    }
+    const targetBranch = caller.isSuper || caller.role === "HR"
+      ? String(body.branchId || (leadType === "CREATOR_OUTREACH" ? "global" : "owerri")).trim().toLowerCase()
+      : caller.branchId;
     const fullName = String(body.fullName || "").trim();
     if (!fullName) {
       return res.status(400).json({ error: "Lead fullName is required." });
     }
     const nowIso = new Date().toISOString();
-    const id = String(body.id || `CRM-${Date.now()}-${Math.floor(Math.random() * 1000)}`).replace(/[^a-zA-Z0-9_\-]/g, "");
+    const id = String(
+      body.id || `${leadType === "CREATOR_OUTREACH" ? "CRM-CR" : "CRM"}-${Date.now()}-${Math.floor(Math.random() * 1000)}`
+    ).replace(/[^a-zA-Z0-9_\-]/g, "");
+    const safeOutreachStatus = CREATOR_OUTREACH_STATUSES.includes(body.outreachStatus)
+      ? body.outreachStatus
+      : "Not contacted";
     db.prepare(`
       INSERT OR REPLACE INTO crm_leads (
         id, full_name, email, phone, source, stage, branch_id, state_lga, service_interest,
         estimated_monthly_ngn, assigned_to_name, assigned_to_role, notes, next_follow_up_iso,
-        outreach_history_json, created_at_iso, updated_at_iso
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        outreach_history_json, lead_type, batch_label, batch_order, content_fit, campaign_fit,
+        profile_url, profile_link_label, is_discovery_link, contact_status, outreach_status,
+        fixed_fee_quote_ngn, is_excluded, exclusion_reason, verification_checks_json,
+        created_at_iso, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       fullName,
       String(body.email || "").trim().toLowerCase(),
       String(body.phone || "").trim(),
-      String(body.source || "Website Care Request").trim(),
+      String(body.source || (leadType === "CREATOR_OUTREACH" ? "Creator Outreach Register" : "Website Care Request")).trim(),
       String(body.stage || "NEW_LEAD").trim().toUpperCase(),
       targetBranch,
-      String(body.stateLga || `${caller.assignedState}: Central`).trim(),
-      String(body.serviceInterest || "Tier 2 Care").trim(),
+      String(body.stateLga || (leadType === "CREATOR_OUTREACH" ? "Nigeria" : `${caller.assignedState}: Central`)).trim(),
+      String(body.serviceInterest || (leadType === "CREATOR_OUTREACH" ? "Both campaigns" : "Tier 2 Care")).trim(),
       Math.max(0, Math.round(Number(body.estimatedMonthlyNgn || 0))),
       String(body.assignedToName || caller.fullName || caller.email || "State Coordinator").trim(),
       String(body.assignedToRole || role).trim(),
       String(body.notes || "").trim(),
       String(body.nextFollowUpIso || "").trim(),
       JSON.stringify(Array.isArray(body.outreachHistory) ? body.outreachHistory : []),
+      leadType,
+      String(body.batchLabel || "").trim(),
+      Math.max(0, Math.floor(Number(body.batchOrder || 0))),
+      String(body.contentFit || "").trim(),
+      String(body.campaignFit || "").trim(),
+      String(body.profileUrl || "").trim(),
+      String(body.profileLinkLabel || "").trim(),
+      body.isDiscoveryLink ? 1 : 0,
+      String(body.contactStatus || "").trim(),
+      safeOutreachStatus,
+      Math.max(0, Number(body.fixedFeeQuoteNgn || 0)),
+      body.isExcluded ? 1 : 0,
+      String(body.exclusionReason || "").trim(),
+      JSON.stringify(body.verificationChecks && typeof body.verificationChecks === "object" ? body.verificationChecks : {}),
       String(body.createdAtIso || nowIso),
       nowIso
     );
@@ -20391,16 +20725,56 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const id = String(req.params.id || "").trim();
     const row = db.prepare("SELECT * FROM crm_leads WHERE id = ?").get(id) as any;
     if (!row) return res.status(404).json({ error: "CRM lead not found." });
-    if (!caller.isSuper && caller.role !== "HR" && !canCoordinatorAccessJurisdiction(caller, row.state_lga, row.branch_id)) {
+    const isCreator = row.lead_type === "CREATOR_OUTREACH";
+    if (isCreator && !caller.isSuper && caller.role !== "HR") {
+      return res.status(403).json({ error: "Only Super Admin and HR can update creator outreach records." });
+    }
+    if (!isCreator && !caller.isSuper && caller.role !== "HR" && !canCoordinatorAccessJurisdiction(caller, row.state_lga, row.branch_id)) {
       return res.status(403).json({ error: "STATE_JURISDICTION_DENIED" });
     }
 
+    const b = req.body || {};
     const nowIso = new Date().toISOString();
-    const nextStage = req.body?.stage ? String(req.body.stage).trim().toUpperCase() : row.stage;
-    const nextNotes = req.body?.notes !== undefined ? String(req.body.notes).trim() : row.notes;
-    db.prepare("UPDATE crm_leads SET stage = ?, notes = ?, updated_at_iso = ? WHERE id = ?").run(
+    const nextStage = b.stage ? String(b.stage).trim().toUpperCase() : row.stage;
+    const nextNotes = b.notes !== undefined ? String(b.notes).trim() : row.notes;
+    const nextEmail = b.email !== undefined ? String(b.email).trim().toLowerCase() : row.email;
+    const nextPhone = b.phone !== undefined ? String(b.phone).trim() : row.phone;
+    const nextContactStatus = b.contactStatus !== undefined ? String(b.contactStatus).trim() : row.contact_status;
+    const nextProfileUrl = b.profileUrl !== undefined ? String(b.profileUrl).trim() : row.profile_url;
+    const nextProfileLinkLabel = b.profileLinkLabel !== undefined ? String(b.profileLinkLabel).trim() : row.profile_link_label;
+    const nextOutreachStatus =
+      b.outreachStatus && CREATOR_OUTREACH_STATUSES.includes(b.outreachStatus)
+        ? b.outreachStatus
+        : row.outreach_status;
+    const nextFixedFee =
+      b.fixedFeeQuoteNgn !== undefined
+        ? Math.max(0, Number(b.fixedFeeQuoteNgn || 0))
+        : Number(row.fixed_fee_quote_ngn || 0);
+    const nextChecksJson =
+      b.verificationChecks && typeof b.verificationChecks === "object"
+        ? JSON.stringify(b.verificationChecks)
+        : row.verification_checks_json || "{}";
+    const nextFollowUp =
+      b.nextFollowUpIso !== undefined ? String(b.nextFollowUpIso).trim() : row.next_follow_up_iso || "";
+
+    db.prepare(`
+      UPDATE crm_leads
+      SET stage = ?, notes = ?, email = ?, phone = ?, contact_status = ?,
+          profile_url = ?, profile_link_label = ?, outreach_status = ?,
+          fixed_fee_quote_ngn = ?, verification_checks_json = ?, next_follow_up_iso = ?, updated_at_iso = ?
+      WHERE id = ?
+    `).run(
       nextStage,
       nextNotes,
+      nextEmail,
+      nextPhone,
+      nextContactStatus,
+      nextProfileUrl,
+      nextProfileLinkLabel,
+      nextOutreachStatus,
+      nextFixedFee,
+      nextChecksJson,
+      nextFollowUp,
       nowIso,
       id
     );
@@ -20417,7 +20791,16 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const id = String(req.params.id || "").trim();
     const row = db.prepare("SELECT * FROM crm_leads WHERE id = ?").get(id) as any;
     if (!row) return res.status(404).json({ error: "CRM lead not found." });
-    if (!caller.isSuper && caller.role !== "HR" && !canCoordinatorAccessJurisdiction(caller, row.state_lga, row.branch_id)) {
+    if (Boolean(row.is_excluded)) {
+      return res.status(409).json({
+        error: `Outreach blocked: ${row.full_name} is marked as excluded (${row.exclusion_reason || "Do not contact"}).`,
+      });
+    }
+    const isCreator = row.lead_type === "CREATOR_OUTREACH";
+    if (isCreator && !caller.isSuper && caller.role !== "HR") {
+      return res.status(403).json({ error: "Only Super Admin and HR can log creator outreach notes." });
+    }
+    if (!isCreator && !caller.isSuper && caller.role !== "HR" && !canCoordinatorAccessJurisdiction(caller, row.state_lga, row.branch_id)) {
       return res.status(403).json({ error: "STATE_JURISDICTION_DENIED" });
     }
 
@@ -20436,13 +20819,135 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       createdAtWat: formatServerWatTime(nowMs, false),
     };
     const updatedHistory = [nextEntry, ...existing].slice(0, 50);
-    db.prepare("UPDATE crm_leads SET outreach_history_json = ?, updated_at_iso = ? WHERE id = ?").run(
+    const shouldAdvanceToContacted =
+      isCreator && (!row.outreach_status || row.outreach_status === "Not contacted");
+    db.prepare(`
+      UPDATE crm_leads
+      SET outreach_history_json = ?,
+          outreach_status = ?,
+          updated_at_iso = ?
+      WHERE id = ?
+    `).run(
       JSON.stringify(updatedHistory),
+      shouldAdvanceToContacted ? "Contacted" : row.outreach_status,
       nowIso,
       id
     );
     const saved = db.prepare("SELECT * FROM crm_leads WHERE id = ?").get(id);
     res.json({ success: true, lead: mapCrmLeadRow(saved) });
+  });
+
+  // Super Admin / HR: Idempotently re-sync missing Creator Outreach Register entries (never overwrites edits)
+  app.post("/api/crm/creators/seed-register", async (req, res) => {
+    const caller = await resolveVerifiedStaffContext(req);
+    if (!caller || (!caller.isSuper && caller.role !== "HR")) {
+      return res.status(403).json({ error: "Only Super Admin and HR can sync the Creator Outreach Register." });
+    }
+    const insertCreatorSeed = db.prepare(`
+      INSERT OR IGNORE INTO crm_leads (
+        id, full_name, email, phone, source, stage, branch_id, state_lga, service_interest,
+        estimated_monthly_ngn, assigned_to_name, assigned_to_role, notes, next_follow_up_iso,
+        outreach_history_json, lead_type, batch_label, batch_order, content_fit, campaign_fit,
+        profile_url, profile_link_label, is_discovery_link, contact_status, outreach_status,
+        fixed_fee_quote_ngn, is_excluded, exclusion_reason, verification_checks_json,
+        created_at_iso, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'SUPERADMIN', ?, '', '[]', 'CREATOR_OUTREACH', ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, '{}', ?, ?)
+    `);
+    const nowIso = new Date().toISOString();
+    let inserted = 0;
+    for (const c of CREATOR_OUTREACH_REGISTER) {
+      const info = insertCreatorSeed.run(
+        c.id,
+        c.fullName,
+        c.email.toLowerCase(),
+        c.phone,
+        `Creator Outreach Register (${c.batchLabel})`,
+        c.isExcluded ? "ARCHIVED" : "NEW_LEAD",
+        c.branchId,
+        c.baseLocation,
+        c.campaignFit,
+        "VACS Partnerships Team",
+        c.notes,
+        c.batchLabel,
+        c.batchOrder,
+        c.contentFit,
+        c.campaignFit,
+        c.profileUrl,
+        c.profileLinkLabel,
+        c.isDiscoveryLink ? 1 : 0,
+        c.contactStatus,
+        c.outreachStatus,
+        c.isExcluded ? 1 : 0,
+        c.exclusionReason || "",
+        nowIso,
+        nowIso
+      );
+      if (info.changes > 0) inserted += 1;
+    }
+    res.json({ success: true, inserted, totalRegisterEntries: CREATOR_OUTREACH_REGISTER.length });
+  });
+
+  // Super Admin ONLY: Promote an accepted CRM Creator Outreach prospect into active Content Creator Partner
+  app.post("/api/crm/creators/:id/promote", async (req, res) => {
+    const caller = await verifyFirebaseUserFromReq(req);
+    if (!caller) return res.status(401).json({ error: "Authentication required." });
+    const actor = await resolveVerifiedStaffContext(req);
+    if (!actor?.isSuper && caller.email !== "princewill.iwuoha@gmail.com") {
+      return res.status(403).json({ error: "Only Super Admin can promote a creator into an active partner account." });
+    }
+    const id = String(req.params.id || "").trim();
+    const row = db.prepare("SELECT * FROM crm_leads WHERE id = ? AND lead_type = 'CREATOR_OUTREACH'").get(id) as any;
+    if (!row) return res.status(404).json({ error: "Creator prospect not found." });
+    if (Boolean(row.is_excluded)) {
+      return res.status(409).json({ error: "Excluded creators cannot be promoted to active partner status." });
+    }
+    const email = String(req.body?.email || row.email || "").trim().toLowerCase();
+    if (!email || !email.includes("@")) {
+      return res.status(400).json({ error: "Add a verified creator email address before promoting to partner." });
+    }
+    const nowIso = new Date().toISOString();
+    const start = nowIso.slice(0, 10);
+    const end = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+    const uid = `creator_${crypto.createHash("sha256").update(email).digest("hex").slice(0, 12)}`;
+    const existingCreator = db.prepare("SELECT uid FROM creator_profiles WHERE lower(email) = ? LIMIT 1").get(email) as any;
+    const targetUid = existingCreator?.uid || uid;
+
+    if (!existingCreator) {
+      db.prepare(`
+        INSERT INTO creator_profiles (
+          uid, email, full_name, legal_name, platform, social_handle,
+          commission_rate_pct, tier_status, agreement_start_date, agreement_end_date,
+          scholarship_nominee_state, notes, created_at_iso, updated_at_iso
+        ) VALUES (?, ?, ?, ?, ?, ?, 8, 'BASELINE_8', ?, ?, 'Imo State, Nigeria', ?, ?, ?)
+      `).run(
+        targetUid,
+        email,
+        row.full_name,
+        row.full_name,
+        row.profile_link_label || "TikTok / Instagram",
+        row.profile_url || "",
+        start,
+        end,
+        `Promoted from CRM Creator Outreach (${row.batch_label || "Register"}) · ${row.campaign_fit || ""}`,
+        nowIso,
+        nowIso
+      );
+    }
+
+    db.prepare(`
+      UPDATE crm_leads
+      SET email = ?, outreach_status = 'Commission accepted', stage = 'WON_CLIENT', updated_at_iso = ?
+      WHERE id = ?
+    `).run(email, nowIso, id);
+
+    const saved = db.prepare("SELECT * FROM crm_leads WHERE id = ?").get(id);
+    const profile = db.prepare("SELECT * FROM creator_profiles WHERE uid = ?").get(targetUid) as any;
+    return res.json({
+      success: true,
+      alreadyExisted: Boolean(existingCreator),
+      lead: mapCrmLeadRow(saved),
+      creator: profile ? formatCreatorProfileSafe(profile) : null,
+    });
   });
 
   // Legal: Contracts & Overdue Payment Disputes
@@ -20768,9 +21273,10 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const admissionDate = String(body.admissionDate || new Date().toISOString().slice(0, 10)).trim();
     const remainingValue = Math.max(0, Number(body.remainingContractValueNgn || 0));
     const retentionPct = Math.min(100, Math.max(0, Number(body.caregiverRetentionPct ?? 25)));
-    const creditPct = Math.max(0, 100 - retentionPct);
-    const caregiverRetentionNgn = Math.round((remainingValue * retentionPct) / 100);
-    const clientCreditNgn = Math.round((remainingValue * creditPct) / 100);
+    const split = computeHospitalisationSplit(remainingValue, retentionPct);
+    const creditPct = split.clientCreditPct;
+    const caregiverRetentionNgn = split.caregiverRetentionNgn;
+    const clientCreditNgn = split.clientCreditNgn;
     if (!clientId || !clientName) {
       return res.status(400).json({ error: "clientId and clientName are required." });
     }

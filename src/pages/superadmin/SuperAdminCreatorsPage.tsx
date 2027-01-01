@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Plus, CheckCircle, AlertCircle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { RefreshCw, Plus, CheckCircle, AlertCircle, ArrowRight, Megaphone } from "lucide-react";
 import { getAuthenticatedHeaders } from "../../lib/rbac";
 import { Button } from "../../components/ui/Button";
 
@@ -9,6 +10,7 @@ export default function SuperAdminCreatorsPage({ user }: { user?: any }) {
   const [creators, setCreators] = useState<any[]>([]);
   const [cohorts, setCohorts] = useState<any[]>([]);
   const [statements, setStatements] = useState<any[]>([]);
+  const [outreachSummary, setOutreachSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -50,6 +52,7 @@ export default function SuperAdminCreatorsPage({ user }: { user?: any }) {
       setCreators(data.creators || []);
       setCohorts(data.cohorts || []);
       setStatements(data.statements || []);
+      setOutreachSummary(data.outreachSummary || null);
       if (!sCohortId && data.cohorts?.length > 0) setSCohortId(data.cohorts[0].id);
       if (!sCreatorUid && data.creators?.length > 0) setSCreatorUid(data.creators[0].uid);
     } catch (err: any) {
@@ -229,9 +232,67 @@ export default function SuperAdminCreatorsPage({ user }: { user?: any }) {
         </div>
       )}
 
+      {/* CRM Creator Outreach Register Summary */}
+      {outreachSummary && (
+        <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#EEF6F6] text-[#0F4C5C] flex items-center justify-center shrink-0">
+                <Megaphone size={17} />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-[#212E61]">CRM Creator Outreach Pipeline</h2>
+                <p className="text-xs text-[#667085]">
+                  Batches 1–3 prospect register merged into CRM (separate from family client pipeline)
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/admin/superadmin/crm?tab=creators"
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[40px] rounded-xl bg-[#212E61] hover:bg-[#1A2550] text-white text-xs font-semibold shrink-0"
+            >
+              <span>Open Creator Outreach CRM</span>
+              <ArrowRight size={14} />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
+            <div className="bg-[#F7F8FA] rounded-xl p-3">
+              <p className="text-[#667085]">Active Prospects</p>
+              <p className="text-lg font-bold text-[#212E61] tabular-nums">{outreachSummary.totalActiveProspects}</p>
+            </div>
+            <div className="bg-[#F7F8FA] rounded-xl p-3">
+              <p className="text-[#667085]">Batch 1 Priority</p>
+              <p className="text-lg font-bold text-[#212E61] tabular-nums">{outreachSummary.batch1Count}</p>
+            </div>
+            <div className="bg-[#F7F8FA] rounded-xl p-3">
+              <p className="text-[#667085]">Batch 2 / 3</p>
+              <p className="text-lg font-bold text-[#212E61] tabular-nums">
+                {outreachSummary.batch2Count} / {outreachSummary.batch3Count}
+              </p>
+            </div>
+            <div className="bg-[#F7F8FA] rounded-xl p-3">
+              <p className="text-[#667085]">Contacted</p>
+              <p className="text-lg font-bold text-[#1D4ED8] tabular-nums">{outreachSummary.contactedCount}</p>
+            </div>
+            <div className="bg-[#F7F8FA] rounded-xl p-3">
+              <p className="text-[#667085]">Interested</p>
+              <p className="text-lg font-bold text-[#86602B] tabular-nums">{outreachSummary.interestedCount}</p>
+            </div>
+            <div className="bg-[#F7F8FA] rounded-xl p-3">
+              <p className="text-[#667085]">Accepted (8%)</p>
+              <p className="text-lg font-bold text-[#065F46] tabular-nums">{outreachSummary.commissionAcceptedCount}</p>
+            </div>
+            <div className="bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-3">
+              <p className="text-[#991B1B]">Excluded Guard</p>
+              <p className="text-lg font-bold text-[#991B1B] tabular-nums">{outreachSummary.excludedCount}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Active Cohorts + Live Tuition Sync */}
       <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[#212E61]">E-Academy Cohorts</h2>
           <span className="text-xs text-[#667085]">Excludes staff &amp; staff-referred tuition automatically</span>
         </div>

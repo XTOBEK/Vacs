@@ -1,4 +1,20 @@
 import type { CaregiverRankCode, ServiceTierId } from "./vacsTypes";
+import {
+  formatLevelLessonLabel,
+  getVideoManifestEntry,
+  type AcademyVideoStatus,
+} from "./academyVideoManifest";
+export {
+  ACADEMY_VIDEO_MANIFEST,
+  ACADEMY_VIDEO_WATCH_THRESHOLD_PCT,
+  ACADEMY_VIDEO_SIGNED_URL_TTL_SECONDS,
+  formatLevelLessonLabel,
+  getVideoManifestEntry,
+  getNextVideoLesson,
+  getPreviousVideoLesson,
+  type AcademyVideoManifestEntry,
+  type AcademyVideoStatus,
+} from "./academyVideoManifest";
 
 export type AcademyTierNumber = 1 | 2 | 3 | 4;
 export type AcademyTierId = "TIER_1" | "TIER_2" | "TIER_3" | "TIER_4";
@@ -43,6 +59,15 @@ export interface TieredAcademyCourse {
   tierId: AcademyTierId;
   tierNumber: AcademyTierNumber;
   orderIndex: number;
+  level: AcademyTierNumber;
+  lessonNumber: number;
+  globalOrder: number;
+  displayLabel: string;
+  videoStoragePath: string;
+  captionsStoragePath: string;
+  videoDurationMins: number;
+  videoStatus: AcademyVideoStatus;
+  transcript: string;
   title: string;
   summary: string;
   content: string;
@@ -258,7 +283,20 @@ export const ACADEMY_TIERS: AcademyTierDefinition[] = [
   },
 ];
 
-export const TIERED_ACADEMY_COURSES: TieredAcademyCourse[] = [
+type RawTieredAcademyCourse = Omit<
+  TieredAcademyCourse,
+  | "level"
+  | "lessonNumber"
+  | "globalOrder"
+  | "displayLabel"
+  | "videoStoragePath"
+  | "captionsStoragePath"
+  | "videoDurationMins"
+  | "videoStatus"
+  | "transcript"
+>;
+
+const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
   // =========================================================================
   // LEVEL 1: PCA (Personal Care Assistant) - Prep Modules 1-4
   // =========================================================================
@@ -648,6 +686,31 @@ export const TIERED_ACADEMY_COURSES: TieredAcademyCourse[] = [
     isPublished: true,
   },
 ];
+
+export const TIERED_ACADEMY_COURSES: TieredAcademyCourse[] = RAW_TIERED_ACADEMY_COURSES.map(
+  (course, idx) => {
+    const manifest = getVideoManifestEntry(course.id);
+    const level = (manifest?.level || course.tierNumber) as AcademyTierNumber;
+    const lessonNumber = manifest?.lesson || course.orderIndex;
+    const globalOrder = manifest?.globalOrder || idx + 1;
+    return {
+      ...course,
+      level,
+      lessonNumber,
+      globalOrder,
+      displayLabel: formatLevelLessonLabel(level, lessonNumber),
+      videoStoragePath:
+        manifest?.storagePath ||
+        `academy-videos/level${level}/level${level}-lesson${lessonNumber}-${course.id}.mp4`,
+      captionsStoragePath:
+        manifest?.captionsStoragePath ||
+        `academy-videos/level${level}/level${level}-lesson${lessonNumber}-${course.id}.srt`,
+      videoDurationMins: manifest?.durationMins || course.durationMins,
+      videoStatus: "missing",
+      transcript: course.content,
+    };
+  }
+);
 
 // =========================================================================
 // CONSOLIDATED QUESTION BANK (56 Non-Medical Questions Across Levels 1-4)

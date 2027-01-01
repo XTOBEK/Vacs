@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx tests/walletSystem.test.ts && tsx tests/referralIdentityUpgrade.test.ts && tsx tests/businessRules.test.ts && tsx tests/firestoreRulesPolicy.test.ts && tsx tests/academyVideos.test.ts",
+    "test:rules-lint": "eslint -c eslint.rules.config.js firestore.rules"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

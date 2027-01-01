@@ -415,6 +415,63 @@ export default function ContentCreatorDashboard({
                   </div>
                 </div>
 
+                {/* Partner Referral Link & Tracked Clicks (Read-Only) */}
+                {(() => {
+                  const refSlug = data?.account?.username || data?.account?.referralCode || "";
+                  const refLink = refSlug ? `https://visitingangels.com.ng/?ref=${refSlug}` : "";
+                  return (
+                    <div className="bg-white border border-[#E6EAF0] rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <p className="text-xs font-bold text-[#212E61]">
+                          Your Partner Referral Link (View-Only)
+                        </p>
+                        {refLink ? (
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                            <code className="text-xs sm:text-sm font-mono bg-[#F7F8FA] border border-[#E6EAF0] px-3 py-2 rounded-lg text-[#212E61] break-all">
+                              {refLink}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy("refLink", refLink)}
+                              className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-lg bg-[#212E61] hover:bg-[#1a2550] text-white text-xs font-semibold cursor-pointer shrink-0 self-start sm:self-auto"
+                            >
+                              {copiedKey === "refLink" ? <Check size={13} /> : <Copy size={13} />}
+                              <span>{copiedKey === "refLink" ? "Copied" : "Copy Link"}</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-[#86602B]">
+                            Set your username in Account Settings to generate your personal referral link.
+                          </p>
+                        )}
+                        <p className="text-xs text-[#667085] leading-relaxed">
+                          Cohort-wide revenue share covers eligible paid public enrollments during the active window even if a student visits directly without your link. Internal staff referrals are excluded.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-3 gap-3 shrink-0 text-center">
+                        <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3 py-2.5">
+                          <p className="text-[11px] text-[#667085]">Username</p>
+                          <p className="text-xs font-bold text-[#212E61] mt-0.5 truncate">
+                            {data?.account?.username ? `@${data.account.username}` : "Not set"}
+                          </p>
+                        </div>
+                        <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3 py-2.5">
+                          <p className="text-[11px] text-[#667085]">Code</p>
+                          <p className="text-xs font-bold font-mono text-[#212E61] mt-0.5 truncate">
+                            {data?.account?.referralCode || "—"}
+                          </p>
+                        </div>
+                        <div className="bg-[#F7F8FA] border border-[#E6EAF0] rounded-xl px-3 py-2.5">
+                          <p className="text-[11px] text-[#667085]">Link Clicks</p>
+                          <p className="text-sm font-bold text-[#86602B] tabular-nums mt-0.5">
+                            {Number(data?.account?.totalClicks || 0).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Net Collected Tuition Calculation Waterfall */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   <div className="lg:col-span-2 bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
@@ -554,7 +611,8 @@ export default function ContentCreatorDashboard({
                     </div>
 
                     <div className="pt-3 border-t border-[#E6EAF0] text-xs text-[#667085] leading-relaxed">
-                      The 5% Controlled Ad Reinvestment reserve is managed internally by VACS and is <span className="font-semibold text-[#1E293B]">not an additional payout owed to creators</span>.
+                      {brief?.adReinvestmentRule ||
+                        "The 5% Controlled Ad Reinvestment reserve is managed internally by VACS and is not an additional payout owed to creators."}
                     </div>
                   </div>
                 </div>
@@ -706,15 +764,29 @@ export default function ContentCreatorDashboard({
                   </div>
                 </div>
 
-                {/* Agreement Summary (Read-Only) */}
-                <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6">
-                  <h3 className="text-base font-bold text-[#212E61] mb-4">
-                    Agreement Terms (Read-Only)
-                  </h3>
+                {/* Agreement Summary & Official Clauses (Read-Only) */}
+                <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E6EAF0] pb-3">
+                    <h3 className="text-base font-bold text-[#212E61]">
+                      Official Agreement Terms (Read-Only)
+                    </h3>
+                    <span className="text-xs text-[#667085]">
+                      {brief?.modelLabel || "Zero-Upfront-Cost Cohort Revenue-Share Model"}
+                    </span>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                     <div>
-                      <p className="text-[#667085]">Partnership Type</p>
-                      <p className="font-semibold text-[#1E293B] mt-0.5">Independent Contractor</p>
+                      <p className="text-[#667085]">Brand Representative</p>
+                      <p className="font-semibold text-[#1E293B] mt-0.5">
+                        {brief?.brandRepresentative || "Princewill Iwuoha (CEO)"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#667085]">Location</p>
+                      <p className="font-semibold text-[#1E293B] mt-0.5">
+                        {brief?.location || "Owerri, Imo State, Nigeria"}
+                      </p>
                     </div>
                     <div>
                       <p className="text-[#667085]">Agreement Window</p>
@@ -724,18 +796,71 @@ export default function ContentCreatorDashboard({
                       </p>
                     </div>
                     <div>
-                      <p className="text-[#667085]">Termination Notice</p>
-                      <p className="font-semibold text-[#1E293B] mt-0.5">
-                        7 days written notice (earned payouts protected)
-                      </p>
-                    </div>
-                    <div>
                       <p className="text-[#667085]">Payout Bank (Masked)</p>
                       <p className="font-semibold text-[#1E293B] mt-0.5 tabular-nums">
                         {creator?.bankName
                           ? `${creator.bankName} · ${creator.accountNumberMasked}`
                           : "Set by VACS Executive Office"}
                       </p>
+                    </div>
+                    <div>
+                      <p className="text-[#667085]">Review Schedule</p>
+                      <p className="font-semibold text-[#1E293B] mt-0.5">
+                        Every {brief?.reviewCadenceDays || 30} days ({brief?.evaluationGateDays || 15}-day gate)
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#667085]">Baseline Deliverables</p>
+                      <p className="font-semibold text-[#1E293B] mt-0.5">
+                        {brief?.videosPer30Days || 4} videos / 30 days ({brief?.videosFirst15Days || 2} in first 15d)
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#667085]">Lead Partner Term</p>
+                      <p className="font-semibold text-[#1E293B] mt-0.5">
+                        {brief?.leadPartnerTermMonths || 12} months at 15%
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#667085]">Termination Notice</p>
+                      <p className="font-semibold text-[#1E293B] mt-0.5">
+                        {brief?.terminationNoticeDays || 7} days written notice (earned payouts protected)
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-[#E6EAF0] text-xs">
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Independent Partner Standing (Sec. 1 &amp; 7)</p>
+                      <p className="text-[#667085] leading-relaxed">{brief?.standaloneRule}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">No False Scarcity (Sec. 3)</p>
+                      <p className="text-[#667085] leading-relaxed">{brief?.falseScarcityRule}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Scholarship Seat Conditions (Sec. 3)</p>
+                      <p className="text-[#667085] leading-relaxed">{brief?.scholarshipConditions}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Payouts, Late Clears &amp; Reversals (Sec. 4 &amp; 5)</p>
+                      <p className="text-[#667085] leading-relaxed">{brief?.payoutReversalRule}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Content Reuse Licence (Sec. 8)</p>
+                      <p className="text-[#667085] leading-relaxed">{brief?.ipLicenceRule}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Ad Disclosure &amp; Third-Party Rights (Sec. 8)</p>
+                      <p className="text-[#667085] leading-relaxed">{brief?.disclosureRule}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Confidentiality &amp; Student Privacy (Sec. 9)</p>
+                      <p className="text-[#667085] leading-relaxed">{brief?.confidentialityRule}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Disputes &amp; Governing Law (Sec. 11)</p>
+                      <p className="text-[#667085] leading-relaxed">{brief?.governingLaw}</p>
                     </div>
                   </div>
                 </div>
@@ -820,6 +945,33 @@ export default function ContentCreatorDashboard({
             {/* TAB 4: CAMPAIGN BRIEF */}
             {activeTab === "brief" && brief && (
               <div className="space-y-6">
+                {/* Campaign Fundamentals (PDF Pages 10-11) */}
+                <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
+                  <h2 className="text-base font-bold text-[#212E61]">Campaign Fundamentals</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Campaign Objective</p>
+                      <p className="text-[#667085] leading-relaxed">{brief.campaignObjective}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Core Message</p>
+                      <p className="text-[#667085] leading-relaxed">{brief.coreMessage}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Target Audience</p>
+                      <p className="text-[#667085] leading-relaxed">{brief.targetAudience}</p>
+                    </div>
+                    <div className="bg-[#F7F8FA] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#212E61]">Content Direction &amp; Tone</p>
+                      <p className="text-[#667085] leading-relaxed">{brief.contentDirection}</p>
+                    </div>
+                    <div className="md:col-span-2 bg-[#EEF6F6] border border-[#CFE0E5] rounded-xl p-4 space-y-1">
+                      <p className="font-bold text-[#0F4C5C]">Tracking &amp; Reporting</p>
+                      <p className="text-[#263044] leading-relaxed">{brief.trackingAndReporting}</p>
+                    </div>
+                  </div>
+                </div>
+
                 {/* 80/20 Mix & Call to Action */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
@@ -880,31 +1032,46 @@ export default function ContentCreatorDashboard({
                 {/* Hashtags & Brand Colors */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-base font-bold text-[#212E61]">Hashtag Guidelines</h2>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy("tags", brief.mandatoryHashtags.join(" "))}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#212E61] hover:text-[#86602B] cursor-pointer"
-                      >
-                        {copiedKey === "tags" ? <Check size={14} /> : <Copy size={14} />}
-                        <span>{copiedKey === "tags" ? "Copied Mandatory" : "Copy Mandatory Tags"}</span>
-                      </button>
-                    </div>
-                    <div className="space-y-3 text-xs">
-                      <div>
-                        <p className="font-bold text-[#212E61]">Mandatory on Every Post</p>
-                        <p className="text-[#1E293B] font-mono mt-1">{brief.mandatoryHashtags.join("  ")}</p>
-                      </div>
-                      <div>
-                        <p className="font-bold text-[#065F46]">Permitted Optional Tags (pick 2–3)</p>
-                        <p className="text-[#667085] font-mono mt-1">{brief.permittedHashtags.join("  ")}</p>
-                      </div>
-                      <div>
-                        <p className="font-bold text-[#991B1B]">Strictly Prohibited Tags</p>
-                        <p className="text-[#991B1B] font-mono mt-1">{brief.prohibitedHashtags.join("  ")}</p>
-                      </div>
-                    </div>
+                    {(() => {
+                      const activeBatchTag = activeCohort?.cohortTag || "#VACSCohort1";
+                      const effectiveMandatory = (brief.mandatoryHashtags || []).map((t: string) =>
+                        t === "#VACSCohort" ? activeBatchTag : t
+                      );
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <h2 className="text-base font-bold text-[#212E61]">Hashtag Guidelines</h2>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy("tags", effectiveMandatory.join(" "))}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#212E61] hover:text-[#86602B] cursor-pointer"
+                            >
+                              {copiedKey === "tags" ? <Check size={14} /> : <Copy size={14} />}
+                              <span>{copiedKey === "tags" ? "Copied Mandatory" : "Copy Mandatory Tags"}</span>
+                            </button>
+                          </div>
+                          <div className="space-y-3 text-xs">
+                            <div>
+                              <p className="font-bold text-[#212E61]">Mandatory on Every Post</p>
+                              <p className="text-[#1E293B] font-mono mt-1 leading-relaxed">
+                                {effectiveMandatory.join("  ")}
+                              </p>
+                              <p className="text-[11px] text-[#667085] mt-1">
+                                Active cohort tag: <strong className="font-mono text-[#212E61]">{activeBatchTag}</strong> (or general <span className="font-mono">#VACSCohort</span>).
+                              </p>
+                            </div>
+                            <div>
+                              <p className="font-bold text-[#065F46]">Permitted Optional Tags (pick 2–3)</p>
+                              <p className="text-[#667085] font-mono mt-1">{brief.permittedHashtags.join("  ")}</p>
+                            </div>
+                            <div>
+                              <p className="font-bold text-[#991B1B]">Strictly Prohibited Tags</p>
+                              <p className="text-[#991B1B] font-mono mt-1">{brief.prohibitedHashtags.join("  ")}</p>
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
 
                   <div className="bg-white border border-[#E6EAF0] rounded-2xl p-6 space-y-4">

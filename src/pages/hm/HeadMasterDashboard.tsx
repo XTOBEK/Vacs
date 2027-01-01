@@ -13,6 +13,7 @@ import IdCardManagementPanel from "../../components/id/IdCardManagementPanel";
 import StaffReprimandPanel from "../../components/care/StaffReprimandPanel";
 import HmOverviewView from "../../components/care/academy/hm/HmOverviewView";
 import HmTuitionView from "../../components/care/academy/hm/HmTuitionView";
+import HmLessonVideosView from "../../components/care/academy/HmLessonVideosView";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import AdminProfileSettingsView from "../../components/dashboard/AdminProfileSettingsView";
 import {
@@ -54,6 +55,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Video,
   Wallet,
 } from "lucide-react";
 import { onAuthStateChanged } from "firebase/auth";
@@ -128,6 +130,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
     { path: `${basePath}/admissions`, label: "Admissions & Enrolment", mobileLabel: "Admissions", icon: UserPlus, section: "Learners & Admissions", keywords: "admissions enrolment register approve decline applications" },
     { path: `${basePath}/cohorts`, label: "Cohorts & Classes", mobileLabel: "Cohorts", icon: Layers, section: "Academics & Curriculum", keywords: "cohorts intake batches groups classes" },
     { path: `${basePath}/courses`, label: "Courses & Curriculum", mobileLabel: "Courses", icon: BookOpen, section: "Academics & Curriculum", keywords: "courses curriculum modules lessons pca hca sca" },
+    { path: `${basePath}/videos`, label: "Lesson Videos", mobileLabel: "Videos", icon: Video, section: "Academics & Curriculum", keywords: "videos mp4 captions srt upload approve analytics missing" },
     { path: `${basePath}/pathways`, label: "Training Pathways", mobileLabel: "Pathways", icon: RouteIcon, section: "Academics & Curriculum", keywords: "training pathways rules eligibility prerequisites hours" },
     { path: `${basePath}/instructors`, label: "Instructor Management", mobileLabel: "Instructors", icon: Users, section: "Academics & Curriculum", keywords: "instructors trainers supervisors staff" },
     { path: `${basePath}/timetable`, label: "Class Timetable", mobileLabel: "Timetable", icon: Calendar, section: "Schedule & Grading", keywords: "class timetable schedule sessions live recorded" },
@@ -239,6 +242,7 @@ export default function HeadMasterDashboard({ user, onLogout }: { user: any; onL
           element={<StaffReprimandPanel user={user} mode="STUDENT" />}
         />
         <Route path="tuition" element={<HmTuitionView />} />
+        <Route path="videos" element={<HmLessonVideosView user={user} />} />
         <Route path="reports" element={<HmReportsView overview={overview} />} />
         <Route path="announcements" element={<HmAnnouncementsView onRefresh={loadOverview} />} />
         <Route path="messages" element={<HmMessagesView overview={overview} />} />

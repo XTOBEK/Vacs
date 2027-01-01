@@ -137,7 +137,7 @@ Sign in to review your current clearance checklist:
 {{portal_link}}
 
 Best regards,
-VACS HR & Clinical Compliance`,
+VACS HR & Quality Compliance`,
   },
   {
     id: "academy_admission",

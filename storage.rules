@@ -1,0 +1,47 @@
+rules_version = '2';
+
+// VACS Private Firebase Storage Security Rules
+// Paid E-Academy videos under academy-videos/ are strictly private.
+// Students NEVER read or list Storage directly — they only stream via
+// short-lived signed URLs issued server-side after enrollment + fee check.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedSuperAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'princewill.iwuoha@gmail.com' && request.auth.token.email_verified == true) ||
+        request.auth.token.role in ['SUPERADMIN', 'SUPER_ADMIN']
+      );
+    }
+
+    function isHmOrSuperAdmin() {
+      return isVerifiedSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.token.role in ['HM', 'HEAD_MASTER']
+      );
+    }
+
+    // Paid E-Academy lesson videos & captions — NO public access, NO direct student read/list
+    match /academy-videos/{allPaths=**} {
+      allow list: if isHmOrSuperAdmin();
+      allow read: if isHmOrSuperAdmin();
+      allow write: if isHmOrSuperAdmin() &&
+        request.resource.size < 250 * 1024 * 1024 &&
+        (
+          request.resource.contentType.matches('video/mp4') ||
+          request.resource.contentType.matches('text/.*') ||
+          request.resource.contentType.matches('application/x-subrip') ||
+          request.resource.contentType.matches('application/octet-stream')
+        );
+    }
+
+    // Global default-deny safety net
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

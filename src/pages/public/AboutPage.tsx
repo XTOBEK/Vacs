@@ -88,7 +88,7 @@ export default function AboutPage() {
             <div className="lg:col-span-6 aspect-[4/3] w-full overflow-hidden">
               <img
                 src={aboutVacsLegacyImg}
-                alt="VACS nursing leadership speaking with care supervisors inside the clinical coordination office"
+                alt="VACS nursing leadership speaking with care supervisors inside the care coordination office"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
