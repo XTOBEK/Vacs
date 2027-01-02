@@ -67,6 +67,18 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
   },
   {
     globalOrder: 5,
+    level: 1,
+    lesson: 5,
+    courseId: "t1-new-topics",
+    title: "New Topics: Body Positions, Safeguarding, Spills & Fire",
+    videoFile: "level1-lesson5-t1-new-topics.mp4",
+    captionsFile: "level1-lesson5-t1-new-topics.srt",
+    storagePath: "academy-videos/level1/level1-lesson5-t1-new-topics.mp4",
+    captionsStoragePath: "academy-videos/level1/level1-lesson5-t1-new-topics.srt",
+    durationMins: 1,
+  },
+  {
+    globalOrder: 6,
     level: 2,
     lesson: 1,
     courseId: "t2-mobility-falls",
@@ -78,7 +90,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 18,
   },
   {
-    globalOrder: 6,
+    globalOrder: 7,
     level: 2,
     lesson: 2,
     courseId: "t2-personal-care-adls",
@@ -90,7 +102,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 18,
   },
   {
-    globalOrder: 7,
+    globalOrder: 8,
     level: 2,
     lesson: 3,
     courseId: "t2-wellness-logs",
@@ -102,7 +114,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 20,
   },
   {
-    globalOrder: 8,
+    globalOrder: 9,
     level: 2,
     lesson: 4,
     courseId: "t2-home-hazards-firstaid",
@@ -114,7 +126,19 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 16,
   },
   {
-    globalOrder: 9,
+    globalOrder: 10,
+    level: 2,
+    lesson: 5,
+    courseId: "t2-new-topics",
+    title: "New Topics: Mobility, Warning Signs & Scope Boundaries",
+    videoFile: "level2-lesson5-t2-new-topics.mp4",
+    captionsFile: "level2-lesson5-t2-new-topics.srt",
+    storagePath: "academy-videos/level2/level2-lesson5-t2-new-topics.mp4",
+    captionsStoragePath: "academy-videos/level2/level2-lesson5-t2-new-topics.srt",
+    durationMins: 1,
+  },
+  {
+    globalOrder: 11,
     level: 3,
     lesson: 1,
     courseId: "t3-dementia-cognitive",
@@ -126,7 +150,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 25,
   },
   {
-    globalOrder: 10,
+    globalOrder: 12,
     level: 3,
     lesson: 2,
     courseId: "t3-behavioral-deescalation",
@@ -138,7 +162,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 22,
   },
   {
-    globalOrder: 11,
+    globalOrder: 13,
     level: 3,
     lesson: 3,
     courseId: "t3-chronic-routine",
@@ -150,7 +174,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 25,
   },
   {
-    globalOrder: 12,
+    globalOrder: 14,
     level: 3,
     lesson: 4,
     courseId: "t3-family-handover",
@@ -162,7 +186,19 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 18,
   },
   {
-    globalOrder: 13,
+    globalOrder: 15,
+    level: 3,
+    lesson: 5,
+    courseId: "t3-new-topics",
+    title: "New Topics: Mood, Repositioning & Sudden Confusion",
+    videoFile: "level3-lesson5-t3-new-topics.mp4",
+    captionsFile: "level3-lesson5-t3-new-topics.srt",
+    storagePath: "academy-videos/level3/level3-lesson5-t3-new-topics.mp4",
+    captionsStoragePath: "academy-videos/level3/level3-lesson5-t3-new-topics.srt",
+    durationMins: 1,
+  },
+  {
+    globalOrder: 16,
     level: 4,
     lesson: 1,
     courseId: "t4-bedbound-skin",
@@ -174,7 +210,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 25,
   },
   {
-    globalOrder: 14,
+    globalOrder: 17,
     level: 4,
     lesson: 2,
     courseId: "t4-palliative-companion",
@@ -186,7 +222,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 25,
   },
   {
-    globalOrder: 15,
+    globalOrder: 18,
     level: 4,
     lesson: 3,
     courseId: "t4-emergency-triage",
@@ -198,7 +234,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 25,
   },
   {
-    globalOrder: 16,
+    globalOrder: 19,
     level: 4,
     lesson: 4,
     courseId: "t4-mentorship-audits",
@@ -210,7 +246,7 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     durationMins: 20,
   },
   {
-    globalOrder: 17,
+    globalOrder: 20,
     level: 4,
     lesson: 5,
     courseId: "t4-sbar-quality-documentation",
@@ -220,6 +256,18 @@ export const ACADEMY_VIDEO_MANIFEST: AcademyVideoManifestEntry[] = [
     storagePath: "academy-videos/level4/level4-lesson5-t4-sbar-quality-documentation.mp4",
     captionsStoragePath: "academy-videos/level4/level4-lesson5-t4-sbar-quality-documentation.srt",
     durationMins: 20,
+  },
+  {
+    globalOrder: 21,
+    level: 4,
+    lesson: 6,
+    courseId: "t4-new-topics",
+    title: "New Topics: Emergency Awareness & Bedbound Oral Care",
+    videoFile: "level4-lesson6-t4-new-topics.mp4",
+    captionsFile: "level4-lesson6-t4-new-topics.srt",
+    storagePath: "academy-videos/level4/level4-lesson6-t4-new-topics.mp4",
+    captionsStoragePath: "academy-videos/level4/level4-lesson6-t4-new-topics.srt",
+    durationMins: 1,
   },
 ];
 
@@ -367,4 +415,3 @@ export function extractTranscriptFromSrt(content: string): string {
   }
   return textLines.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 20000);
 }
-

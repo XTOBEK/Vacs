@@ -157,6 +157,13 @@ export function initAcademyVideoTables(db: Database.Database) {
       duration_mins, status, updated_at_iso
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'missing', ?)
   `);
+  const syncMetaStmt = db.prepare(`
+    UPDATE academy_video_assets
+    SET level = ?, lesson_number = ?, global_order = ?, title = ?,
+        video_file = ?, captions_file = ?, video_storage_path = ?, captions_storage_path = ?,
+        duration_mins = ?
+    WHERE course_id = ?
+  `);
 
   const seedTx = db.transaction(() => {
     for (const item of ACADEMY_VIDEO_MANIFEST) {
@@ -172,6 +179,18 @@ export function initAcademyVideoTables(db: Database.Database) {
         item.captionsStoragePath,
         item.durationMins,
         nowIso
+      );
+      syncMetaStmt.run(
+        item.level,
+        item.lesson,
+        item.globalOrder,
+        item.title,
+        item.videoFile,
+        item.captionsFile,
+        item.storagePath,
+        item.captionsStoragePath,
+        item.durationMins,
+        item.courseId
       );
     }
   });

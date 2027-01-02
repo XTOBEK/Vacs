@@ -31,20 +31,27 @@ async function runTests() {
   };
 
   // 1. Manifest completeness & Level 2 • Lesson 1 mapping
-  await test("manifest contains all 17 lessons mapped 1:1 with curriculum", () => {
-    assert.equal(ACADEMY_VIDEO_MANIFEST.length, 17);
-    assert.equal(TIERED_ACADEMY_COURSES.length, 17);
+  await test("manifest contains all 21 lessons mapped 1:1 with curriculum", () => {
+    assert.equal(ACADEMY_VIDEO_MANIFEST.length, 21);
+    assert.equal(TIERED_ACADEMY_COURSES.length, 21);
 
     const l2l1 = getVideoManifestEntry("t2-mobility-falls");
     assert.ok(l2l1);
     assert.equal(l2l1.level, 2);
     assert.equal(l2l1.lesson, 1);
-    assert.equal(l2l1.globalOrder, 5);
+    assert.equal(l2l1.globalOrder, 6);
     assert.equal(formatLevelLessonLabel(l2l1.level, l2l1.lesson), "Level 2 • Lesson 1");
     assert.equal(
       l2l1.storagePath,
       "academy-videos/level2/level2-lesson1-t2-mobility-falls.mp4"
     );
+
+    const l1New = getVideoManifestEntry("t1-new-topics");
+    assert.ok(l1New);
+    assert.equal(l1New.videoFile, "level1-lesson5-t1-new-topics.mp4");
+    const l4New = getVideoManifestEntry("t4-new-topics");
+    assert.ok(l4New);
+    assert.equal(l4New.videoFile, "level4-lesson6-t4-new-topics.mp4");
 
     for (const entry of ACADEMY_VIDEO_MANIFEST) {
       const course = TIERED_ACADEMY_COURSES.find((c) => c.id === entry.courseId);
@@ -58,15 +65,15 @@ async function runTests() {
 
   // 2. Cross-level navigation
   await test("next/prev navigation crosses level boundaries cleanly", () => {
-    const nextAfterL1L4 = getNextVideoLesson("t1-nutrition-hydration");
-    assert.ok(nextAfterL1L4);
-    assert.equal(nextAfterL1L4.courseId, "t2-mobility-falls");
-    assert.equal(formatLevelLessonLabel(nextAfterL1L4.level, nextAfterL1L4.lesson), "Level 2 • Lesson 1");
+    const nextAfterL1L5 = getNextVideoLesson("t1-new-topics");
+    assert.ok(nextAfterL1L5);
+    assert.equal(nextAfterL1L5.courseId, "t2-mobility-falls");
+    assert.equal(formatLevelLessonLabel(nextAfterL1L5.level, nextAfterL1L5.lesson), "Level 2 • Lesson 1");
 
     const prevBeforeL2L1 = getPreviousVideoLesson("t2-mobility-falls");
     assert.ok(prevBeforeL2L1);
-    assert.equal(prevBeforeL2L1.courseId, "t1-nutrition-hydration");
-    assert.equal(getNextVideoLesson("t4-sbar-quality-documentation"), null);
+    assert.equal(prevBeforeL2L1.courseId, "t1-new-topics");
+    assert.equal(getNextVideoLesson("t4-new-topics"), null);
   });
 
   // 3. Access control policy checks
@@ -287,17 +294,17 @@ async function runTests() {
       });
       assert.equal(stuAn.status, 403);
 
-      // HM views analytics & missing report (16 still missing)
+      // HM views analytics & missing report (20 still missing)
       const hmAn = await fetch(`${baseUrl}/api/academy/videos/analytics`, {
         headers: { "x-test-actor": "hm" },
       });
       assert.equal(hmAn.status, 200);
       const anJson = (await hmAn.json()) as any;
       assert.equal(anJson.summary.approvedCount, 1);
-      assert.equal(anJson.summary.missingCount, 16);
+      assert.equal(anJson.summary.missingCount, 20);
       assert.equal(anJson.summary.totalStarts, 1);
       assert.equal(anJson.summary.totalCompletions, 1);
-      assert.equal(anJson.missingReport.length, 16);
+      assert.equal(anJson.missingReport.length, 20);
     });
 
     await test("inline SRT captions editor saves, extracts transcript, streams VTT, blocks students, and clears cleanly", async () => {

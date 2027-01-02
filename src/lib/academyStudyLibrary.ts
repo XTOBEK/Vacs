@@ -413,6 +413,89 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
     ],
   },
 
+  "t1-new-topics": {
+    courseId: "t1-new-topics",
+    tierId: "TIER_1",
+    weekLabel: "Week 4 · Video Recap",
+    weekNumber: 4,
+    recommendedDays: 1,
+    estimatedHours: 1,
+    subjectSummary:
+      "Quick video recap of Level 1 body positions, safeguarding reporting, spill cleanup, and home fire safety.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Body Positions: Semi-Fowler, Supine, Prone & Side-Lying",
+        readTimeMins: 5,
+        lessonBody:
+          "Semi-Fowler means the head of the bed is raised about 30 degrees for comfort and easier breathing or safer resting after meals. Supine means lying flat on the back, prone means lying face down on the stomach, and side-lying means resting on one side with pillow support.",
+        fieldExample:
+          "When your RN Supervisor writes 'Semi-Fowler 30° after meals', raise the head support comfortably—never lay the client flat right after eating.",
+        keyTakeaways: [
+          "Semi-Fowler = head raised about 30°.",
+          "Supine = flat on back; prone = face down; side-lying = on one side.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Safeguarding: Report Neglect or Abuse Immediately",
+        readTimeMins: 5,
+        lessonBody:
+          "If you ever see signs of neglect or abuse by anyone—unexplained bruises, missed meals, harsh shouting, or fear—report privately to your RN Supervisor and Super Admin immediately. Never ignore it or post private details on WhatsApp.",
+        fieldExample:
+          "Write down exact facts you saw and call your RN Supervisor privately right away.",
+        keyTakeaways: [
+          "Report neglect or abuse immediately to RN Supervisor and Super Admin.",
+          "Keep details confidential inside VACS—never ignore safeguarding concerns.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Spills & Home Fire Safety",
+        readTimeMins: 5,
+        lessonBody:
+          "For spills: block the wet area right away, clean it, dry it completely, and report any fall risk. For a home fire: raise the alarm, move the client to safety only if the path is safe, call 112, and never re-enter a burning building.",
+        fieldExample:
+          "When water splashes near the bathroom door, block and dry it immediately before helping the client step through.",
+        keyTakeaways: [
+          "Spills: block, clean, dry, and report fall risks.",
+          "Fire: raise alarm, evacuate if safe, call 112, never re-enter.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T1-5A",
+        topicLabel: "Body Positions",
+        questionText: "Which position has the head raised about 30 degrees for comfort and safer rest?",
+        options: [
+          { optionKey: "A", text: "Prone (face down)" },
+          { optionKey: "B", text: "Semi-Fowler (30°)" },
+          { optionKey: "C", text: "Supine (completely flat)" },
+          { optionKey: "D", text: "Head tilted downward" },
+        ],
+        correctOptionKey: "B",
+        rationale: "Semi-Fowler keeps the head elevated about 30 degrees for comfort and breathing ease.",
+      },
+      {
+        id: "PC-T1-5B",
+        topicLabel: "Spills & Fire",
+        questionText: "If smoke and fire start inside a home, what should you NEVER do?",
+        options: [
+          { optionKey: "A", text: "Raise the alarm immediately" },
+          { optionKey: "B", text: "Help the client out safely if the exit is clear" },
+          { optionKey: "C", text: "Call 112" },
+          { optionKey: "D", text: "Re-enter the burning building" },
+        ],
+        correctOptionKey: "D",
+        rationale: "Never go back inside a burning or smoke-filled building after evacuating.",
+      },
+    ],
+  },
+
   // =========================================================================
   // LEVEL 2: HCA (Weeks 5 - 8)
   // =========================================================================
@@ -768,6 +851,90 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
     ],
   },
 
+  "t2-new-topics": {
+    courseId: "t2-new-topics",
+    tierId: "TIER_2",
+    weekLabel: "Week 8 · Video Recap",
+    weekNumber: 8,
+    recommendedDays: 1,
+    estimatedHours: 1,
+    subjectSummary:
+      "Quick video recap of Level 2 walker/gait-belt support, weak-side dressing, warning signs, oxygen mask limits, catheter observation, and medication refusal.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Walker, Gait Belt & Weak-Side Dressing",
+        readTimeMins: 5,
+        lessonBody:
+          "With a walker and gait belt, stand on the client's weaker side, keep the walker in front, and never pull the client up by the arms. During dressing, protect comfort and dignity by dressing the weak side first and undressing the weak side last.",
+        fieldExample:
+          "Helping a post-stroke client put on a shirt: slip the weak sleeve on first, then the strong arm.",
+        keyTakeaways: [
+          "Stand on weaker side, keep walker in front, never pull by arms.",
+          "Dress weak side first, undress weak side last.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Warning Signs: Observe & Report (No Diagnosis)",
+        readTimeMins: 5,
+        lessonBody:
+          "Observe and report swollen ankles, frequent or burning urination, sudden confusion, shaking, sweating, chest or arm pain, face swelling, or difficulty breathing. These are warning signs—not diagnoses. Escalate right away to your RN Supervisor (and 112 for emergencies).",
+        fieldExample:
+          "Report 'both ankles swollen and shiny since morning' instead of naming an illness.",
+        keyTakeaways: [
+          "Observe and report warning signs objectively—never diagnose.",
+          "Call 112 + RN immediately for chest/arm pain, face swelling, or breathing trouble.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Oxygen Mask, Catheter Bag & Medication Refusal",
+        readTimeMins: 5,
+        lessonBody:
+          "If an oxygen mask slips off, reposition ONLY as trained, check comfort, and report at once—never adjust the L/min dial. For a catheter, keep the bag below bladder height with unkinked tubing and never insert or remove it. If a client refuses medication, never force it—document objectively and inform the RN and family.",
+        fieldExample:
+          "When a client declines a tablet reminder, log the time calmly and call the RN and family.",
+        keyTakeaways: [
+          "Oxygen mask: reposition only as trained and report at once.",
+          "Catheter: observation only; bag below bladder and unkinked.",
+          "Medication refusal: never force; document and inform RN + family.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T2-5A",
+        topicLabel: "Weak-Side Dressing",
+        questionText: "What is the right dressing rule for a client with one weak arm?",
+        options: [
+          { optionKey: "A", text: "Dress weak side first and undress weak side last." },
+          { optionKey: "B", text: "Pull both arms above the head together." },
+          { optionKey: "C", text: "Undress weak side first always." },
+          { optionKey: "D", text: "Pull firmly on the weak wrist." },
+        ],
+        correctOptionKey: "A",
+        rationale: "Dress the weak side first and undress it last to prevent pain and protect dignity.",
+      },
+      {
+        id: "PC-T2-5B",
+        topicLabel: "Catheter Observation",
+        questionText: "Which action is SAFE when caring for a client with a urinary catheter?",
+        options: [
+          { optionKey: "A", text: "Removing and replacing the catheter tube yourself." },
+          { optionKey: "B", text: "Keeping the bag below bladder height with unkinked tubing and reporting changes." },
+          { optionKey: "C", text: "Hanging the bag above the chest." },
+          { optionKey: "D", text: "Flushing the tubing with tap water." },
+        ],
+        correctOptionKey: "B",
+        rationale: "Caregivers observe only—never insert, remove, or flush a catheter.",
+      },
+    ],
+  },
+
   // =========================================================================
   // LEVEL 3: SCA I (Weeks 9 - 12)
   // =========================================================================
@@ -1118,6 +1285,87 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
         correctOptionKey: "B",
         rationale:
           "SCA staff share factual logs and route all dosing decisions straight to licensed clinicians.",
+      },
+    ],
+  },
+
+  "t3-new-topics": {
+    courseId: "t3-new-topics",
+    tierId: "TIER_3",
+    weekLabel: "Week 12 · Video Recap",
+    weekNumber: 12,
+    recommendedDays: 1,
+    estimatedHours: 1,
+    subjectSummary:
+      "Quick video recap of Level 3 low-mood/depression support, 2-hour repositioning, and urgent sudden-confusion reporting.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Low Mood & Depression Support",
+        readTimeMins: 5,
+        lessonBody:
+          "For signs of low mood or depression, listen kindly, offer steady support, keep daily routines and soft daylight, and notify your RN Supervisor. Never leave a distressed client alone with safety risk.",
+        fieldExample:
+          "Sit calmly beside a tearful client, open curtains gently for natural daylight, and alert your RN Supervisor.",
+        keyTakeaways: [
+          "Listen, support, keep routine and daylight, and notify RN Supervisor.",
+          "Never leave a distressed client alone with risk.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Reposition Every 2 Hours",
+        readTimeMins: 5,
+        lessonBody:
+          "Change position every 2 hours for clients who cannot move themselves. Check bony skin points each time, keep heels floated off the mattress with soft pillows, and log every turn.",
+        fieldExample:
+          "Record each turn time (e.g., 10:00 AM left side, 12:00 PM back, 2:00 PM right side) with heel and skin checks.",
+        keyTakeaways: [
+          "Reposition every 2 hours, check skin each time, float heels, and record it.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Sudden Confusion = Urgent Report",
+        readTimeMins: 5,
+        lessonBody:
+          "Sudden new confusion may signal infection, low blood sugar, dehydration, or another emergency. Never ignore it—observe facts, report immediately to the RN Supervisor, and follow RN direction.",
+        fieldExample:
+          "A normally calm client suddenly seems lost and agitated before lunch: call the RN immediately with exact observations.",
+        keyTakeaways: [
+          "Sudden confusion can mean infection, low sugar, or dehydration—report immediately.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T3-5A",
+        topicLabel: "Repositioning Interval",
+        questionText: "How often should you reposition a client who cannot turn themselves?",
+        options: [
+          { optionKey: "A", text: "Once per 12-hour shift" },
+          { optionKey: "B", text: "Every 2 hours with skin checks and floated heels" },
+          { optionKey: "C", text: "Once a day before breakfast" },
+          { optionKey: "D", text: "Only when redness appears" },
+        ],
+        correctOptionKey: "B",
+        rationale: "Every 2 hours with skin checks and heel offloading protects fragile skin.",
+      },
+      {
+        id: "PC-T3-5B",
+        topicLabel: "Sudden Confusion",
+        questionText: "What can sudden confusion signal in an older adult?",
+        options: [
+          { optionKey: "A", text: "Infection, low blood sugar, dehydration, or another emergency needing prompt RN review" },
+          { optionKey: "B", text: "Nothing worth logging" },
+          { optionKey: "C", text: "Normal aging that never needs reporting" },
+          { optionKey: "D", text: "Time to restrict drinking water" },
+        ],
+        correctOptionKey: "A",
+        rationale: "Sudden confusion is always an urgent escalation trigger—report immediately.",
       },
     ],
   },
@@ -1557,6 +1805,88 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
         correctOptionKey: "B",
         rationale:
           "Live camera proof with strict dignity boundaries guarantees honest shift verification.",
+      },
+    ],
+  },
+
+  "t4-new-topics": {
+    courseId: "t4-new-topics",
+    tierId: "TIER_4",
+    weekLabel: "Week 16 · Video Recap",
+    weekNumber: 16,
+    recommendedDays: 1,
+    estimatedHours: 1,
+    subjectSummary:
+      "Quick video recap of Level 4 unresponsive/CPR awareness, unconscious oral care, and chest-tube/transfusion escalation boundaries.",
+    chapters: [
+      {
+        chapterId: "c1",
+        chapterNumber: 1,
+        title: "Unresponsive & Not Breathing: Call 112 + RN First",
+        readTimeMins: 5,
+        lessonBody:
+          "If a client is unresponsive and not breathing normally: shout for help, call 112 and your RN Supervisor immediately, and start chest compressions ONLY if you are trained and directed by emergency guidance.",
+        fieldExample:
+          "Finding a collapsed, non-breathing client, call 112 and VACS Dispatch right away while following responder direction.",
+        keyTakeaways: [
+          "Shout for help and call 112 + RN immediately.",
+          "Start chest compressions ONLY if trained and guided.",
+        ],
+      },
+      {
+        chapterId: "c2",
+        chapterNumber: 2,
+        title: "Oral Care for an Unconscious Client",
+        readTimeMins: 5,
+        lessonBody:
+          "Use a soft sponge swab dampened with very little water, keep the client's head turned gently to the side, and stop immediately if coughing or choking starts. Never pour liquids into an unconscious mouth.",
+        fieldExample:
+          "Squeeze the sponge swab nearly dry before gently wiping lips and gums with the head angled to the side.",
+        keyTakeaways: [
+          "Soft sponge, very little water, head turned to the side.",
+          "Stop at once if coughing or choking starts.",
+        ],
+      },
+      {
+        chapterId: "c3",
+        chapterNumber: 3,
+        title: "Chest Tube & Transfusion Distress Boundaries",
+        readTimeMins: 5,
+        lessonBody:
+          "Never manage, clamp, adjust, or remove a chest tube or blood transfusion line. Keep the client safe, call 112 emergency help and the RN Supervisor immediately, and document exactly what you observed.",
+        fieldExample:
+          "If chills, rash, or tight breathing appear during a transfusion, stay beside the client, touch zero lines, and call emergency help + RN right away.",
+        keyTakeaways: [
+          "Never manage the device—recognize, keep safe, escalate to 112 + RN, and document.",
+        ],
+      },
+    ],
+    practiceChecks: [
+      {
+        id: "PC-T4-6A",
+        topicLabel: "Unresponsive Client",
+        questionText: "When a client is unresponsive and not breathing normally, what comes FIRST?",
+        options: [
+          { optionKey: "A", text: "Offer sips of water to wake them up." },
+          { optionKey: "B", text: "Shout for help and call 112 + RN Supervisor immediately (compressions ONLY if trained and guided)." },
+          { optionKey: "C", text: "Wait 15 minutes before calling." },
+          { optionKey: "D", text: "Lift them onto a chair alone." },
+        ],
+        correctOptionKey: "B",
+        rationale: "Call 112 and the RN immediately; only trained caregivers start chest compressions.",
+      },
+      {
+        id: "PC-T4-6B",
+        topicLabel: "Post-Discharge Devices",
+        questionText: "If a client with a chest tube or blood transfusion shows sudden distress, what must you NEVER do?",
+        options: [
+          { optionKey: "A", text: "Keep the client safe and calm." },
+          { optionKey: "B", text: "Call 112 and the RN Supervisor immediately." },
+          { optionKey: "C", text: "Clamp, adjust, or disconnect the device yourself." },
+          { optionKey: "D", text: "Document exactly what you observed." },
+        ],
+        correctOptionKey: "C",
+        rationale: "Never manage chest tubes or blood transfusions—escalate immediately to emergency care and the RN.",
       },
     ],
   },

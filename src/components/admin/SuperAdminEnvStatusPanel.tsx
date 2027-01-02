@@ -19,6 +19,7 @@ import { auth } from "../../lib/firebase";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 import { safeParseJson } from "../../lib/safeJson";
+import { ACADEMY_VIDEO_MANIFEST } from "../../lib/academyVideoManifest";
 
 interface EnvKeyStatusItem {
   key: string;
@@ -247,7 +248,7 @@ export default function SuperAdminEnvStatusPanel() {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold text-[#212E61] truncate">Lesson Videos</p>
-              <p className="text-xs text-[#667085] truncate">17 videos &amp; captions</p>
+              <p className="text-xs text-[#667085] truncate">{ACADEMY_VIDEO_MANIFEST.length} videos &amp; captions</p>
             </div>
           </div>
           <ArrowRight size={16} className="text-[#667085] shrink-0" />

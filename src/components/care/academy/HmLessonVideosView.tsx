@@ -197,7 +197,10 @@ export default function HmLessonVideosView({
         });
       } else {
         const err = await catRes.json().catch(() => ({}));
-        setBanner({ tone: "err", text: err?.error || "Could not load live video status. Showing all 17 lessons below." });
+        setBanner({
+          tone: "err",
+          text: err?.error || `Could not load live video status. Showing all ${ACADEMY_VIDEO_MANIFEST.length} lessons below.`,
+        });
       }
       if (anRes.ok) {
         setAnalytics(await anRes.json());

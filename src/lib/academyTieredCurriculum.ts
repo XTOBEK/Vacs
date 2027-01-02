@@ -394,9 +394,31 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     ],
     isPublished: true,
   },
+  {
+    id: "t1-new-topics",
+    tierId: "TIER_1",
+    tierNumber: 1,
+    orderIndex: 5,
+    title: "New Topics: Body Positions, Safeguarding, Spills & Fire",
+    summary:
+      "Quick video recap of Semi-Fowler (30°), supine/prone/side-lying terms, abuse reporting, instant spill cleanup, and home fire safety.",
+    content:
+      "Body positions: Semi-Fowler means head raised about 30 degrees for comfort and safer meals; supine is flat on the back; prone is face down on the stomach; side-lying is resting on one side. Safeguarding: if you see neglect or abuse by anyone, report to your RN Supervisor and Super Admin immediately—never ignore it. Spills: block the area, clean it, dry it, then report any fall risk. Fire at home: raise the alarm, move the client to safety only if you can do so safely, call 112, and never re-enter a burning building.",
+    durationMins: 1,
+    requiredRankLabel: "Level 1 · PCA",
+    nonMedicalGuardrail:
+      "Observe, assist, and report only. Never ignore suspected abuse/neglect or re-enter a burning home.",
+    keyChecklist: [
+      "Use exact position words: Semi-Fowler (30°), supine, prone, and side-lying",
+      "Report suspected neglect or abuse immediately to RN Supervisor and Super Admin",
+      "Spills: block the area, clean it, dry it, and report any fall risk",
+      "Fire at home: raise alarm, evacuate client if safe, call 112, never re-enter",
+    ],
+    isPublished: true,
+  },
 
   // =========================================================================
-  // LEVEL 2: HCA (Home Care Assistant) - Prep Modules 1-4
+  // LEVEL 2: HCA (Home Care Assistant) - Prep Modules 1-5
   // =========================================================================
   {
     id: "t2-mobility-falls",
@@ -494,9 +516,32 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     ],
     isPublished: true,
   },
+  {
+    id: "t2-new-topics",
+    tierId: "TIER_2",
+    tierNumber: 2,
+    orderIndex: 5,
+    title: "New Topics: Mobility, Warning Signs & Scope Boundaries",
+    summary:
+      "Quick video recap of walker + gait belt support, weak-side dressing, warning signs, oxygen mask limits, catheter observation, and medication refusal.",
+    content:
+      "Walker and gait belt: stand on the weaker side, keep the walker in front, and never pull the client up by the arms. Dressing: dress the weak side first and undress it last. Observe and report swollen ankles, frequent or burning urination, sudden confusion, shaking, sweating, chest or arm pain, face swelling, or difficulty breathing—these are warning signs, not diagnoses. Oxygen mask dislodged: reposition only as trained, check comfort, and report at once. Catheter: keep bag below bladder, tubing unkinked, and never insert or remove. Medication refusal: never force—document and inform the RN and family.",
+    durationMins: 1,
+    requiredRankLabel: "Level 2 · HCA",
+    nonMedicalGuardrail:
+      "Observe and report warning signs without diagnosing. Never pull by arms, insert/remove catheters, adjust oxygen flow dials, or force medications.",
+    keyChecklist: [
+      "Walker & gait belt: stand on weaker side, keep walker in front, never pull by arms",
+      "Dressing: dress weak side first, undress weak side last",
+      "Report swelling, UTI cues, shaking/sweating, chest/arm pain, face swelling, or breathing trouble",
+      "Oxygen mask: reposition only as trained, check comfort, report at once",
+      "Catheter bag below bladder and unkinked; never insert/remove. Never force refused medication",
+    ],
+    isPublished: true,
+  },
 
   // =========================================================================
-  // LEVEL 3: SCA I (Senior Care Assistant I) - Prep Modules 1-4
+  // LEVEL 3: SCA I (Senior Care Assistant I) - Prep Modules 1-5
   // =========================================================================
   {
     id: "t3-dementia-cognitive",
@@ -590,9 +635,31 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     ],
     isPublished: true,
   },
+  {
+    id: "t3-new-topics",
+    tierId: "TIER_3",
+    tierNumber: 3,
+    orderIndex: 5,
+    title: "New Topics: Mood, Repositioning & Sudden Confusion",
+    summary:
+      "Quick video recap of low-mood/depression support, 2-hour repositioning with heel floating, and urgent sudden-confusion reporting.",
+    content:
+      "Low mood and depression: listen, support, keep routine and daylight, and notify your RN Supervisor—never leave a distressed client alone with risk. Repositioning: change position every 2 hours for clients who cannot move themselves, check skin each time, keep heels floated, and record it. Sudden confusion may signal infection, low sugar, dehydration, or another emergency—observe, report immediately, and follow RN direction.",
+    durationMins: 1,
+    requiredRankLabel: "Level 3 · SCA I",
+    nonMedicalGuardrail:
+      "Support emotionally and escalate immediately—never leave a distressed client at risk alone or dismiss sudden confusion as normal aging.",
+    keyChecklist: [
+      "Low mood: listen warmly, keep routine and daylight, notify RN Supervisor",
+      "Never leave a distressed client alone with risk",
+      "Reposition every 2 hours, check skin each time, float heels, and log it",
+      "Sudden confusion = urgent warning; report immediately and follow RN direction",
+    ],
+    isPublished: true,
+  },
 
   // =========================================================================
-  // LEVEL 4: SCA II (Senior Care Assistant II) - Prep Modules 1-5
+  // LEVEL 4: SCA II (Senior Care Assistant II) - Prep Modules 1-6
   // =========================================================================
   {
     id: "t4-bedbound-skin",
@@ -704,6 +771,27 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
       "Confirm live camera proofs and WAT timestamps match shift arrival/exit",
       "Cross-check all red-flag alerts carry RN acknowledgment notes",
       "Protect VACS audit integrity across every home assignment",
+    ],
+    isPublished: true,
+  },
+  {
+    id: "t4-new-topics",
+    tierId: "TIER_4",
+    tierNumber: 4,
+    orderIndex: 6,
+    title: "New Topics: Emergency Awareness & Bedbound Oral Care",
+    summary:
+      "Quick video recap of unresponsive/not-breathing CPR awareness, unconscious oral care, and chest-tube/transfusion escalation boundaries.",
+    content:
+      "Unresponsive and not breathing: shout for help, call 112 and your RN Supervisor, and start chest compressions ONLY if you are trained and directed by emergency guidance. Oral care for an unconscious client: use a soft sponge with very little water, head turned to the side, and stop if coughing or choking. Chest tube or transfusion distress: never manage the device—keep the client safe, call emergency help (112) and the RN immediately, and document what you observed.",
+    durationMins: 1,
+    requiredRankLabel: "Level 4 · SCA II",
+    nonMedicalGuardrail:
+      "Start chest compressions only if trained and guided; never pour liquid into an unconscious mouth or manage/adjust chest tubes or blood transfusions.",
+    keyChecklist: [
+      "Unresponsive & not breathing: shout, call 112 + RN; compressions ONLY if trained",
+      "Unconscious oral care: soft sponge, very little water, head turned to side, stop if coughing",
+      "Chest tube or transfusion distress: never manage device; keep safe, call 112 + RN, log objectively",
     ],
     isPublished: true,
   },
