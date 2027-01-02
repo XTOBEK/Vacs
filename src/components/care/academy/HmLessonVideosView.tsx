@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { onAuthStateChanged, type User as FirebaseUser } from "firebase/auth";
 import {
   AlertTriangle,
   BarChart3,
@@ -9,13 +10,16 @@ import {
   RefreshCw,
   ShieldCheck,
   Subtitles,
+  Trash2,
   Upload,
   Video,
   X,
 } from "lucide-react";
 import { auth } from "../../../lib/firebase";
 import {
+  ACADEMY_VIDEO_MANIFEST,
   type AcademyVideoStatus,
+  countSrtCues,
   formatLevelLessonLabel,
 } from "../../../lib/academyVideoManifest";
 import {
@@ -95,31 +99,74 @@ interface AnalyticsPayload {
   }[];
 }
 
+const MANIFEST_FALLBACK_VIDEOS: CatalogVideoItem[] = ACADEMY_VIDEO_MANIFEST.map((m) => ({
+  courseId: m.courseId,
+  level: m.level,
+  lessonNumber: m.lesson,
+  globalOrder: m.globalOrder,
+  displayLabel: formatLevelLessonLabel(m.level, m.lesson),
+  title: m.title,
+  videoFile: m.videoFile,
+  captionsFile: m.captionsFile,
+  videoStoragePath: m.storagePath,
+  captionsStoragePath: m.captionsStoragePath,
+  durationMins: m.durationMins,
+  videoStatus: "missing",
+  storageDestination: null,
+  hasCaptions: false,
+  fileSizeBytes: 0,
+  captionsSizeBytes: 0,
+  transcript: "",
+  uploadedBy: null,
+  uploadedAtIso: null,
+  approvedBy: null,
+  approvedAtIso: null,
+}));
+
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "—";
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function HmLessonVideosView({ user }: { user?: any }) {
+export default function HmLessonVideosView({
+  user,
+  feeStatusPath = "/admin/hm/tuition",
+  roleLabel = "Head Master",
+}: {
+  user?: any;
+  feeStatusPath?: string;
+  roleLabel?: string;
+}) {
   const [activeTab, setActiveTab] = useState<"videos" | "missing" | "analytics">("videos");
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [videos, setVideos] = useState<CatalogVideoItem[]>([]);
+  const [videos, setVideos] = useState<CatalogVideoItem[]>(MANIFEST_FALLBACK_VIDEOS);
   const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [previewCourse, setPreviewCourse] = useState<CatalogVideoItem | null>(null);
   const [editingTranscript, setEditingTranscript] = useState<CatalogVideoItem | null>(null);
   const [transcriptDraft, setTranscriptDraft] = useState("");
   const [durationDraft, setDurationDraft] = useState<number>(15);
+  const [openSrtCourseId, setOpenSrtCourseId] = useState<string | null>(null);
+  const [srtDraft, setSrtDraft] = useState("");
+  const [srtLoading, setSrtLoading] = useState(false);
+  const [srtAutoTranscript, setSrtAutoTranscript] = useState(true);
+  const [confirmClearSrtId, setConfirmClearSrtId] = useState<string | null>(null);
 
-  const getAuthHeaders = useCallback(async (contentType?: string) => {
+  const mp4InputRef = useRef<HTMLInputElement | null>(null);
+  const srtInputRef = useRef<HTMLInputElement | null>(null);
+  const activeUploadTargetRef = useRef<{ courseId: string; kind: "video" | "captions" } | null>(null);
+
+  const getAuthHeaders = useCallback(async (contentType?: string, fbUser?: FirebaseUser | null) => {
     const headers: Record<string, string> = {};
     if (contentType) headers["Content-Type"] = contentType;
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const targetUser = fbUser !== undefined ? fbUser : auth.currentUser;
+      const token = await targetUser?.getIdToken();
       if (token) headers.Authorization = `Bearer ${token}`;
     } catch {
       // handled by response status
@@ -127,20 +174,30 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
     return headers;
   }, []);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (fbUser?: FirebaseUser | null) => {
     setLoading(true);
     try {
-      const headers = await getAuthHeaders();
+      const headers = await getAuthHeaders(undefined, fbUser);
       const [catRes, anRes] = await Promise.all([
         fetch("/api/academy/videos/catalog", { headers }),
         fetch("/api/academy/videos/analytics", { headers }),
       ]);
       if (catRes.ok) {
         const cat = await catRes.json();
-        setVideos(Array.isArray(cat.videos) ? cat.videos : []);
+        if (Array.isArray(cat.videos) && cat.videos.length > 0) {
+          setVideos(cat.videos);
+        }
+        setNeedsSignIn(false);
+      } else if (catRes.status === 401 || catRes.status === 403) {
+        setNeedsSignIn(true);
+        setVideos((prev) => (prev.length > 0 ? prev : MANIFEST_FALLBACK_VIDEOS));
+        setBanner({
+          tone: "warn",
+          text: "Sign in as Head Master or Super Admin to view live status and upload or replace lesson videos.",
+        });
       } else {
         const err = await catRes.json().catch(() => ({}));
-        setBanner({ tone: "err", text: err?.error || "Could not load lesson videos." });
+        setBanner({ tone: "err", text: err?.error || "Could not load live video status. Showing all 17 lessons below." });
       }
       if (anRes.ok) {
         setAnalytics(await anRes.json());
@@ -153,8 +210,24 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
   }, [getAuthHeaders]);
 
   useEffect(() => {
-    void loadData();
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      void loadData(fbUser);
+    });
+    return () => unsub();
   }, [loadData]);
+
+  const openFilePicker = (courseId: string, kind: "video" | "captions") => {
+    activeUploadTargetRef.current = { courseId, kind };
+    if (kind === "video") {
+      if (mp4InputRef.current) {
+        mp4InputRef.current.value = "";
+        mp4InputRef.current.click();
+      }
+    } else if (srtInputRef.current) {
+      srtInputRef.current.value = "";
+      srtInputRef.current.click();
+    }
+  };
 
   const handleUploadFile = async (
     courseId: string,
@@ -162,6 +235,14 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
     file: File | null
   ) => {
     if (!file) return;
+    if (!auth.currentUser) {
+      setNeedsSignIn(true);
+      setBanner({
+        tone: "warn",
+        text: "Please sign in first before uploading a video or caption file.",
+      });
+      return;
+    }
     setBusyId(`${courseId}:${kind}`);
     setBanner(null);
     try {
@@ -192,6 +273,7 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
       setBanner({ tone: "err", text: "Upload failed due to a connection problem." });
     } finally {
       setBusyId(null);
+      activeUploadTargetRef.current = null;
     }
   };
 
@@ -229,9 +311,108 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
     }
   };
 
+  const handleToggleSrtEditor = async (item: CatalogVideoItem) => {
+    if (openSrtCourseId === item.courseId) {
+      setOpenSrtCourseId(null);
+      setConfirmClearSrtId(null);
+      return;
+    }
+    setOpenSrtCourseId(item.courseId);
+    setConfirmClearSrtId(null);
+    setSrtDraft("");
+    setSrtAutoTranscript(true);
+    if (!auth.currentUser) {
+      setNeedsSignIn(true);
+      return;
+    }
+    setSrtLoading(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/academy/videos/${encodeURIComponent(item.courseId)}/captions`, {
+        headers,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSrtDraft(String(data?.content || ""));
+      }
+    } catch {
+      // leave blank for pasting
+    } finally {
+      setSrtLoading(false);
+    }
+  };
+
+  const handleSaveSrt = async (item: CatalogVideoItem) => {
+    if (!auth.currentUser) {
+      setNeedsSignIn(true);
+      setBanner({ tone: "warn", text: "Please sign in first before saving captions." });
+      return;
+    }
+    const clean = srtDraft.trim();
+    if (!clean) {
+      setBanner({ tone: "warn", text: "Paste your SRT caption text first before saving." });
+      return;
+    }
+    setBusyId(`${item.courseId}:srt-save`);
+    setBanner(null);
+    try {
+      const headers = await getAuthHeaders("application/json");
+      const res = await fetch(`/api/academy/videos/${encodeURIComponent(item.courseId)}/captions`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ content: clean, autoSyncTranscript: srtAutoTranscript }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBanner({ tone: "err", text: data?.message || data?.error || "Could not save captions." });
+        return;
+      }
+      setBanner({
+        tone: "ok",
+        text: data?.note || `Captions saved for ${item.displayLabel}.`,
+      });
+      await loadData();
+    } catch {
+      setBanner({ tone: "err", text: "Connection problem while saving captions. Please try again." });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteSrt = async (item: CatalogVideoItem) => {
+    if (!auth.currentUser) {
+      setNeedsSignIn(true);
+      return;
+    }
+    setBusyId(`${item.courseId}:srt-del`);
+    setBanner(null);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/academy/videos/${encodeURIComponent(item.courseId)}/captions`, {
+        method: "DELETE",
+        headers,
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setBanner({ tone: "err", text: data?.message || data?.error || "Could not remove captions." });
+        return;
+      }
+      setSrtDraft("");
+      setConfirmClearSrtId(null);
+      setBanner({ tone: "ok", text: `Removed SRT caption file for ${item.displayLabel}.` });
+      await loadData();
+    } catch {
+      setBanner({ tone: "err", text: "Connection problem while removing captions." });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const filteredVideos = useMemo(() => {
     return videos.filter((v) => {
       if (levelFilter !== "ALL" && String(v.level) !== levelFilter) return false;
+      if (statusFilter === "HAS_SRT") return v.hasCaptions;
+      if (statusFilter === "NO_SRT") return !v.hasCaptions;
       if (statusFilter !== "ALL" && v.videoStatus !== statusFilter) return false;
       return true;
     });
@@ -243,6 +424,7 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
       approved: videos.filter((v) => v.videoStatus === "approved").length,
       uploaded: videos.filter((v) => v.videoStatus === "uploaded").length,
       missing: videos.filter((v) => v.videoStatus === "missing").length,
+      captionsReady: videos.filter((v) => v.hasCaptions).length,
     };
   }, [videos]);
 
@@ -283,17 +465,47 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
 
   return (
     <div className="space-y-5">
+      {/* Shared hidden file pickers triggered by high-contrast buttons */}
+      <input
+        ref={mp4InputRef}
+        type="file"
+        accept="video/mp4,.mp4"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0] || null;
+          const target = activeUploadTargetRef.current;
+          if (target && file) {
+            void handleUploadFile(target.courseId, "video", file);
+          }
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={srtInputRef}
+        type="file"
+        accept=".srt,.vtt,text/plain"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0] || null;
+          const target = activeUploadTargetRef.current;
+          if (target && file) {
+            void handleUploadFile(target.courseId, "captions", file);
+          }
+          e.target.value = "";
+        }}
+      />
+
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-[#86602B]">
-            VACS E-Academy • Head Master
+            VACS E-Academy • {roleLabel}
           </p>
           <h1 className="text-xl sm:text-2xl font-bold text-[#212E61] mt-0.5">
             Lesson Videos Manager
           </h1>
           <p className="text-xs sm:text-sm text-[#475569] mt-1">
-            Upload, preview, and approve all 17 private lesson videos and captions from your phone or computer.
+            Upload, replace, preview, and approve all 17 private lesson videos and captions from your phone or computer.
           </p>
         </div>
         <button
@@ -315,12 +527,26 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
           </span>
         </span>
         <Link
-          to="/admin/hm/tuition"
+          to={feeStatusPath}
           className="font-bold text-[#212E61] underline underline-offset-2 hover:text-[#86602B]"
         >
-          View Fee Status (Read-Only)
+          View Fee Status
         </Link>
       </div>
+
+      {needsSignIn && (
+        <div className="rounded-xl bg-[#FEF3C7] border border-[#FDE68A] px-4 py-3 text-xs font-semibold text-[#92400E] flex flex-wrap items-center justify-between gap-3">
+          <span>
+            You are viewing the 17-lesson list. Sign in as Head Master or Super Admin to see live status and upload files.
+          </span>
+          <Link
+            to={roleLabel === "Super Admin" ? "/login/superadmin" : "/login/hm"}
+            className="px-3.5 py-1.5 rounded-lg bg-[#212E61] text-white font-bold hover:bg-[#1A2550] shrink-0"
+          >
+            Sign In
+          </Link>
+        </div>
+      )}
 
       {banner && (
         <div
@@ -341,7 +567,7 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
       )}
 
       {/* Summary KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <div className="rounded-xl bg-white border border-[#E6EAF0] p-4">
           <p className="text-xs font-semibold text-[#667085]">Total Lessons</p>
           <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">{counts.total}</p>
@@ -351,6 +577,13 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
           <p className="text-2xl font-bold text-[#065F46] mt-1 tabular-nums">{counts.approved}</p>
         </div>
         <div className="rounded-xl bg-white border border-[#E6EAF0] p-4">
+          <p className="text-xs font-semibold text-[#212E61]">Captions Ready</p>
+          <p className="text-2xl font-bold text-[#212E61] mt-1 tabular-nums">
+            {counts.captionsReady}
+            <span className="text-sm font-semibold text-[#667085]">/{counts.total}</span>
+          </p>
+        </div>
+        <div className="rounded-xl bg-white border border-[#E6EAF0] p-4">
           <p className="text-xs font-semibold text-[#92400E]">Uploaded (Pending)</p>
           <p className="text-2xl font-bold text-[#92400E] mt-1 tabular-nums">{counts.uploaded}</p>
         </div>
@@ -358,6 +591,11 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
           <p className="text-xs font-semibold text-[#991B1B]">Missing Videos</p>
           <p className="text-2xl font-bold text-[#991B1B] mt-1 tabular-nums">{counts.missing}</p>
         </div>
+      </div>
+
+      {/* Plain-English tip for adding .srt captions */}
+      <div className="rounded-xl bg-[#EEF2FF] border border-[#C7D2FE] px-4 py-3 text-xs text-[#212E61]">
+        <strong>Add .srt captions right under each video:</strong> Tap <strong>Paste / Edit SRT</strong> to paste the text from your caption file (or tap <strong>Upload SRT</strong> to pick an <code className="font-mono">.srt</code>, <code className="font-mono">.vtt</code>, or <code className="font-mono">.txt</code> file). Saved captions automatically turn on the player&apos;s CC button and fill the Lesson Transcript below each video.
       </div>
 
       {/* Sub-tabs */}
@@ -408,8 +646,10 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
               className="rounded-xl border border-[#E6EAF0] bg-white px-3 py-2 text-xs font-semibold text-[#212E61]"
             >
               <option value="ALL">All Statuses</option>
-              <option value="missing">Missing</option>
-              <option value="uploaded">Uploaded</option>
+              <option value="NO_SRT">Missing SRT Captions</option>
+              <option value="HAS_SRT">SRT Ready</option>
+              <option value="missing">Missing Videos</option>
+              <option value="uploaded">Uploaded (Pending)</option>
               <option value="approved">Approved</option>
             </select>
           </div>
@@ -450,9 +690,13 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
                       >
                         {item.videoStatus}
                       </span>
-                      {item.hasCaptions && (
+                      {item.hasCaptions ? (
                         <span className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#EEF2FF] text-[#212E61] border border-[#C7D2FE]">
-                          SRT Ready
+                          SRT Ready ({formatBytes(item.captionsSizeBytes)})
+                        </span>
+                      ) : (
+                        <span className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[#F7F8FA] text-[#667085] border border-[#E6EAF0]">
+                          No SRT Yet
                         </span>
                       )}
                     </div>
@@ -476,7 +720,12 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
 
                   {/* Phone-friendly action buttons */}
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E6EAF0]">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#212E61] hover:bg-[#19234D] text-white text-xs font-bold cursor-pointer">
+                    <button
+                      type="button"
+                      disabled={Boolean(isBusy)}
+                      onClick={() => openFilePicker(item.courseId, "video")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#212E61] hover:bg-[#19234D] disabled:opacity-60 text-white text-xs font-bold cursor-pointer min-h-[40px]"
+                    >
                       <Upload size={14} />
                       <span>
                         {busyId === `${item.courseId}:video`
@@ -485,20 +734,14 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
                           ? "Upload MP4"
                           : "Replace MP4"}
                       </span>
-                      <input
-                        type="file"
-                        accept="video/mp4,.mp4"
-                        className="sr-only"
-                        disabled={Boolean(isBusy)}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0] || null;
-                          void handleUploadFile(item.courseId, "video", file);
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
+                    </button>
 
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-[#CBD5E1] hover:bg-[#F7F8FA] text-[#212E61] text-xs font-bold cursor-pointer">
+                    <button
+                      type="button"
+                      disabled={Boolean(isBusy)}
+                      onClick={() => openFilePicker(item.courseId, "captions")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] hover:bg-[#F7F8FA] disabled:opacity-60 text-[#212E61] text-xs font-bold cursor-pointer min-h-[40px]"
+                    >
                       <Subtitles size={14} />
                       <span>
                         {busyId === `${item.courseId}:captions`
@@ -507,18 +750,7 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
                           ? "Replace SRT"
                           : "Upload SRT"}
                       </span>
-                      <input
-                        type="file"
-                        accept=".srt,.vtt,text/plain"
-                        className="sr-only"
-                        disabled={Boolean(isBusy)}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0] || null;
-                          void handleUploadFile(item.courseId, "captions", file);
-                          e.target.value = "";
-                        }}
-                      />
-                    </label>
+                    </button>
 
                     {item.videoStatus === "missing" && (
                       <button
@@ -566,6 +798,21 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
 
                     <button
                       type="button"
+                      disabled={Boolean(isBusy)}
+                      onClick={() => void handleToggleSrtEditor(item)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer min-h-[40px] transition-colors",
+                        openSrtCourseId === item.courseId
+                          ? "bg-[#EEF2FF] border-[#212E61] text-[#212E61]"
+                          : "bg-white border-[#CBD5E1] hover:bg-[#F7F8FA] text-[#212E61]"
+                      )}
+                    >
+                      <Subtitles size={14} />
+                      <span>{item.hasCaptions ? "Edit SRT" : "Paste / Edit SRT"}</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => {
                         setEditingTranscript(item);
                         setTranscriptDraft(item.transcript || "");
@@ -576,6 +823,127 @@ export default function HmLessonVideosView({ user }: { user?: any }) {
                       <FileText size={14} /> Notes / Length
                     </button>
                   </div>
+
+                  {/* Inline SRT Captions Editor directly under this lesson video */}
+                  {openSrtCourseId === item.courseId && (() => {
+                    const cueCount = countSrtCues(srtDraft);
+                    return (
+                      <div className="mt-2 rounded-xl bg-[#F7F8FA] border border-[#CBD5E1] p-3.5 space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#212E61]">
+                              Closed Captions (.srt) • {item.displayLabel}
+                            </p>
+                            <p className="text-[11px] font-mono text-[#667085] break-all mt-0.5">
+                              {item.captionsFile}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {srtDraft.trim() && (
+                              <span
+                                className={cn(
+                                  "px-2 py-1 rounded-md text-[11px] font-semibold",
+                                  cueCount > 0
+                                    ? "bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]"
+                                    : "bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]"
+                                )}
+                              >
+                                {cueCount > 0
+                                  ? `${cueCount} caption line${cueCount === 1 ? "" : "s"} found`
+                                  : "Add SRT timestamps"}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenSrtCourseId(null);
+                                setConfirmClearSrtId(null);
+                              }}
+                              className="p-1 rounded-lg hover:bg-white cursor-pointer text-[#667085]"
+                              aria-label="Close caption editor"
+                            >
+                              <X size={15} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {srtLoading ? (
+                          <p className="text-xs text-[#667085] py-4">Loading saved captions...</p>
+                        ) : (
+                          <>
+                            <textarea
+                              rows={7}
+                              value={srtDraft}
+                              onChange={(e) => setSrtDraft(e.target.value)}
+                              placeholder={"1\n00:00:00,000 --> 00:00:04,500\nWelcome to VACS E-Academy.\n\n2\n00:00:04,500 --> 00:00:09,000\nPaste the full contents of your .srt file here..."}
+                              className="w-full rounded-xl border border-[#CBD5E1] bg-white p-3 text-xs font-mono leading-relaxed text-[#1E293B] focus:outline-none focus:ring-2 focus:ring-[#212E61]/20"
+                            />
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <label className="inline-flex items-center gap-2 text-xs text-[#475569] cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={srtAutoTranscript}
+                                  onChange={(e) => setSrtAutoTranscript(e.target.checked)}
+                                  className="rounded border-[#CBD5E1]"
+                                />
+                                <span>Also update Lesson Transcript under the player</span>
+                              </label>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                {item.hasCaptions && (
+                                  confirmClearSrtId === item.courseId ? (
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={Boolean(isBusy)}
+                                        onClick={() => void handleDeleteSrt(item)}
+                                        className="px-3 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer"
+                                      >
+                                        Confirm Remove
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmClearSrtId(null)}
+                                        className="px-2.5 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold text-[#475569] cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(isBusy)}
+                                      onClick={() => setConfirmClearSrtId(item.courseId)}
+                                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-[#FECACA] text-[#991B1B] text-xs font-semibold hover:bg-[#FEF2F2] cursor-pointer"
+                                    >
+                                      <Trash2 size={13} /> Remove SRT
+                                    </button>
+                                  )
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={Boolean(isBusy)}
+                                  onClick={() => openFilePicker(item.courseId, "captions")}
+                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:bg-[#EEF2FF] text-[#212E61] text-xs font-bold cursor-pointer"
+                                >
+                                  <Upload size={13} /> Pick .srt / .txt File
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={Boolean(isBusy) || !srtDraft.trim()}
+                                  onClick={() => void handleSaveSrt(item)}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#212E61] hover:bg-[#19234D] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  <CheckCircle2 size={14} />
+                                  {busyId === `${item.courseId}:srt-save` ? "Saving..." : "Save Captions (.srt)"}
+                                </button>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

@@ -343,3 +343,28 @@ export function convertSrtToVtt(srtContent: string): string {
   const converted = clean.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
   return `WEBVTT\n\n${converted}\n`;
 }
+
+export function countSrtCues(content: string): number {
+  const clean = String(content || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  if (!clean) return 0;
+  const matches = clean.match(/\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}/g);
+  return matches ? matches.length : 0;
+}
+
+export function extractTranscriptFromSrt(content: string): string {
+  const clean = String(content || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  if (!clean) return "";
+  const lines = clean.split("\n");
+  const textLines: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.toUpperCase() === "WEBVTT") continue;
+    if (/^\d+$/.test(line)) continue;
+    if (/^\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}/.test(line)) continue;
+    const stripped = line.replace(/<[^>]+>/g, "").trim();
+    if (stripped) textLines.push(stripped);
+  }
+  return textLines.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 20000);
+}
+

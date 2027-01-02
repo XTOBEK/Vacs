@@ -75,6 +75,7 @@ import {
   Upload,
   Wallet,
   LogIn,
+  Video,
 } from "lucide-react";
 import {
   DEFAULT_RBAC_MATRIX,
@@ -115,6 +116,7 @@ import { logAudit } from "../../lib/audit";
 import OnboardingModal from "../../components/care/OnboardingModal";
 import CareLogsFeed from "../../components/care/CareLogsFeed";
 import AcademyModule from "../../components/care/AcademyModule";
+import HmLessonVideosView from "../../components/care/academy/HmLessonVideosView";
 import CmsManagerModule from "../../components/care/CmsManagerModule";
 import ProfileKycModule from "../../components/care/ProfileKycModule";
 import SecurityDeskModule from "../../components/care/SecurityDeskModule";
@@ -406,10 +408,11 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       subItems: [
         { path: "/admin/superadmin/academy/students", label: "Students & School Shifts", icon: GraduationCap },
         { path: "/admin/superadmin/academy/grades", label: "Grades, Tuition & Promotions", icon: Award },
+        { path: "/admin/superadmin/academy/videos", label: "Lesson Videos", icon: Video },
         { path: "/admin/superadmin/academy/guide", label: "Manager Guide & Check", icon: BookOpen },
         { path: "/admin/superadmin/academy/help", label: "Quick Help Contacts", icon: PhoneCall },
       ],
-      keywords: "academy training students school shifts grades tuition promotions guide help",
+      keywords: "academy training students school shifts grades tuition promotions videos mp4 srt upload guide help",
     },
     { path: "/admin/superadmin/certificates", label: "Certificates", mobileLabel: "Badges", icon: Award, section: "Academy & Credentials", keywords: "certificates id badge awards" },
     { path: "/admin/superadmin/id-cards", label: "ID Cards", mobileLabel: "ID Cards", icon: CreditCard, section: "Academy & Credentials", keywords: "staff student id cards cr80 qr barcode verify" },
@@ -623,6 +626,16 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         />
         <Route path="academy/students" element={<AcademyModule user={user} initialTab="school-admin" />} />
         <Route path="academy/grades" element={<AcademyModule user={user} initialTab="tiered" />} />
+        <Route
+          path="academy/videos"
+          element={
+            <HmLessonVideosView
+              user={user}
+              feeStatusPath="/admin/superadmin/academy/grades"
+              roleLabel="Super Admin"
+            />
+          }
+        />
         <Route path="academy/guide" element={<AcademyModule user={user} initialTab="coordinator" />} />
         <Route path="academy/help" element={<AcademyModule user={user} initialTab="pocket-guide" />} />
         <Route path="academy" element={<AcademyModule user={user} initialTab="school-admin" />} />

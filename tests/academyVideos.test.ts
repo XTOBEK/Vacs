@@ -11,7 +11,9 @@ import {
   ACADEMY_VIDEO_WATCH_THRESHOLD_PCT,
   checkVideoAccess,
   convertSrtToVtt,
+  countSrtCues,
   evaluateVideoCompletionEligibility,
+  extractTranscriptFromSrt,
   formatLevelLessonLabel,
   getNextVideoLesson,
   getPreviousVideoLesson,
@@ -296,6 +298,93 @@ async function runTests() {
       assert.equal(anJson.summary.totalStarts, 1);
       assert.equal(anJson.summary.totalCompletions, 1);
       assert.equal(anJson.missingReport.length, 16);
+    });
+
+    await test("inline SRT captions editor saves, extracts transcript, streams VTT, blocks students, and clears cleanly", async () => {
+      const sampleSrt = [
+        "1",
+        "00:00:00,000 --> 00:00:03,500",
+        "Welcome to Visiting Angels E-Academy.",
+        "",
+        "2",
+        "00:00:03,500 --> 00:00:07,000",
+        "Always wash your hands before care.",
+      ].join("\n");
+
+      assert.equal(countSrtCues(sampleSrt), 2);
+      assert.equal(
+        extractTranscriptFromSrt(sampleSrt),
+        "Welcome to Visiting Angels E-Academy.\nAlways wash your hands before care."
+      );
+
+      // Before saving SRT, signed-url has no captionsUrl
+      const beforeSigned = (await (await fetch(`${baseUrl}/api/academy/videos/t1-ethics-boundaries/signed-url`, {
+        method: "POST",
+        headers: { "x-test-actor": "paidL1" },
+      })).json()) as any;
+      assert.equal(beforeSigned.captionsUrl, null);
+      assert.equal(beforeSigned.hasCaptions, false);
+
+      // Student cannot write or read captions editor
+      const stuPut = await fetch(`${baseUrl}/api/academy/videos/t1-ethics-boundaries/captions`, {
+        method: "PUT",
+        headers: { "x-test-actor": "paidL1", "content-type": "application/json" },
+        body: JSON.stringify({ content: sampleSrt }),
+      });
+      assert.equal(stuPut.status, 403);
+
+      // Invalid SRT without timestamps rejected
+      const badPut = await fetch(`${baseUrl}/api/academy/videos/t1-ethics-boundaries/captions`, {
+        method: "PUT",
+        headers: { "x-test-actor": "hm", "content-type": "application/json" },
+        body: JSON.stringify({ content: "Just plain text without timestamps" }),
+      });
+      assert.equal(badPut.status, 400);
+
+      // HM saves valid SRT via inline endpoint
+      const saveRes = await fetch(`${baseUrl}/api/academy/videos/t1-ethics-boundaries/captions`, {
+        method: "PUT",
+        headers: { "x-test-actor": "hm", "content-type": "application/json" },
+        body: JSON.stringify({ content: sampleSrt, autoSyncTranscript: true }),
+      });
+      assert.equal(saveRes.status, 200);
+      const saveJson = (await saveRes.json()) as any;
+      assert.equal(saveJson.cueCount, 2);
+      assert.equal(saveJson.asset.hasCaptions, true);
+      assert.match(saveJson.asset.transcript, /Visiting Angels E-Academy/);
+
+      // GET captions returns saved text
+      const getRes = await fetch(`${baseUrl}/api/academy/videos/t1-ethics-boundaries/captions`, {
+        headers: { "x-test-actor": "hm" },
+      });
+      assert.equal(getRes.status, 200);
+      const getJson = (await getRes.json()) as any;
+      assert.equal(getJson.cueCount, 2);
+      assert.equal(getJson.exists, true);
+
+      // Now signed-url includes captionsUrl + transcript and streams valid WEBVTT
+      const afterSigned = (await (await fetch(`${baseUrl}/api/academy/videos/t1-ethics-boundaries/signed-url`, {
+        method: "POST",
+        headers: { "x-test-actor": "paidL1" },
+      })).json()) as any;
+      assert.equal(afterSigned.hasCaptions, true);
+      assert.ok(afterSigned.captionsUrl);
+      assert.match(afterSigned.transcript, /wash your hands/);
+
+      const vttRes = await fetch(`${baseUrl}${afterSigned.captionsUrl}`);
+      assert.equal(vttRes.status, 200);
+      const vttText = await vttRes.text();
+      assert.ok(vttText.startsWith("WEBVTT"));
+      assert.ok(vttText.includes("00:00:00.000 --> 00:00:03.500"));
+
+      // DELETE clears captions cleanly
+      const delRes = await fetch(`${baseUrl}/api/academy/videos/t1-ethics-boundaries/captions`, {
+        method: "DELETE",
+        headers: { "x-test-actor": "hm" },
+      });
+      assert.equal(delRes.status, 200);
+      const delJson = (await delRes.json()) as any;
+      assert.equal(delJson.asset.hasCaptions, false);
     });
   } finally {
     server.close();

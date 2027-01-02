@@ -1,10 +1,12 @@
 # Visiting Angels Caregivers Solutions (VACS)
 
+> **🚀 Launching Cohort 1 (7 January 2027)?** Open **[COHORT_LAUNCH_CHECKLIST.md](./COHORT_LAUNCH_CHECKLIST.md)** for the complete step-by-step list of founder, Firebase Console, Paystack, Zoho Mail, and launch-day verification tasks.
+
 ## Architecture & Services
 - **Auth/Database**: Firebase (Google Authentication, Cloud Firestore)
 - **Frontend**: React 18, Vite, Tailwind CSS
-- **Styling**: Tailwind CSS
-- **Media/Assets**: Managed via cloud storage and secure frontend delivery.
+- **Backend**: Express (`server.ts`) + SQLite (`vacs.db`) + Firebase Admin SDK
+- **Media/Assets**: Private E-Academy lesson videos served via short-lived signed URLs (see [`academy-videos/README.md`](./academy-videos/README.md))
 
 ## Access Links
 - Development URL: [https://ais-dev-agnsikcsp4hwr76hirmhn4-832386282005.europe-west2.run.app](https://ais-dev-agnsikcsp4hwr76hirmhn4-832386282005.europe-west2.run.app)
@@ -13,15 +15,9 @@
 ## Credentials & Access
 ### Super Admin
 - URL: `/superadmin`
-- Username: `princewill.iwuoha` (`princewill.iwuoha@gmail.com`)
-- Password: `Mastersafe@2027`
+- Account: `princewill.iwuoha@gmail.com`
+- Password: *(stored privately in your password manager — never commit passwords to GitHub)*
 
 ## Environment Setup
-Ensure the following variables are set in your `.env` or provided upon deployment:
-- `VITE_FIREBASE_API_KEY`: Required for Firebase initialization.
-- `VITE_FIREBASE_AUTH_DOMAIN`: Firebase auth domain.
-- `VITE_FIREBASE_PROJECT_ID`: Firebase project identifier.
-- `VITE_FIREBASE_STORAGE_BUCKET`: Firebase storage bucket.
-- `VITE_FIREBASE_MESSAGING_SENDER_ID`: Firebase messaging sender ID.
-- `VITE_FIREBASE_APP_ID`: Firebase app identifier.
-- `VITE_FIREBASE_DATABASE_ID`: Firestore database identifier.
+See `.env.example` for the full list of required and optional variables (`VITE_FIREBASE_*`, `FIREBASE_*`, `PAYSTACK_*`, `ZOHO_*`, `ACADEMY_VIDEO_SIGNING_SECRET`, `VITE_GOOGLE_MAPS_API_KEY`).
+

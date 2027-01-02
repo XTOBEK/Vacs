@@ -18,5 +18,8 @@ academy-videos/*.srt
 !academy-videos/README.md
 !academy-videos/manifest.json
 .private-academy-videos/
-
-
+public/assets/aistudio/*.mp4
+public/assets/aistudio/*.mov
+public/assets/aistudio/*.webm
+public/assets/aistudio/*.m4v
+public/assets/aistudio/*.srt

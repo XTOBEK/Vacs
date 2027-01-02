@@ -37,6 +37,8 @@ interface LessonVideoProgress {
 interface SignedUrlResponse {
   videoUrl: string;
   captionsUrl?: string | null;
+  hasCaptions?: boolean;
+  captionsFile?: string;
   expiresAtIso: string;
   ttlSeconds: number;
   deliveryMode: "FIREBASE_SIGNED_URL" | "LOCAL_SIGNED_STREAM";
@@ -90,7 +92,9 @@ export default function LessonVideoPlayer({
   });
   const [showTranscript, setShowTranscript] = useState(false);
   const [resumedOnce, setResumedOnce] = useState(false);
-  const [captionsOn, setCaptionsOn] = useState(true);
+  // Default off so learners don't see duplicate text over burned-in English subtitles;
+  // learners can toggle extra CC subtitles On whenever an .srt file is attached.
+  const [captionsOn, setCaptionsOn] = useState(false);
   const [watermarkTime, setWatermarkTime] = useState(() =>
     new Date().toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" })
   );
@@ -118,6 +122,7 @@ export default function LessonVideoPlayer({
     setAccessError(null);
     setResumedOnce(false);
     setShowTranscript(false);
+    setCaptionsOn(false);
     setProgress({
       lastPositionSec: 0,
       maxPositionSec: 0,
@@ -226,14 +231,18 @@ export default function LessonVideoPlayer({
     [course.id, getAuthHeaders, onProgressUpdated, previewMode]
   );
 
-  // Sync captions track mode
-  useEffect(() => {
+  // Sync captions track mode reliably (handles async track load too)
+  const applyTrackMode = useCallback((show: boolean) => {
     const el = videoRef.current;
     if (!el || !el.textTracks) return;
     for (let i = 0; i < el.textTracks.length; i += 1) {
-      el.textTracks[i].mode = captionsOn ? "showing" : "hidden";
+      el.textTracks[i].mode = show ? "showing" : "disabled";
     }
-  }, [captionsOn, signed?.captionsUrl]);
+  }, []);
+
+  useEffect(() => {
+    applyTrackMode(Boolean(signed?.captionsUrl && captionsOn));
+  }, [applyTrackMode, captionsOn, signed?.captionsUrl]);
 
   const handleLoadedMetadata = () => {
     const el = videoRef.current;
@@ -246,9 +255,7 @@ export default function LessonVideoPlayer({
       }
       setResumedOnce(true);
     }
-    if (el.textTracks?.[0]) {
-      el.textTracks[0].mode = captionsOn ? "showing" : "hidden";
-    }
+    applyTrackMode(Boolean(signed?.captionsUrl && captionsOn));
   };
 
   const handleTimeUpdate = () => {
@@ -338,8 +345,8 @@ export default function LessonVideoPlayer({
                   kind="subtitles"
                   srcLang="en"
                   label="English"
-                  default
                   src={signed.captionsUrl}
+                  onLoad={() => applyTrackMode(captionsOn)}
                 />
               )}
               Your browser does not support video playback.
@@ -438,8 +445,8 @@ export default function LessonVideoPlayer({
             <Wifi size={13} className="text-[#86602B]" />
             <span>Data Saver: video loads only when you tap Play.</span>
           </span>
-          <div className="flex items-center gap-2">
-            {signed?.captionsUrl && (
+          <div className="flex flex-wrap items-center gap-2">
+            {signed?.captionsUrl ? (
               <button
                 type="button"
                 onClick={() => setCaptionsOn((v) => !v)}
@@ -450,8 +457,22 @@ export default function LessonVideoPlayer({
                     : "bg-[#F7F8FA] text-[#475569] border-[#E6EAF0]"
                 )}
               >
-                <Subtitles size={12} /> Captions {captionsOn ? "On" : "Off"}
+                <Subtitles size={12} /> CC {captionsOn ? "On" : "Off"}
               </button>
+            ) : (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#F7F8FA] text-[#475569] border border-[#E6EAF0] font-medium"
+                title={
+                  previewMode && signed?.captionsFile
+                    ? `Optional external caption file not added yet: ${signed.captionsFile}`
+                    : "Subtitles are built directly into the lesson video."
+                }
+              >
+                <Subtitles size={12} />
+                {previewMode && signed?.captionsFile && !signed.hasCaptions
+                  ? "Burned-in captions (no .srt yet)"
+                  : "Burned-in subtitles"}
+              </span>
             )}
             <span className="inline-flex items-center gap-1 text-[#065F46] font-semibold">
               <ShieldCheck size={12} /> Protected Stream

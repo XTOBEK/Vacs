@@ -1,0 +1,177 @@
+{
+  "academy": "VACS E-Academy",
+  "version": 1,
+  "naming": "level{level}-lesson{lesson}-{courseId}.mp4",
+  "lessons": [
+    {
+      "globalOrder": 1,
+      "level": 1,
+      "lesson": 1,
+      "courseId": "t1-ethics-boundaries",
+      "title": "Non-Medical Scope, Ethics & VACS Shift Rules",
+      "videoFile": "level1-lesson1-t1-ethics-boundaries.mp4",
+      "captionsFile": "level1-lesson1-t1-ethics-boundaries.srt",
+      "storagePath": "academy-videos/level1/level1-lesson1-t1-ethics-boundaries.mp4"
+    },
+    {
+      "globalOrder": 2,
+      "level": 1,
+      "lesson": 2,
+      "courseId": "t1-hygiene-sanitation",
+      "title": "Home Hygiene, Handwashing & Clean Spaces",
+      "videoFile": "level1-lesson2-t1-hygiene-sanitation.mp4",
+      "captionsFile": "level1-lesson2-t1-hygiene-sanitation.srt",
+      "storagePath": "academy-videos/level1/level1-lesson2-t1-hygiene-sanitation.mp4"
+    },
+    {
+      "globalOrder": 3,
+      "level": 1,
+      "lesson": 3,
+      "courseId": "t1-dignity-privacy",
+      "title": "Client Dignity, Respect & Household Privacy",
+      "videoFile": "level1-lesson3-t1-dignity-privacy.mp4",
+      "captionsFile": "level1-lesson3-t1-dignity-privacy.srt",
+      "storagePath": "academy-videos/level1/level1-lesson3-t1-dignity-privacy.mp4"
+    },
+    {
+      "globalOrder": 4,
+      "level": 1,
+      "lesson": 4,
+      "courseId": "t1-nutrition-hydration",
+      "title": "Safe Meals, Upright Posture & Hydration Logs",
+      "videoFile": "level1-lesson4-t1-nutrition-hydration.mp4",
+      "captionsFile": "level1-lesson4-t1-nutrition-hydration.srt",
+      "storagePath": "academy-videos/level1/level1-lesson4-t1-nutrition-hydration.mp4"
+    },
+    {
+      "globalOrder": 5,
+      "level": 2,
+      "lesson": 1,
+      "courseId": "t2-mobility-falls",
+      "title": "Safe Transfers, Ergonomics & Dizziness Prevention",
+      "videoFile": "level2-lesson1-t2-mobility-falls.mp4",
+      "captionsFile": "level2-lesson1-t2-mobility-falls.srt",
+      "storagePath": "academy-videos/level2/level2-lesson1-t2-mobility-falls.mp4"
+    },
+    {
+      "globalOrder": 6,
+      "level": 2,
+      "lesson": 2,
+      "courseId": "t2-personal-care-adls",
+      "title": "Bathing Dignity, Grooming & Skin Checks",
+      "videoFile": "level2-lesson2-t2-personal-care-adls.mp4",
+      "captionsFile": "level2-lesson2-t2-personal-care-adls.srt",
+      "storagePath": "academy-videos/level2/level2-lesson2-t2-personal-care-adls.mp4"
+    },
+    {
+      "globalOrder": 7,
+      "level": 2,
+      "lesson": 3,
+      "courseId": "t2-wellness-logs",
+      "title": "Wellness Observation Logs (Reading vs. Diagnosing)",
+      "videoFile": "level2-lesson3-t2-wellness-logs.mp4",
+      "captionsFile": "level2-lesson3-t2-wellness-logs.srt",
+      "storagePath": "academy-videos/level2/level2-lesson3-t2-wellness-logs.mp4"
+    },
+    {
+      "globalOrder": 8,
+      "level": 2,
+      "lesson": 4,
+      "courseId": "t2-home-hazards-firstaid",
+      "title": "Home Safety Walkthrough & Basic First Aid",
+      "videoFile": "level2-lesson4-t2-home-hazards-firstaid.mp4",
+      "captionsFile": "level2-lesson4-t2-home-hazards-firstaid.srt",
+      "storagePath": "academy-videos/level2/level2-lesson4-t2-home-hazards-firstaid.mp4"
+    },
+    {
+      "globalOrder": 9,
+      "level": 3,
+      "lesson": 1,
+      "courseId": "t3-dementia-cognitive",
+      "title": "Memory Care, Dementia & Sundowning Support",
+      "videoFile": "level3-lesson1-t3-dementia-cognitive.mp4",
+      "captionsFile": "level3-lesson1-t3-dementia-cognitive.srt",
+      "storagePath": "academy-videos/level3/level3-lesson1-t3-dementia-cognitive.mp4"
+    },
+    {
+      "globalOrder": 10,
+      "level": 3,
+      "lesson": 2,
+      "courseId": "t3-behavioral-deescalation",
+      "title": "Calm De-escalation & Sudden Confusion Checks",
+      "videoFile": "level3-lesson2-t3-behavioral-deescalation.mp4",
+      "captionsFile": "level3-lesson2-t3-behavioral-deescalation.srt",
+      "storagePath": "academy-videos/level3/level3-lesson2-t3-behavioral-deescalation.mp4"
+    },
+    {
+      "globalOrder": 11,
+      "level": 3,
+      "lesson": 3,
+      "courseId": "t3-chronic-routine",
+      "title": "Post-Hospital & Chronic Routine Support",
+      "videoFile": "level3-lesson3-t3-chronic-routine.mp4",
+      "captionsFile": "level3-lesson3-t3-chronic-routine.srt",
+      "storagePath": "academy-videos/level3/level3-lesson3-t3-chronic-routine.mp4"
+    },
+    {
+      "globalOrder": 12,
+      "level": 3,
+      "lesson": 4,
+      "courseId": "t3-family-handover",
+      "title": "Family Liaison, SBAR Reports & Day-7 Handovers",
+      "videoFile": "level3-lesson4-t3-family-handover.mp4",
+      "captionsFile": "level3-lesson4-t3-family-handover.srt",
+      "storagePath": "academy-videos/level3/level3-lesson4-t3-family-handover.mp4"
+    },
+    {
+      "globalOrder": 13,
+      "level": 4,
+      "lesson": 1,
+      "courseId": "t4-bedbound-skin",
+      "title": "Bedbound Comfort & Pressure Injury Prevention",
+      "videoFile": "level4-lesson1-t4-bedbound-skin.mp4",
+      "captionsFile": "level4-lesson1-t4-bedbound-skin.srt",
+      "storagePath": "academy-videos/level4/level4-lesson1-t4-bedbound-skin.mp4"
+    },
+    {
+      "globalOrder": 14,
+      "level": 4,
+      "lesson": 2,
+      "courseId": "t4-palliative-companion",
+      "title": "Palliative & End-of-Life Companion Support",
+      "videoFile": "level4-lesson2-t4-palliative-companion.mp4",
+      "captionsFile": "level4-lesson2-t4-palliative-companion.srt",
+      "storagePath": "academy-videos/level4/level4-lesson2-t4-palliative-companion.mp4"
+    },
+    {
+      "globalOrder": 15,
+      "level": 4,
+      "lesson": 3,
+      "courseId": "t4-emergency-triage",
+      "title": "Urgent Stabilization & Emergency Dispatch (112 + RN)",
+      "videoFile": "level4-lesson3-t4-emergency-triage.mp4",
+      "captionsFile": "level4-lesson3-t4-emergency-triage.srt",
+      "storagePath": "academy-videos/level4/level4-lesson3-t4-emergency-triage.mp4"
+    },
+    {
+      "globalOrder": 16,
+      "level": 4,
+      "lesson": 4,
+      "courseId": "t4-mentorship-audits",
+      "title": "Peer Mentoring & Field Coaching Standards",
+      "videoFile": "level4-lesson4-t4-mentorship-audits.mp4",
+      "captionsFile": "level4-lesson4-t4-mentorship-audits.srt",
+      "storagePath": "academy-videos/level4/level4-lesson4-t4-mentorship-audits.mp4"
+    },
+    {
+      "globalOrder": 17,
+      "level": 4,
+      "lesson": 5,
+      "courseId": "t4-sbar-quality-documentation",
+      "title": "Quality Audits, Shift Verification & Zero-Error Logs",
+      "videoFile": "level4-lesson5-t4-sbar-quality-documentation.mp4",
+      "captionsFile": "level4-lesson5-t4-sbar-quality-documentation.srt",
+      "storagePath": "academy-videos/level4/level4-lesson5-t4-sbar-quality-documentation.mp4"
+    }
+  ]
+}

@@ -9,6 +9,8 @@ import {
   ACADEMY_VIDEO_WATCH_THRESHOLD_PCT,
   checkVideoAccess,
   convertSrtToVtt,
+  countSrtCues,
+  extractTranscriptFromSrt,
   formatLevelLessonLabel,
   getVideoManifestEntry,
   type AcademyVideoStatus,
@@ -315,6 +317,7 @@ export function registerAcademyVideoRoutes({
       missingCount: items.filter((i) => i.videoStatus === "missing").length,
       uploadedCount: items.filter((i) => i.videoStatus === "uploaded").length,
       approvedCount: items.filter((i) => i.videoStatus === "approved").length,
+      captionsReadyCount: items.filter((i) => i.hasCaptions).length,
       watchThresholdPct: ACADEMY_VIDEO_WATCH_THRESHOLD_PCT,
     };
     return res.json({ summary, videos: items });
@@ -443,17 +446,23 @@ export function registerAcademyVideoRoutes({
       reason: `${deliveryMode} issued (${ACADEMY_VIDEO_SIGNED_URL_TTL_SECONDS}s TTL).`,
     });
 
+    const watermarkLabel = `${actor.fullName || actor.email || actor.uid} • ${actor.uid.slice(0, 10)}`;
     return res.json({
       courseId,
       displayLabel: formatLevelLessonLabel(manifest.level, manifest.lesson),
       videoUrl,
       captionsUrl,
+      hasCaptions: Boolean(captionsUrl),
+      captionsFile: manifest.captionsFile,
+      durationMins: Number(asset?.durationMins || manifest.durationMins || 15),
+      transcript: asset?.transcript || "",
       deliveryMode,
       expiresAtIso,
       ttlSeconds: ACADEMY_VIDEO_SIGNED_URL_TTL_SECONDS,
+      watermarkLabel,
       watermark: {
         learnerId: actor.uid,
-        label: `${actor.fullName || actor.email || actor.uid} • ${actor.uid.slice(0, 10)}`,
+        label: watermarkLabel,
       },
     });
   });
@@ -678,11 +687,15 @@ export function registerAcademyVideoRoutes({
 
       const nowIso = new Date().toISOString();
       if (kind === "captions") {
+        const text = fileBuf.toString("utf8").replace(/^\uFEFF/, "");
+        const extracted = extractTranscriptFromSrt(text);
+        const existingRow = db.prepare("SELECT transcript FROM academy_video_assets WHERE course_id = ?").get(courseId) as any;
+        const nextTranscript = extracted && !String(existingRow?.transcript || "").trim() ? extracted : String(existingRow?.transcript || "");
         db.prepare(`
           UPDATE academy_video_assets
-          SET has_captions = 1, captions_size_bytes = ?, updated_at_iso = ?
+          SET has_captions = 1, captions_size_bytes = ?, transcript = ?, updated_at_iso = ?
           WHERE course_id = ?
-        `).run(fileBuf.length, nowIso, courseId);
+        `).run(fileBuf.length, nextTranscript, nowIso, courseId);
       } else {
         db.prepare(`
           UPDATE academy_video_assets
@@ -749,6 +762,180 @@ export function registerAcademyVideoRoutes({
       nowIso,
       courseId
     );
+
+    const saved = mapAssetRow(db.prepare("SELECT * FROM academy_video_assets WHERE course_id = ?").get(courseId));
+    syncAssetMetadataToFirestore(saved);
+    return res.json({ success: true, asset: saved });
+  });
+
+  // HM / Super Admin ONLY: Read existing SRT/VTT caption text for inline editing under the lesson card
+  app.get("/api/academy/videos/:courseId/captions", async (req: Request, res: Response) => {
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required." });
+    if (!isHmOrSuper(actor)) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only Head Master (HM) or Super Admin can view or edit lesson caption files.",
+      });
+    }
+
+    const courseId = String(req.params.courseId || "").trim();
+    const manifest = getVideoManifestEntry(courseId);
+    if (!manifest) return res.status(404).json({ error: "Lesson video not found in manifest." });
+
+    let content = "";
+    const stagedCap = safeResolveStagingPath(privateStagingRoot, manifest.captionsStoragePath);
+    if (stagedCap && fs.existsSync(stagedCap)) {
+      content = fs.readFileSync(stagedCap, "utf8");
+    } else {
+      const bucket = adminStorageBucket?.() || null;
+      if (bucket) {
+        try {
+          const [buf] = await bucket.file(manifest.captionsStoragePath).download();
+          content = buf.toString("utf8");
+        } catch {
+          // not found
+        }
+      }
+    }
+
+    return res.json({
+      courseId,
+      captionsFile: manifest.captionsFile,
+      captionsStoragePath: manifest.captionsStoragePath,
+      exists: content.trim().length > 0,
+      cueCount: countSrtCues(content),
+      content,
+    });
+  });
+
+  // HM / Super Admin ONLY: Save pasted or edited SRT/VTT captions directly without needing file attachment
+  app.put("/api/academy/videos/:courseId/captions", async (req: Request, res: Response) => {
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required." });
+    if (!isHmOrSuper(actor)) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only Head Master (HM) or Super Admin can save lesson captions.",
+      });
+    }
+
+    const courseId = String(req.params.courseId || "").trim();
+    const manifest = getVideoManifestEntry(courseId);
+    if (!manifest) return res.status(404).json({ error: "Lesson video not found in manifest." });
+
+    const rawContent = String(req.body?.content || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").trim();
+    if (!rawContent) {
+      return res.status(400).json({
+        error: "EMPTY_CAPTIONS",
+        message: "Please paste SRT caption text before saving.",
+      });
+    }
+    if (rawContent.length > 500_000) {
+      return res.status(400).json({
+        error: "CAPTIONS_TOO_LARGE",
+        message: "Caption text is too large (max 500 KB).",
+      });
+    }
+
+    const cueCount = countSrtCues(rawContent);
+    if (cueCount === 0) {
+      return res.status(400).json({
+        error: "INVALID_SRT_FORMAT",
+        message: "No SRT timestamps found. Include lines like 00:00:01,000 --> 00:00:05,000.",
+      });
+    }
+
+    const fileBuf = Buffer.from(rawContent + "\n", "utf8");
+    let storageDestination: "FIREBASE_STORAGE" | "LOCAL_PRIVATE_STAGING" = "LOCAL_PRIVATE_STAGING";
+    const bucket = adminStorageBucket?.() || null;
+    if (bucket) {
+      try {
+        await bucket.file(manifest.captionsStoragePath).save(fileBuf, {
+          resumable: false,
+          contentType: "text/plain; charset=utf-8",
+          metadata: {
+            cacheControl: "private, max-age=0",
+            customMetadata: {
+              courseId,
+              level: String(manifest.level),
+              lesson: String(manifest.lesson),
+              uploadedBy: actor.uid,
+            },
+          },
+        });
+        storageDestination = "FIREBASE_STORAGE";
+      } catch {
+        storageDestination = "LOCAL_PRIVATE_STAGING";
+      }
+    }
+
+    // Always stage locally when Firebase Storage Admin IAM is unavailable (or as fallback)
+    if (storageDestination === "LOCAL_PRIVATE_STAGING") {
+      const dest = safeResolveStagingPath(privateStagingRoot, manifest.captionsStoragePath);
+      if (!dest) return res.status(400).json({ error: "Invalid captions path." });
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, fileBuf);
+    }
+
+    const autoSyncTranscript = req.body?.autoSyncTranscript !== false;
+    const existingRow = db.prepare("SELECT transcript FROM academy_video_assets WHERE course_id = ?").get(courseId) as any;
+    const extracted = extractTranscriptFromSrt(rawContent);
+    const nextTranscript = autoSyncTranscript && extracted ? extracted : String(existingRow?.transcript || "");
+    const nowIso = new Date().toISOString();
+
+    db.prepare(`
+      UPDATE academy_video_assets
+      SET has_captions = 1, captions_size_bytes = ?, transcript = ?, updated_at_iso = ?
+      WHERE course_id = ?
+    `).run(fileBuf.length, nextTranscript, nowIso, courseId);
+
+    const saved = mapAssetRow(db.prepare("SELECT * FROM academy_video_assets WHERE course_id = ?").get(courseId));
+    syncAssetMetadataToFirestore(saved);
+    return res.json({
+      success: true,
+      cueCount,
+      captionsFile: manifest.captionsFile,
+      storageDestination,
+      asset: saved,
+      note: `Saved ${cueCount} caption line${cueCount === 1 ? "" : "s"} to ${manifest.captionsFile} and updated the lesson transcript.`,
+    });
+  });
+
+  // HM / Super Admin ONLY: Remove a lesson's saved SRT captions
+  app.delete("/api/academy/videos/:courseId/captions", async (req: Request, res: Response) => {
+    const actor = await resolveActor(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required." });
+    if (!isHmOrSuper(actor)) {
+      return res.status(403).json({
+        error: "FORBIDDEN",
+        message: "Only Head Master (HM) or Super Admin can remove lesson captions.",
+      });
+    }
+
+    const courseId = String(req.params.courseId || "").trim();
+    const manifest = getVideoManifestEntry(courseId);
+    if (!manifest) return res.status(404).json({ error: "Lesson video not found in manifest." });
+
+    const stagedCap = safeResolveStagingPath(privateStagingRoot, manifest.captionsStoragePath);
+    if (stagedCap && fs.existsSync(stagedCap)) {
+      fs.unlinkSync(stagedCap);
+    }
+    const bucket = adminStorageBucket?.() || null;
+    if (bucket) {
+      try {
+        await bucket.file(manifest.captionsStoragePath).delete({ ignoreNotFound: true });
+      } catch {
+        // ignore if unavailable
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    db.prepare(`
+      UPDATE academy_video_assets
+      SET has_captions = 0, captions_size_bytes = 0, updated_at_iso = ?
+      WHERE course_id = ?
+    `).run(nowIso, courseId);
 
     const saved = mapAssetRow(db.prepare("SELECT * FROM academy_video_assets WHERE course_id = ?").get(courseId));
     syncAssetMetadataToFirestore(saved);
