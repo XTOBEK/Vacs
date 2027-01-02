@@ -551,7 +551,7 @@ export default function LegalContractsModule({
           </div>
           <ul className="space-y-2.5 text-sm text-[#475569] leading-relaxed list-disc pl-5">
             <li>
-              <strong>Prepaid Retainer Policy:</strong> Monthly standby and active shift retainers are paid 100% upfront prior to caregiver deployment, unless a written 3-day grace window is approved by Super Admin.
+              <strong>Care Plan Billing Policy:</strong> Standby and monthly care plans follow the billing schedule agreed with your family, with a 3-day grace window available when approved by Super Admin.
             </li>
             <li>
               <strong>Non-Poaching &amp; Direct Payment Clause:</strong> Families must remit all service fees directly to VACS official accounts so clinical RN oversight, guarantor protection, and insurance remain active.

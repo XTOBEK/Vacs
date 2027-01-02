@@ -408,7 +408,7 @@ export default function PricingPage() {
                   label: "Standby Retainer",
                   amount: formatNaira(rateCard.tier5.standbyRetainerMonthlyNgn),
                   unit: "/ month",
-                  note: "Billed upfront on the 1st. Keeps your file and home access ready.",
+                  note: "Billed monthly on the 1st. Keeps your family profile and backup care team ready.",
                 },
                 {
                   label: "Call-In Active 24-Hr Rate",
@@ -490,8 +490,8 @@ export default function PricingPage() {
               {
                 Icon: FileCheck2,
                 iconClass: "bg-[#EEF6F6] text-[#212E61]",
-                title: "Clear Advance Billing",
-                desc: "Upfront Naira rates with transparent receipts and zero hidden charges.",
+                title: "Clear Monthly Billing",
+                desc: "Simple Naira pricing with written receipts and no hidden fees.",
               },
               {
                 Icon: HeartHandshake,

@@ -5,7 +5,7 @@ This roadmap tracks verified capabilities and the actual remaining infrastructur
 
 ### 1. Verified & Completed Core Systems
 - [x] **Master Login Credentials & Role Access:**
-    - Firebase Auth & Firestore (`princewill.iwuoha@gmail.com` / `Mastersafe@2027`) active (`role: ADMIN`, `isSuper: true`).
+    - Firebase Auth & Firestore (`princewill.iwuoha@gmail.com` — credentials held in secure password vault, never in repo) active (`role: ADMIN`, `isSuper: true`).
     - Local Express/SQLite fallback active alongside QA test personas (`rn@vacs.test`, `caregiver@vacs.test`, `client@vacs.test`, `coordinator@vacs.test`).
 - [x] **Optional 2FA (TOTP), Backup Codes & Remote Disable:**
     - Fixed `otplib` v13 server exports, implemented backup code consumption, and wired client Firestore 2FA persistence plus Super Admin remote 2FA disable.

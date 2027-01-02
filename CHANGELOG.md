@@ -34,7 +34,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.3.0] - 2026-05-06
 ### Added
-- Generated QA test credentials ledger (`VACS_TEST_CREDENTIALS.md`) with standardized password `Mastersafe@2027`.
+- Legacy QA credentials file removed; credentials held in secure vault, never in repo.
 - Implemented Three-Rule Care Protocol rendering, System-Wide Compliance Oversight, RN Compliance Watchlist, and Client Service & Privacy Guarantee.
 
 ## [0.2.0] - 2026-05-04

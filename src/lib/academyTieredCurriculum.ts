@@ -307,16 +307,18 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 1,
     title: "Non-Medical Scope, Ethics & VACS Shift Rules",
     summary:
-      "Observe, assist, and report without diagnosing or giving medical treatment, while following 12h WAT shift rules.",
+      "Observe, assist, and report without diagnosing or giving medical treatment, handle medication refusals, report abuse/neglect, and follow 12h WAT shift rules.",
     content:
-      "VACS caregivers provide warm, non-medical home care. Never give injections, change medicine doses, diagnose health issues, or take private side cash outside VACS Dispatch. Clock in cleanly in Nigeria time (WAT) using the single-staff shift lock and live camera checks, and call your Supervising RN immediately if you notice a sudden safety concern.",
-    durationMins: 15,
+      "VACS caregivers provide warm, non-medical home care. Never give injections, change medicine doses, diagnose health issues, or take private side cash outside VACS Dispatch. If a client refuses a medicine reminder, stay calm, never force, hide, or argue—log the refusal objectively and inform the family and Supervising RN. Use clear body-position words when speaking with the RN (Semi-Fowler 30° upright, supine flat on the back, prone on the stomach, and side-lying). Report any sign of neglect or abuse—such as unexplained bruises, unpaid-for hunger, locked rooms, or fear—to the Supervising RN immediately. Clock in cleanly in Nigeria time (WAT) using the single-staff shift lock and live camera checks.",
+    durationMins: 18,
     requiredRankLabel: "Level 1 · PCA",
     nonMedicalGuardrail:
-      "Observe, assist, and report only. Never diagnose, prescribe, give pills/injections, or take side payments.",
+      "Observe, assist, and report only. Never diagnose, prescribe, force/give pills or injections, hide abuse/neglect, or take side payments.",
     keyChecklist: [
       "Decline any private side payments outside VACS Dispatch",
-      "Give verbal reminders on pre-packaged doses without handling prescriptions",
+      "Give verbal reminders only; if a client refuses medicine, never force or hide it—report to RN and family",
+      "Learn clear position terms: Semi-Fowler (30°), supine, prone, and side-lying",
+      "Report any suspected neglect, mistreatment, or unexplained bruises to the Supervising RN immediately",
       "Respect single-staff shift locks and use live camera capture only",
       "Stop non-essential tasks and call Supervising RN on any red flag",
     ],
@@ -329,18 +331,20 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 2,
     title: "Home Hygiene, Handwashing & Clean Spaces",
     summary:
-      "20-second soap-and-water handwashing, tap barriers, and clean-versus-soiled room separation.",
+      "20-second handwashing, tap barriers, clean-vs-soiled separation, instant spill action, and home fire safety.",
     content:
-      "Keep bedrooms, bathrooms, and kitchens clean and safe. Wash your hands with soap and clean running water for 20 full seconds before and after client contact, shut manual taps with a clean dry paper towel barrier, roll soiled linens inward away from your scrubs, and keep kitchen cloths separate from bathroom cloths.",
-    durationMins: 15,
+      "Keep bedrooms, bathrooms, and kitchens clean and safe. Wash your hands with soap and clean running water for 20 full seconds before and after client contact, shut manual taps with a clean dry paper towel barrier, roll soiled linens inward away from your scrubs, and keep kitchen cloths separate from bathroom cloths. Wipe up wet spills immediately—never leave water, oil, or soup on the floor while finishing another chore. For home fire safety, raise the alarm right away, help the client leave calmly if the exit is safe, call 112 and VACS Dispatch (0806 214 6613), and NEVER re-enter a burning or smoke-filled house.",
+    durationMins: 18,
     requiredRankLabel: "Level 1 · PCA",
     nonMedicalGuardrail:
-      "Handle household hygiene and personal comfort only; never perform sterile medical wound dressing.",
+      "Handle household hygiene and personal comfort only; never perform sterile medical wound dressing or re-enter a home fire.",
     keyChecklist: [
       "Scrub palms, backs, finger webs, thumbs, wrists, and cuticles for 20 seconds",
       "Turn off manual faucets using a clean dry paper towel or elbow",
       "Roll soiled laundry inward away from your VACS uniform",
       "Separate kitchen prep cloths strictly from bathroom cleaning items",
+      "Clean and dry floor spills immediately to prevent sudden home falls",
+      "On smoke or fire: raise alarm, evacuate client if safe, call 112, and never re-enter",
     ],
     isPublished: true,
   },
@@ -351,18 +355,19 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 3,
     title: "Client Dignity, Respect & Household Privacy",
     summary:
-      "Knock-and-wait entry, respectful Nigerian titles, privacy draping, and strict confidentiality.",
+      "Knock-and-wait entry, respectful Nigerian titles, privacy draping, NDPA confidentiality, and safeguarding against abuse/neglect.",
     content:
-      "Always knock, wait for a reply, greet clients respectfully by their preferred name or title, and explain every step before starting. Close doors or curtains during personal care, and keep all family and household information strictly private inside VACS logs—never share details with neighbors or on WhatsApp.",
-    durationMins: 12,
+      "Always knock, wait for a reply, greet clients respectfully by their preferred name or title, and explain every step before starting. Close doors or curtains during personal care, and keep all family and household information strictly private inside VACS logs under NDPA privacy rules—never share details with neighbors or on WhatsApp. Safeguarding dignity also means watching for signs of neglect or abuse (unexplained marks, poor hygiene when left with others, harsh shouting, withholding food or water, or sudden fear around a visitor) and reporting facts privately to the Supervising RN right away.",
+    durationMins: 15,
     requiredRankLabel: "Level 1 · PCA",
     nonMedicalGuardrail:
-      "Protect household privacy at all times; never discuss client details outside authorized VACS staff.",
+      "Protect household NDPA privacy at all times; report suspected abuse or neglect ONLY to authorized VACS leadership/RN—never on social media.",
     keyChecklist: [
       "Knock, pause, and greet warmly by preferred title",
       "Explain each activity clearly before touching belongings",
       "Close curtains and doors before any personal assistance",
-      "Keep all observations confidential inside VACS records",
+      "Keep all observations confidential under NDPA privacy inside VACS records",
+      "Report any suspected neglect, harsh treatment, or unexplained injuries to the Supervising RN immediately",
     ],
     isPublished: true,
   },
@@ -373,16 +378,17 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 4,
     title: "Safe Meals, Upright Posture & Hydration Logs",
     summary:
-      "Serving approved meals, 90-degree upright sitting, choking red flags, and exact hydration tracking.",
+      "Serving approved meals, 90-degree upright posture, body-position words, choking red flags, and exact hydration tracking.",
     content:
-      "Serve only family-approved meals. Seat clients upright at 90 degrees during meals and for at least 30 minutes afterward to prevent choking. If a client coughs during liquids or sounds wet/gurgly, stop food and water right away, keep them upright, and call your Supervising RN. Record exact meal percentages and water intake in mL.",
-    durationMins: 15,
+      "Serve only family-approved meals. Seat clients upright at 90 degrees during meals and for at least 30 minutes afterward to prevent choking. Know the four common bed-position terms used by families and nurses: Semi-Fowler (head raised about 30° for comfort and easier breathing), supine (lying flat on the back), prone (lying flat on the stomach), and side-lying (resting on one side with pillow support). Never feed a client lying flat or supine. If a client coughs during liquids or sounds wet/gurgly, stop food and water right away, keep them upright, and call your Supervising RN. Record exact meal percentages and water intake in mL.",
+    durationMins: 18,
     requiredRankLabel: "Level 1 · PCA",
     nonMedicalGuardrail:
-      "Never change special diets or feed through tubes; stop eating immediately if coughing starts.",
+      "Never change special diets, feed a client lying flat, or feed through tubes; stop eating immediately if coughing starts.",
     keyChecklist: [
       "Seat the client upright at 90 degrees before offering food or drink",
       "Keep them upright for 30 minutes after meals",
+      "Use exact position words: Semi-Fowler (30°), supine (back), prone (stomach), side-lying",
       "Stop feeding at once and call the RN if coughing or wet voice appears",
       "Log exact meal % eaten and fluid intake in mL",
     ],
@@ -399,16 +405,18 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 1,
     title: "Safe Transfers, Ergonomics & Dizziness Prevention",
     summary:
-      "2-minute bed-edge sitting, locked wheelchair brakes, wide-stance lifting, and TED stocking steps.",
+      "2-minute bed-edge sitting, locked wheelchair brakes, gait-belt transfers, walker/cane support, wide-stance lifting, and TED stockings.",
     content:
-      "Before helping a client stand, let them sit at the edge of the bed with feet dangling for 2 minutes so blood pressure settles. Lock both wheelchair brakes, use a wide stance with bent knees, pivot with your feet (never twist your back), and apply TED compression stockings smoothly while lying flat before rising.",
-    durationMins: 18,
+      "Before helping a client stand, let them sit at the edge of the bed with feet dangling for 2 minutes so blood pressure settles. Lock both wheelchair brakes, fasten a gait belt snugly (two fingers of space) around the waist over clothing—never pull on arms or armpits—use a wide stance with bent knees, and pivot with your feet. When assisting with a walker or cane, walk slightly behind and beside the weaker side; keep the cane on the STRONG side, and check that rubber tips are firm and dry. Apply TED compression stockings smoothly while lying flat before rising.",
+    durationMins: 22,
     requiredRankLabel: "Level 2 · HCA",
     nonMedicalGuardrail:
-      "Never force a dizzy or fallen client to stand; stop safely and call your Supervising RN.",
+      "Never force a dizzy or fallen client to stand, never pull under the arms, and never use a broken walker or cane tip.",
     keyChecklist: [
       "Clear rugs and cords and lock both wheelchair brakes before any move",
       "Sit client on bed edge for 2 minutes before standing",
+      "Use a snug gait belt (2-finger fit) over clothing; stand close on the weaker side",
+      "Place cane on the client's strong side and check rubber walker/cane tips",
       "Keep wide stance, bent knees, and neutral back while pivoting feet",
       "Apply TED stockings supine with zero wrinkles and warm toes",
     ],
@@ -421,18 +429,20 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 2,
     title: "Bathing Dignity, Grooming & Skin Checks",
     summary:
-      "Draped bed baths, inner-forearm water safety checks, and watching heels and sacrum for redness.",
+      "Draped bed baths, weak-side dressing order, home isolation PPE, catheter bag observation, and skin-redness checks.",
     content:
-      "Keep clients warm and covered during partial bed baths, uncovering only one section at a time. Test water on your inner forearm and ask the client if it feels comfortable. Wash cleanest to most soiled areas, and watch heels, elbows, and the lower back for redness that does not fade—report any redness to the RN right away.",
-    durationMins: 18,
+      "Keep clients warm and covered during partial bed baths, uncovering only one section at a time. Test water on your inner forearm and ask the client if it feels comfortable. For weak-side or post-stroke dressing, always undress the STRONG side first and dress the WEAK side first. Protect the household with home isolation precautions (gloves, mask, and disposable apron as directed by the RN), removing PPE cleanly into a tied bin before leaving the room. If a client has a urinary catheter from hospital discharge, only observe the drainage bag: keep it below bladder height, secured, and free of kinks—NEVER insert, remove, disconnect, change, or flush it.",
+    durationMins: 22,
     requiredRankLabel: "Level 2 · HCA",
     nonMedicalGuardrail:
-      "Report skin redness early to the RN; never apply unprescribed creams or perform wound procedures.",
+      "Report skin redness or cloudy/low catheter drainage to the RN; never insert/remove catheters or apply unprescribed creams.",
     keyChecklist: [
       "Drape with a clean towel/blanket and expose one quadrant at a time",
       "Test water warmth on inner forearm and confirm verbally with client",
+      "Dressing rule: undress STRONG side first, dress WEAK side first",
+      "Wear and safely discard home isolation PPE (gloves, mask, apron) before leaving the room",
+      "Catheter bag check ONLY: keep below bladder, unkinked, secured—never disconnect or change",
       "Check heels, sacrum, hips, and elbows for Stage-1 redness",
-      "Follow clean-to-soiled glove removal (skin-to-skin cuff slide)",
     ],
     isPublished: true,
   },
@@ -443,16 +453,18 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 3,
     title: "Wellness Observation Logs (Reading vs. Diagnosing)",
     summary:
-      "5-minute quiet rest before BP checks, 60-second pulse/breathing counts, and red-flag thresholds.",
+      "5-minute rest before BP checks, 60s pulse/breathing counts, edema, UTI clues, hypoglycemia cues, and red-flag thresholds.",
     content:
-      "Log exact wellness numbers objectively without guessing or giving medical diagnoses. Let the client sit quietly for 5 minutes with feet flat and arm supported at heart level before taking blood pressure. Count radial pulse with index and middle fingers (never your thumb) for 60 seconds, then count breaths discreetly for 60 seconds.",
-    durationMins: 20,
+      "Log exact wellness numbers objectively without guessing or giving medical diagnoses. Rest the client quietly for 5 minutes with feet flat and arm at heart level before BP checks. Count radial pulse with index and middle fingers (never your thumb) for 60 seconds, then count breaths discreetly for 60 seconds. Watch for non-medical warning signs to report right away (never diagnose): swollen ankles/feet (edema), UTI clues (burning, frequent urination, strong-smelling dark urine, or sudden new confusion), low-blood-sugar clues (hypoglycemia: shaking, sweating, sudden hunger, pale skin, confusion), and low or cloudy drainage in any catheter bag.",
+    durationMins: 24,
     requiredRankLabel: "Level 2 · HCA",
     nonMedicalGuardrail:
-      "Write exact numbers only; never tell a family what illness a client has or alter tablet schedules.",
+      "Write exact observations only; never diagnose edema, UTI, or diabetes, and never give sugar/insulin or change tablet schedules without RN direction.",
     keyChecklist: [
       "Rest client 5 minutes seated with feet flat and arm at heart level",
       "Use index & middle fingers (never thumb) for 60-second pulse",
+      "Report swollen ankles/feet (edema) objectively without diagnosing heart or kidney issues",
+      "Report UTI clues (burning, frequency, dark urine, sudden confusion) and low-blood-sugar clues (shaking, sweating, confusion) to RN",
       "Inspect darker skin around inner eyelids, mouth, and nailbeds for low oxygen cues",
       "Escalate immediately for BP >= 180/110 or < 90/60, SpO2 < 90%, RR < 12 or > 24, Temp >= 38.0 C",
     ],
@@ -465,16 +477,19 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 4,
     title: "Home Safety Walkthrough & Basic First Aid",
     summary:
-      "Clearing slip hazards, checking nightlights, post-fall safety pauses, and VACS Security Desk logs.",
+      "Slip hazards, home fire response, post-fall pauses, heart attack & allergy red flags, and dislodged oxygen mask limits.",
     content:
-      "Inspect hallways, bathrooms, and stairs daily for wet tiles, loose rugs, or dim nightlights. For minor kitchen scrapes, clean gently with cool water and clean dry cloth pressure. If a client falls and complains of hip, back, or head pain, do NOT lift them—keep them warm and still in place and call the Supervising RN and emergency contacts.",
-    durationMins: 16,
+      "Inspect hallways, bathrooms, and stairs daily for wet tiles, loose rugs, spills, or dim nightlights. For minor kitchen scrapes, clean gently with cool water and clean dry cloth pressure. If a client falls with hip, back, or head pain, do NOT lift them—keep them warm and still and call the RN and 112. On smoke or fire, raise the alarm, help evacuate if safe, call 112, and never re-enter. Call 112 + RN (0806 214 6613) immediately for heart attack warning signs (chest/arm/jaw pain, breathlessness, cold sweat) or severe allergic reaction signs (face/lip/tongue swelling, hives, trouble breathing—NEVER give antihistamines or pills). If an RN-approved oxygen mask slips off, gently re-seat it ONLY if trained/approved, check comfort and breathing, NEVER change the L/min dial, and report it.",
+    durationMins: 22,
     requiredRankLabel: "Level 2 · HCA",
     nonMedicalGuardrail:
-      "Basic external first aid only; never lift a client with hip or neck pain after a fall.",
+      "Recognize and call 112 + RN immediately. Never give allergy/chest-pain pills, never adjust oxygen L/min dials, and never re-enter a burning home.",
     keyChecklist: [
-      "Secure loose rugs, clear cords, and confirm bright hallway nightlights",
-      "Keep fallen clients with pain still and warm until RN / emergency guidance",
+      "Secure loose rugs, wipe spills at once, clear cords, and confirm bright hallway nightlights",
+      "Keep fallen clients with pain still and warm until RN / 112 guidance",
+      "Home fire: raise alarm, evacuate client if safe, call 112, never re-enter",
+      "Heart attack or severe allergy (face swelling, trouble breathing): call 112 + RN immediately; give NO pills",
+      "Dislodged oxygen mask: gently reposition ONLY if RN-approved/trained, never change L/min flow dial, and report",
       "Log every fall, near-miss, or safety issue in Security Desk",
     ],
     isPublished: true,
@@ -490,16 +505,17 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 1,
     title: "Memory Care, Dementia & Sundowning Support",
     summary:
-      "Emotional validation, gentle redirection, safe exit checks, and calm evening routines.",
+      "Emotional validation, depression/low-mood support, gentle redirection, safe exit checks, and calm evening routines.",
     content:
-      "Clients experiencing memory loss need calm structure, warmth, and patience. Use short, friendly one-step requests. Never argue about forgotten facts or lock someone in a room; instead validate their feelings calmly, soften harsh glare, offer a soothing familiar activity, and verify courtyard and front-door safety latches.",
-    durationMins: 25,
+      "Clients experiencing memory loss need calm structure, warmth, and patience. Use short, friendly one-step requests. Never argue about forgotten facts or lock someone in a room; instead validate their feelings calmly, soften harsh glare, offer a soothing familiar activity, and verify courtyard and front-door safety latches. Also watch for lasting low mood or depression signs—withdrawal from family, poor eating, tearfulness, hopelessness, or refusing favorite activities—offer warm presence without lecturing, and report changes to the Supervising RN.",
+    durationMins: 27,
     requiredRankLabel: "Level 3 · SCA I",
     nonMedicalGuardrail:
-      "Never use physical restraints, lock clients in bedrooms, or give unapproved calming pills.",
+      "Never use physical restraints, lock clients in bedrooms, dismiss lasting sadness as 'normal aging', or give unapproved calming pills.",
     keyChecklist: [
       "Validate emotions warmly instead of arguing over memory gaps",
       "Use calm one-step prompts at eye level",
+      "Notice lasting sadness, withdrawal, or appetite loss and notify the Supervising RN",
       "Keep steady lighting during late afternoon sundowning hours",
       "Verify compound and exit door safety unobtrusively",
     ],
@@ -512,17 +528,18 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 2,
     title: "Calm De-escalation & Sudden Confusion Checks",
     summary:
-      "Spotting hunger, discomfort, fever, or dark-urine cues behind sudden agitation.",
+      "Spotting hunger, discomfort, fever, dark-urine/UTI cues, or low-mood shifts behind behavior changes.",
     content:
-      "Sudden restlessness, refusal of care, or shouting in older adults often signals physical discomfort, dehydration, fever, or urinary infection cues. Lower television and room noise, pause non-urgent tasks, give calm breathing space, check temperature and urine color objectively, and report full details to the Supervising RN.",
-    durationMins: 22,
+      "Sudden restlessness, refusal of care, or shouting in older adults often signals physical discomfort, dehydration, fever, or urinary infection clues. Lower television and room noise, pause non-urgent tasks, give calm breathing space, check temperature and urine color objectively, and report full details to the Supervising RN. If a client seems hopeless, unusually quiet, or speaks about giving up, stay calmly beside them, listen with kindness, keep sharp objects out of reach, and alert the Supervising RN and family right away.",
+    durationMins: 24,
     requiredRankLabel: "Level 3 · SCA I",
     nonMedicalGuardrail:
-      "Never use physical force or assume behavior is 'just aging' when fever or dark urine appears.",
+      "Never use physical force, dismiss depression/hopelessness cues, or assume behavior is 'just aging' when fever or dark urine appears.",
     keyChecklist: [
       "Lower room noise and move sharp objects out of reach calmly",
       "Check basic comfort needs (hunger, toileting, warmth, hydration)",
       "Check temperature and hydration cues if behavior changes suddenly",
+      "Listen warmly and escalate hopelessness or lasting low mood to the Supervising RN",
       "Log exact triggers and behaviors for Supervising RN review",
     ],
     isPublished: true,
@@ -534,18 +551,20 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 3,
     title: "Post-Hospital & Chronic Routine Support",
     summary:
-      "Safe pacing after hospital discharge, stroke-side awareness, and oxygen/insulin guardrails.",
+      "Safe pacing, 2-hour repositioning standard, low-blood-sugar alerts, medication refusal, and oxygen/insulin guardrails.",
     content:
-      "Support clients returning home after hospital care or managing long-term mobility challenges. Follow RN-approved movement pacing, support the weaker side carefully during transfers, watch for sudden calf swelling or breathing strain, and never touch oxygen concentrator flow dials or insulin/blood-pressure doses independently.",
-    durationMins: 25,
+      "Support clients returning home after hospital care or managing long-term mobility challenges. Reposition clients with limited mobility at least every 2 hours to protect skin before pressure sores begin. Follow RN-approved movement pacing, support the weaker side carefully during transfers, and watch for sudden calf swelling, breathing strain, or low-blood-sugar clues (shaking, cold sweat, confusion—call the RN immediately; never give insulin or unapproved treatments). If a client refuses a medication reminder, stay calm, never coerce or hide pills in food, log the refusal objectively, and notify the RN and family. Never change oxygen concentrator flow dials.",
+    durationMins: 28,
     requiredRankLabel: "Level 3 · SCA I",
     nonMedicalGuardrail:
-      "Never adjust oxygen L/min dials, insulin units, or prescription doses; escalate changes to RN.",
+      "Never adjust oxygen L/min dials, give/force pills or insulin units, or delay RN alerts on hypoglycemia or medication refusal.",
     keyChecklist: [
+      "Reposition limited-mobility or bedbound clients at least every 2 hours",
+      "Watch for shaking, sweating, or sudden confusion (low-blood-sugar clues) and escalate to RN immediately",
+      "On medication refusal: never force, coerce, or hide pills—log objectively and notify RN + family",
       "Never massage a swollen or tender calf; keep client resting and call RN",
       "Never turn up oxygen concentrator dials without RN/doctor direction",
       "Support weak arm/leg securely during post-stroke movement",
-      "Alert RN at once for chest tightness, SpO2 drop, or sudden dizziness",
     ],
     isPublished: true,
   },
@@ -582,16 +601,17 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 1,
     title: "Bedbound Comfort & Pressure Injury Prevention",
     summary:
-      "2-hour draw-sheet repositioning, floating heels, wrinkle-free linens, and blister escalation.",
+      "2-hour draw-sheet repositioning, floating heels, safe unconscious oral care, wrinkle-free linens, and blister escalation.",
     content:
-      "Clients confined to bed need scheduled 2-hour turns using soft draw sheets so skin is never dragged or torn. Float heels off the mattress with pillows, keep linens dry and smooth, never pierce blisters or apply leftover prescription creams, and alert the Supervising RN right away if blisters, open skin, or fever appear.",
-    durationMins: 25,
+      "Clients confined to bed need scheduled 2-hour turns using soft draw sheets so skin is never dragged or torn. Float heels off the mattress with pillows, keep linens dry and smooth, never pierce blisters or apply leftover prescription creams, and alert the Supervising RN right away if blisters, open skin, or fever appear. For oral care on an unconscious or very drowsy bedbound client, turn the head gently to the side, use a soft sponge swab dampened with minimal water (squeezed nearly dry—never pour liquid or use excess water), and stop immediately to report coughing or changes.",
+    durationMins: 28,
     requiredRankLabel: "Level 4 · SCA II",
     nonMedicalGuardrail:
-      "Never pop blisters, massage red areas, or apply prescription topicals; offload pressure and call RN.",
+      "Never pop blisters, massage red areas, pour liquids into an unconscious mouth, or apply prescription topicals.",
     keyChecklist: [
       "Turn bedbound clients every 2 hours with draw-sheet support",
       "Float heels with soft pillows and keep linens completely smooth",
+      "Unconscious oral care: head turned gently to the side, soft damp sponge swab, minimal water only",
       "Leave blisters intact on dry clean pads and alert the Supervising RN",
       "End every bedside check with lowest bed height and call bell in reach",
     ],
@@ -606,14 +626,14 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     summary:
       "Peaceful presence, gentle oral comfort swabs, family steadiness, and legal boundaries.",
     content:
-      "Provide quiet, respectful presence during end-of-life comfort care. Keep room lighting calm, align pillows gently for breathing ease, offer moist oral comfort swabs when alert (never pour fluids into an unresponsive mouth), support anxious relatives gently, and call the RN Supervisor and Personal Nurse for pain or breathing changes.",
+      "Provide quiet, respectful presence during end-of-life comfort care. Keep room lighting calm, align pillows gently for breathing ease, offer lightly damp soft sponge oral swabs with minimal water and head turned gently to the side (never pour fluids into an unresponsive mouth), support anxious relatives gently, and call the RN Supervisor and Personal Nurse for pain or breathing changes.",
     durationMins: 25,
     requiredRankLabel: "Level 4 · SCA II",
     nonMedicalGuardrail:
       "Never inject pain medication, force liquids into unresponsive mouths, or pronounce death.",
     keyChecklist: [
       "Keep bedroom peaceful, dignified, and supportive for family members",
-      "Never offer drinks to an unresponsive or drowsy client",
+      "Never offer drinks to an unresponsive or drowsy client; use barely damp soft sponge swabs gently",
       "Call RN Supervisor and Personal Nurse immediately for distress or non-response",
       "Respect family cultural and spiritual wishes calmly",
     ],
@@ -626,15 +646,17 @@ const RAW_TIERED_ACADEMY_COURSES: RawTieredAcademyCourse[] = [
     orderIndex: 3,
     title: "Urgent Stabilization & Emergency Dispatch (112 + RN)",
     summary:
-      "FAST stroke checks, breathing distress, severe low/high BP, hypothermia, and gate readiness.",
+      "CPR awareness sequence, FAST stroke, heart attack, chest-tube/transfusion awareness, hypoxia, hypothermia, and gate readiness.",
     content:
-      "When sudden emergencies occur—FAST stroke signs (Face droop, Arm weakness, Speech slurring), severe breathlessness (SpO2 < 90% or RR 8/min), suspected cardiac distress, or hypothermia (< 35.0 C)—keep the airway safe upright, give nothing by mouth, note onset time, dial 112 and VACS (0806 214 6613) leading with exact readings, and prepare gate/spare-key access.",
-    durationMins: 25,
+      "When sudden emergencies occur—FAST stroke signs (Face droop, Arm weakness, Speech slurring), heart attack signs (chest/arm pain, cold sweat, breathlessness), severe breathlessness (SpO2 < 90% or RR 8/min), or hypothermia (< 35.0 C)—keep the airway safe, give nothing by mouth, note onset time, dial 112 and VACS (0806 214 6613) leading with exact readings, and prepare gate/spare-key access. If a client is unresponsive and not breathing normally: check scene safety and responsiveness, call 112 + RN immediately, and start chest compressions ONLY if you hold active CPR training/certification. Post-discharge devices are AWARENESS ONLY: if a client with a chest tube or home blood transfusion shows distress, chills, rash, fever, or breathing trouble, NEVER clamp, adjust, stop, or redress the device—call 112 + RN immediately.",
+    durationMins: 30,
     requiredRankLabel: "Level 4 · SCA II",
     nonMedicalGuardrail:
-      "Stabilize upright (never Trendelenburg head-down), withhold food/pills, and call 112 + RN immediately.",
+      "Stabilize upright when breathing (never Trendelenburg head-down), withhold food/pills, never clamp/stop chest tubes or transfusions, and start CPR compressions only if trained.",
     keyChecklist: [
-      "Keep breathless clients upright at 90 degrees and never leave them alone",
+      "Unresponsive & not breathing: check scene, call 112 + RN first; start CPR compressions ONLY if trained/certified",
+      "Keep breathless or chest-pain clients upright at 90 degrees and never leave them alone",
+      "Chest tube or transfusion reaction (chills, rash, distress): NEVER touch, clamp, stop, or dress—call 112 + RN immediately",
       "Use FAST signs and withhold food/water/pills on suspected stroke",
       "Never place low-BP clients head-down (Trendelenburg) without RN order",
       "Ready estate gate clearance and Preferred Hospital details for responders",
@@ -713,12 +735,12 @@ export const TIERED_ACADEMY_COURSES: TieredAcademyCourse[] = RAW_TIERED_ACADEMY_
 );
 
 // =========================================================================
-// CONSOLIDATED QUESTION BANK (56 Non-Medical Questions Across Levels 1-4)
-// Categorized & Reused from Tiered + Adaptive Question Banks
+// CONSOLIDATED QUESTION BANK (80 Non-Medical Questions Across Levels 1-4)
+// Includes the 20-topic non-medical Gap Pack (observe / assist / report)
 // =========================================================================
 export const TIERED_ACADEMY_QUESTIONS: TieredExamQuestion[] = [
   // =========================================================================
-  // LEVEL 1: PCA (14 Questions) - Scope, Hygiene, Dignity, Meals & Workflows
+  // LEVEL 1: PCA (19 Questions) - Scope, Hygiene, Dignity, Meals, Safety
   // =========================================================================
   {
     id: "T1-Q1",
@@ -972,9 +994,99 @@ export const TIERED_ACADEMY_QUESTIONS: TieredExamQuestion[] = [
     rationale:
       "Logs must use exact percentages, milliliters, and measured observations without vague words or medical diagnosis.",
   },
+  {
+    id: "T1-Q15",
+    tierId: "TIER_1",
+    courseId: "t1-nutrition-hydration",
+    topicLabel: "Body Positions",
+    scenarioLevel: "FOUNDATION",
+    questionText:
+      "The Supervising RN writes: 'Rest Papa in Semi-Fowler position after lunch.' What position should you help him into?",
+    options: [
+      { optionKey: "A", text: "Lying flat on his stomach (prone)" },
+      { optionKey: "B", text: "Lying on his back with the head of bed raised about 30 degrees for comfort and easier breathing" },
+      { optionKey: "C", text: "Lying completely flat on his back with zero pillow (supine)" },
+      { optionKey: "D", text: "Hanging his head lower than his feet" },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Semi-Fowler means head elevated about 30 degrees. Supine is flat on the back, prone is flat on the stomach, and side-lying is resting on one side.",
+  },
+  {
+    id: "T1-Q16",
+    tierId: "TIER_1",
+    courseId: "t1-dignity-privacy",
+    topicLabel: "Safeguarding & Abuse Reporting",
+    scenarioLevel: "FOUNDATION",
+    questionText:
+      "During your morning shift, you notice fresh unexplained bruises on an older client's upper arms, and she flinches when a visitor enters. What is your duty?",
+    options: [
+      { optionKey: "A", text: "Stay quiet so you do not offend the household." },
+      { optionKey: "B", text: "Post a warning photo on WhatsApp to ask neighbors for advice." },
+      { optionKey: "C", text: "Keep the client safe and calm, write factual notes without guessing, and report privately to the Supervising RN immediately." },
+      { optionKey: "D", text: "Wait until the end of the month to mention it." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Caregivers have a strict duty to report suspected neglect or abuse immediately and privately to the Supervising RN while protecting NDPA confidentiality.",
+  },
+  {
+    id: "T1-Q17",
+    tierId: "TIER_1",
+    courseId: "t1-hygiene-sanitation",
+    topicLabel: "Spill & Hazard Action",
+    scenarioLevel: "FOUNDATION",
+    questionText:
+      "While carrying warm soup down the hallway, a cup tips and splashes on the tiled floor. What must you do first?",
+    options: [
+      { optionKey: "A", text: "Finish serving the room first and wipe the tiles later in the afternoon." },
+      { optionKey: "B", text: "Warn anyone nearby, block the wet patch safely, and clean and dry the floor immediately before continuing chores." },
+      { optionKey: "C", text: "Cover the wet spot with a loose throw rug." },
+      { optionKey: "D", text: "Walk around it and leave a note for tomorrow's caregiver." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Immediate spill cleanup and drying stops slip-and-fall injuries right away. Never cover wet tiles with loose rugs.",
+  },
+  {
+    id: "T1-Q18",
+    tierId: "TIER_1",
+    courseId: "t1-hygiene-sanitation",
+    topicLabel: "Home Fire Response",
+    scenarioLevel: "FOUNDATION",
+    questionText:
+      "Thick smoke starts coming from the kitchen cooker while you are caring for a seated older client. What is the right home fire sequence?",
+    options: [
+      { optionKey: "A", text: "Leave the client inside and hunt for valuables first." },
+      { optionKey: "B", text: "Raise the alarm, help the client exit safely if the path is clear, call 112 and VACS Dispatch (0806 214 6613), and NEVER re-enter." },
+      { optionKey: "C", text: "Pour a cup of water onto an electrical fire and stay quiet." },
+      { optionKey: "D", text: "Wait outside for 30 minutes before calling anyone." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "In a home fire, life safety comes first: alert everyone, evacuate the client if safe, call 112 and Dispatch, and never go back inside.",
+  },
+  {
+    id: "T1-Q19",
+    tierId: "TIER_1",
+    courseId: "t1-ethics-boundaries",
+    topicLabel: "Medication Refusal",
+    scenarioLevel: "FOUNDATION",
+    questionText:
+      "When you give a calm verbal reminder for evening tablets, the client shakes their head and refuses to take them. What must you do?",
+    options: [
+      { optionKey: "A", text: "Crush the pills and hide them silently inside warm soup." },
+      { optionKey: "B", text: "Hold their hand and force the tablets into their mouth." },
+      { optionKey: "C", text: "Respect their refusal calmly without forcing or administering pills, note the time objectively, and inform the family and Supervising RN." },
+      { optionKey: "D", text: "Log that the tablets were taken so nobody worries." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "VACS caregivers never force, hide, or administer medicines. Stay calm, document truthfully, and alert the Supervising RN and family.",
+  },
 
   // =========================================================================
-  // LEVEL 2: HCA (14 Questions) - Transfers, Bathing, Wellness Logs, Fall Safety
+  // LEVEL 2: HCA (24 Questions) - Transfers, ADLs, Observations, Home Safety
   // =========================================================================
   {
     id: "T2-Q1",
@@ -1228,9 +1340,189 @@ export const TIERED_ACADEMY_QUESTIONS: TieredExamQuestion[] = [
     rationale:
       "Clear dry walkways, secure mats, and lit paths to the toilet stop serious domestic falls.",
   },
+  {
+    id: "T2-Q15",
+    tierId: "TIER_2",
+    courseId: "t2-mobility-falls",
+    topicLabel: "Walker, Cane & Gait Belt",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "You are helping a client with left-leg weakness walk to the bathroom using a cane and a gait belt. Which setup is safest?",
+    options: [
+      { optionKey: "A", text: "Fasten the gait belt loosely over bare skin and put the cane on the weak left side." },
+      { optionKey: "B", text: "Fasten the gait belt snugly over clothing (two-finger fit), check the rubber cane tip, place the cane on the strong right side, and walk beside the weaker left side." },
+      { optionKey: "C", text: "Pull the client forward by their left armpit." },
+      { optionKey: "D", text: "Walk far ahead in the next room to clear the door." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "A snug gait belt over clothes, intact rubber cane tip on the strong side, and staying close on the weaker side prevent sudden falls.",
+  },
+  {
+    id: "T2-Q16",
+    tierId: "TIER_2",
+    courseId: "t2-personal-care-adls",
+    topicLabel: "Weak-Side Dressing Order",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "After a stroke, your client has a weak right arm. Which shirt-changing order protects comfort and prevents shoulder injury?",
+    options: [
+      { optionKey: "A", text: "Undress the weak right arm first, then dress the strong left arm first." },
+      { optionKey: "B", text: "Undress the strong left arm first, and dress the weak right arm first." },
+      { optionKey: "C", text: "Pull both sleeves over the head together quickly." },
+      { optionKey: "D", text: "Hold the weak arm high above the head while lifting." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Simple memory rule: take clothes OFF the strong side first, and put clothes ON the weak side first.",
+  },
+  {
+    id: "T2-Q17",
+    tierId: "TIER_2",
+    courseId: "t2-wellness-logs",
+    topicLabel: "Edema Observation",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "While putting on socks, you notice both of a client's ankles look noticeably puffy and shiny (edema) compared to yesterday. What is your exact role?",
+    options: [
+      { optionKey: "A", text: "Tell the family the client definitely has kidney or heart failure." },
+      { optionKey: "B", text: "Give an extra water pill from the bedside drawer." },
+      { optionKey: "C", text: "Document the swelling factually without diagnosing, check whether shoes feel tight, and report the change to the Supervising RN." },
+      { optionKey: "D", text: "Ignore it unless the client cries out in pain." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Observe and report new ankle swelling (edema) clearly without making a medical diagnosis or giving medicine.",
+  },
+  {
+    id: "T2-Q18",
+    tierId: "TIER_2",
+    courseId: "t2-wellness-logs",
+    topicLabel: "UTI Warning Signs",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "Which combination of signs in an older adult should make you escalate promptly to the Supervising RN for possible urinary infection checks?",
+    options: [
+      { optionKey: "A", text: "Normal pale urine and cheerful mood." },
+      { optionKey: "B", text: "Burning discomfort, frequent small trips to the toilet, strong-smelling dark urine, or sudden new confusion." },
+      { optionKey: "C", text: "Eating 100% of lunch and sleeping calmly." },
+      { optionKey: "D", text: "Asking for an extra blanket on a rainy evening." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Report burning, frequency, dark/strong urine, or sudden confusion right away—never diagnose a UTI or give leftover antibiotics.",
+  },
+  {
+    id: "T2-Q19",
+    tierId: "TIER_2",
+    courseId: "t2-wellness-logs",
+    topicLabel: "Low Blood Sugar Signs",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "A client with a history of diabetes suddenly starts shaking, sweating heavily, looks pale, and seems confused before lunch. What should you do?",
+    options: [
+      { optionKey: "A", text: "Leave them to nap alone until lunch is cooked." },
+      { optionKey: "B", text: "Inject an extra insulin dose right away." },
+      { optionKey: "C", text: "Stay beside them seated safely and call the Supervising RN (0806 214 6613) immediately—call 112 if drowsy or worsening—letting the RN direct treatment." },
+      { optionKey: "D", text: "Tell the family it is just old age." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Shaking, sweating, and confusion can signal low blood sugar (hypoglycemia). Keep the client safe and escalate immediately—never adjust insulin.",
+  },
+  {
+    id: "T2-Q20",
+    tierId: "TIER_2",
+    courseId: "t2-home-hazards-firstaid",
+    topicLabel: "Heart Attack Warning Signs",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "Your client suddenly grips their chest with pain spreading to the left arm, feels short of breath, and breaks out in a cold sweat. Immediate action?",
+    options: [
+      { optionKey: "A", text: "Help them walk around the compound for fresh air." },
+      { optionKey: "B", text: "Give them leftover painkillers and wait an hour." },
+      { optionKey: "C", text: "Keep them seated calmly upright, stay beside them, give NO pills, and call 112 + VACS RN (0806 214 6613) right away." },
+      { optionKey: "D", text: "Finish washing the dishes before reporting." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Chest or arm pain with breathlessness and cold sweat are time-critical heart attack warning signs. Call 112 and the RN immediately.",
+  },
+  {
+    id: "T2-Q21",
+    tierId: "TIER_2",
+    courseId: "t2-home-hazards-firstaid",
+    topicLabel: "Allergic Reaction Recognition",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "Minutes after trying a new soup ingredient, a client's lips and face begin swelling and their breathing sounds tight. What is the right VACS step?",
+    options: [
+      { optionKey: "A", text: "Give an over-the-counter allergy tablet from the kitchen cabinet." },
+      { optionKey: "B", text: "Call 112 and the Supervising RN immediately, keep the client upright and calm, stay beside them, and give NO medication." },
+      { optionKey: "C", text: "Put cold oil on their lips and let them lie flat." },
+      { optionKey: "D", text: "Ask them to finish the soup slowly." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Face/lip swelling and tight breathing signal a dangerous allergic reaction. Call 112 immediately—caregivers never give allergy drugs.",
+  },
+  {
+    id: "T2-Q22",
+    tierId: "TIER_2",
+    courseId: "t2-home-hazards-firstaid",
+    topicLabel: "Dislodged Oxygen Mask",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "A client using home oxygen rolls in bed and their mask slips down onto their cheek. What stays safely inside VACS scope?",
+    options: [
+      { optionKey: "A", text: "Turn the oxygen dial up from 2 L/min to 6 L/min to make up for lost time." },
+      { optionKey: "B", text: "Remove the oxygen tank completely for the rest of the day." },
+      { optionKey: "C", text: "Gently re-seat the mask ONLY if RN-approved and trained, check comfort and breathing, NEVER change the L/min dial, and inform the Supervising RN." },
+      { optionKey: "D", text: "Ignore it until the evening handover." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Never adjust oxygen L/min flow settings. Reposition a slipped mask gently only if RN-approved and trained, check breathing, and report to the RN.",
+  },
+  {
+    id: "T2-Q23",
+    tierId: "TIER_2",
+    courseId: "t2-personal-care-adls",
+    topicLabel: "Home Isolation & PPE",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "The Supervising RN instructs home isolation precautions for a client with a spreading cough. How do you protect yourself and the household?",
+    options: [
+      { optionKey: "A", text: "Wear the same gloves into the kitchen to make tea for the family." },
+      { optionKey: "B", text: "Wear RN-directed gloves, mask, and apron inside the room, remove them cleanly into a tied bin before exiting, and wash hands 20 seconds." },
+      { optionKey: "C", text: "Leave used masks on the parlor sofa for reuse tomorrow." },
+      { optionKey: "D", text: "Skip handwashing because you wore gloves." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Proper home PPE use, tied-bin disposal before leaving the room, and 20-second handwashing stop germs from reaching other family members.",
+  },
+  {
+    id: "T2-Q24",
+    tierId: "TIER_2",
+    courseId: "t2-personal-care-adls",
+    topicLabel: "Catheter Bag Observation",
+    scenarioLevel: "INTERMEDIATE",
+    questionText:
+      "A client returns home from hospital with a urinary catheter. Which task is SAFE for a non-medical VACS caregiver?",
+    options: [
+      { optionKey: "A", text: "Pulling out and replacing the catheter tube when it looks full." },
+      { optionKey: "B", text: "Flushing the catheter tube with clean tap water." },
+      { optionKey: "C", text: "Observing only: keeping the drainage bag secured below bladder level and free of kinks, and reporting low, bloody, or cloudy urine to the RN." },
+      { optionKey: "D", text: "Hanging the drainage bag on the top headboard above the chest." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Caregivers only observe catheter bags—keep below bladder, unkinked, and secured. Never insert, remove, disconnect, or flush a catheter.",
+  },
 
   // =========================================================================
-  // LEVEL 3: SCA I (14 Questions) - Memory Care, De-escalation, Chronic, SBAR
+  // LEVEL 3: SCA I (18 Questions) - Memory, Mood, Chronic, 2h Turns, SBAR
   // =========================================================================
   {
     id: "T3-Q1",
@@ -1484,9 +1776,81 @@ export const TIERED_ACADEMY_QUESTIONS: TieredExamQuestion[] = [
     rationale:
       "BP >= 180/110 with headache or vision spots is an urgent warning—keep seated safely and escalate immediately without giving extra pills.",
   },
+  {
+    id: "T3-Q15",
+    tierId: "TIER_3",
+    courseId: "t3-dementia-cognitive",
+    topicLabel: "Depression & Low-Mood Signs",
+    scenarioLevel: "ADVANCED",
+    questionText:
+      "Over two weeks, an older client stops greeting visitors, leaves most meals untouched, cries quietly, and says 'Nothing matters anymore.' What is the right SCA I response?",
+    options: [
+      { optionKey: "A", text: "Tell them to cheer up because everyone gets old." },
+      { optionKey: "B", text: "Sit beside them warmly, listen without lecturing, keep sharp items out of reach, log objective changes, and notify the Supervising RN and family right away." },
+      { optionKey: "C", text: "Give leftover mood tablets from a relative." },
+      { optionKey: "D", text: "Leave them alone in the dark room all day." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Lasting sadness, withdrawal, poor eating, or hopelessness are serious signs that deserve warm presence and prompt RN escalation—never dismissal.",
+  },
+  {
+    id: "T3-Q16",
+    tierId: "TIER_3",
+    courseId: "t3-chronic-routine",
+    topicLabel: "2-Hour Repositioning Standard",
+    scenarioLevel: "ADVANCED",
+    questionText:
+      "For a recovering client who cannot shift their own body in bed, how often must repositioning happen to help prevent pressure sores?",
+    options: [
+      { optionKey: "A", text: "Once every morning only" },
+      { optionKey: "B", text: "At least every 2 hours on a steady turning schedule" },
+      { optionKey: "C", text: "Once every 12-hour shift" },
+      { optionKey: "D", text: "Only when the client shouts in pain" },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "The standard safe interval for bedbound or limited-mobility clients is repositioning at least every 2 hours with skin checks.",
+  },
+  {
+    id: "T3-Q17",
+    tierId: "TIER_3",
+    courseId: "t3-chronic-routine",
+    topicLabel: "Diabetes Routine Boundary",
+    scenarioLevel: "ADVANCED",
+    questionText:
+      "A post-hospital client with diabetes asks you to skip breakfast and double their morning insulin because they feel sleepy. What must you do?",
+    options: [
+      { optionKey: "A", text: "Adjust the insulin dose downward by half." },
+      { optionKey: "B", text: "Give zero insulin changes, check for shaking/sweating/confusion warning signs, stay beside them, and contact the Supervising RN immediately." },
+      { optionKey: "C", text: "Follow their request and inject double units." },
+      { optionKey: "D", text: "Wait until evening handover to mention it." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Caregivers never decide or inject insulin doses. Observe for low-blood-sugar warning signs and escalate straight to the Supervising RN.",
+  },
+  {
+    id: "T3-Q18",
+    tierId: "TIER_3",
+    courseId: "t3-chronic-routine",
+    topicLabel: "Medication Refusal Follow-Up",
+    scenarioLevel: "ADVANCED",
+    questionText:
+      "A client refuses their morning blood-pressure reminder three days in a row. Which SCA I handover note protects safety?",
+    options: [
+      { optionKey: "A", text: "Write 'Refused—client is stubborn and rude' and tell nobody." },
+      { optionKey: "B", text: "Hide the tablet inside mashed yam without telling the family." },
+      { optionKey: "C", text: "Log exact dates, times, and calm factual wording ('Declined morning dose reminder at 8:05 AM WAT; no coercion used'), inform family, and escalate pattern to the Supervising RN." },
+      { optionKey: "D", text: "Stop reminding them completely without reporting." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Respectful, objective refusal logs and timely RN/family notice protect client choice and allow nurses to adjust care safely.",
+  },
 
   // =========================================================================
-  // LEVEL 4: SCA II (14 Questions) - Bedbound, Palliative, Triage, Mentoring, Quality
+  // LEVEL 4: SCA II (19 Questions) - Bedbound, Oral Care, CPR, Devices, Quality
   // =========================================================================
   {
     id: "T4-Q1",
@@ -1739,6 +2103,96 @@ export const TIERED_ACADEMY_QUESTIONS: TieredExamQuestion[] = [
     correctOptionKey: "B",
     rationale:
       "Live camera proofs with accurate WAT timestamps protect care quality while preserving strict client privacy.",
+  },
+  {
+    id: "T4-Q15",
+    tierId: "TIER_4",
+    courseId: "t4-emergency-triage",
+    topicLabel: "CPR Awareness Sequence",
+    scenarioLevel: "MASTERY",
+    questionText:
+      "You walk in and find a client collapsed on the floor, unresponsive to loud voice/tap, and not breathing normally. What is the exact VACS sequence?",
+    options: [
+      { optionKey: "A", text: "Give them a glass of water and wait 10 minutes." },
+      { optionKey: "B", text: "Check scene safety and responsiveness, call 112 + VACS RN (0806 214 6613) immediately, and start chest compressions ONLY if you hold active CPR training/certification." },
+      { optionKey: "C", text: "Lift them straight into bed before calling anyone." },
+      { optionKey: "D", text: "Try chest compressions even if you have never been trained, without calling 112." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Always call 112 and the RN immediately for an unresponsive, non-breathing client. Start chest compressions only if trained and certified.",
+  },
+  {
+    id: "T4-Q16",
+    tierId: "TIER_4",
+    courseId: "t4-bedbound-skin",
+    topicLabel: "Unconscious Oral Care",
+    scenarioLevel: "MASTERY",
+    questionText:
+      "How do you safely perform gentle mouth care for an unconscious, bedbound client to lower choking/aspiration risk?",
+    options: [
+      { optionKey: "A", text: "Lay the client flat on their back and rinse with a full cup of water." },
+      { optionKey: "B", text: "Turn the head gently to the side, use a soft sponge swab lightly dampened with minimal water (squeezed nearly dry), and report any coughing or changes." },
+      { optionKey: "C", text: "Pour mouthwash down the throat while flat." },
+      { optionKey: "D", text: "Use a stiff brush dripping wet while the head tilts backward." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Turning the head gently to the side and using a barely damp soft sponge swab prevents fluid from entering the airway.",
+  },
+  {
+    id: "T4-Q17",
+    tierId: "TIER_4",
+    courseId: "t4-emergency-triage",
+    topicLabel: "Chest Tube Awareness",
+    scenarioLevel: "MASTERY",
+    questionText:
+      "A recently discharged client with a chest tube suddenly looks distressed and gasps for air while a visiting family member tells you to clamp the tube. Required SCA II action?",
+    options: [
+      { optionKey: "A", text: "Clamp the chest tube tightly with a clip and redress it." },
+      { optionKey: "B", text: "Pull the tube gently to check if it is stuck." },
+      { optionKey: "C", text: "NEVER clamp, adjust, pull, or dress the chest tube—stay calmly beside the client, support upright comfort, and call 112 + VACS RN immediately." },
+      { optionKey: "D", text: "Wait until morning before mentioning it." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Chest tubes are strictly hospital/clinical devices. Non-medical caregivers recognize distress and call 112 + RN without touching the device.",
+  },
+  {
+    id: "T4-Q18",
+    tierId: "TIER_4",
+    courseId: "t4-emergency-triage",
+    topicLabel: "Transfusion Reaction Awareness",
+    scenarioLevel: "MASTERY",
+    questionText:
+      "During a nurse-supervised home blood transfusion, the client suddenly develops chills, itchy rash, and tight breathing while the nurse steps to the gate. What stays inside VACS scope?",
+    options: [
+      { optionKey: "A", text: "Disconnect the IV line and flush it with water." },
+      { optionKey: "B", text: "Give an allergy pill from the bedroom shelf." },
+      { optionKey: "C", text: "NEVER tamper with or manage the transfusion bag/line yourself—stay beside the client, summon the nurse/Supervising RN and call 112 immediately." },
+      { optionKey: "D", text: "Leave the client resting quietly without telling anyone." },
+    ],
+    correctOptionKey: "C",
+    rationale:
+      "Chills, rash, and breathing trouble during transfusion are medical emergencies. Alert the nurse/RN and 112 at once—never handle IV lines or transfusions.",
+  },
+  {
+    id: "T4-Q19",
+    tierId: "TIER_4",
+    courseId: "t4-emergency-triage",
+    topicLabel: "Cardiac SBAR & Gate Readiness",
+    scenarioLevel: "MASTERY",
+    questionText:
+      "A client reports heavy chest pressure spreading to the jaw, cold sweat, RR 26/min, and BP 88/54 mmHg. Which SCA II call sequence is best?",
+    options: [
+      { optionKey: "A", text: "Open your call by listing breakfast items eaten today." },
+      { optionKey: "B", text: "Lead SBAR immediately with client name + chest pressure/sweat + RR 26 + BP 88/54 to 112 & VACS RN, keep upright calmly, give NO pills, and unlock estate gates." },
+      { optionKey: "C", text: "Lay the client head-down with legs elevated on chairs (Trendelenburg)." },
+      { optionKey: "D", text: "Give aspirin and wait 30 minutes to see if pain fades." },
+    ],
+    correctOptionKey: "B",
+    rationale:
+      "Time-critical heart attack cues require SBAR worst-finding-first dispatch to 112 + RN, upright calm support, zero caregiver pills, and clear gate access.",
   },
 ];
 

@@ -93,6 +93,8 @@ import SuperAdminReferralsPage from "./SuperAdminReferralsPage";
 import SuperAdminCreatorsPage from "./SuperAdminCreatorsPage";
 import ReferralsDashboardPanel from "../shared/ReferralsDashboardView";
 import SuperAdminEmailCenter, { EmailActivityLogsPanel } from "../../components/admin/SuperAdminEmailCenter";
+import SuperAdminEnvStatusPanel from "../../components/admin/SuperAdminEnvStatusPanel";
+import SuperAdminWorkspaceFeedbackPanel from "../../components/admin/SuperAdminWorkspaceFeedbackPanel";
 import CrmPipelineModule from "../../components/admin/CrmPipelineModule";
 import LegalContractsModule from "../../components/admin/LegalContractsModule";
 import SystemArchitectureModule from "../../components/admin/SystemArchitectureModule";
@@ -420,6 +422,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
     { path: "/admin/superadmin/security", label: "Support & Safety", mobileLabel: "Safety", icon: ShieldAlert, section: "Support & Messages", badgeCount: navTaskCounts.incidents, keywords: "support incidents complaints alerts emergency security desk safety" },
     { path: "/admin/superadmin/cliq", label: "Team Cliq & Messages", mobileLabel: "Messages", icon: Mail, section: "Support & Messages", keywords: "cliq chat collaboration internal messages client updates" },
     { path: "/admin/superadmin/email-center", label: "Email & Broadcast Center", mobileLabel: "Emails", icon: Mail, section: "Support & Messages", keywords: "zoho email broadcast center send templates logs hr academy billing info" },
+    { path: "/admin/superadmin/feedback", label: "Forms, Meet & Contacts", mobileLabel: "Google", icon: ClipboardList, section: "Support & Messages", keywords: "google forms sheets meet calendar contacts feedback outreach schedule video call spreadsheet" },
     { path: "/admin/superadmin/referrals", label: "Refer & Earn", mobileLabel: "Refer", icon: Gift, section: "Support & Messages", keywords: "referrals refer earn campaigns flyers share handle" },
     { path: "/admin/superadmin/creators", label: "Content Creator Program", mobileLabel: "Creators", icon: Share2, section: "Academy & Credentials", keywords: "content creator partner program 8% 15% cohort revenue share statements" },
     {
@@ -472,6 +475,7 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
       ],
       keywords: "system settings cms website content social media facebook instagram tiktok courses routines sops rate card edit",
     },
+    { path: "/admin/superadmin/setup", label: "Setup & Keys", mobileLabel: "Keys", icon: Lock, section: "System & Governance", keywords: "setup keys env secrets status zoho paystack flutterwave firebase video signing secret readiness" },
     { path: "/admin/superadmin/audit", label: "Audit Logs", mobileLabel: "Audit", icon: FileText, section: "System & Governance", keywords: "audit logs history security actions email delivery" },
     { path: "/admin/superadmin/architecture", label: "Portal Roles & Rules", mobileLabel: "Rules", icon: ShieldCheck, section: "System & Governance", keywords: "portal roles app rules system overview boundaries guide" },
     { path: "/admin/superadmin/profile", label: "My Profile & Resume", mobileLabel: "Profile", icon: UserCheck, section: "System & Governance", keywords: "profile resume cv photo bank nin guarantors 2fa security password settings" },
@@ -685,6 +689,8 @@ export default function SuperAdminDashboard({ user, onLogout }: any) {
         <Route path="service-reports" element={<Navigate to="/admin/superadmin/attendance" replace />} />
         <Route path="notifications" element={<Navigate to="/admin/superadmin/audit" replace />} />
         <Route path="email-center" element={<SuperAdminEmailCenter user={user} />} />
+        <Route path="feedback" element={<SuperAdminWorkspaceFeedbackPanel />} />
+        <Route path="setup" element={<SuperAdminEnvStatusPanel />} />
         <Route path="audit" element={<SuperAdminAuditLogsViewer />} />
         <Route path="downloads" element={<AppDownloadCenter role="admin" />} />
         <Route path="*" element={<Navigate to="/admin/superadmin" replace />} />
@@ -2386,7 +2392,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [newFullName, setNewFullName] = useState("");
   const [newEmail, setNewEmail] = useState("");
-  const [newPassword, setNewPassword] = useState("Mastersafe@2027");
+  const [newPassword, setNewPassword] = useState("");
   const [newRole, setNewRole] = useState("CAREGIVER");
   const [newRank, setNewRank] = useState("Personal Care Assistant (PCA)");
   const [newBranchId, setNewBranchId] = useState("owerri");
@@ -3281,7 +3287,7 @@ function AccessControlManager({ user: superAdminUser }: any) {
       setNewFullName("");
       setNewEmail("");
       setNewPhone("");
-      setNewPassword("Mastersafe@2027");
+      setNewPassword("");
       setRoleFilter("ALL");
       setSearchTerm(cleanEmail);
       handleSelectUser({ id: createdUid, ...userDocPayload });

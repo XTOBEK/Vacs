@@ -19,7 +19,10 @@ import {
   TrendingUp,
   UserCheck,
   UserPlus,
+  Users,
+  Video,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { collection, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "../../lib/firebase";
 import { Button } from "../ui/Button";
@@ -242,9 +245,22 @@ export default function CrmPipelineModule({
       if (!isGlobalCrm && branchId) params.set("branchId", branchId);
       const res = await fetch(`/api/crm/leads?${params.toString()}`, { headers });
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeParseJson(res);
         if (Array.isArray(data.leads)) {
-          setLeads(data.leads.filter((l: CrmLead) => l.leadType !== "CREATOR_OUTREACH"));
+          const incoming = data.leads.filter((l: CrmLead) => l.leadType !== "CREATOR_OUTREACH");
+          setLeads((prev) => {
+            // Merge non-destructively so Firestore-synced leads are never wiped by an empty server response
+            const byId = new Map<string, CrmLead>();
+            for (const p of prev) {
+              if (p.leadType !== "CREATOR_OUTREACH") byId.set(p.id, p);
+            }
+            for (const item of incoming) {
+              byId.set(item.id, { ...(byId.get(item.id) || {}), ...item });
+            }
+            return Array.from(byId.values()).sort((a, b) =>
+              String(b.updatedAtIso || "").localeCompare(String(a.updatedAtIso || ""))
+            );
+          });
         }
       }
     } catch {
@@ -254,20 +270,39 @@ export default function CrmPipelineModule({
     }
   }, [getHeaders, isGlobalCrm, branchId]);
 
-  const loadCreators = useCallback(async () => {
-    if (!isGlobalCrm) return;
+  const loadCreators = useCallback(async (): Promise<{ ok: boolean; count: number; error?: string }> => {
+    if (!isGlobalCrm) return { ok: false, count: 0, error: "Restricted" };
     setCreatorsLoading(true);
     try {
       const headers = await getHeaders();
       const res = await fetch("/api/crm/leads?leadType=CREATOR_OUTREACH", { headers });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.leads)) {
-          setCreators(data.leads);
-        }
+      const data = await safeParseJson(res);
+      if (!res.ok) {
+        return {
+          ok: false,
+          count: 0,
+          error:
+            res.status === 401 || res.status === 403
+              ? "Please sign in as Super Admin or HR to load the creator register."
+              : data?.error || "Could not load creator register.",
+        };
       }
+      if (Array.isArray(data.leads)) {
+        const incoming = data.leads as CrmLead[];
+        setCreators((prev) => {
+          // Never wipe an already-loaded register if an unexpected empty array comes back
+          if (incoming.length === 0 && prev.length > 0) return prev;
+          const byId = new Map<string, CrmLead>();
+          for (const item of incoming) {
+            byId.set(item.id, item);
+          }
+          return Array.from(byId.values());
+        });
+        return { ok: true, count: incoming.length };
+      }
+      return { ok: false, count: 0, error: "Unexpected response from server." };
     } catch {
-      // Ignore network blips cleanly
+      return { ok: false, count: 0, error: "Network issue while loading creator register. Existing records were kept." };
     } finally {
       setCreatorsLoading(false);
     }
@@ -554,9 +589,12 @@ export default function CrmPipelineModule({
     setSaving(true);
     setFeedback(null);
     try {
+      const existingIds = new Set(leads.map((l) => String(l.id || "")));
       const existingEmails = new Set(leads.map((l) => String(l.email || "").toLowerCase()).filter(Boolean));
       const candidates = enrollments
         .filter((e) => {
+          const targetId = `CRM-ENR-${e.id}`;
+          if (existingIds.has(targetId)) return false;
           const em = String(e.whatsappOrEmail || e.email || "").toLowerCase().trim();
           return !em || !existingEmails.has(em);
         })
@@ -568,12 +606,14 @@ export default function CrmPipelineModule({
       }
       const headers = await getHeaders();
       let imported = 0;
+      let skipped = 0;
       for (const c of candidates) {
         const res = await fetch("/api/crm/leads", {
           method: "POST",
           headers,
           body: JSON.stringify({
             id: `CRM-ENR-${c.id}`,
+            preserveIfExists: true,
             leadType: "CLIENT",
             fullName: c.clientName || c.contactName || "Care Inquiry",
             email: String(c.whatsappOrEmail || "").includes("@") ? c.whatsappOrEmail : "",
@@ -588,12 +628,31 @@ export default function CrmPipelineModule({
             notes: `Imported from Client Enrollment (${c.status || "PENDING"})`,
           }),
         });
-        if (res.ok) imported += 1;
+        if (res.ok) {
+          const saved = await safeParseJson(res);
+          if (saved.preserved) {
+            skipped += 1;
+          } else {
+            imported += 1;
+          }
+          if (saved.lead) {
+            setLeads((prev) => {
+              const next = prev.filter((x) => x.id !== saved.lead.id);
+              return [saved.lead, ...next];
+            });
+          }
+        }
       }
       await loadClientLeads();
-      setFeedback({ type: "ok", text: `Synced ${imported} care request(s) into the client pipeline.` });
+      setFeedback({
+        type: "ok",
+        text:
+          imported > 0
+            ? `Added ${imported} new care request(s).${skipped > 0 ? ` Kept ${skipped} existing lead(s) untouched.` : ""}`
+            : "All current care requests are already safe in the pipeline.",
+      });
     } catch {
-      setFeedback({ type: "err", text: "Could not sync care requests right now." });
+      setFeedback({ type: "err", text: "Could not sync care requests right now. Existing records were kept." });
     } finally {
       setSaving(false);
     }
@@ -610,17 +669,41 @@ export default function CrmPipelineModule({
         headers,
       });
       const data = await safeParseJson(res);
-      if (!res.ok) throw new Error(data.error || "Could not re-sync register.");
-      await loadCreators();
+      if (!res.ok) {
+        throw new Error(
+          res.status === 401 || res.status === 403
+            ? "Please sign in as Super Admin or HR to re-sync the register."
+            : data.error || "Could not re-sync register."
+        );
+      }
+
+      if (Array.isArray(data.leads) && data.leads.length > 0) {
+        setCreators(data.leads as CrmLead[]);
+      } else {
+        const reloadResult = await loadCreators();
+        if (!reloadResult.ok) {
+          throw new Error(reloadResult.error || "Register synced, but could not refresh the list. Existing records were kept.");
+        }
+      }
+
+      // Clear hiding filters so synced rows are immediately visible
+      setCreatorSearch("");
+      setStatusFilter("ALL");
+      setCampaignFilter("ALL");
+      if (batchFilter === "Excluded") setBatchFilter("ALL_ACTIVE");
+
       setFeedback({
         type: "ok",
         text:
           Number(data.inserted || 0) > 0
-            ? `Added ${data.inserted} missing creator record(s). Existing staff edits were kept safe.`
-            : `Register is up to date (${data.totalRegisterEntries || 41} records checked).`,
+            ? `Added ${data.inserted} missing creator record(s). All existing edits were kept safe.`
+            : `Register is up to date (${data.totalRegisterEntries || 41} records checked, all existing edits kept safe).`,
       });
     } catch (err: any) {
-      setFeedback({ type: "err", text: err?.message || "Could not re-sync register." });
+      setFeedback({
+        type: "err",
+        text: err?.message || "Could not re-sync register. Existing records were kept.",
+      });
     } finally {
       setSaving(false);
     }
@@ -1156,6 +1239,24 @@ export default function CrmPipelineModule({
                         <Building2 size={12} /> {String(selectedLead.branchId || "owerri").toUpperCase()}
                       </span>
                     </div>
+                    {isSuper && (
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        <Link
+                          to={`/admin/superadmin/feedback?tab=MEET&title=${encodeURIComponent(`Care Call: ${selectedLead.fullName}`)}&email=${encodeURIComponent(selectedLead.email || "")}&notes=${encodeURIComponent(`${selectedLead.serviceInterest || "Care inquiry"} (${selectedLead.stateLga || selectedLead.branchId || ""})`)}`}
+                          className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550]"
+                        >
+                          <Video size={13} />
+                          <span>Schedule Meet</span>
+                        </Link>
+                        <Link
+                          to={`/admin/superadmin/feedback?tab=CONTACTS&name=${encodeURIComponent(selectedLead.fullName)}&email=${encodeURIComponent(selectedLead.email || "")}&phone=${encodeURIComponent(selectedLead.phone || "")}&group=${encodeURIComponent("VACS Family Lead")}&notes=${encodeURIComponent(`Stage: ${selectedLead.stage} | ${selectedLead.serviceInterest || ""}`)}`}
+                          className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg border border-[#E6EAF0] bg-[#F7F8FA] text-[#212E61] text-xs font-semibold hover:bg-[#EEF6F6]"
+                        >
+                          <Users size={13} />
+                          <span>Save to Contacts</span>
+                        </Link>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1630,6 +1731,25 @@ export default function CrmPipelineModule({
                         </a>
                       )}
                     </div>
+
+                    {isSuper && !selectedCreator.isExcluded && (
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        <Link
+                          to={`/admin/superadmin/feedback?tab=MEET&title=${encodeURIComponent(`Creator Call: ${selectedCreator.fullName}`)}&email=${encodeURIComponent(selectedCreator.email || "")}&notes=${encodeURIComponent(`${selectedCreator.batchLabel || ""} | ${selectedCreator.campaignFit || ""}`)}`}
+                          className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#212E61] text-white text-xs font-semibold hover:bg-[#1A2550]"
+                        >
+                          <Video size={13} />
+                          <span>Schedule Meet</span>
+                        </Link>
+                        <Link
+                          to={`/admin/superadmin/feedback?tab=CONTACTS&name=${encodeURIComponent(selectedCreator.fullName)}&email=${encodeURIComponent(selectedCreator.email || "")}&phone=${encodeURIComponent(selectedCreator.phone || "")}&group=${encodeURIComponent("VACS Creator Outreach")}&notes=${encodeURIComponent(`${selectedCreator.batchLabel || ""} | Status: ${selectedCreator.outreachStatus || "Not contacted"}`)}`}
+                          className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg border border-[#E6EAF0] bg-[#F7F8FA] text-[#212E61] text-xs font-semibold hover:bg-[#EEF6F6]"
+                        >
+                          <Users size={13} />
+                          <span>Save to Contacts</span>
+                        </Link>
+                      </div>
+                    )}
 
                     {selectedCreator.isDiscoveryLink && !selectedCreator.isExcluded && (
                       <p className="text-[11px] text-[#86602B] bg-[#FEF3C7]/60 border border-[#FDE68A] rounded-lg px-3 py-1.5">

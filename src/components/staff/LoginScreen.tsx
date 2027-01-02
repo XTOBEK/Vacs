@@ -8,7 +8,7 @@ interface LoginScreenProps {
 
 export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const [username, setUsername] = useState("amaka.okafor");
-  const [password, setPassword] = useState("Mastersafe@2027");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [selectedRoleHint, setSelectedRoleHint] = useState<StaffRole>("CAREGIVER");
   const [error, setError] = useState("");
@@ -17,7 +17,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   const handleRolePreset = (role: StaffRole) => {
     setSelectedRoleHint(role);
     setUsername(role === "CAREGIVER" ? "amaka.okafor" : "rn.chidinma");
-    setPassword("Mastersafe@2027");
+    setPassword("");
     setError("");
   };
 
@@ -35,9 +35,8 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
 
     setSubmitting(true);
     try {
-      const isValidDemoPass = cleanPass === "Mastersafe@2027" || cleanPass === "vacs2026" || cleanPass.length >= 6;
-      if (!isValidDemoPass) {
-        setError("Password must be at least 6 characters. Demo password is Mastersafe@2027.");
+      if (cleanPass.length < 6) {
+        setError("Password must be at least 6 characters.");
         setSubmitting(false);
         return;
       }
@@ -78,7 +77,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
               <span>Daily care routines, wellness checks, and end-of-shift summaries in one place.</span>
             </div>
             <p className="text-[#A3C7CF]">
-              Demo credentials: <span className="font-mono text-white">amaka.okafor</span> or <span className="font-mono text-white">rn.chidinma</span> · Password: <span className="font-mono text-white">Mastersafe@2027</span>
+              Sign in with your assigned staff email and private password. Never share passwords in chat or public documents.
             </p>
           </div>
         </div>

@@ -4,7 +4,7 @@
 System-wide routing, authentication, 2FA, and Firestore security rules have been verified and synchronized following codebase consolidation.
 
 ## Verified Findings
-- **Authentication Credentials:** Master login (`princewill.iwuoha@gmail.com` / `Mastersafe@2027` on Firebase Auth & Firestore; `princewill.iwuoha` / `Mastersafe@2027` on local Express/SQLite fallback) confirmed working.
+- **Authentication Credentials:** Master login (`princewill.iwuoha@gmail.com` on Firebase Auth & Firestore — credentials held in secure vault, never in repo) confirmed working.
 - **Routing Structure:** `App.tsx` cleanly handles public pages (`/`, `/about`, `/services`, `/apply`, `/privacy`, `/terms`), login (`/login`), Sovereign Gate (`/superadmin/*`), Admin Portal (`/admin/*`), RN Portal (`/rn`), Caregiver Portal (`/caregiver`), and Client Portal (`/client`).
 - **Contradicting / Dead Files Removed:** Deleted orphan `src/pages/user/LinkClinicalIdentity.tsx` and unused `laravel-cms/` directory; resolved split-brain `/admin` vs `/superadmin` CMS/Audit links.
 - **2FA & Security Rules:** Fixed `otplib` v13 server imports, enabled client-side Firestore persistence for TOTP setup/backup codes/remote disable, and deployed updated `firestore.rules`.

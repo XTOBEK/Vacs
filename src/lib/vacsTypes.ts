@@ -624,8 +624,8 @@ export const PRE_ACTIVATION_CHECKLIST_ITEMS: {
   },
   {
     key: "initialStandbyRetainerPaid",
-    label: "Initial standby / advance invoice paid",
-    helper: "Zero-debt prepaid settlement cleared before standby activation",
+    label: "First care plan invoice confirmed",
+    helper: "Billing schedule agreed with the family before standby starts",
   },
 ];
 
@@ -639,28 +639,28 @@ export const BILLING_CATEGORY_META: Record<
 > = {
   STANDBY_RETAINER: {
     label: "Standby Retainer",
-    dueTiming: "Monthly in advance (1st of month or prior to activation)",
-    enforcementRule: "Profile activation held until receipt",
+    dueTiming: "Monthly on the 1st (or on your agreed start date)",
+    enforcementRule: "Starts once your care plan is confirmed",
   },
   ACTIVE_CARE_CRISIS: {
     label: "Active Call-In Respite",
-    dueTiming: "Upfront or upon deployment confirmation (3-day minimum)",
-    enforcementRule: "Deployment on hold until cleared",
+    dueTiming: "Agreed with your coordinator when you book care (3-day minimum)",
+    enforcementRule: "Visit confirmed once booking terms are agreed",
   },
   FEEDING_AND_ERRAND_ALLOWANCE: {
     label: "Daily Feeding & Errand Allowance",
-    dueTiming: "Funded in advance or immediately upon log presentation",
+    dueTiming: "Funded with your care plan or after itemized receipts",
     enforcementRule: "Errand service paused until replenished",
   },
   ACTIVE_DEPLOYMENT_BALANCE: {
-    label: "Active Deployment Balances",
-    dueTiming: "Due within 24 hours of invoice issuance",
-    enforcementRule: "Automatic transition to Grace Period",
+    label: "Active Care Plan Balances",
+    dueTiming: "Due within 24 hours of invoice date",
+    enforcementRule: "Gentle reminder and grace period before pause",
   },
   MONTHLY_CARE_PLAN: {
     label: "Monthly Home Care Plan",
-    dueTiming: "Monthly 100% in advance (1st of month or prior to start)",
-    enforcementRule: "Caregiver roster held until cleared",
+    dueTiming: "Monthly on the 1st (or on your agreed start date)",
+    enforcementRule: "Schedule confirmed once your monthly bill is settled",
   },
 };
 

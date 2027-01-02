@@ -249,7 +249,7 @@ export default function AppDownloadCenter({ role, userData }: DownloadCenterProp
                 [
                   "1. Verify two guarantors and NIN ID checks before activating caregiver shifts.",
                   "2. Enforce 7-day rotation cycles for 24-hour live-in Tier 4 and Tier 5 care.",
-                  "3. Confirm advance payment receipts before deploying scheduled visits.",
+                  "3. Review care plan billing receipts and keep families updated on visit schedules.",
                 ],
                 "vacs-operations-handbook.txt"
               )

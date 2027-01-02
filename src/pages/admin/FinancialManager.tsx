@@ -434,11 +434,11 @@ export default function FinancialManager({
       setIncludeCalloutDepositLine(true);
     } else if (quoteTierId === "TIER_5") {
       setBillingCategory("ACTIVE_CARE_CRISIS");
-      setDueDate("Upfront / Within 24 Hours of Deployment Confirmation");
+      setDueDate("Agreed billing date (within 24 hours of care plan confirmation)");
       setIncludeCalloutDepositLine(false);
     } else {
       setBillingCategory("MONTHLY_CARE_PLAN");
-      setDueDate("1st of Billing Month (100% Prepaid)");
+      setDueDate("1st of Billing Month (Agreed Schedule)");
       setIncludeCalloutDepositLine(false);
     }
 
@@ -573,11 +573,11 @@ export default function FinancialManager({
         itemNo: 2,
         description: "Initial Call-In Respite Security Deposit",
         detail:
-          "Optional / Held against first 3-day minimum deployment at ₦10,500/day (*Payable upon first call-out)",
+          "Optional / Applied toward a 3-day minimum visit at ₦10,500/day (only billed if you request a call-out)",
         quantityLabel: "Optional",
         unitRateNgn: rateCard.tier5.minCallOutClientNgn || 31500,
         amountNgn: 0,
-        optionalNotice: "*Payable Upon First Call-Out",
+        optionalNotice: "*Only billed if you request a call-out",
       });
     }
 
@@ -1451,7 +1451,7 @@ export default function FinancialManager({
                       onChange={(e) => setIncludeCalloutDepositLine(e.target.checked)}
                       className="w-4 h-4 accent-[#212E61]"
                     />
-                    Include optional ₦31,500 Call-In Respite Deposit line (₦0.00* payable upon first call-out)
+                    Include optional ₦31,500 Call-In Respite line (₦0.00* unless you request a call-out)
                   </label>
                 )}
 

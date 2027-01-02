@@ -60,12 +60,13 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
         title: "Your Non-Medical Role: Observe, Help & Report",
         readTimeMins: 25,
         lessonBody:
-          "VACS caregivers give warm daily living support, never medical treatment. You help clients bathe, eat safely, move around the house, keep rooms tidy, and stay company. You never diagnose sickness, give injections, insert drips, start feeding-tube boluses, or change tablet schedules. Even when a family asks nicely or offers extra cash, medical tasks belong only to licensed nurses and doctors.",
+          "VACS caregivers give warm daily living support, never medical treatment. You help clients bathe, eat safely, move around the house, keep rooms tidy, and stay company. You never diagnose sickness, give injections, insert drips, start feeding-tube boluses, or change tablet schedules. If a client refuses a medication reminder, stay calm—never force, hide, or argue. Record the refusal truthfully and notify the family and Supervising RN. Report any sign of neglect or abuse—unexplained bruises, missed meals, harsh shouting, locked rooms, or sudden fear—privately to the Supervising RN right away. Even when a family asks nicely or offers extra cash, medical tasks belong only to licensed nurses and doctors.",
         fieldExample:
-          "In New Owerri, a client complains of a sudden headache and asks for an extra blood pressure tablet. You stop chores, help them sit calmly, give NO extra pill, and call VACS Dispatch (0806 214 6613) right away.",
+          "In New Owerri, a client complains of a sudden headache and asks for an extra blood pressure tablet, then refuses her evening reminder later. You give NO extra pill, never force the evening dose, log exact times factually, and call VACS Dispatch (0806 214 6613).",
         keyTakeaways: [
           "Never give pills independently, inject insulin, or crush pills into feeding tubes.",
-          "Give only calm verbal reminders on pre-packaged doses.",
+          "Give only calm verbal reminders; if refused, never force or hide pills—report to RN and family.",
+          "Report suspected neglect, abuse, or unexplained injuries privately to the Supervising RN immediately.",
           "Decline private cash offers outside VACS and report them to Dispatch.",
         ],
       },
@@ -129,6 +130,21 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
         rationale:
           "Single-staff shift locks and live camera checks protect shift records and client safety.",
       },
+      {
+        id: "PC-T1-1C",
+        topicLabel: "Medication Refusal",
+        questionText:
+          "A client refuses your calm evening reminder to take their prescribed blood pressure tablet. What is the right action?",
+        options: [
+          { optionKey: "A", text: "Hide the crushed tablet inside warm custard without saying anything." },
+          { optionKey: "B", text: "Respect the refusal calmly with zero force, write the exact time truthfully, and notify the family and Supervising RN." },
+          { optionKey: "C", text: "Force the tablet into their mouth so they stay healthy." },
+          { optionKey: "D", text: "Record 'taken' so the family does not worry." },
+        ],
+        correctOptionKey: "B",
+        rationale:
+          "Never force, hide, or administer medicines. Log refusals objectively and notify the RN and family.",
+      },
     ],
   },
 
@@ -173,14 +189,16 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c3",
         chapterNumber: 3,
-        title: "Safe Household Sanitizing Without Sterile Claims",
-        readTimeMins: 20,
+        title: "Safe Spills, Household Sanitizing & Home Fire Response",
+        readTimeMins: 24,
         lessonBody:
-          "Keep bedrails, dining trays, toilet handles, and door knobs wiped clean with mild household disinfectant. Never reuse hygiene gloves to handle lunch plates. Remove gloves safely, wash hands for 20 seconds, and start kitchen tasks fresh. Leave sterile hospital wound dressings to visiting nurses.",
+          "Keep bedrails, dining trays, toilet handles, and door knobs wiped clean with mild household disinfectant. Never reuse hygiene gloves to handle lunch plates. Wipe up water, oil, or soup spills IMMEDIATELY—never leave a wet floor while finishing another chore or hide it under a rug. For home fire safety: raise the alarm right away, help the client leave calmly if the exit path is safe, call 112 and VACS Dispatch (0806 214 6613), and NEVER re-enter a burning or smoke-filled house. Leave sterile hospital wound dressings to visiting nurses.",
         fieldExample:
-          "After changing morning briefs, you dispose of gloves in a lined bin, scrub for 20 seconds, and only then enter the kitchen to warm soup.",
+          "When soup splashes on hallway tiles, you warn the family, block the spot safely, and dry it completely before carrying on. If smoke erupts from a cooker, you evacuate the client safely first, dial 112, and stay outside.",
         keyTakeaways: [
           "Never cook or serve meals in gloves worn for toileting or laundry.",
+          "Clean and dry floor spills immediately to prevent sudden home falls.",
+          "Home fire steps: raise alarm, evacuate client if safe, call 112, and never re-enter.",
           "Sanitize high-touch surfaces (door knobs, bedrails, bathroom taps) daily.",
         ],
       },
@@ -246,15 +264,16 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c2",
         chapterNumber: 2,
-        title: "Household Privacy & WhatsApp Confidentiality",
-        readTimeMins: 25,
+        title: "NDPA Privacy, Confidentiality & Safeguarding Duty",
+        readTimeMins: 28,
         lessonBody:
-          "Families invite VACS into private homes based on complete trust. Keep every detail, including medicines on the nightstand, mobility limits, family talks, or photos, strictly private inside VACS Care Logs. Never discuss a client's health with curious neighbors, drivers, or security guards, and never post photos or stories on WhatsApp status or social media even without naming the street.",
+          "Families invite VACS into private homes based on complete trust and NDPA privacy protection. Keep every detail—medicines, mobility limits, family talks, or photos—strictly private inside VACS Care Logs. Never discuss a client's health with neighbors, drivers, or on WhatsApp. Safeguarding dignity also means watching for signs of neglect or abuse: unexplained bruises, unpaid-for hunger, withheld water, harsh shouting, locked doors, or sudden fear around a visitor. Report factual observations privately to the Supervising RN right away—never confront angrily or post online.",
         fieldExample:
-          "A friendly neighbor asks at the gate why Mama now uses a walker. You smile warmly and explain that VACS keeps all household matters private.",
+          "A friendly neighbor asks why Mama uses a walker—you politely keep it private. If you instead spot fresh unexplained arm bruises and fear around a visitor, you keep Mama calm, document facts objectively, and report privately to the Supervising RN immediately.",
         keyTakeaways: [
-          "Never gossip with neighbors or show your Care Log screen to visitors.",
-          "Never share client photos or health notes on WhatsApp or social media.",
+          "Never gossip with neighbors, show Care Logs to visitors, or post on WhatsApp.",
+          "Protect client records strictly under NDPA privacy standards.",
+          "Report suspected neglect, mistreatment, or unexplained bruises privately to the Supervising RN at once.",
         ],
       },
       {
@@ -319,15 +338,16 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c1",
         chapterNumber: 1,
-        title: "90-Degree Upright Posture & Safe Feeding",
-        readTimeMins: 25,
+        title: "90-Degree Upright Posture & Body-Position Words",
+        readTimeMins: 28,
         lessonBody:
-          "Serve only foods approved in the client's care plan (soft swallows, low-salt soups, chopped meals). Always sit the client upright at a full 90 degrees while eating or drinking, never lying nearly flat in bed. Keep them seated upright for at least 30 minutes after meals so food travels safely down to the stomach without entering the airway.",
+          "Serve only foods approved in the client's care plan (soft swallows, low-salt soups, chopped meals). Always sit the client upright at a full 90 degrees while eating or drinking AND for at least 30 minutes afterward. Learn the four bed-position words families and nurses use: Semi-Fowler (head raised about 30° for comfort and easier breathing), supine (lying flat on the back), prone (lying flat on the stomach), and side-lying (resting on one side with pillow support). Never offer food or drink while lying flat (supine) or prone.",
         fieldExample:
-          "Before serving warm oats in the morning, you help Papa sit fully upright at 90 degrees supported by firm pillows, offer unhurried small spoonfuls, and let him sit upright for 30 minutes afterward.",
+          "Before serving warm oats in the morning, you help Papa sit fully upright at 90 degrees supported by firm pillows, let him rest upright for 30 minutes afterward, then lower gently to Semi-Fowler (30°) if the RN plan asks for comfort rest.",
         keyTakeaways: [
           "Always position upright at 90 degrees during meals AND 30 minutes after.",
-          "Serve unhurried small bites; never rush swallowing.",
+          "Position terms: Semi-Fowler (30°), supine (flat back), prone (stomach), side-lying.",
+          "Serve unhurried small bites; never feed a client lying flat.",
         ],
       },
       {
@@ -423,15 +443,16 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c2",
         chapterNumber: 2,
-        title: "Wide-Stance Body Mechanics & Zero Back Twisting",
-        readTimeMins: 25,
+        title: "Wide-Stance Mechanics, Gait Belts & Walkers/Canes",
+        readTimeMins: 28,
         lessonBody:
-          "A caregiver's back is easily hurt by twisting or pulling on one arm. Stand with feet shoulder-width apart (wide base), bend at your knees instead of your waist, keep your spine straight, stay close to the person, and pivot your feet toward the chair instead of twisting your lower back.",
+          "A caregiver's back is easily hurt by twisting or pulling under an arm. Stand with feet shoulder-width apart (wide base), bend your knees, keep your spine straight, and pivot your feet. For standing or walking support, fasten a gait belt snugly (two-finger fit) around the waist over clothing—never pull on arms or armpits. When assisting with a walker or cane, check rubber tips are intact and dry, place a cane on the client's STRONG side, and walk slightly behind and beside the WEAKER side.",
         fieldExample:
-          "Moving Mama from bed to wheelchair, you set both brakes, plant feet wide, bend your knees, count '1-2-3 stand,' and step around cleanly with your feet.",
+          "Helping Papa walk with a cane after left-leg weakness, you check the rubber tip, place the cane in his strong right hand, fasten the gait belt snugly over his shirt, and walk beside his weaker left side.",
         keyTakeaways: [
           "Wide stance, bent knees, straight back, and foot pivots. Never twist your waist.",
-          "Never yank a client up by one shoulder or wrist.",
+          "Fasten a gait belt snugly (2-finger fit) over clothing; never pull under the arms.",
+          "Place a cane on the strong side, check rubber tips, and walk beside the weaker side.",
         ],
       },
       {
@@ -510,15 +531,16 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c2",
         chapterNumber: 2,
-        title: "Skin-to-Skin Clean Glove Removal",
-        readTimeMins: 20,
+        title: "Weak-Side Dressing, Home PPE & Catheter Observation",
+        readTimeMins: 26,
         lessonBody:
-          "When pulling off soiled disposable gloves: (1) Pinch the outside of Glove #1 near the palm and pull it inside-out; (2) Ball Glove #1 inside your remaining gloved hand; (3) Slide two clean bare fingers UNDER the inner clean cuff of Glove #2 (skin-to-skin) and peel it down inside-out over Glove #1; (4) Drop both into a lined bin away from scrubs and wash hands 20 seconds immediately.",
+          "For weak-side or post-stroke dressing, always undress the STRONG side first and dress the WEAK side first. Protect the household during home isolation with RN-directed PPE (gloves, mask, and disposable apron), peeling gloves off skin-to-skin into a tied bin inside the room and washing hands 20 seconds before touching kitchen items. If a client returns from hospital with a urinary catheter, your role is OBSERVATION ONLY: keep the drainage bag secured below bladder level and free of kinks, and report low, bloody, or cloudy urine—NEVER insert, remove, disconnect, change, or flush it.",
         fieldExample:
-          "Never snap dirty gloves across the bedroom or tuck them in your uniform pocket. Skin-to-skin rolling locks every mess neatly inside.",
+          "Changing Papa's shirt after a right-side stroke, you slip the sleeve off his strong left arm first and dress his weak right arm first. You check his catheter bag stays below waist height with straight tubing, then discard PPE cleanly and wash hands 20 seconds.",
         keyTakeaways: [
-          "Slide bare fingers inside the clean cuff (skin-to-skin) to peel the second glove over the first.",
-          "Wash hands for 20 seconds right after throwing gloves away.",
+          "Dressing rule: undress STRONG side first, dress WEAK side first.",
+          "Remove isolation PPE (gloves, mask, apron) into a tied bin before leaving the room; wash hands 20s.",
+          "Catheter bags: observe only—keep below bladder, unkinked, secured. Never disconnect or flush.",
         ],
       },
       {
@@ -611,15 +633,16 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c3",
         chapterNumber: 3,
-        title: "Spotting Low Oxygen Cues in Darker Skin",
-        readTimeMins: 20,
+        title: "Dark-Skin Oxygen Cues & Key Warning Observations",
+        readTimeMins: 26,
         lessonBody:
-          "Standard textbook drawings of blue lips can mislead caregivers caring for Nigerian elders. In darker-skinned clients, low oxygen (cyanosis) shows as an ashen, dusky gray, or pale tone inside the lower eyelids, tongue, inner cheeks/mouth lining, and fingernail beds. Always inspect those areas alongside pulse oximeter numbers.",
+          "In darker-skinned clients, low oxygen shows as an ashen, dusky gray, or pale tone inside the lower eyelids, tongue, inner cheeks, and fingernail beds—always check alongside SpO2. Also observe and report (never diagnose): swollen ankles/feet (edema), UTI warning clues (burning, frequent urination, strong dark urine, or sudden new confusion), and low-blood-sugar clues (hypoglycemia: shaking, cold sweat, sudden hunger, pale skin, confusion). Stay beside the client and escalate to the Supervising RN immediately—let the RN decide any treatment.",
         fieldExample:
-          "Seeing SpO2 dip to 88% and noticing dusky pale inner lower eyelids, you raise the head of bed upright to 90 degrees and escalate immediately.",
+          "Seeing SpO2 dip to 88% with dusky eyelids, you sit the client upright and escalate. On another morning, noticing puffy shiny ankles (edema) or sudden shaking and sweating before lunch, you log exact facts without diagnosing and call the Supervising RN immediately.",
         keyTakeaways: [
           "Check inner eyelids, mouth lining, tongue, and nailbeds for dusky gray/ashen pallor.",
-          "Pair visual skin cues with SpO2 readings.",
+          "Report swollen ankles (edema), UTI clues (burning, frequency, sudden confusion), and low-blood-sugar clues (shaking, sweating, confusion).",
+          "Observe and report only—never diagnose illness or change insulin/pills.",
         ],
       },
     ],
@@ -698,15 +721,16 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c3",
         chapterNumber: 3,
-        title: "Basic External First Aid & Security Desk Reports",
-        readTimeMins: 20,
+        title: "Urgent Red Flags, Fire Safety & Oxygen Mask Limits",
+        readTimeMins: 26,
         lessonBody:
-          "For tiny external kitchen nicks with intact alertness, wash around the nick gently with clean cool running water and apply light pressure with a clean dry cloth. Never put toothpaste, herbal leaves, ash, or leftover prescription antibiotic powder on cuts. Log every scrape, near-miss trip, or fall cleanly inside VACS Security Desk so patterns get fixed across shifts.",
+          "For tiny external kitchen nicks, rinse gently with cool running water and apply light pressure with a clean dry cloth (no toothpaste, herbs, or powders). Call 112 + VACS RN (0806 214 6613) immediately for: heart attack warning signs (chest/arm/jaw pain, breathlessness, cold sweat), severe allergic reaction signs (face/lip/tongue swelling, hives, trouble breathing—NEVER give allergy pills), or home fire (raise alarm, evacuate if safe, never re-enter). If an RN-approved oxygen mask slips off, gently re-seat it ONLY if trained/approved, check comfort and breathing, NEVER change the L/min dial, and report it. Log every fall or near-miss in Security Desk.",
         fieldExample:
-          "After a slight morning trip over a loose slipper (no fall), you log a quick near-miss note and remind family to swap to non-slip footwear.",
+          "When a client's lips swell minutes after a meal, you give NO pill, keep them upright calmly, and call 112 + RN immediately. If an oxygen mask slips onto a cheek, you reposition gently only if RN-approved—never touching the flow knob.",
         keyTakeaways: [
-          "Clean minor scrapes with clean water and a dry cloth only. No home pastes or powders.",
-          "File every fall or near-miss immediately in VACS Security Desk.",
+          "Clean minor scrapes with water and dry cloth only; log falls/near-misses in Security Desk.",
+          "Heart attack, severe allergy, or home fire: act safely and call 112 + RN immediately; give NO pills and never re-enter fire.",
+          "Dislodged oxygen mask: reposition gently ONLY if RN-approved/trained, never adjust L/min dial, and report.",
         ],
       },
     ],
@@ -788,14 +812,15 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c3",
         chapterNumber: 3,
-        title: "Discreet Safety & Wandering Prevention",
-        readTimeMins: 20,
+        title: "Discreet Safety, Low-Mood Signs & Wandering Prevention",
+        readTimeMins: 24,
         lessonBody:
-          "Protect clients who pace or try exits without humiliating or trapping them. Verify front doors and compound gates stay discreetly secured according to family safety plans, stay within calm sightlines when pacing happens, log exact afternoon triggers and times in VACS Care Logs, and never give leftover unapproved sleeping pills to force rest.",
+          "Protect clients who pace or try exits without humiliating or trapping them. Verify front doors and compound gates stay discreetly secured according to family safety plans, stay within calm sightlines when pacing happens, log exact afternoon triggers, and never give leftover sleeping pills. Also watch for lasting depression or low-mood signs—withdrawal, crying, poor eating, refusing favorite routines, or hopeless comments. Offer warm patient company without lecturing, and notify the Supervising RN and family promptly.",
         fieldExample:
-          "Checking gate latches unobtrusively before 5:00 PM sundowning hours and walking calmly together inside the garden keeps Mama safe without confrontation.",
+          "Checking gate latches unobtrusively before 5:00 PM keeps Mama safe. When she later cries quietly for days and stops eating breakfast, you sit beside her kindly and report these factual mood changes to the Supervising RN right away.",
         keyTakeaways: [
           "Verify compound/front exit safety unobtrusively without restraints.",
+          "Watch for lasting sadness, withdrawal, or appetite loss and notify the Supervising RN.",
           "Never use unprescribed sleeping pills or physical holds.",
         ],
       },
@@ -962,14 +987,16 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c3",
         chapterNumber: 3,
-        title: "Warning Zones vs. Critical Triggers (BP, Temp, Pulse)",
-        readTimeMins: 30,
+        title: "2-Hour Turns, Diabetes Cues, Refusal & Warning Zones",
+        readTimeMins: 32,
         lessonBody:
-          "Distinguish Warning numbers (recheck & monitor closely, e.g., BP 130–139 / 81–89 mmHg, Temp 37.5–37.9 C, Pulse 50–59 or 101–110 bpm) from Critical Red Flags needing IMMEDIATE escalation: BP < 90/60 or >= 180/110 mmHg; Temp >= 38.0 C or < 35.0 C; Pulse < 50 bpm (e.g., 44 bpm) or > 110 bpm or uneven rhythm. Keep supporting weak arms/legs cleanly on post-stroke transfers and never skip 2-minute dangling.",
+          "Bridge daily routine care to Level 4 bedbound safety: reposition clients who cannot turn themselves at least every 2 hours to prevent pressure sores. For clients with diabetes, watch for low-blood-sugar clues (shaking, cold sweat, pale skin, sudden confusion) and escalate to the Supervising RN immediately—never adjust insulin units. On medication refusal, never coerce, force, or hide pills; record exact times and facts and notify RN + family. Know Warning numbers (BP 130–139 / 81–89, Temp 37.5–37.9 C, Pulse 50–59 or 101–110) versus Critical Red Flags (BP < 90/60 or >= 180/110, Temp >= 38.0 C or < 35.0 C, Pulse < 50 or > 110).",
         fieldExample:
-          "Counting a 44 bpm uneven wrist pulse, you never round it up to 65. Sit the client down safely and call the RN right away about 44 bpm.",
+          "Counting a 44 bpm uneven pulse, you record 44 bpm truthfully and call the RN. For a bed-resting client, you log a gentle turn every 2 hours.",
         keyTakeaways: [
-          "Warning BP 130–139 / 81–89 = monitor & recheck; Critical >= 180/110 or < 90/60 = immediate call.",
+          "Reposition limited-mobility or bedbound clients at least every 2 hours.",
+          "Escalate shaking, sweating, or sudden confusion (low-blood-sugar clues) right away—never change insulin.",
+          "Log medication refusals factually without forcing or hiding pills; notify RN + family.",
           "Pulse < 50, Temp >= 38.0 C, and uneven beats demand immediate RN alert.",
         ],
       },
@@ -1139,14 +1166,15 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c3",
         chapterNumber: 3,
-        title: "Blister Rules: Never Pierce, Never Apply Unprescribed Creams",
-        readTimeMins: 20,
+        title: "Blister Rules & Unconscious Oral Care",
+        readTimeMins: 24,
         lessonBody:
-          "If you discover a blister, open skin break, foul odor, or skin redness paired with elevated temperature (e.g., 38.5 C) and rapid breathing, NEVER pop the blister, NEVER apply hot water bottles, and NEVER sprinkle unprescribed antibiotic powders! Offload pressure gently onto dry smooth linens, raise head of bed if breathing is fast, and call the Supervising RN immediately.",
+          "If you discover a blister, open skin break, foul odor, or skin redness paired with fever (e.g., 38.5 C) and rapid breathing, NEVER pop the blister, apply hot water bottles, or sprinkle unprescribed powders. Offload pressure gently onto dry smooth linens and call the RN immediately. When giving oral care to an unconscious or very drowsy bedbound client, turn the head gently to the side, use a soft sponge swab dampened with minimal water (squeezed nearly dry—never pour free liquid), and stop immediately to report coughing or changes.",
         fieldExample:
-          "Discovering a lower-back blister with wet bedding and Temp 38.5 C, you move the client gently off that side onto dry linens and alert the RN right away.",
+          "When cleaning dry lips for an unconscious bedbound client, you gently turn his head to the side and dab with a barely damp soft sponge swab so zero liquid drips toward the airway.",
         keyTakeaways: [
           "Leave blisters intact; keep linens dry and pressure off the area.",
+          "Unconscious oral care: head turned to the side, soft sponge swab, minimal water only.",
           "Escalate skin breakdown, fever, or rapid breathing to the RN at once.",
         ],
       },
@@ -1313,13 +1341,15 @@ const RAW_STUDY_LIBRARY_UNITS: Record<string, Omit<StudyLibrarySubjectUnit, "exa
       {
         chapterId: "c3",
         chapterNumber: 3,
-        title: "Low BP (Trendelenburg Ban) & Hypothermia (< 35.0 C)",
-        readTimeMins: 25,
+        title: "CPR Awareness, Post-Discharge Devices & Low BP / Hypothermia",
+        readTimeMins: 30,
         lessonBody:
-          "Two quiet errors make emergencies worse: (1) On low BP (like 86/54 mmHg with dizziness), NEVER tilt the head down and legs high (Trendelenburg position) without an explicit RN order. Keep them supported calmly and call the RN. (2) A low temperature below 35.0 C (like 34.7 C) with cold clammy skin is CRITICAL Hypothermia. Add gentle warm dry blankets (no hot scalding bottles, no iced drinks) and call the RN right away.",
+          "For an unresponsive client who is NOT breathing normally: check scene safety and responsiveness, call 112 + VACS RN (0806 214 6613) FIRST, and start chest compressions ONLY if you hold active CPR training/certification. Post-discharge devices are AWARENESS ONLY: if a client with a chest tube or home blood transfusion shows distress, chills, rash, fever, or breathing trouble, NEVER clamp, adjust, stop, or redress the device—call 112 + RN immediately. Also remember: on low BP (e.g., 86/54 mmHg), NEVER tilt the head down (Trendelenburg) without RN instruction; on Temp < 35.0 C (hypothermia), add gentle warm dry blankets (no hot bottles) and call the RN right away.",
         fieldExample:
-          "Thermometer reads 34.7 C on a cold rainy morning. You cover Mama with warm dry blankets and call the RN immediately rather than dismissing a low reading.",
+          "If a nurse-supervised transfusion client suddenly gets chills and a rash while the nurse steps out, you stay calmly beside them, touch zero IV lines or bags, and summon the nurse + 112 right away.",
         keyTakeaways: [
+          "Unresponsive & not breathing: call 112 + RN immediately; start CPR compressions ONLY if trained/certified.",
+          "Chest tube or transfusion reaction (chills, rash, distress): NEVER clamp, stop, or dress—call 112 + RN at once.",
           "Never place hypotensive clients head-down (Trendelenburg) independently.",
           "Temp < 35.0 C = Critical Hypothermia -> gentle warm blankets + immediate RN alert.",
         ],

@@ -1899,6 +1899,16 @@ async function startServer() {
       updated_at_iso TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS workspace_links (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL CHECK(kind IN ('FORM', 'SHEET')),
+      external_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      url TEXT,
+      created_by TEXT NOT NULL,
+      created_at_iso TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS payment_disputes (
       id TEXT PRIMARY KEY,
       invoice_id TEXT,
@@ -6270,14 +6280,14 @@ async function startServer() {
     const billingCategory = String(body.billingCategory || "STANDBY_RETAINER").toUpperCase();
     const defaultDueTiming =
       billingCategory === "STANDBY_RETAINER"
-        ? "Monthly in advance (1st of month or prior to activation)"
+        ? "Monthly on the 1st (or on your agreed start date)"
         : billingCategory === "ACTIVE_CARE_CRISIS"
-          ? "Upfront or upon deployment confirmation (3-day minimum)"
+          ? "Agreed with your coordinator when you book care (3-day minimum)"
           : billingCategory === "FEEDING_AND_ERRAND_ALLOWANCE"
-            ? "Funded in advance or immediately upon log presentation"
+            ? "Funded with your care plan or after itemized receipts"
             : billingCategory === "ACTIVE_DEPLOYMENT_BALANCE"
-              ? "Due within 24 hours of invoice issuance"
-              : "100% Prepaid prior to monthly care activation";
+              ? "Due within 24 hours of invoice date"
+              : "Monthly on the 1st (or on your agreed start date)";
 
     const clientIdStr = String(body.clientId || id);
     const clientRecIdStr = String(body.clientRecordId || body.clientId || id);
@@ -7550,22 +7560,27 @@ async function startServer() {
     res.json(alerts);
   });
 
-  // Seed Data if empty + ensure core operational demo accounts exist
-  const userCountRow = db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
-  const userCount = userCountRow.count;
-  if (userCount === 0) {
-    db.prepare(`INSERT INTO users (id, email, password, role, full_name, status) VALUES 
-      ('admin-1', 'princewill.iwuoha@gmail.com', 'Mastersafe@2027', 'ADMIN', 'Princewill Iwuoha (Super Admin)', 'ACTIVE'),
-      ('rn-1', 'rn@vacs.test', 'Mastersafe@2027', 'RN', 'Specialized RN', 'ACTIVE'),
-      ('caregiver-1', 'caregiver@vacs.test', 'Mastersafe@2027', 'CAREGIVER', 'Standard Caregiver', 'ACTIVE'),
-      ('client-1', 'client@vacs.test', 'Mastersafe@2027', 'CLIENT', 'Care Client', 'ACTIVE')
-    `).run();
+  // Seed demo accounts ONLY when explicitly opted in via non-production env vars (never hardcode passwords)
+  const demoSeedEnabled = process.env.ENABLE_DEMO_SEEDS === "true" && process.env.NODE_ENV !== "production";
+  const demoSeedPassword = String(process.env.DEMO_SEED_PASSWORD || "").trim();
+  if (demoSeedEnabled && demoSeedPassword.length >= 8) {
+    const userCountRow = db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number };
+    if (userCountRow.count === 0) {
+      const insertSeed = db.prepare(
+        "INSERT OR IGNORE INTO users (id, email, password, role, full_name, status) VALUES (?, ?, ?, ?, ?, 'ACTIVE')"
+      );
+      insertSeed.run("admin-1", "princewill.iwuoha@gmail.com", demoSeedPassword, "ADMIN", "Princewill Iwuoha (Super Admin)");
+      insertSeed.run("rn-1", "rn@vacs.test", demoSeedPassword, "RN", "Specialized RN");
+      insertSeed.run("caregiver-1", "caregiver@vacs.test", demoSeedPassword, "CAREGIVER", "Standard Caregiver");
+      insertSeed.run("client-1", "client@vacs.test", demoSeedPassword, "CLIENT", "Care Client");
+    }
+    const insertRole = db.prepare(
+      "INSERT OR IGNORE INTO users (id, email, password, role, full_name, status) VALUES (?, ?, ?, ?, ?, 'ACTIVE')"
+    );
+    insertRole.run("hm-1", "hm@vacs.test", demoSeedPassword, "HM", "VACS Head of Academy");
+    insertRole.run("hr-1", "hr@vacs.test", demoSeedPassword, "HR", "Adaeze Nwosu (HR & Compliance Lead)");
+    insertRole.run("coordinator-1", "coordinator@vacs.test", demoSeedPassword, "ADMIN", "Nkechi Nwankwo (Imo State Coordinator)");
   }
-  db.prepare(`INSERT OR IGNORE INTO users (id, email, password, role, full_name, status) VALUES 
-    ('hm-1', 'hm@vacs.test', 'Mastersafe@2027', 'HM', 'VACS Head of Academy', 'ACTIVE'),
-    ('hr-1', 'hr@vacs.test', 'Mastersafe@2027', 'HR', 'Adaeze Nwosu (HR & Compliance Lead)', 'ACTIVE'),
-    ('coordinator-1', 'coordinator@vacs.test', 'Mastersafe@2027', 'ADMIN', 'Nkechi Nwankwo (Imo State Coordinator)', 'ACTIVE')
-  `).run();
 
   db.prepare(`
     CREATE TABLE IF NOT EXISTS newsletter_subscribers (
@@ -18474,7 +18489,9 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       const body = req.body || {};
       const cleanEmail = String(body.email || "").toLowerCase().trim();
       const fullName = String(body.fullName || "").trim().slice(0, 100);
-      const password = String(body.password || "Mastersafe@2027").trim();
+      const rawPassword = String(body.password || "").trim();
+      const generatedPassword = crypto.randomBytes(12).toString("base64url");
+      const password = rawPassword.length >= 6 ? rawPassword : generatedPassword;
       const rawRole = String(body.role || "CAREGIVER").toUpperCase();
       const role = rawRole === "SUPER_ADMIN" ? "ADMIN" : rawRole;
       const rank = String(body.rank || role).trim();
@@ -18500,7 +18517,7 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         try {
           const userRecord = await gdAdmin.auth().createUser({
             email: cleanEmail,
-            password: password.length >= 6 ? password : "Mastersafe@2027",
+            password,
             displayName: fullName,
           });
           authUid = userRecord.uid;
@@ -19447,6 +19464,282 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     }
     return caller;
   };
+
+  // Super Admin ONLY: Read-only environment key readiness checker (NEVER returns values, prefixes, or lengths)
+  app.get("/api/superadmin/env-status", async (req, res) => {
+    const caller = await requireSuperAdminBearer(req, res);
+    if (!caller) return;
+
+    const specs: Array<{
+      key: string;
+      group: string;
+      required: boolean;
+      label: string;
+      impact: string;
+      whereToFix: string;
+    }> = [
+      {
+        key: "ACADEMY_VIDEO_SIGNING_SECRET",
+        group: "Academy Video & App",
+        required: true,
+        label: "Video Link Protection Key",
+        impact: "Protects paid Academy lesson videos so only enrolled students can stream them.",
+        whereToFix: "AI Studio → Settings → Secrets (add a random 32+ character value), then restart.",
+      },
+      {
+        key: "APP_URL",
+        group: "Academy Video & App",
+        required: true,
+        label: "Website Address",
+        impact: "Used for portal links inside emails, receipts, and payment callbacks.",
+        whereToFix: "AI Studio → Settings → Secrets (set to your live app URL).",
+      },
+      {
+        key: "ENABLE_DEMO_SEEDS",
+        group: "Academy Video & App",
+        required: false,
+        label: "Demo Seed Switch",
+        impact: "Keep off or unset in live production so test accounts are never created.",
+        whereToFix: "AI Studio → Settings → Secrets (leave unset for production).",
+      },
+      {
+        key: "ZOHO_CLIENT_ID",
+        group: "Email (Zoho Mail)",
+        required: true,
+        label: "Zoho Client ID",
+        impact: "Connects VACS Email & Broadcast Center to your Zoho Mail account.",
+        whereToFix: "AI Studio → Settings → Secrets (from Zoho API Console).",
+      },
+      {
+        key: "ZOHO_CLIENT_SECRET",
+        group: "Email (Zoho Mail)",
+        required: true,
+        label: "Zoho Client Secret",
+        impact: "Lets the server send official HR, Academy, Billing, and Info emails.",
+        whereToFix: "AI Studio → Settings → Secrets (from Zoho API Console).",
+      },
+      {
+        key: "ZOHO_REFRESH_TOKEN",
+        group: "Email (Zoho Mail)",
+        required: true,
+        label: "Zoho Refresh Token",
+        impact: "Keeps Zoho email sending connected automatically without re-login.",
+        whereToFix: "AI Studio → Settings → Secrets (from Zoho OAuth token generator).",
+      },
+      {
+        key: "ZOHO_ACCOUNT_ID",
+        group: "Email (Zoho Mail)",
+        required: true,
+        label: "Zoho Account ID",
+        impact: "Tells Zoho which mailbox sends outgoing VACS messages.",
+        whereToFix: "AI Studio → Settings → Secrets (from Zoho Mail Admin / API).",
+      },
+      {
+        key: "ZOHO_REGION",
+        group: "Email (Zoho Mail)",
+        required: false,
+        label: "Zoho Region",
+        impact: "Picks the right Zoho data center (for example, com or eu).",
+        whereToFix: "AI Studio → Settings → Secrets (defaults to com if not set).",
+      },
+      {
+        key: "HR_NOTIFICATION_EMAIL",
+        group: "Email (Zoho Mail)",
+        required: false,
+        label: "HR Alert Inbox",
+        impact: "Receives instant alerts when new staff or caregiver applications arrive.",
+        whereToFix: "AI Studio → Settings → Secrets (for example, hr@visitingangels.com.ng).",
+      },
+      {
+        key: "PAYSTACK_SECRET_KEY",
+        group: "Payments (Paystack & Flutterwave)",
+        required: true,
+        label: "Paystack Secret Key",
+        impact: "Verifies card/transfer payments and funds Care and Academy wallets.",
+        whereToFix: "AI Studio → Settings → Secrets (from Paystack Dashboard → API Keys).",
+      },
+      {
+        key: "VITE_PAYSTACK_PUBLIC_KEY",
+        group: "Payments (Paystack & Flutterwave)",
+        required: true,
+        label: "Paystack Public Key",
+        impact: "Opens the Paystack checkout popup for families and students.",
+        whereToFix: "AI Studio → Settings → Secrets (from Paystack Dashboard → API Keys).",
+      },
+      {
+        key: "WEBHOOK_SECRET",
+        group: "Payments (Paystack & Flutterwave)",
+        required: true,
+        label: "Payment Webhook Secret",
+        impact: "Checks that payment notifications really come from your payment gateway.",
+        whereToFix: "AI Studio → Settings → Secrets (matches your gateway webhook setting).",
+      },
+      {
+        key: "PAYSTACK_MAX_TRANSFER_KOBO",
+        group: "Payments (Paystack & Flutterwave)",
+        required: false,
+        label: "Paystack Transfer Limit",
+        impact: "Caps single automated payouts in kobo as a safety guardrail.",
+        whereToFix: "AI Studio → Settings → Secrets (optional safety limit).",
+      },
+      {
+        key: "FLUTTERWAVE_SECRET_KEY",
+        group: "Payments (Paystack & Flutterwave)",
+        required: false,
+        label: "Flutterwave Secret Key",
+        impact: "Only needed if you turn on Flutterwave as a backup payment option.",
+        whereToFix: "AI Studio → Settings → Secrets (from Flutterwave Dashboard).",
+      },
+      {
+        key: "FLUTTERWAVE_WEBHOOK_HASH",
+        group: "Payments (Paystack & Flutterwave)",
+        required: false,
+        label: "Flutterwave Webhook Hash",
+        impact: "Verifies Flutterwave payment notices when Flutterwave is turned on.",
+        whereToFix: "AI Studio → Settings → Secrets (from Flutterwave Webhooks page).",
+      },
+      {
+        key: "FIREBASE_PROJECT_ID",
+        group: "Firebase & Cloud Storage",
+        required: true,
+        label: "Firebase Project ID",
+        impact: "Links the server to your live Firebase logins, database, and storage.",
+        whereToFix: "AI Studio → Settings → Secrets (or Firebase project config).",
+      },
+      {
+        key: "FIREBASE_STORAGE_BUCKET",
+        group: "Firebase & Cloud Storage",
+        required: true,
+        label: "Firebase Storage Bucket",
+        impact: "Stores uploaded files, certificates, and cloud-hosted lesson videos.",
+        whereToFix: "AI Studio → Settings → Secrets (from Firebase Console → Storage).",
+      },
+      {
+        key: "VITE_FIREBASE_DATABASE_ID",
+        group: "Firebase & Cloud Storage",
+        required: true,
+        label: "Firestore Database ID",
+        impact: "Points the app to the right Firestore database for live records.",
+        whereToFix: "AI Studio → Settings → Secrets (matches firebase-applet-config.json).",
+      },
+      {
+        key: "VITE_GOOGLE_MAPS_API_KEY",
+        group: "Maps & AI",
+        required: false,
+        label: "Google Maps Key",
+        impact: "Powers live route maps and address pins for caregiver visits.",
+        whereToFix: "AI Studio → Settings → Secrets (from Google Cloud Maps Console).",
+      },
+      {
+        key: "GEMINI_API_KEY",
+        group: "Maps & AI",
+        required: false,
+        label: "AI Feature Key",
+        impact: "Powers optional smart helper features on the server.",
+        whereToFix: "AI Studio → Settings → Secrets (managed automatically in AI Studio).",
+      },
+    ];
+
+    const items = specs.map((spec) => {
+      const configured = Boolean(String(process.env[spec.key] || "").trim());
+      return {
+        key: spec.key,
+        group: spec.group,
+        required: spec.required,
+        label: spec.label,
+        configured,
+        impact: spec.impact,
+        whereToFix: spec.whereToFix,
+      };
+    });
+
+    const connected = items.filter((item) => item.configured).length;
+    const missing = items.length - connected;
+    const requiredMissing = items.filter((item) => item.required && !item.configured).length;
+
+    return res.json({
+      checkedAtIso: new Date().toISOString(),
+      summary: {
+        total: items.length,
+        connected,
+        missing,
+        requiredMissing,
+      },
+      items,
+    });
+  });
+
+  // Super Admin ONLY: Store non-sensitive Google Form & Google Sheet IDs/titles (never OAuth tokens)
+  app.get("/api/superadmin/workspace-links", async (req, res) => {
+    const caller = await requireSuperAdminBearer(req, res);
+    if (!caller) return;
+    const rows = db
+      .prepare("SELECT id, kind, external_id, title, url, created_by, created_at_iso FROM workspace_links ORDER BY created_at_iso DESC")
+      .all() as any[];
+    return res.json({ links: rows });
+  });
+
+  app.post("/api/superadmin/workspace-links", async (req, res) => {
+    const caller = await requireSuperAdminBearer(req, res);
+    if (!caller) return;
+    const kind = String(req.body?.kind || "").toUpperCase();
+    const externalId = String(req.body?.externalId || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+    const title = String(req.body?.title || "").trim().slice(0, 140);
+    const rawUrl = String(req.body?.url || "").trim();
+    if (kind !== "FORM" && kind !== "SHEET") {
+      return res.status(400).json({ error: "Link kind must be FORM or SHEET." });
+    }
+    if (!externalId || !title) {
+      return res.status(400).json({ error: "Valid externalId and title are required." });
+    }
+    let safeUrl = "";
+    if (rawUrl) {
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === "https:" && parsed.hostname.endsWith("google.com")) {
+          safeUrl = parsed.toString();
+        }
+      } catch {
+        safeUrl = "";
+      }
+    }
+    const id = `${kind}-${externalId}`;
+    const nowIso = new Date().toISOString();
+    db.prepare(`
+      INSERT OR REPLACE INTO workspace_links (id, kind, external_id, title, url, created_by, created_at_iso)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, kind, externalId, title, safeUrl, caller.email, nowIso);
+    const saved = db
+      .prepare("SELECT id, kind, external_id, title, url, created_by, created_at_iso FROM workspace_links WHERE id = ?")
+      .get(id);
+    return res.status(201).json({ success: true, link: saved });
+  });
+
+  app.delete("/api/superadmin/workspace-links/:id", async (req, res) => {
+    const caller = await requireSuperAdminBearer(req, res);
+    if (!caller) return;
+    const id = String(req.params.id || "").trim();
+    db.prepare("DELETE FROM workspace_links WHERE id = ?").run(id);
+    return res.json({ success: true });
+  });
+
+  // Public read-only: expose ONLY saved Google Form responder links (never Sheets, IDs, or admin info)
+  app.get("/api/public/feedback-forms", (_req, res) => {
+    const rows = db
+      .prepare("SELECT title, url FROM workspace_links WHERE kind = 'FORM' AND url LIKE 'https://docs.google.com/forms/%' ORDER BY created_at_iso DESC LIMIT 5")
+      .all() as Array<{ title: string; url: string }>;
+    const forms = rows
+      .filter((r) => {
+        try {
+          const parsed = new URL(r.url);
+          return parsed.protocol === "https:" && parsed.hostname === "docs.google.com" && parsed.pathname.startsWith("/forms/");
+        } catch {
+          return false;
+        }
+      })
+      .map((r) => ({ title: r.title, url: r.url }));
+    return res.json({ forms });
+  });
 
   app.get("/api/superadmin/emails/templates", async (req, res) => {
     const caller = await requireSuperAdminBearer(req, res);
@@ -20671,7 +20964,19 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
     const safeOutreachStatus = CREATOR_OUTREACH_STATUSES.includes(body.outreachStatus)
       ? body.outreachStatus
       : "Not contacted";
-    db.prepare(`
+    const preserveIfExists = Boolean(body.preserveIfExists);
+    const insertSql = preserveIfExists
+      ? `
+      INSERT OR IGNORE INTO crm_leads (
+        id, full_name, email, phone, source, stage, branch_id, state_lga, service_interest,
+        estimated_monthly_ngn, assigned_to_name, assigned_to_role, notes, next_follow_up_iso,
+        outreach_history_json, lead_type, batch_label, batch_order, content_fit, campaign_fit,
+        profile_url, profile_link_label, is_discovery_link, contact_status, outreach_status,
+        fixed_fee_quote_ngn, is_excluded, exclusion_reason, verification_checks_json,
+        created_at_iso, updated_at_iso
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `
+      : `
       INSERT OR REPLACE INTO crm_leads (
         id, full_name, email, phone, source, stage, branch_id, state_lga, service_interest,
         estimated_monthly_ngn, assigned_to_name, assigned_to_role, notes, next_follow_up_iso,
@@ -20680,7 +20985,8 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
         fixed_fee_quote_ngn, is_excluded, exclusion_reason, verification_checks_json,
         created_at_iso, updated_at_iso
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `;
+    const runInfo = db.prepare(insertSql).run(
       id,
       fullName,
       String(body.email || "").trim().toLowerCase(),
@@ -20714,7 +21020,12 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       nowIso
     );
     const saved = db.prepare("SELECT * FROM crm_leads WHERE id = ?").get(id);
-    res.status(201).json({ success: true, lead: mapCrmLeadRow(saved) });
+    const wasPreserved = preserveIfExists && runInfo.changes === 0;
+    res.status(wasPreserved ? 200 : 201).json({
+      success: true,
+      preserved: wasPreserved,
+      lead: mapCrmLeadRow(saved),
+    });
   });
 
   app.patch("/api/crm/leads/:id", async (req, res) => {
@@ -20884,7 +21195,15 @@ As Nurse Eunice in Owerri, explain in 2 simple everyday sentences why that choic
       );
       if (info.changes > 0) inserted += 1;
     }
-    res.json({ success: true, inserted, totalRegisterEntries: CREATOR_OUTREACH_REGISTER.length });
+    const refreshedRows = db
+      .prepare("SELECT * FROM crm_leads WHERE lead_type = 'CREATOR_OUTREACH' ORDER BY is_excluded ASC, batch_label ASC, batch_order ASC, full_name ASC")
+      .all() as any[];
+    res.json({
+      success: true,
+      inserted,
+      totalRegisterEntries: CREATOR_OUTREACH_REGISTER.length,
+      leads: refreshedRows.map(mapCrmLeadRow),
+    });
   });
 
   // Super Admin ONLY: Promote an accepted CRM Creator Outreach prospect into active Content Creator Partner

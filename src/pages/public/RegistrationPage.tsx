@@ -348,7 +348,7 @@ export default function RegistrationPage() {
     }
     if (!nonMedicalAccepted || !advancePaymentAccepted || !defaultProtectionAccepted) {
       return setErrorMsg(
-        "Please review and accept all three care, advance payment, and protection terms."
+        "Please tick all three boxes to confirm your care plan and billing terms."
       );
     }
 
@@ -1193,7 +1193,7 @@ export default function RegistrationPage() {
                     className="mt-0.5 w-4 h-4 accent-[#212E61]"
                   />
                   <span>
-                    I agree to <strong className="font-semibold">pay in advance</strong> before caregiver dispatch or standby starts.
+                    I have read my clear Naira care plan terms and will pay on my agreed billing schedule.
                   </span>
                 </label>
 

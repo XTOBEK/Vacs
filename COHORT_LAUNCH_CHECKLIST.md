@@ -12,19 +12,22 @@
 
 ---
 
-## Live Status Snapshot (Checked 1 January 2027)
+## Live Status Snapshot (Checked 2 January 2027)
 
 | Area | Current Status | Launch Blocker? |
 | :--- | :--- | :--- |
 | App code, tests & TypeScript build | Passing (`45/45` tests, `0` errors) | Done |
 | Firestore Security Rules (`firestore.rules`) | Deployed & lint-clean (`0` errors) | Done |
+| Google Workspace Hub (Forms, Sheets, Meet, Calendar, Contacts) | Connected in **Super Admin → Forms, Meet & Contacts** & linked from CRM | Done (sign in once to authorize) |
+| Super Admin **Setup & Keys** status page | Live read-only checker at `/admin/superadmin/setup` (no secret values exposed) | Done |
+| CRM Resync & friendlier billing wording | Fixed (non-destructive sync + removed scary pay-on-deployment wording) | Done |
 | 17 E-Academy MP4 Lesson Videos | `17/17` uploaded & approved in **Private Server Staging** (`0/17` in Firebase Storage yet) | **YES — move to Cloud Storage** |
 | 17 `.srt` Closed Caption Files | `0/17` saved (videos already have burned-in English subtitles) | Recommended |
 | `storage.rules` in Firebase Console | File exists in repo, **NOT yet published in Console** | **YES** |
 | `ACADEMY_VIDEO_SIGNING_SECRET` | **Missing** (using fallback hash right now) | **YES (Security)** |
 | Paystack Live Keys & Webhooks | **Missing** (`PAYSTACK_SECRET_KEY`, `WEBHOOK_SECRET`, `VITE_PAYSTACK_PUBLIC_KEY`) | **YES (Live payments)** |
 | Zoho Mail OAuth2 Secrets | **Missing** (`4 FAILED` + `2 QUEUED` emails in database) | **YES (Receipts/alerts)** |
-| Plaintext Super Admin Password in Public Repo | Found in 5 `.md` files (`README.md` cleaned; 4 still remain) | **YES — rotate immediately** |
+| Plaintext Super Admin Password in Repo | **Cleaned from all code & `.md` files (`VACS_TEST_CREDENTIALS.md` deleted)** — **rotate in Firebase Auth!** | **YES — rotate & make repo private** |
 | Official 7 Jan 2027 Cohort Record | Existing cohorts start `2026-12-19` — needs Jan 7 Cohort check/update | **YES** |
 | Production Hosting Check (`server.ts` vs Vercel) | Needs verification so `/api/*` routes run on live domain | **YES** |
 | Firestore Composite Indexes (`firestore.indexes.json`) | 24 indexes defined in repo — confirm enabled in Console | Recommended |
